@@ -2037,6 +2037,15 @@
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMesh.cpp">
       <Filter>Source Files\Backends\Vulkan</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMeshDefaultTextures.cpp">
+      <Filter>Source Files\Backends\Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMeshPipelines.cpp">
+      <Filter>Source Files\Backends\Vulkan</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMeshTextureSets.cpp">
+      <Filter>Source Files\Backends\Vulkan</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceSkinnedMesh.cpp">
       <Filter>Source Files\Backends\Vulkan</Filter>
     </ClCompile>

@@ -149,6 +149,13 @@ namespace SasamiEngine::Render
         bool EnsureRhiDescriptorPool();
         bool EnsureNativeMeshResources();
         void DestroyNativeMeshResources();
+        // Steps of EnsureNativeMeshResources, in call order (VulkanGraphicsDeviceNativeMesh*.cpp).
+        bool CreateNativeMeshDefaultTextures();
+        bool CreateNativeMeshTextureSetLayout();
+        bool CreateNativeMeshFrameConstants();
+        bool CreateNativeMeshPipelines();
+        bool CreateNativeMeshFramebuffers();
+        bool CreateNativeMeshTexturePool();
         bool EnsureNativeSkinnedMeshResources();
         void DestroyNativeSkinnedMeshResources();
         VkDescriptorSet GetOrCreateNativeMeshTextureDescriptorSet(uint64_t albedoSrv, uint64_t ambientCubeSrv, uint64_t occlusionSrv);

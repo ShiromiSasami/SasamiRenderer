@@ -662,6 +662,9 @@
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceSetup.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceRayMarch.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMesh.cpp" />
+    <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMeshDefaultTextures.cpp" />
+    <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMeshPipelines.cpp" />
+    <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceNativeMeshTextureSets.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceSkinnedMesh.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanShadowMap.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanAmbientOcclusion.cpp" />
