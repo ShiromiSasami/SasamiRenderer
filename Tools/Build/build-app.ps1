@@ -24,10 +24,33 @@ if (-not (Test-Path -LiteralPath $project)) {
     throw "Project not found: $project"
 }
 
+# Every vcxproj asks for the v145 toolset, which only VS 18 installs carry. vswhere -latest once
+# returned VS2022 (no v145, MSB8020), and an install the Installer is updating fails to start
+# ("MSBuild could not start: System.Memory"), so take the newest install that has the toolset
+# folder and whose MSBuild answers -version.
 $msbuild = $null
+$toolsetDir = "MSBuild\Microsoft\VC\v180\Platforms\x64\PlatformToolsets\v145"
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 if (Test-Path -LiteralPath $vswhere) {
-    $msbuild = & $vswhere -latest -prerelease -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+    $installs = & $vswhere -all -prerelease -sort -requires Microsoft.Component.MSBuild -property installationPath
+    foreach ($install in $installs) {
+        $candidate = Join-Path $install "MSBuild\Current\Bin\MSBuild.exe"
+        if (-not (Test-Path -LiteralPath (Join-Path $install $toolsetDir)) -or -not (Test-Path -LiteralPath $candidate)) {
+            continue
+        }
+        $starts = $false
+        try {
+            & $candidate -version -nologo *> $null
+            $starts = ($LASTEXITCODE -eq 0)
+        } catch {
+            $starts = $false
+        }
+        if ($starts) {
+            $msbuild = $candidate
+            break
+        }
+        Write-Host "Skipping MSBuild that does not start: $candidate"
+    }
 }
 if (-not $msbuild) {
     $msbuild = "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe"
