@@ -660,7 +660,7 @@ Sample App (IApplication)
 
 ## Build
 
-Visual Studio 2022 で `SasamiRenderer.sln` を開き、`x64` + `Debug` または `Release` を選んでビルドします。
+Visual Studio 18（全 vcxproj が PlatformToolset v145 を指定しており、VS 2022 には v145 がありません）で `SasamiRenderer.sln` を開き、`x64` + `Debug` または `Release` を選んでビルドします。
 
 Developer Prompt からの例:
 
@@ -677,6 +677,8 @@ msbuild SasamiRenderer.vcxproj /p:Configuration=Release /p:Platform=x64
 powershell -ExecutionPolicy Bypass -File Tools\Build\build-app.ps1 -App CinemaApp -Configuration Release
 powershell -ExecutionPolicy Bypass -File Tools\Build\build-app.ps1 -App PBRApp -Configuration Debug -Rebuild -CompileJobs 8
 ```
+
+build-app.ps1 は vswhere が返すインストールを新しい順に見て、v145 ツールセットを持ち、`MSBuild.exe -version` が成功する最初のものを使います。Installer が更新中のインストールのように起動しない MSBuild は "Skipping ..." と出して飛ばし、使えるものがなければエラーで止まります。
 
 全プロジェクトは `SasamiBuild.props` で /MP（プロジェクト内の .cpp を並列コンパイル）が有効です。`/p:SasamiMpCount=N` で並列数を制限できます（0 = 全論理コア）。CinemaApp Release のクリーンビルドは 594 s から 132 s になりました（16 論理コア）。
 

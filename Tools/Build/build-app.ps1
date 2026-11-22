@@ -27,36 +27,45 @@ if (-not (Test-Path -LiteralPath $project)) {
 # Every vcxproj asks for the v145 toolset, which only VS 18 installs carry. vswhere -latest once
 # returned VS2022 (no v145, MSB8020), and an install the Installer is updating fails to start
 # ("MSBuild could not start: System.Memory"), so take the newest install that has the toolset
-# folder and whose MSBuild answers -version.
-$msbuild = $null
-$toolsetDir = "MSBuild\Microsoft\VC\v180\Platforms\x64\PlatformToolsets\v145"
+# folder and whose MSBuild answers -version. The toolset name must match <PlatformToolset> in the
+# vcxproj files; the VC version folder (v180 for VS 18) is matched by wildcard.
+$toolset = "v145"
+$installs = @()
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 if (Test-Path -LiteralPath $vswhere) {
-    $installs = & $vswhere -all -prerelease -sort -requires Microsoft.Component.MSBuild -property installationPath
-    foreach ($install in $installs) {
-        $candidate = Join-Path $install "MSBuild\Current\Bin\MSBuild.exe"
-        if (-not (Test-Path -LiteralPath (Join-Path $install $toolsetDir)) -or -not (Test-Path -LiteralPath $candidate)) {
-            continue
-        }
-        $starts = $false
-        try {
-            & $candidate -version -nologo *> $null
-            $starts = ($LASTEXITCODE -eq 0)
-        } catch {
-            $starts = $false
-        }
-        if ($starts) {
-            $msbuild = $candidate
-            break
-        }
-        Write-Host "Skipping MSBuild that does not start: $candidate"
+    $installs += @(& $vswhere -all -prerelease -sort -requires Microsoft.Component.MSBuild -property installationPath)
+}
+# Fallback when vswhere is missing or lists nothing; it goes through the same checks below.
+$installs += "C:\Program Files\Microsoft Visual Studio\18\Community"
+
+$msbuild = $null
+foreach ($install in ($installs | Select-Object -Unique)) {
+    $candidate = Join-Path $install "MSBuild\Current\Bin\MSBuild.exe"
+    $toolsetPattern = Join-Path $install "MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\$toolset"
+    if (-not (Test-Path -Path $toolsetPattern) -or -not (Test-Path -LiteralPath $candidate)) {
+        continue
     }
+    # A native command writing to stderr throws under ErrorActionPreference Stop in Windows
+    # PowerShell 5.1, so only the exit code decides here.
+    $starts = $false
+    $savedPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $candidate -version -nologo *> $null
+        $starts = ($LASTEXITCODE -eq 0)
+    } catch {
+        $starts = $false
+    } finally {
+        $ErrorActionPreference = $savedPreference
+    }
+    if ($starts) {
+        $msbuild = $candidate
+        break
+    }
+    Write-Host "Skipping MSBuild that does not start: $candidate"
 }
 if (-not $msbuild) {
-    $msbuild = "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe"
-}
-if (-not (Test-Path -LiteralPath $msbuild)) {
-    throw "MSBuild.exe not found"
+    throw "No MSBuild with the $toolset toolset that starts was found (see Skipping lines above)"
 }
 
 $tmpDir = Join-Path $repoRoot "Build\tmp"
