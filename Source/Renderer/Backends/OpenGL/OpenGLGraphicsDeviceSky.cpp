@@ -178,6 +178,7 @@ namespace SasamiEngine::Render
         glDepthMask(GL_TRUE);
         if (depthWasEnabled) {
             glEnable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
         }
     }
 }

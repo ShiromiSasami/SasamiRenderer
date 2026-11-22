@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cmath>
 #include "Foundation/Math/Vector3.h"
+#include "Foundation/Math/ViewProjection.h"
 
 namespace SasamiEngine::Foundation
 {
@@ -376,18 +377,8 @@ namespace SasamiEngine::Foundation
             // Reversing the depth mapping keeps the fixed-point-like spacing of NDC z aligned
             // with the exponential spacing of float precision instead of opposing it, so the
             // available depth precision is spent where the shadow map actually needs it.
-            const float l = -orthoHalf;
-            const float r = orthoHalf;
-            const float b = -orthoHalf;
-            const float t = orthoHalf;
-            const float n = nearZ;
-            const float f = farZ;
-            const float proj[16] = {
-                2/(r-l), 0,       0,        0,
-                0,       2/(t-b), 0,        0,
-                0,       0,     -1/(f-n),   0,
-                -(r+l)/(r-l), -(t+b)/(t-b), f/(f-n), 1,
-            };
+            float proj[16];
+            BuildOrthoReverseZ(-orthoHalf, orthoHalf, -orthoHalf, orthoHalf, nearZ, farZ, proj);
 
             float wv[16];
             Mul4x4(world, view, wv);
@@ -422,48 +413,24 @@ namespace SasamiEngine::Foundation
                 referenceUp[2] = 1.0f;
             }
 
-            // NOTE: This computes right = fwd x up, which is the mirror image of the
-            // right = up x fwd used by DirectXMath's XMMatrixLookToLH (LH convention).
-            // It is intentionally left as-is: the shadow map render pass and the shader-side
-            // world-to-light-space projection both consume this same VP matrix, so the mirrored
-            // basis is self-consistent, and the shadow PSO sets D3D12_CULL_MODE_NONE
-            // (see RenderPipelineStateCache.cpp), so the resulting winding-order flip is never
-            // culled. Do NOT "fix" this ordering. If back-face culling is ever enabled for
-            // shadow rendering, this basis must be swapped to the LH convention first.
+            // Left-handed basis like XMMatrixLookToLH: right = up x fwd, up = fwd x right, so the
+            // shadow map keeps the camera's winding (clockwise = front) and cull modes mean the same
+            // thing in every pass. (Until 2026-11-01 this was mirrored, right = fwd x up, which only
+            // worked because every shadow PSO drew both faces.)
             float right[3] = {};
-            Cross(fwd, referenceUp, right);
+            Cross(referenceUp, fwd, right);
             Normalize(right);
 
             float up[3] = {};
-            Cross(right, fwd, up);
+            Cross(fwd, right, up);
             Normalize(up);
 
-            // Combined view matrix (rotation + position, row-major row-vector convention).
-            // worldPos * view = lightSpacePos
-            const float tx = -(right[0]*pos[0] + right[1]*pos[1] + right[2]*pos[2]);
-            const float ty = -(up[0]   *pos[0] + up[1]   *pos[1] + up[2]   *pos[2]);
-            const float tz = -(fwd[0]  *pos[0] + fwd[1]  *pos[1] + fwd[2]  *pos[2]);
-
-            const float view[16] = {
-                right[0], up[0], fwd[0], 0.0f,
-                right[1], up[1], fwd[1], 0.0f,
-                right[2], up[2], fwd[2], 0.0f,
-                tx,       ty,    tz,     1.0f,
-            };
-
-            // Perspective projection (LH, reversed depth: near maps to 1, far maps to 0,
-            // square frustum, row-major). Reversing the depth mapping keeps the hyperbolic
-            // 1/z falloff of NDC depth aligned with the exponential spacing of float
-            // precision instead of opposing it, spending the extra precision at the far plane.
+            float view[16];
+            BuildLookToView(pos, right, up, fwd, view);
+            // Square frustum covering the outer cone.
             const float invTan = (halfAngle > 0.0f) ? (1.0f / std::tan(halfAngle)) : 1.0f;
-            const float n = nearZ, f = farZ;
-            const float proj[16] = {
-                invTan, 0.0f,   0.0f,         0.0f,
-                0.0f,   invTan, 0.0f,         0.0f,
-                0.0f,   0.0f,   n / (n - f),  1.0f,
-                0.0f,   0.0f,   f*n / (f - n), 0.0f,
-            };
-
+            float proj[16];
+            BuildPerspectiveReverseZ(invTan, invTan, nearZ, farZ, proj);
             Mul4x4(view, proj, outVP);
         }
 
@@ -504,44 +471,18 @@ namespace SasamiEngine::Foundation
             const float* fwd = kFaceForward[face];
             const float* up = kFaceUp[face];
 
-            // NOTE: right = fwd x up here, using the fixed kFaceUp table above, which is the
-            // mirror of the right = up x fwd used by DirectXMath's XMMatrixLookToLH (LH
-            // convention). This is intentional, not a bug: the cube shadow map is rendered and
-            // sampled with this exact VP matrix, so the mirrored basis is self-consistent, and
-            // the shadow PSO uses D3D12_CULL_MODE_NONE (see RenderPipelineStateCache.cpp), so the
-            // per-face winding-order flip is never culled. Do NOT reorder this Cross() call. If
-            // back-face culling is ever enabled for point-light shadow rendering, this basis must
-            // be converted to the LH convention first.
+            // Left-handed basis (right = up x fwd), the same as the spot light above. The faces are
+            // rendered and sampled through these VP matrices (u_pointLightVP), not as a TextureCube,
+            // so the face images need not follow the D3D cube-map texel orientation.
             float right[3] = {};
-            Cross(fwd, up, right);
+            Cross(up, fwd, right);
             Normalize(right);
 
-            // Combined view matrix (rotation + position, row-major row-vector convention).
-            // worldPos * view = lightSpacePos
-            const float tx = -(right[0]*pos[0] + right[1]*pos[1] + right[2]*pos[2]);
-            const float ty = -(up[0]   *pos[0] + up[1]   *pos[1] + up[2]   *pos[2]);
-            const float tz = -(fwd[0]  *pos[0] + fwd[1]  *pos[1] + fwd[2]  *pos[2]);
-
-            const float view[16] = {
-                right[0], up[0], fwd[0], 0.0f,
-                right[1], up[1], fwd[1], 0.0f,
-                right[2], up[2], fwd[2], 0.0f,
-                tx,       ty,    tz,     1.0f,
-            };
-
-            // Perspective projection (LH, reversed depth: near maps to 1, far maps to 0,
-            // square 90-degree frustum, row-major). Reversing the depth mapping keeps the
-            // hyperbolic 1/z falloff of NDC depth aligned with the exponential spacing of
-            // float precision instead of opposing it, spending the extra precision at the far plane.
-            const float invTan = 1.0f; // tan(45 deg) == 1, i.e. 90 degree FOV to cover one cube face.
-            const float n = nearZ, f = farZ;
-            const float proj[16] = {
-                invTan, 0.0f,   0.0f,         0.0f,
-                0.0f,   invTan, 0.0f,         0.0f,
-                0.0f,   0.0f,   n / (n - f),  1.0f,
-                0.0f,   0.0f,   f*n / (f - n), 0.0f,
-            };
-
+            float view[16];
+            BuildLookToView(pos, right, up, fwd, view);
+            // 90-degree square frustum (tan 45 = 1) covers one cube face.
+            float proj[16];
+            BuildPerspectiveReverseZ(1.0f, 1.0f, nearZ, farZ, proj);
             Mul4x4(view, proj, outVP);
         }
 

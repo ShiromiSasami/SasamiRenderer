@@ -160,6 +160,11 @@ namespace SasamiEngine::Render
             ? m_ssaoGenerator.Srv()
             : m_meshOcclusionDummySrv.Get();
         m_context->PSSetShaderResources(4, 1, &runtimeAoSrv);
+        // Contact shadow mask (CS-2a); the white dummy reads 1.0 when there is none.
+        ID3D11ShaderResourceView* contactShadowSrv = m_contactShadowReadyThisFrame
+            ? m_contactShadowGenerator.Srv()
+            : m_meshOcclusionDummySrv.Get();
+        m_context->PSSetShaderResources(5, 1, &contactShadowSrv);
 
         for (uint32_t i = 0; i < desc.skinnedDrawCount; ++i) {
             const RhiBackendSkinnedMeshDrawDesc& draw = desc.skinnedDraws[i];
@@ -208,6 +213,8 @@ namespace SasamiEngine::Render
             // in front of. DX12 reaches the same place from the other direction: its runtimeAo
             // lives in the deferred lighting pass, which only ever shades opaque geometry.
             constants.featureFlags[2] = (m_ssaoReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
+            // The mask is built from opaque depth only, so blended surfaces do not read it.
+            constants.exposureParams[1] = (m_contactShadowReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
             constants.featureFlags[3] = desc.enableShadow ? 1.0f : 0.0f;
             std::memcpy(constants.lightViewProjection,
                         desc.lightViewProjection,
@@ -305,6 +312,7 @@ namespace SasamiEngine::Render
         // Slot 4 (runtime AO) holds a render target the SSAO pass writes again next frame, so it
         // must not still be readable here -- the same reason slot 1 is released above.
         m_context->PSSetShaderResources(4, 1, &nullSrv);
+        m_context->PSSetShaderResources(5, 1, &nullSrv);
 
         return true;
     }

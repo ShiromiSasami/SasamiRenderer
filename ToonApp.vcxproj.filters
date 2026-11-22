@@ -14,9 +14,15 @@
     <ClInclude Include="Samples\ToonApp\ToonApp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Samples\ToonApp\ToonCharacter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Samples\ToonApp\ToonApp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\ToonApp\ToonCharacter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

@@ -246,7 +246,7 @@ namespace SasamiEngine::Sample::PBR
             // Read the light here rather than capturing the window callback's local: the overlay
             // runs independently of that callback and must not depend on it having executed.
             const auto light = app.GetDirectionalLight();
-            const auto& proxy = app.GetMainCameraProxy();
+            const auto& proxy = app.GetViewCameraProxy();
             const float* vp = proxy.viewProjection;
             const float sw = static_cast<float>(app.GetWidth());
             const float sh = static_cast<float>(app.GetHeight());
@@ -334,14 +334,11 @@ namespace SasamiEngine::Sample::PBR
             }
         });
 
-        ImGuiCoordinator::Instance().RegisterWindow("PBR Controls", [this, &app]() {
-            if (!ImGui::BeginTabBar("PBRControlTabs")) {
-                return;
-            }
-
-            const auto& features = app.GetFeatureSupport();
-
-            if (UI::Tab cameraTab{"Camera"}) {
+        // One tab per registry entry (UIPanelRegistry), like FluidApp's "Fluid" window, so the
+        // editor's Window menu lists the panel under "PBR" and the default layout docks it next to
+        // Details. The tab bar is the registry's, not this file's.
+        ImGuiCoordinator& ui = ImGuiCoordinator::Instance();
+        ui.RegisterTab("PBR Controls", "PBR", "Camera", [this, &app]() {
             if (!m_camera) {
                 UI::TextDisabled("Camera object is not available.");
             } else {
@@ -366,7 +363,7 @@ namespace SasamiEngine::Sample::PBR
                         transform.position.y,
                         transform.position.z);
 
-            const auto& proxy = app.GetMainCameraProxy();
+            const auto& proxy = app.GetViewCameraProxy();
             UI::Text("Proxy Pos: (%.3f, %.3f, %.3f)",
                         proxy.cameraPosition[0],
                         proxy.cameraPosition[1],
@@ -390,25 +387,26 @@ namespace SasamiEngine::Sample::PBR
                         proxy.cameraUp[1],
                         proxy.cameraUp[2]);
             }
-            }
+        });
 
-            if (UI::Tab lightingTab{"Lighting"}) {
-                DrawLightingTab(app);
-            }
+        ui.RegisterTab("PBR Controls", "PBR", "Lighting", [this, &app]() {
+            DrawLightingTab(app);
+        });
 
-            if (UI::Tab renderingTab{"Rendering"}) {
-                DrawRenderingTab(app);
-            }
+        ui.RegisterTab("PBR Controls", "PBR", "Rendering", [this, &app]() {
+            DrawRenderingTab(app);
+        });
 
-            if (UI::Tab commonTab{"Common"}) {
+        ui.RegisterTab("PBR Controls", "PBR", "Common", [this, &app]() {
             if (app.GetDeltaTime() > 0.0f) {
                 UI::Text("FPS: %.1f", 1.0f / app.GetDeltaTime());
             } else {
                 UI::Text("FPS: --");
             }
-            }
+        });
 
-            if (UI::Tab giTab{"GI"}) {
+        ui.RegisterTab("PBR Controls", "PBR", "GI", [this, &app]() {
+            const auto& features = app.GetFeatureSupport();
             UI::Gate gate{features.IsSupported(RenderFeature::GlobalIllumination),
                           features.UnsupportedReason(RenderFeature::GlobalIllumination)};
             auto& renderer = app.GetRenderer();
@@ -498,9 +496,10 @@ namespace SasamiEngine::Sample::PBR
                 // The budget can coarsen the request; show what actually took effect.
                 s_targetSpacing = applied;
             }
-            }
+        });
 
-            if (UI::Tab particleTab{"Particle"}) {
+        ui.RegisterTab("PBR Controls", "PBR", "Particle", [this, &app]() {
+            const auto& features = app.GetFeatureSupport();
             UI::Gate gate{features.IsSupported(RenderFeature::Particles),
                           features.UnsupportedReason(RenderFeature::Particles)};
             UI::Text("Particles (V1)");
@@ -514,9 +513,9 @@ namespace SasamiEngine::Sample::PBR
                 float drag = app.GetParticleDrag();
                 if (UI::Volume("Drag", &drag, 0.0f, 2.0f)) app.SetParticleDrag(drag);
             }
-            }
+        });
 
-            if (UI::Tab primitivesTab{"Primitives"}) {
+        ui.RegisterTab("PBR Controls", "PBR", "Primitives", [this, &app]() {
             UI::TextDisabled("External model assets are not required for this scene.");
 
             bool changed = false;
@@ -548,9 +547,6 @@ namespace SasamiEngine::Sample::PBR
                 }
                 app.InvalidateRenderObjects();
             }
-            }
-
-            ImGui::EndTabBar();
         });
     }
 }

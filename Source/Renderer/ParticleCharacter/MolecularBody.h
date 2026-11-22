@@ -10,6 +10,7 @@ namespace SasamiEngine::Render::ParticleCharacter
         Scatter,  // released particles fly out along their surface normal, with gravity
         Swirl,    // released particles orbit the vertical axis through `centre` and rise
         Melt,     // released particles fall and pool on the floor
+        Wind,     // released particles relax to a sampled air velocity (Step's `wind`), with a little gravity
     };
 
     struct MolecularBodySettings
@@ -26,6 +27,8 @@ namespace SasamiEngine::Render::ParticleCharacter
         float drag = 0.6f;               // free-motion velocity decay rate (1/s): v *= exp(-drag dt)
         float floorY = 0.0f;             // particles never go below it (Melt pools here)
         float restitution = 0.2f;        // normal velocity kept on a floor hit
+        float windResponse = 2.5f;       // Wind: 1 / drag time (1/s) of the relaxation toward the air velocity
+        float windGravityScale = 0.15f;  // Wind: share of `gravity` that still pulls (light flakes)
         float centre[3] = { 0.0f, 0.0f, 0.0f };
     };
 
@@ -49,8 +52,9 @@ namespace SasamiEngine::Render::ParticleCharacter
         float BondGoal() const { return m_bondGoal; }
 
         // targets / normals: Count() * 3 floats of the current pose. parallel = ParallelFor over chunks.
+        // wind: Count() * 3 air velocities at the particles, read only in Wind mode (null = still air).
         void Step(const float* targets, const float* normals, float dt, const MolecularBodySettings& settings,
-                  bool parallel);
+                  bool parallel, const float* wind = nullptr);
 
         const std::vector<float>& Positions() const { return m_position; }   // Count() * 3
         const std::vector<float>& Velocities() const { return m_velocity; }  // Count() * 3
@@ -59,13 +63,20 @@ namespace SasamiEngine::Render::ParticleCharacter
         const std::vector<float>& DelayHashes() const { return m_delayHash; } // Count(), fixed at Reset
         const std::vector<uint8_t>& Released() const { return m_released; }  // Count()
         float SinceGoalChange() const { return m_sinceGoalChange; }
+        // What Step does to the goal clock, for a body whose particles are stepped elsewhere (GPU, stage 2b-2).
+        void AdvanceGoalClock(float dt) { m_sinceGoalChange += dt; }
 
         // Distance of the farthest particle from its target.
         float MaxTargetDistance(const float* targets) const;
 
+        // Position-based pull toward `goals` (Count() * 3, e.g. ShapeMatchingClusters goals), scaled by
+        // each particle's free share (1 - bond): d = (g - x) * stiffness * (1 - b); x += d; v += d / dt
+        // (Mueller et al. 2005 eq. 3, as a velocity change). Bonded particles stay with their spring.
+        void PullTowardGoals(const float* goals, float stiffness, float dt);
+
     private:
-        void StepRange(uint32_t begin, uint32_t end, const float* targets, const float* normals, float dt,
-                       const MolecularBodySettings& settings, uint32_t* floorHits);
+        void StepRange(uint32_t begin, uint32_t end, const float* targets, const float* normals, const float* wind,
+                       float dt, const MolecularBodySettings& settings, uint32_t* floorHits);
 
         uint32_t m_count = 0;
         std::vector<float> m_position;

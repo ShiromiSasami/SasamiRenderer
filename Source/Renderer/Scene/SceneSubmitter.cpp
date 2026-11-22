@@ -359,6 +359,17 @@ namespace SasamiEngine::Render
         batch.open = false;
     }
 
+    void SceneSubmitter::SetBuildOutlineNormals(bool enabled)
+    {
+        if (m_buildOutlineNormals == enabled) {
+            return;
+        }
+        m_buildOutlineNormals = enabled;
+        if (enabled && m_meshBuffer && m_device && !m_meshes.empty() && !m_meshBuffer->Items().empty()) {
+            m_meshBuffer->UploadOutlineNormals(*m_device, m_meshes);
+        }
+    }
+
     void SceneSubmitter::SubmitRenderProxies(std::vector<RenderProxy>&& proxies)
     {
         if (!m_device || proxies.empty()) {
@@ -516,6 +527,7 @@ namespace SasamiEngine::Render
             rayTracingMaterial.albedoTexture           = proxy.albedoTexture;
             rayTracingMaterial.occlusionTexture         = proxy.occlusionTexture;
             rayTracingMaterial.material                 = proxy.material;
+            rayTracingMaterial.usesMetallicRoughnessTexture = proxy.usesMetallicRoughnessTexture;
             rayTracingMaterial.albedoDescriptorIndex    = resolvedAlbedoTexture
                 ? static_cast<int32_t>(m_srvIndexFn(resolvedAlbedoTexture->srv)) : -1;
             rayTracingMaterial.occlusionDescriptorIndex = item.occlusionTexture
@@ -545,6 +557,9 @@ namespace SasamiEngine::Render
         FlushTextureUploadBatch(textureUploadBatch);
 
         m_meshBuffer->Upload(*m_device, m_meshes, m_deferredUploadSink ? &m_deferredUploadSink : nullptr);
+        if (m_buildOutlineNormals) {
+            m_meshBuffer->UploadOutlineNormals(*m_device, m_meshes);
+        }
 
         // Fence-deferred retirement lets small submits overlap with rendering, but a
         // bulk submit (a full scene streaming in) queues far more copy work than the

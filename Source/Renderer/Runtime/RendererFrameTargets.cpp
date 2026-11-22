@@ -5,7 +5,7 @@
 // reserves and publishes resources but records no commands, which is why it is separate
 // from RendererFrameGraph.cpp. m_renderGraph.Clear() stays with the caller because Render()
 // owns the graph's per-frame lifecycle.
-#include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Runtime/RendererPasses.h"
 
 #include <cstdint>
 
@@ -35,6 +35,15 @@ namespace SasamiEngine::Render
 
     bool Renderer::EnsureAndImportFrameTargets(UINT backIndex)
     {
+        if (m_ssaoTemporalRenderPass) {
+            m_ssaoTemporalRenderPass->SetActive(false);   // re-enabled below once its targets are imported
+        }
+        SetContactShadowMaskActive(false);
+        TickVolumetricCloudNoise();
+        if (m_toonEdgeRenderPass) {
+            m_toonEdgeRenderPass->SetActive(m_settings.renderPathMode == RenderPathMode::Raster &&
+                m_lightSystem.GetToonEdgeSettings().mode != LightSystem::ToonOutlineMode::Hull);
+        }
         const auto* backBuffer = m_renderTargetPool.GetBackBufferResource(backIndex);
         if (!backBuffer || !m_renderTargetPool.GetDepth().IsValid() || !m_renderTargetPool.GetDepthDsv().ptr) {
             return false;
@@ -52,6 +61,10 @@ namespace SasamiEngine::Render
             return false;
         }
         if (!m_renderTargetPool.EnsureTransparentOit(*m_device, sceneColorW, sceneColorH)) {
+            return false;
+        }
+        if (IsFoamThicknessCompositeEnabled() &&
+            !m_renderTargetPool.EnsureFoamThickness(*m_device, sceneColorW, sceneColorH)) {
             return false;
         }
         // This predicate decides whether to *allocate* the SSR render targets, whereas the
@@ -159,6 +172,20 @@ namespace SasamiEngine::Render
         transparentBackfaceDistanceDesc.clearColorOnFirstUse = true;
         m_renderGraph.ImportExternalResource("TransparentBackfaceDistance", transparentBackfaceDistanceDesc);
 
+        if (m_renderTargetPool.GetFoamThicknessTexture().IsValid()) {
+            ExternalRenderGraphResourceDesc foamThicknessDesc{};
+            foamThicknessDesc.resource = m_renderTargetPool.GetFoamThicknessTexture().Get();
+            foamThicknessDesc.initialState = kImportedShaderReadState;
+            foamThicknessDesc.finalState = kImportedShaderReadState;
+            foamThicknessDesc.transitionToFinalState = true;
+            foamThicknessDesc.rtv = m_renderTargetPool.GetFoamThicknessRtv();
+            foamThicknessDesc.hasRtv = true;
+            foamThicknessDesc.gpuSrv = m_renderTargetPool.GetFoamThicknessSrv();
+            foamThicknessDesc.hasSrv = true;
+            foamThicknessDesc.clearColorOnFirstUse = true;
+            m_renderGraph.ImportExternalResource("FoamThickness", foamThicknessDesc);
+        }
+
         ExternalRenderGraphResourceDesc transparentOitAccumDesc{};
         transparentOitAccumDesc.resource = m_renderTargetPool.GetTransparentOitAccumTexture().Get();
         transparentOitAccumDesc.initialState = kImportedShaderReadState;
@@ -219,6 +246,65 @@ namespace SasamiEngine::Render
             }
             if (m_renderTargetPool.GetSSAOBlurTexture().IsValid()) {
                 importGBuffer("SSAOBlur", m_renderTargetPool.GetSSAOBlurTexture(), m_renderTargetPool.GetSSAOBlurRtv(), m_renderTargetPool.GetSSAOBlurSrv());
+            }
+
+            // SSAO temporal accumulation: the two history targets swap roles every frame. Neither is cleared:
+            // the history must survive, and the pass writes every pixel of the other.
+            m_ssaoTemporalActiveThisFrame = false;
+            if (m_ssaoStability.temporal && HasRenderPass("SSAOTemporal") &&
+                m_renderTargetPool.GetSSAOBlurTexture().IsValid() &&
+                GetEffectiveAmbientOcclusionMode() != RendererEnums::AmbientOcclusionMode::MaterialOnly &&
+                GetEffectiveAmbientOcclusionMode() != RendererEnums::AmbientOcclusionMode::RayTracedAOOnly &&
+                m_settings.runtimeAoMethod != RendererEnums::RuntimeAmbientOcclusionMethod::RayTraced) {
+                const bool hadTargets = m_renderTargetPool.HasSSAOTemporal();
+                if (m_renderTargetPool.EnsureSSAOTemporal(*m_device, m_renderTargetPool.GetSSAOWidth(),
+                                                          m_renderTargetPool.GetSSAOHeight())) {
+                    if (!hadTargets) {
+                        m_ssaoTemporalHistoryValid = false;
+                    }
+                    m_ssaoTemporalWriteIndex ^= 1u;
+                    const auto importTemporal = [&](const char* name, uint32_t index) {
+                        ExternalRenderGraphResourceDesc d{};
+                        d.resource = m_renderTargetPool.GetSSAOTemporalTexture(index).Get();
+                        d.initialState = kImportedShaderReadState;
+                        d.finalState = kImportedShaderReadState;
+                        d.transitionToFinalState = true;
+                        d.rtv = m_renderTargetPool.GetSSAOTemporalRtv(index);
+                        d.hasRtv = true;
+                        d.gpuSrv = m_renderTargetPool.GetSSAOTemporalSrv(index);
+                        d.hasSrv = true;
+                        m_renderGraph.ImportExternalResource(name, d);
+                    };
+                    importTemporal("SSAOTemporal", m_ssaoTemporalWriteIndex);
+                    importTemporal("SSAOTemporalHistory", m_ssaoTemporalWriteIndex ^ 1u);
+                    m_ssaoTemporalActiveThisFrame = true;
+                }
+            } else {
+                m_ssaoTemporalHistoryValid = false;
+            }
+            if (m_ssaoTemporalRenderPass) {
+                m_ssaoTemporalRenderPass->SetActive(m_ssaoTemporalActiveThisFrame);
+            }
+
+            // Contact shadow mask + blur. Not cleared: the mask pass writes every pixel.
+            if (m_contactShadowBlurEnabled && m_settings.renderPathMode == RenderPathMode::Raster &&
+                HasRenderPass("ContactShadowMask") &&
+                m_renderTargetPool.EnsureContactShadow(*m_device, sceneColorW, sceneColorH)) {
+                static constexpr const char* names[RenderTargetPool::CONTACT_SHADOW_TARGET_COUNT] = {
+                    "ContactShadowRaw", "ContactShadowBlurTemp", "ContactShadow" };
+                for (uint32_t i = 0; i < RenderTargetPool::CONTACT_SHADOW_TARGET_COUNT; ++i) {
+                    ExternalRenderGraphResourceDesc d{};
+                    d.resource = m_renderTargetPool.GetContactShadowTexture(i).Get();
+                    d.initialState = kImportedShaderReadState;
+                    d.finalState = kImportedShaderReadState;
+                    d.transitionToFinalState = true;
+                    d.rtv = m_renderTargetPool.GetContactShadowRtv(i);
+                    d.hasRtv = true;
+                    d.gpuSrv = m_renderTargetPool.GetContactShadowSrv(i);
+                    d.hasSrv = true;
+                    m_renderGraph.ImportExternalResource(names[i], d);
+                }
+                SetContactShadowMaskActive(true);
             }
         }
 

@@ -94,7 +94,7 @@ Vulkan だけは専用のレンダーパスが要る。`VulkanGraphicsDevice` �
 今は `LoadScene` がデフォルトカメラを作り、`ImGuiCoordinator::NewFrame` は前フレームが閉じられていなければ `ImGui::EndFrame()` で閉じる。
 ImGui のエラー回復ツールチップは切り、エラーは `[ImGui] error in window ...` として先頭32件だけ DebugLog に出す。
 ImGui は upstream の docking ブランチ（1.92.0 WIP, 19198）を使う（2026-10-23）。`ImGuiCoordinator` は docking を有効にし、毎フレーム中央が素通しの DockSpace をビューポート全体に張る（マルチビューポートは無効）。
-エディタ UI（`Source/AppFramework/Editor/`、全アプリ共通）: Ctrl+E で UE 風のレイアウト（右上 WorldObjects（ライト／モデル／カメラの一覧）、右下 Details（モデルの位置・回転（度）・拡大、ライトの色・強さ・範囲・向き、カメラの値）、下段 Content Browser、中央がビューポート）を開く。各アプリのパネル（FluidApp の Fluid など）は Details の隣のタブに連結される。Window > Reset Layout（`editor layout reset`）で既定配置に戻せる。既定は非表示。表示中はビューポートの左クリックでモデル（包含箱で判定）や点・スポットライトを選択でき、選択物は橙の枠で示す。表示中は画面上端にメニューバーが出て、Window メニューから WorldObjects・Details と各アプリのパネル（FluidApp の Fluid など）を開閉でき、View メニューで Lit / Unlit（ベースカラーのみ）/ Wireframe（ライティング結果に静的メッシュのエッジを重ねる、DX12 のみ）を切り替えられる。Window > Content Browser は `Assets/` 以下のモデル（.obj/.gltf/.glb/.fbx）をフォルダ木で表示し、ダブルクリックでカメラ前方 3 m に静的モデルとして追加する（同期ロード）。ビューポート上端中央の Play で編集中のシーン（モデルの行列、ライト、カメラ、平行光源）を保存し、Stop で元に戻す。Play 中は編集パネルが無効になる（Play 中に追加したモデルや粒子などは戻らない）。アプリ側は `ImGuiCoordinator::RegisterTab(ウィンドウ名, カテゴリ, タブ名, 描画関数)` の1行でタブを追加できる。選択中のモデルとライトにはギズモ（ImGuizmo）が出て、ドラッグで移動・回転・拡大できる。上端ツールバーの T/R/S と Local/World（または Space キー）で切り替える。モデルの削除、シーン保存、Undo はまだ無い（TODO.md「ゲームエンジン風ウィンドウ」段4〜5）。
+エディタ UI（`Source/AppFramework/Editor/`、全アプリ共通）: Ctrl+E で UE 風のレイアウト（右上 WorldObjects（ライト／モデル／カメラの一覧）、右下 Details（モデルの位置・回転（度）・拡大、ライトの色・強さ・範囲・向き、カメラの値）、下段 Content Browser、中央がビューポート）を開く。各アプリのパネル（FluidApp の Fluid など）は Details の隣のタブに連結される。Window > Reset Layout（`editor layout reset`）で既定配置に戻せる。全アプリでエディタを表示した状態で起動し、最後に表示していたか（Ctrl+E / `editor on|off`）を imgui.ini に覚えて次回も同じ状態で起動する。PBRApp の PBR Controls（Camera / Lighting / Rendering / Common / GI / Particle / Primitives）も Details の隣のタブに入る。以前のレイアウトでパネルが浮いていても、起動時に Details の隣へ連結する。表示中はビューポートの左クリックでモデル（包含箱で判定）や点・スポットライトを選択でき、選択物は橙の枠で示す。表示中は画面上端にメニューバーが出て、Window メニューから WorldObjects・Details と各アプリのパネル（FluidApp の Fluid など）を開閉でき、View メニューで Lit / Unlit（ベースカラーのみ）/ Wireframe（ライティング結果に静的メッシュのエッジを重ねる、DX12 のみ）を切り替えられる。Window > Content Browser は `Assets/` 以下のモデル（.obj/.gltf/.glb/.fbx）をフォルダ木で表示し、ダブルクリックでカメラ前方 3 m に静的モデルとして追加する（同期ロード）。ビューポート上端中央の Play で編集中のシーン（モデルの行列、ライト、カメラ、平行光源）を保存し、Stop で元に戻す。Play 中は編集パネルが無効になる（Play 中に追加したモデルや粒子などは戻らない）。アプリ側は `ImGuiCoordinator::RegisterTab(ウィンドウ名, カテゴリ, タブ名, 描画関数)` の1行でタブを追加できる。選択中のモデルとライトにはギズモ（ImGuizmo）が出て、ドラッグで移動・回転・拡大できる。上端ツールバーの T/R/S と Local/World（または Space キー）で切り替える。ギズモや Details での変更は Ctrl+Z / Ctrl+Y（メニューの Edit、`editor undo|redo`）で戻せる／やり直せる（位置・回転・拡大、ライトとカメラの値、平行光源。Play 中は無効）。モデルの削除、シーン保存、追加・削除の Undo はまだ無い。エディタ表示中（Play していない間）は、ゲームのカメラとは別のエディタ専用カメラ（Scene ビュー）で描画し、WASD とマウスもそのカメラを動かす。ゲームのカメラは動かないので、Play はゲームのカメラの位置からそのまま始まる（`editor playstate` / `camera.get` の view=scene|game で確認できる）。エディタ表示中は、ドック中央の空き領域のサイズで描画してそこに表示する（DX12 のみ）。このときスクリーンショットと `debug.record` はビューの中身だけを撮り、UI を含むウィンドウ全体は `debug.dumptarget window <png>` で撮れる。ビュー左上の Scene | Game で表示するカメラを切り替え（`editor tab scene|game`。Edit に入ると Scene、Play で Game）、Both にチェックすると Scene を左・Game を右に同じ大きさで並べる（`editor split on|off`。2 つのビューを 1 フレームおきに交互に描くので、それぞれ実質半分のフレームレートになり、時間方向のエフェクト（シーン色履歴・SSAO temporal）は効かない）。ツールバーの Full にチェックして Play すると、パネルを消してウィンドウ全体でゲームを再生する（`editor play full|view`）。
 非 D3D12 ではバックエンドのフレーム内部から描画データを取りに来るため、
 `Renderer::Render` を呼ぶ前に描画データが確定している必要がある。
 
@@ -119,6 +119,42 @@ Vulkan だけは実装が一段深い（`Source/Renderer/Backends/Vulkan/VulkanG
 
 非 DX12 のウィンドウは GDI ベースのキャプチャ（PrintWindow / BitBlt）では内容が読めないことがあるため、
 **検証にはこのアプリ内蔵のスクリーンショットを使うのが確実**。
+
+## 座標系と行列の規約（全バックエンド共通）
+
+CPU 側の行列は 1 種類の規約だけで作り、API ごとの違いはパイプライン側で吸収する。
+
+- 行ベクトル・行優先の `float[16]`。`p' = p * M`、合成は `World * View * Proj`、平行移動は `m[12..14]`。
+- 左手系。+X が右、+Y が上、+Z が前方。
+- Reverse-Z。near で深度 1、far で 0。深度比較は GreaterEqual、クリア値は 0。
+
+ビュー行列と射影行列は `Source/Foundation/Math/ViewProjection.h` だけで作る。
+
+| 関数 | 内容 |
+|---|---|
+| `BuildLookToView` | ビュー行列 |
+| `BuildPerspectiveReverseZ[Fov]` | 透視投影 |
+| `BuildOrthoReverseZ` | 平行投影 |
+
+`math.viewproj selftest` で、置き換え前の手書きの式とビット一致することを確かめられる。
+
+| API | 吸収のしかた |
+|---|---|
+| DX12 / DX11 | HLSL で `row_major` を宣言し、`mul(v, M)` で掛ける |
+| Vulkan | 同じ HLSL を DXC で SPIR-V にする。Y はビューポートの高さを負にして反転する |
+| OpenGL | 同じバイト列を転置せずに送る。列優先として読むと転置になるので、GLSL の `M * v` が HLSL の `mul(v, M)` と一致する。深度は `glClipControl(LOWER_LEFT, ZERO_TO_ONE)` で 0〜1 にする |
+
+### 表裏とカリング
+
+- 表面は画面上で時計回り（D3D の既定、`FrontCounterClockwise = FALSE`）。スポットライトと点光源のキューブ面の影も、2026-11-01 から同じ左手系の基底（`right = up × fwd`）で作っている。
+- 不透明の GBuffer と影の PSO は、既定でカリング無し（両面描画）。裏面は GBuffer の PS が `SV_IsFrontFace` を見て法線を反転する。
+- `render.cull [gbuffer=none|back|front|material] [shadow=...]` で、DX12 の頂点パスの GBuffer（静的・スキン）と、影の深度 PSO（CSM、スポット / 点光源、スキン）のカリングを切り替えられる。既定は none。
+  - `material`: 片面マテリアルだけを背面カリングする。`doubleSided` とアルファマスクのマテリアルは両面のまま。
+  - メッシュシェーダー経路: GBuffer の PSO が切り替わる。back / material ではさらに、クラスタ単位の法線コーンで裏向きのクラスタを AS / 選択 CS で捨てる。
+- 切り替えの対象外: アルファマスクの影、テッセレーション。トゥーンのアウトラインと透明物体の裏面距離は Front 固定。
+- OpenGL の RHI パイプラインはカリング設定を反映する（ネイティブ経路は両面のまま）。
+- `render.prepass 0|1`: 深度だけを書くプリパスの後、GBuffer を Equal テスト・深度書き込み無しで描く（DX12 頂点パス）。Bistro では頂点処理が 2 倍になり、かえって遅くなった（GBuffer 12.5→19.1 ms）。
+- FBX のアルファ抜き: BaseColor の DDS のアルファに 0.5 未満の画素があれば、マテリアルを MASK（しきい値 0.5）にする。Bistro の葉が黒い板ごと描かれる問題への対策。
 
 ## ネイティブ経路の不透明／透明パス
 
@@ -273,6 +309,17 @@ Duty: WWII"。Filament の `computeMicroShadowing` と同じ式）をシャド�
 ディレクショナルライトしか運んでいないため適用先が無い。どちらもライティングモデルを足す側の
 作業で、遮蔽項の移植としては完了している。
 
+**SSAO の安定化オプション**（2026-10-30、DX12 のみ）。PBR Controls の SSAO Quality の下、またはコマンド
+`render.ssao [noise= blur= blurtol= minpx= temporal= alpha= ttol= clamp=] | old | stable` で切り替える。
+
+- ノイズ: 白色ハッシュ（旧）／4x4 タイル／IGN
+- ブラー: NDC 深度 5x5（旧）／線形深度 5x5／線形 4x4 box
+- 最小ピクセル半径
+- 時間方向の蓄積（`SSAOTemporal` パス: 再投影＋距離棄却＋3x3 クランプ）
+
+既定値は旧 SSAO と同じ動作になる。PBRApp.settings.ini の既定は `runtimeAoMethod = 1`（SWRT の RTAO）なので、
+効かせるには Runtime AO Method を SSAO に切り替える。設定は ini に保存されない。
+
 **DX11 の実行時 AO（runtimeAo / SSAO）は DX12 と同じシェーダで動く**（2026-10-05）。
 ネイティブ経路はフォワードなので DX12 の SSAO パスが読む GBuffer（`SceneDepth` / `GBufferNormal`）が
 存在しない。そこで `Dx11DepthNormalPrepass` が**深度＋ワールド法線のプリパスを専用に描き**、
@@ -347,6 +394,11 @@ RTAO（`SWRT_AO_CS.hlsl`）は `pow(ao, intensity)` の指数。RTAO 側でも�
 
 どちらの構成でも `render.runtimeao 0`（aoMode=3）と `render.ao 0` はビット一致する —— AND 意味論が
 実際に効いていることの確認である。
+
+**レイトレース AO（SWRT AO）のカメラ移動時のちらつきを修正した**（2026-11-04、DX12）。SWRT AO が Lighting の
+後に実行され、毎フレーム前フレームの AO でライティングしていたのが原因。`SwrtAmbientOcclusionRenderPass` で Lighting の
+直前に移し、`SwrtAoDenoiser`（再投影つき時間蓄積＋エッジ保持 a-trous 2 回）を追加した。`render.runtimeao.denoise 0|1`
+（既定 1）で A/B できる。
 
 **Vulkan の実行時 AO も同じ共有シェーダで動く**（2026-10-05）。構成は DX11 と同型で、
 `VulkanAmbientOcclusion`（`VulkanAmbientOcclusion.cpp` が資源と記録、`VulkanAmbientOcclusionPipelines.cpp`
@@ -535,7 +587,7 @@ ImGui 側も `IsItemDeactivatedAfterEdit()` はこれらで誤検知しうると
 | `Assets/` | サンプルモデル、テクスチャなど |
 | `Libraries/` | 外部依存。`Libraries/NRD/Shaders` はサードパーティ側の構成なので移動対象外 |
 | `Tools/` | DXC などの開発補助ツール |
-| `Samples/` | `PBRApp`、`RayMarchApp`、`FluidApp`、`WaveApp`、`PerfLabApp` などのサンプルアプリ |
+| `Samples/` | `PBRApp`、`RayMarchApp`、`FluidApp`、`WaveApp`、`PerfLabApp`、`CinemaApp` などのサンプルアプリ |
 | `Build/bin/` | 現行プロジェクトの実行ファイル・ライブラリ出力。コミット対象外 |
 | `Build/obj/` | 現行プロジェクトの中間生成物。コミット対象外 |
 | `x64/` | 旧 Visual Studio 出力が残る場合のディレクトリ。コミット対象外 |
@@ -600,7 +652,8 @@ Sample App (IApplication)
 | Reflections | SSR、SWRT reflection、temporal/A-Trous denoise、IBL fallback | DX12 feature path |
 | Ray tracing | CPU SAH BVH + GPU SWRT、legacy/ReSTIR 経路、DXR BLAS/TLAS/pipeline/SBT/dispatch | DX12。Vulkan は RHI RT primitives + opt-in smoke test まで |
 | GI | SWRT で更新する L2 SH irradiance probe grid、有限 bake、可視性近似、sidecar cache、debug probe spheres | DX12 feature path |
-| Environment | HDR/LDR skybox、IBL、procedural sky、volumetric cloud | DX12 feature path（native fallback は簡易機能） |
+| Reflection probe | 箱型反射プローブ最大8個（キューブ配列、小さい箱優先で合成、6フレームの静的ラスタキャプチャ、GGX プリフィルタ、ボックス投影、.scene 保存、`render.probe add`） | DX12 feature path (deferred) |
+| Environment | HDR/LDR skybox、IBL、procedural sky、volumetric cloud（Nubis 方式のノイズテクスチャ雲、`render.cloud texture|hash` で旧方式と A/B）、高さフォグ（`render.fog`） | DX12 feature path（native fallback は簡易機能） |
 | Simulation | GPU heightfield fluid surface、GPU billboard particle system | DX12 feature path |
 | Voxel occupancy | シーン不透明形状の 1bit 表面ボクセル化（CPU 参照 + GPU CS、ビット一致を self-test）、スライス/投影ビューア | GPU 版は DX12 のみ（CPU 参照は全環境） |
 | Runtime | Progressive Boot、Job System、非同期アセットロード、shader/mesh/GI cache、profiling、debug remote control | 共通基盤。GPU 機能は backend caps でゲート |
@@ -617,6 +670,17 @@ msbuild SasamiRenderer.vcxproj /p:Configuration=Release /p:Platform=x64
 ```
 
 `SasamiRenderer.vcxproj` はレンダラーの static library です。実行確認にはソリューションをビルドし、`PBRApp` などのサンプルをスタートアッププロジェクトに指定してください。バックエンド別構成は `Debug_Vulkan` / `Release_Vulkan`、`Debug_DX11` / `Release_DX11`、`Debug_OpenGL` / `Release_OpenGL` です。Vulkan 構成には `VULKAN_SDK` が必要です。出力は `Build/bin/<Platform>/<Debug|Release>/`（非 DX12 はその下の backend サブディレクトリ）に生成されます。
+
+1 つのアプリとそれが使う 2 つのライブラリだけを増分ビルドするには `Tools/Build/build-app.ps1` を使います（ログは `Build/tmp/build_<App>_<構成>.log`、かかった時間を表示）:
+
+```bat
+powershell -ExecutionPolicy Bypass -File Tools\Build\build-app.ps1 -App CinemaApp -Configuration Release
+powershell -ExecutionPolicy Bypass -File Tools\Build\build-app.ps1 -App PBRApp -Configuration Debug -Rebuild -CompileJobs 8
+```
+
+全プロジェクトは `SasamiBuild.props` で /MP（プロジェクト内の .cpp を並列コンパイル）が有効です。`/p:SasamiMpCount=N` で並列数を制限できます（0 = 全論理コア）。CinemaApp Release のクリーンビルドは 594 s から 132 s になりました（16 論理コア）。
+
+SasamiRenderer と AppFramework はプリコンパイル済みヘッダ `Source/SasamiPch.h`（Windows SDK・D3D12・STL のみ、`SasamiPch.targets` で強制 include）を使います。これで CinemaApp Release のクリーンビルドは 128 s から 67 s になりました。無効にするには `/p:SasamiPch=false`、または build-app.ps1 に `-NoPch` を付けます。
 
 必要環境は Windows 10/11 SDK、C++23 対応 MSVC、DXC です。D3D12 Debug Layer / GPU-based validation を使う場合は Windows の「Graphics Tools」もインストールしてください。
 
@@ -1070,6 +1134,11 @@ FBX/DDS 対応は Amazon Lumberyard Bistro（`Assets/Models/Bistro/`）を読み
 | `ToonApp` | トゥーン（セル）シェーディングのサンプル。全マテリアルが `ShadingModel::Toon` を選択し、量子化した N·L バンド・段階的スペキュラ・リムライトと inverted-hull 輪郭線で描画します。各パラメータは ImGui パネルから調整できます。 |
 | `WaveApp` | 波の表現用のサンプル（段1）。海と岸のシーンに、4つの Gerstner 波を重ねた CPU 格子の水面を描きます。波頭が折り返す所（水平ヤコビアン）と岸に白い泡を頂点カラーで載せ、毎フレーム頂点バッファへ直接書き込みます（メッシュシェーダ経路はオフ）。`wave.status` / `wave.set key=value` / `wave.selftest`。 `wave.flip on` で FLIP の水槽（造波板つき、`tall 1` で Tall Cell 圧力、CPU のみ）に切り替えます。 風（`wave.wind`、Wave タブの Wind 欄）は1つの突風つき風場で、風速・風向・吹送距離から JONSWAP のうねりを作り、突風でさざ波の強さを変え、砂浜の草を同じ風で曲げます（CPU のみ）。 |
 | `PerfLabApp` | 最適化の効果を測るサンプル（段2a まで）。各ケースを Baseline と Optimized の2通りで N 回走らせ（1フレーム1回）、cold（1回目）と warm の中央値・最小・最大、両者の出力一致を表と CSV（既定 `Build/PerfLab/<case>.csv`）に出します。ケースは memcpy（バイトループ対 `std::memcpy`）と meshcodec_bunny / meshcodec_sponza（meshoptimizer の頂点・インデックス圧縮。生バイトの memcpy 対 デコード、サイズは表の Disk 列）、vcache_bunny / vcache_sponza（頂点キャッシュ・オーバードロー・フェッチ順の並べ替え。ACMR などの指標は表の Extras 列と CSV の extras 列）です。`perf.case list` / `perf.case run <case> [repeat=N]` / `perf.case all` / `perf.case status` / `perf.case csv [dir]`。 |
+| `CinemaApp` | PV ムービー用のサンプル（段1）。海を背に座るキャラを横から撮る 1 カットの枠です。砂浜、WaveApp の Gerstner 海面（各波の周波数を尺 `T` の整数倍に量子化して、`T` 秒で完全にループさせる）、仮の座席の箱、横向きの固定カメラ、低い夕日、ブルームを置きます。`cinema.record <dir> [seconds=] [fps=]` は 1 ループ分泡を暖めてから、`seconds*fps` フレームを UI 非表示で PNG 連番に書き出します（ffmpeg でループ動画にする）。`cinema.status` / `cinema.pause 0\|1` / `cinema.shot`。空は大気の単散乱（Nishita 1993）で焼いた夕焼けの HDR 環境マップで、太陽光の色も同じ大気の透過率から決めます（`cinema.sky status \| regen [elev= mie= scale= disc=]`、段4d）。細かい波は FFT（Tessendorf 2001、尺でループ）で傾きを作り、水面のピクセル単位の法線に入れます（`cinema.ripple 0\|1\|status\|check`、段4c）。浅瀬の砂底には、そのさざ波で屈折した太陽光の集まり具合から出したコースティクスが入ります（`cinema.caustic 0\|1\|status\|check`、段4e）。カメラが水中に入ると、見通し距離に応じて色ごとに吸収され青緑にかすみます（`cinema.underwater 0\|1\|status [scatter= dist=]`、段4g-1）。水面を下から見上げると、臨界角の内側（スネルの窓）に屈折した空が、外側に全反射が見えます（`cinema.water under=0\|1`、段4g-2）。時刻を動かして朝→昼→夕方→夜→朝をループできます（`cinema.time on\|off\|play\|pause [hour= period=]`、既定 60 秒で 1 日）。太陽・月の光と露出が追従し、空は UE の SkyAtmosphere（Hillaire 2020）と同じ方式で毎フレーム GPU で計算します（透過率・多重散乱・空の見え方の表、太陽と月の 2 光源、円盤、時刻とともに回る星、環境光も同じ空から毎フレーム生成。`cinema.sky gpu 0\|1 \| stars=K`、段TD-2）。`gpu 0` で旧方式（CPU でバックグラウンド焼き直し、段TD-1）に戻せます。露出に使う空の明るさの平均も GPU の空から読み戻します（`cinema.sky mean gpu\|cpu`、段TD-3a）。星は大気の厚みに応じて瞬きます（低い星ほど強く、尺でループ。`cinema.sky twinkle=S`、段TD-3b）。星の配置と明るさ・色は実在の Yale Bright Star Catalogue（BSC5、`Assets/Stars/`）から取ります（`cinema.sky catalog 0\|1`、段TD-3e）。月は光る円盤ではなく、太陽に照らされた球として描きます。海（暗い部分）とクレーターの模様があり、月齢に応じて欠けます（`cinema.sky moon 0\|1 \| phase=度 size=度`、Cinema タブ「Lit moon」、段TD-4a）。エディタ（Ctrl+E）を開くと編集モードになり、別視点のカメラで見回せて CinemaApp の時間は止まり（Cinema タブの Timeline で移動）、Play でゲームのカメラに戻って頭から再生、Stop で編集状態に戻ります（段E1）。岩や波打ち際の泡はパーティクルで、浮かんだ気泡が弾けて小さな滴を飛ばし、泡は小さな泡の集まりとして 1 つずつ弾けます。飛ぶ滴は空を屈折・反射する透明な水の球で、岩に当たった滴は岩肌を濡らして垂れる水膜に、泡は岩肌に寝た泡になって消えます（`cinema.surf fizz 0\|1` で旧描画）。泡は重なった厚みからまとめて不透明度を決める合成（Akinci 2013 の加算厚み → シグモイド）にも切り替えられます（`cinema.surf thick 0\|1 [k= t0=]`、既定オフ）。砂浜のカメラ手前に VRoid のキャラ（`Assets/Models/VRoidAvatarSampleD`）が海の方を向いて体育座りしています（`ground|bench` でベンチ座りに切り替え）。関節が 139 本あり実行時スキニングの上限 128 を超えるので、読み込み時に CPU で関節を回して座り姿勢を作り、静的メッシュとして置きます（`cinema.character on\|off\|status \| ground\|bench [at=x,z yaw= hip= knee= arm= fwd= elbow= wrap= lean= head=]`、Cinema タブ「Character」）。 |
+- カメラ経路（段E2-1）: 現在のカメラ位置・向きをキーとして追加し、閉じたスプライン（centripetal Catmull-Rom、等速）に沿って Game/Play と録画でカメラを動かします。1 周 = 波のループ 1 回。`cinema.path add|on|save|load|...`、Cinema タブ「Camera path」。
+- カメラ経路の表示（段E2-2a）: Edit モード（または `cinema.path show 1`）で経路・キー（番号と向き）・現在位置をビューポートに重ねて描きます（深度テストなし）。
+- カメラ経路キーの編集（段E2-2b）: Edit モードでキーの点をクリックすると選択され、ギズモで移動・向き変更できます（`cinema.path gizmo translate|rotate`、`cinema.path set i x y z [yaw pitch]`、Cinema タブの数値欄）。
+- カメラ経路のタイミング（段E2-2c）: キーごとに通過時刻（1周に対する割合、既定は距離に応じて自動）と減速（ease、1 でキー上で一瞬止まる）を指定できます（`cinema.path time i T|auto`、`cinema.path ease i E`、Cinema タブ）。
 
 `FluidApp` / `NeuralShaderApp` は `UseDefaultRenderNodePreset()` を使います。`ToonApp` は既定パスの `Lighting` 直後に `ToonOutline` を追加する `UseToonRenderNodePreset()` を使います。`RayMarchApp` のような専用 `CameraMode` は持ちません。
 
@@ -1198,6 +1267,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `editor content list\|refresh\|open on\|off\|add <Assets相対パス>` | Content Browser: Assets/ のモデル一覧、ウィンドウ開閉、カメラ前方 3 m へ StaticModel として同期追加 |
 | `editor play [check]\|stop\|playstate` | Play/Stop（シーンのスナップショットと復元）。`play check` は Play→全モデル・ライト・カメラ・太陽を動かす→Stop→ビット一致を確認（mismatch=N） |
 | `editor gizmo <translate\|rotate\|scale\|local\|world\|status>` | エディタのギズモの操作種別と座標系を切り替える。status は種別・座標系・ドラッグ中か・編集回数に加え、入力が有効か（パネル上にカーソルがあると無効で灰色表示）と ImGui のマウス状態を返す |
+| `render.gi <f> \| on \| off \| bounce [passes] [gain=g] \| backface reject\|twosided\|classify` | GI プローブの強さ・有効無効と、ベイクの多重反射（既定 4 パス、各パスで前パスのプローブ照度を当たり点に反射させる）と裏面ヒットの扱い。次のベイク（`render.gibake start`）から効く |
 | `editor layout reset` | エディタのドック配置を UE 風の既定（右上 WorldObjects、右下 Details、下段 Content Browser、アプリのパネルは Details の隣のタブ）に戻す |
 | `editor view [lit\|unlit\|wireframe]` | ビューモードの取得・切替（Unlit は GBuffer Albedo ビュー、Wireframe は DX12 のみ） |
 | `editor [on\|off\|status\|select <static\|skinned\|point\|spot\|camera\|directional> <index>\|pick <x> <y>\|selftest]` | エディタ UI（WorldObjects/Details/Content Browser）の表示切替・選択・画面座標でのピック・状態取得。selftest は TRS 合成／分解とピッキングの CPU チェック |
@@ -1505,7 +1575,10 @@ GPU heightfield ベースの浅水波シミュレーション（Müller-Fischer,
 - `Renderer::EnsureFluidSurfacePassInserted()` により `Skybox` パスの直後（フォールバックで `Lighting` の直後）に挿入されます。`UseDefaultRenderNodePreset()` / `SetRenderPassSequence()` / 初期化時に自動で再挿入されるため、プリセットリセット後も残ります。
 - シミュレーションは `Renderer::Render()` 内で毎フレーム無条件に更新されます（GI probe bake のような on-demand 処理ではなく常時進行）。更新後のバッファは次フレームから可視になります（1フレーム遅延）。
 - `FluidApp` サンプルでは「Fluid」の ImGui パネルから表示トグル・Wave Speed・Damping・Splash ボタンを操作できます。
-- 風エフェクト（火・煙）は `voxel.wind.fx volume 1`（Wind タブの「Volume」）で、粒子をグリッドへスプラットしてレイマーチするボリューム表示になります（自己影・多重散乱近似・黒体色の炎。DX12 のみ）。濃さなどは `voxel.wind.fx volume style smoke= flame= emit= soot=` で調整します。
+- 風エフェクト（火・煙）は `voxel.wind.fx volume 1`（Wind タブの「Volume」）で、粒子をグリッドへスプラットしてレイマーチするボリューム表示になります（自己影・多重散乱近似・黒体色の炎。DX12 のみ）。濃さなどは `voxel.wind.fx volume style smoke= flame= emit= soot=` で調整します。`detail=0.6`（0〜1、既定 0）で縁を Worley ノイズで削ってもこもこさせられます（`period=` はノイズの大きさ〔セル数〕、`rise=` は上昇速度 m/s）。
+  - スプラットは既定で GPU（compute）で行い、CPU からは粒子だけを送ります。`voxel.wind.fx volume gpu 0` で従来の CPU スプラットに戻せます。`voxel.wind.fx volume check` は同じ粒子を CPU でもスプラットして差を `status` の `check=` に出します。
+  - レイマーチの開始位置のノイズはフレームごとに変え、前フレームの結果と時間方向に混ぜて消します（`volume style temporal=0|1 blend=0.01〜1`、既定 1 / 0.1）。`temporal=0` で 1 フレームだけの描画になります。
+- 炎・煙の等値面メッシュ（`voxel.wind.fx surface mesh`）は、炎が半透明（先端ほど薄い）で、年齢に応じて発光します。`voxel.wind.fx surface style translucent=0|1 emissive=0|1` で切り替えられます（既定はどちらも 1）。
 - `ApplicationCore` は `SetFluidSurfaceEnabled` / `FitFluidToSceneBounds` / `InjectFluidSplash` などのメソッドで `Renderer` の機能をそのまま転送します。
 
 既知の制限（V1 スコープ）:

@@ -287,6 +287,7 @@ PSOutput PSMain(PSInput input)
         }
     }
 
-    o.color = float4(colorAccum, 1.0f - transmittance); // premultiplied
+    // Premultiplied: the pipeline blends ONE / INV_SRC_ALPHA (RhiBlendStateDesc::premultipliedAlpha).
+    o.color = float4(colorAccum, 1.0f - transmittance);
     return o;
 }

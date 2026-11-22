@@ -1,6 +1,7 @@
 #include "AppFramework/Editor/SceneHierarchyPanel.h"
 
 #include "AppFramework/ApplicationCore.h"
+#include "AppFramework/Editor/EditorWindows.h"
 #include "AppFramework/Object/Camera.h"
 #include "AppFramework/Object/PointLight.h"
 #include "AppFramework/Object/SObject.h"
@@ -50,7 +51,43 @@ namespace SasamiEngine::App
             {
                 selection.Select(kind, object, app.GetSceneGeneration());
             }
+            // Right click: select it and offer Delete (greyed out when it may not be deleted).
+            if (ImGui::BeginPopupContextItem("EntryMenu"))
+            {
+                if (!isSelected)
+                {
+                    selection.Select(kind, object, app.GetSceneGeneration());
+                }
+                EditorWindows& editor = app.GetEditorWindows();
+                if (ImGui::MenuItem("Delete", "Del", false, editor.CanDeleteSelection(app)))
+                {
+                    editor.DeleteSelection(app);
+                }
+                ImGui::EndPopup();
+            }
             ImGui::PopID();
+        }
+    }
+
+    void SceneHierarchyPanel::DrawAddMenuItems(ApplicationCore& app)
+    {
+        EditorWindows& editor = app.GetEditorWindows();
+        const struct { EditorObjectKind kind; const char* label; } items[] = {
+            { EditorObjectKind::PointLight, "Point Light" },
+            { EditorObjectKind::SpotLight, "Spot Light" },
+            { EditorObjectKind::Camera, "Camera" },
+        };
+        for (const auto& item : items)
+        {
+            if (ImGui::MenuItem(item.label))
+            {
+                editor.AddObject(app, item.kind);
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Static Model (Content Browser)..."))
+        {
+            editor.SetContentBrowserOpen(true);
         }
     }
 
@@ -104,6 +141,23 @@ namespace SasamiEngine::App
             ImGui::End();
             return;
         }
+
+        // ED-0: "+ Add" button and a right-click menu on empty space add objects in front of the view.
+        if (ImGui::Button("+ Add"))
+        {
+            ImGui::OpenPopup("AddObjectMenu");
+        }
+        if (ImGui::BeginPopup("AddObjectMenu"))
+        {
+            DrawAddMenuItems(app);
+            ImGui::EndPopup();
+        }
+        if (ImGui::BeginPopupContextWindow("WorldObjectsMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
+        {
+            DrawAddMenuItems(app);
+            ImGui::EndPopup();
+        }
+        ImGui::Separator();
 
         const std::vector<PointLight*> pointLights = app.GetPointLightObjects();
         const std::vector<SpotLight*> spotLights = app.GetSpotLightObjects();

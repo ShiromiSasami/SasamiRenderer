@@ -7,7 +7,7 @@ cbuffer SSRConstants : register(b0)
     float4 u_traceParams1;  // x: refinement steps, y: edge fade width, z: normal offset, w: intensity
     float4 u_cameraPos;     // xyz: world-space camera position
     float4 u_reserved4;     // unused (PushCameraCB extra4 slot)
-    float4 u_iblParams;     // x: ibl enabled, y: ibl intensity, z: ibl prefilter max mip, w: unused
+    float4 u_iblParams;     // x: ibl enabled, y: ibl intensity, z: ibl prefilter max mip, w: reflection probes active (RP-3)
 }
 
 Texture2D<float>  DepthTex      : register(t0);
@@ -216,7 +216,10 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
         // resolving against depth: fall back to the prefiltered IBL cubemap sampled
         // along the reflection ray, same roughness-to-mip mapping as SWRT reflections
         // (SampleReflectionEnvironment in SWRT_Reflection_Shading.hlsli).
-        if (u_iblParams.x > 0.5f) {
+        // RP-3: while reflection probes are active (u_iblParams.w), a miss writes zero coverage so
+        // DeferredLighting_PS falls back to the box-projected probes and then the sky IBL itself; the
+        // cube sampled here is the sky only and would paint over the probes.
+        if (u_iblParams.x > 0.5f && u_iblParams.w < 0.5f) {
             float mip = saturate(roughness) * u_iblParams.z;
             float3 iblColor = IblPrefilterTex.SampleLevel(LinearClamp, rayDir, mip).rgb * u_iblParams.y;
             float iblConfidence = saturate(reflectionMask * u_traceParams1.w);

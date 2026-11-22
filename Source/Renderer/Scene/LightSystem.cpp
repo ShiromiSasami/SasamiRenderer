@@ -84,7 +84,10 @@ namespace SasamiEngine::Render
 
         // --- 定数バッファ（LightCBData）確保 ---
         // D3D12 の定数バッファは 256 バイトアラインが必須。
-        const UINT lightCbSize = (sizeof(LightCBLayout::LightCBData) + 255u) & ~255u;
+        const UINT lightCbStride = (sizeof(LightCBLayout::LightCBData) + 255u) & ~255u;
+        const UINT lightCbSize = lightCbStride * FrameResources::MAX_VIEWS;
+        frame.lightCbStride = lightCbStride;
+        frame.viewSlot = 0;
         if (m_device->GetCapabilities().supportsRhiResourceCreation) {
             RhiBufferDesc cbDesc{};
             cbDesc.sizeInBytes = lightCbSize;

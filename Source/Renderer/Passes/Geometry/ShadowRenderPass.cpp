@@ -125,7 +125,7 @@ namespace SasamiEngine::Render
                 cmdList->SetGraphicsRootSignature(pipelineStateCache.GetRootSignature());
                 DescriptorHeap* heaps[] = { &srvHeap };
                 cmdList->SetDescriptorHeaps(1, heaps);
-                cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+                cmdList->SetGraphicsRootConstantBufferView(3, frameLight.GetLightCBGpuAddress());
             }
             lightSystem.ExecuteLocalLightShadowPasses(cmdList,
                                                        frameLight,

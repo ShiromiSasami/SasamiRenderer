@@ -6,6 +6,11 @@
 #include <string>
 #include <vector>
 
+namespace SasamiEngine::Render::Fluid
+{
+    class GpuIsoSurfaceExtractor;
+}
+
 namespace SasamiEngine::App
 {
     class ApplicationCore;
@@ -17,10 +22,13 @@ namespace SasamiEngine::App
         // ExtractIsoSurface on the CPU and writes it into the smoke slot of an IsoSurfaceSceneMeshes model
         // (fixed capacity, vertex range update, lit and shadowed). The model's bounds are the smoke box at
         // Enable; after smoke.volume moves the box, turn it off and on again. DX12-only like the sim.
+        // GPU mode (gpu = true): no density streaming and no CPU meshing; the renderer's GpuIsoSurfaceExtractor
+        // meshes the sim's state buffer each frame (one frame behind the smoke) and the smoke slot mesh is drawn
+        // from that GPU vertex buffer with an indirect draw. DX12 only, no CPU readback.
         class SmokeSurfaceOverlay
         {
         public:
-            std::string Enable(ApplicationCore& app, float iso);
+            std::string Enable(ApplicationCore& app, float iso, bool gpu = false);
             void Disable(ApplicationCore& app);
             bool IsEnabled() const { return m_enabled; }
             void Tick(ApplicationCore& app);
@@ -36,6 +44,10 @@ namespace SasamiEngine::App
             uint32_t m_triangles = 0;
             uint32_t m_openEdges = 0;
             double m_meshMs = 0.0;
+            bool m_gpu = false;
+            Render::Fluid::GpuIsoSurfaceExtractor* m_extractor = nullptr;   // renderer-owned, GPU mode only
+            size_t m_attachedIndex = SIZE_MAX;   // smoke mesh index the GPU geometry is set on
+            size_t m_attachedCount = 0;          // GetMeshes().size() when attached
         };
     }
 }

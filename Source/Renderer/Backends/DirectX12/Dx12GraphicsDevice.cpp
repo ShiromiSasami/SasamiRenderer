@@ -462,12 +462,17 @@ namespace SasamiEngine::Render
         if (desc.blend.alphaBlendEnabled) {
             D3D12_RENDER_TARGET_BLEND_DESC& rt0 = pso.BlendState.RenderTarget[0];
             rt0.BlendEnable = TRUE;
-            rt0.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+            rt0.SrcBlend = desc.blend.premultipliedAlpha ? D3D12_BLEND_ONE : D3D12_BLEND_SRC_ALPHA;
             rt0.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
             rt0.BlendOp = D3D12_BLEND_OP_ADD;
             rt0.SrcBlendAlpha = D3D12_BLEND_ONE;
             rt0.DestBlendAlpha = D3D12_BLEND_ZERO;
             rt0.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+            if (desc.blend.additive) {
+                rt0.SrcBlend = D3D12_BLEND_ONE;
+                rt0.DestBlend = D3D12_BLEND_ONE;
+                rt0.DestBlendAlpha = D3D12_BLEND_ONE;
+            }
         }
         pso.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
         pso.DepthStencilState.DepthEnable = desc.depthStencil.depthTestEnabled;

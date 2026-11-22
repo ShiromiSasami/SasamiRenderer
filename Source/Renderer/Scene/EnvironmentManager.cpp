@@ -45,6 +45,9 @@ namespace SasamiEngine::Render
 
     void EnvironmentManager::EnsureTexturesUploaded(CommandList* cmdList)
     {
+        if (m_skybox.RecordAtmosphereSky(cmdList)) {
+            return;
+        }
         if (!m_skybox.IsSkyboxTextureUploaded() && !m_skybox.HasSkyboxUploadAttempted()) {
             m_skybox.EnsureSkyboxTextureUploaded(cmdList);
             return;

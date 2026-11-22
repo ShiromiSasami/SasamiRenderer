@@ -7,11 +7,18 @@
 #include "AppFramework/Loader/StaticMeshCache.h"
 #include "AppFramework/Object/Camera.h"
 #include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Clouds/CloudNoiseBaker.h"
+#include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
+#include "Renderer/Passes/Lighting/VolumetricFogRenderPass.h"
+#include "Renderer/VirtualShadow/GpuVirtualShadowSelfTest.h"
+#include "Renderer/VirtualShadow/VirtualShadowSelfTest.h"
+#include "Foundation/Math/MathUtil.h"
 #include "AppFramework/Debug/RemoteControl/DebugCommandArgs.h"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -693,7 +700,7 @@ namespace SasamiEngine::App::Debug
 
         registry.Register("render.nearclip", "<f> - set camera near clip plane (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (!camera) {
                     return "ERR no active camera";
                 }
@@ -710,7 +717,7 @@ namespace SasamiEngine::App::Debug
 
         registry.Register("render.farclip", "<f> - set camera far clip plane (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (!camera) {
                     return "ERR no active camera";
                 }
@@ -738,6 +745,50 @@ namespace SasamiEngine::App::Debug
                 return "OK shadowDistance=" + FormatFloat(app.GetRenderer().GetShadowDistance());
             });
 
+        registry.Register("render.vsm", "selftest | layout [height] | gpu [w h] - virtual shadow map (UE-style clipmap pages); gpu: GPU page marking + allocation vs the CPU reference on a synthetic view (blocks, DX12)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (args.empty() || args[0] == "selftest") {
+                    return Render::VirtualShadow::RunVirtualShadowSelfTest();
+                }
+                if (args[0] == "layout") {
+                    float height = 720.0f;
+                    if (args.size() > 1) {
+                        const auto value = ParseFloat(args[1]);
+                        if (!value || *value < 1.0f) {
+                            return "ERR height must be >= 1";
+                        }
+                        height = *value;
+                    }
+                    const RenderCameraProxy& camera = app.GetViewCameraProxy();
+                    const auto light = app.GetRenderer().GetDirectionalLightSettings();
+                    float lightForward[3] = {};
+                    Foundation::Math::DirectionFromYawPitch(light.yaw, light.pitch, lightForward);
+                    const float pixelAngle = 2.0f * camera.tanHalfFovY / height;
+                    return Render::VirtualShadow::DescribeVirtualShadowLayout(lightForward, camera.cameraPosition, pixelAngle);
+                }
+                if (args[0] == "gpu") {
+                    uint32_t width = 1280;
+                    uint32_t height = 720;
+                    if (args.size() == 3) {
+                        const auto w = ParseInt(args[1]);
+                        const auto h = ParseInt(args[2]);
+                        if (!w || !h || *w < 1 || *h < 1 || *w > 8192 || *h > 8192) {
+                            return "ERR width and height must be in 1..8192";
+                        }
+                        width = static_cast<uint32_t>(*w);
+                        height = static_cast<uint32_t>(*h);
+                    } else if (args.size() != 1) {
+                        return "ERR usage: render.vsm gpu [w h]";
+                    }
+                    IRHIDevice* device = app.GetRenderer().GetRhiDevice();
+                    if (!device) {
+                        return "ERR no RHI device";
+                    }
+                    return Render::VirtualShadow::RunGpuVirtualShadowCheck(*device, width, height);
+                }
+                return "ERR usage: render.vsm selftest | layout [height] | gpu [w h]";
+            });
+
         registry.Register("render.shadowcasters", "<0|1> - draw shadow casters (0: shadow maps are cleared but empty; no argument: report)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!args.empty()) {
@@ -748,6 +799,242 @@ namespace SasamiEngine::App::Debug
                     app.GetRenderer().SetSkipShadowCasters(arg == "0" || arg == "off");
                 }
                 return std::string("OK shadowCasters=") + (app.GetRenderer().GetSkipShadowCasters() ? "0" : "1");
+            });
+
+        registry.Register("render.cull", "[gbuffer=none|back|front|material] [shadow=...] - rasterizer cull of the GBuffer / shadow-depth PSOs (material: back-cull all but doubleSided/MASK; no argument: report)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                using Render::RasterCullSelection;
+                auto parseCull = [](const std::string& text, RasterCullSelection& out) {
+                    if (text == "none") { out = RasterCullSelection::None; return true; }
+                    if (text == "back") { out = RasterCullSelection::Back; return true; }
+                    if (text == "front") { out = RasterCullSelection::Front; return true; }
+                    if (text == "material") { out = RasterCullSelection::Material; return true; }
+                    return false;
+                };
+                auto cullName = [](RasterCullSelection cull) {
+                    return cull == RasterCullSelection::Back ? "back" : cull == RasterCullSelection::Front ? "front"
+                         : cull == RasterCullSelection::Material ? "material" : "none";
+                };
+                std::map<std::string, std::string> kv;
+                if (!ParseKeyValues(args, { "gbuffer", "shadow" }, kv)) {
+                    return "ERR usage: render.cull [gbuffer=none|back|front|material] [shadow=none|back|front|material]";
+                }
+                RasterCullSelection gbuffer = app.GetRenderer().GetGBufferCull();
+                RasterCullSelection shadow = app.GetRenderer().GetShadowCull();
+                if (kv.count("gbuffer") && !parseCull(kv["gbuffer"], gbuffer)) {
+                    return "ERR gbuffer must be none, back, front or material";
+                }
+                if (kv.count("shadow") && !parseCull(kv["shadow"], shadow)) {
+                    return "ERR shadow must be none, back, front or material";
+                }
+                app.GetRenderer().SetGBufferCull(gbuffer);
+                app.GetRenderer().SetShadowCull(shadow);
+                return std::string("OK gbuffer=") + cullName(gbuffer) + " shadow=" + cullName(shadow);
+            });
+
+        registry.Register("render.prepass", "<0|1> - depth-only prepass, then the GBuffer with an EQUAL depth test (DX12 vertex path; no argument: report)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!args.empty()) {
+                    const std::optional<bool> on = args[0] == "1" ? std::optional<bool>(true)
+                                                 : args[0] == "0" ? std::optional<bool>(false) : ParseOnOff(args[0]);
+                    if (!on) {
+                        return "ERR argument must be 0 or 1";
+                    }
+                    if (*on && !app.GetRenderer().IsDepthPrepassAvailable()) {
+                        return "ERR depth prepass PSOs are not available on this backend";
+                    }
+                    app.GetRenderer().SetDepthPrepass(*on);
+                }
+                return std::string("OK prepass=") + (app.GetRenderer().GetDepthPrepass() ? "1" : "0");
+            });
+
+        registry.Register("render.meshheap", "[upload|default] - heap of the static mesh vertex/index buffers, re-uploads "
+            "the scene (upload = CpuToGpu, the default; default = GpuOnly, breaks UpdateStaticMeshVertices; no argument: report)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                MeshBuffer& meshes = app.GetRenderer().GetMeshBuffer();
+                if (!args.empty()) {
+                    if (args[0] != "upload" && args[0] != "default") {
+                        return "ERR argument must be upload or default";
+                    }
+                    const RhiMemoryUsage memory = args[0] == "default" ? RhiMemoryUsage::GpuOnly : RhiMemoryUsage::CpuToGpu;
+                    if (memory != meshes.GetBufferMemory()) {
+                        meshes.SetBufferMemory(memory);
+                        app.InvalidateRenderObjects();
+                    }
+                }
+                return std::string("OK meshheap=") + (meshes.GetBufferMemory() == RhiMemoryUsage::GpuOnly ? "default" : "upload");
+            });
+
+        registry.Register("render.fog",
+            "[on|off] [froxel|march] [density= falloff= base= albedo= g= dist= steps= sun= ambient=r,g,b shadows=0|1 "
+            "noise=0..1] | status - height fog lit by the sun through the CSM; froxel = 160x90x64 volume (VF-1b), "
+            "march = per-pixel ray march (VF-1a)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!app.IsRendererReady()) {
+                    return "ERR renderer not ready";
+                }
+                Renderer& renderer = app.GetRenderer();
+                VolumetricFogSettings fog = renderer.GetVolumetricFogSettings();
+                std::vector<std::string> keyValues;
+                for (const std::string& arg : args) {
+                    if (arg == "status") {
+                        continue;
+                    }
+                    if (const auto onOff = ParseOnOff(arg)) {
+                        fog.enabled = *onOff;
+                    } else if (arg == "froxel" || arg == "march") {
+                        fog.froxel = arg == "froxel";
+                    } else {
+                        keyValues.push_back(arg);
+                    }
+                }
+                std::map<std::string, std::string> kv;
+                if (!ParseKeyValues(keyValues, { "density", "falloff", "base", "albedo", "g", "dist", "steps", "sun",
+                                                 "ambient", "shadows", "noise" }, kv)) {
+                    return "ERR unknown argument";
+                }
+                for (const auto& [key, text] : kv) {
+                    if (key == "ambient") {
+                        if (!ParseFloat3(text, fog.ambient)) {
+                            return "ERR ambient= needs r,g,b";
+                        }
+                        continue;
+                    }
+                    const auto value = ParseFloat(text);
+                    if (!value) {
+                        return "ERR " + key + "= needs a number";
+                    }
+                    if (key == "density") fog.density = std::max(*value, 0.0f);
+                    else if (key == "falloff") fog.heightFalloff = std::max(*value, 0.0f);
+                    else if (key == "base") fog.baseHeight = *value;
+                    else if (key == "albedo") fog.albedo = std::clamp(*value, 0.0f, 1.0f);
+                    else if (key == "g") fog.anisotropy = std::clamp(*value, -0.95f, 0.95f);
+                    else if (key == "dist") fog.maxDistance = std::max(*value, 1.0f);
+                    else if (key == "steps") fog.steps = std::clamp(*value, 1.0f, 256.0f);
+                    else if (key == "sun") fog.sunScale = std::max(*value, 0.0f);
+                    else if (key == "shadows") fog.shadows = *value != 0.0f;
+                    else if (key == "noise") fog.noise = std::clamp(*value, 0.0f, 1.0f);
+                }
+                renderer.SetVolumetricFogSettings(fog);
+                return std::string("OK enabled=") + (fog.enabled ? "1" : "0")
+                     + " mode=" + (fog.froxel ? "froxel" : "march") + " noise=" + FormatFloat(fog.noise)
+                     + " density=" + FormatFloat(fog.density) + " falloff=" + FormatFloat(fog.heightFalloff)
+                     + " base=" + FormatFloat(fog.baseHeight) + " albedo=" + FormatFloat(fog.albedo)
+                     + " g=" + FormatFloat(fog.anisotropy) + " dist=" + FormatFloat(fog.maxDistance)
+                     + " steps=" + FormatFloat(fog.steps) + " sun=" + FormatFloat(fog.sunScale)
+                     + " ambient=" + FormatFloat(fog.ambient[0]) + "," + FormatFloat(fog.ambient[1]) + ","
+                     + FormatFloat(fog.ambient[2]) + " shadows=" + (fog.shadows ? "1" : "0");
+            });
+
+        registry.Register("render.cloud",
+            "[on|off] [hash|texture] [cover= density= base= top= wind= shape= detail= weather= erosion=] | status | "
+            "selftest - volumetric clouds; texture = baked Nubis noise (CL-1), hash = the old per-sample noise; "
+            "shape/detail/weather are tile sizes in metres",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!app.IsRendererReady()) {
+                    return "ERR renderer not ready";
+                }
+                Renderer& renderer = app.GetRenderer();
+                if (!args.empty() && args[0] == "selftest") {
+                    std::string report;
+                    Render::Clouds::RunCloudNoiseSelfTest(report);
+                    return report;
+                }
+                VolumetricCloudRenderPass* pass = renderer.GetVolumetricCloudRenderPass();
+                if (pass == nullptr) {
+                    return "ERR no volumetric cloud pass";
+                }
+                CloudNoiseShapeSettings shape = pass->GetNoiseShape();
+                std::vector<std::string> keyValues;
+                for (const std::string& arg : args) {
+                    if (arg == "status") {
+                        continue;
+                    }
+                    if (const auto onOff = ParseOnOff(arg)) {
+                        renderer.SetVolumetricCloudEnabled(*onOff);
+                    } else if (arg == "hash") {
+                        pass->SetNoiseMode(CloudNoiseMode::Hash);
+                    } else if (arg == "texture") {
+                        pass->SetNoiseMode(CloudNoiseMode::Texture);
+                    } else {
+                        keyValues.push_back(arg);
+                    }
+                }
+                std::map<std::string, std::string> kv;
+                if (!ParseKeyValues(keyValues, { "cover", "density", "base", "top", "wind", "shape", "detail",
+                                                 "weather", "erosion" }, kv)) {
+                    return "ERR unknown argument";
+                }
+                for (const auto& [key, text] : kv) {
+                    const auto value = ParseFloat(text);
+                    if (!value) {
+                        return "ERR " + key + "= needs a number";
+                    }
+                    if (key == "cover") renderer.SetCloudCover(*value);
+                    else if (key == "density") renderer.SetCloudDensity(*value);
+                    else if (key == "base") renderer.SetCloudBaseAlt(*value);
+                    else if (key == "top") renderer.SetCloudTopAlt(*value);
+                    else if (key == "wind") renderer.SetCloudWindSpeed(*value);
+                    else if (*value <= 0.0f && key != "erosion") return "ERR " + key + "= must be > 0";
+                    else if (key == "shape") shape.shapeTileMetres = *value;
+                    else if (key == "detail") shape.detailTileMetres = *value;
+                    else if (key == "weather") shape.weatherTileMetres = *value;
+                    else if (key == "erosion") shape.erosion = *value;
+                }
+                pass->SetNoiseShape(shape);
+                const Render::Clouds::CloudNoiseTextures& noise = pass->GetNoiseTextures();
+                return std::string("OK enabled=") + (renderer.GetVolumetricCloudEnabled() ? "1" : "0")
+                     + " mode=" + (pass->GetNoiseMode() == CloudNoiseMode::Texture ? "texture" : "hash")
+                     + " drawnWithTextures=" + (pass->UsedTextureNoiseLastFrame() ? "1" : "0")
+                     + " table=" + (noise.IsInitialized() ? "1" : "0")
+                     + " baking=" + (noise.IsBaking() ? "1" : "0") + " ready=" + (noise.IsReady() ? "1" : "0")
+                     + " bakeMs=" + FormatFloat(static_cast<float>(noise.GetBakeMs()))
+                     + " uploadMs=" + FormatFloat(static_cast<float>(noise.GetUploadMs()))
+                     + " sizes=" + std::to_string(noise.GetShapeSize()) + "/" + std::to_string(noise.GetDetailSize())
+                     + "/" + std::to_string(noise.GetWeatherSize())
+                     + (noise.GetLastError().empty() ? "" : " error=" + noise.GetLastError())
+                     + " cover=" + FormatFloat(renderer.GetCloudCover()) + " density=" + FormatFloat(renderer.GetCloudDensity())
+                     + " base=" + FormatFloat(renderer.GetCloudBaseAlt()) + " top=" + FormatFloat(renderer.GetCloudTopAlt())
+                     + " wind=" + FormatFloat(renderer.GetCloudWindSpeed())
+                     + " shape=" + FormatFloat(shape.shapeTileMetres) + " detail=" + FormatFloat(shape.detailTileMetres)
+                     + " weather=" + FormatFloat(shape.weatherTileMetres) + " erosion=" + FormatFloat(shape.erosion);
+            });
+
+        registry.Register("render.skyambient",
+            "[intensity] [sky=r,g,b] [ground=r,g,b] - sky ambient: diffuse sky light from the environment SH (else a "
+            "sky/ground hemisphere) scaled by AO, used while GI is off and IBL is 0; 0 = off (no argument: report)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!app.IsRendererReady()) {
+                    return "ERR renderer not ready";
+                }
+                Renderer& renderer = app.GetRenderer();
+                float sky[3] = { renderer.GetSkyAmbientSkyColor()[0], renderer.GetSkyAmbientSkyColor()[1],
+                                 renderer.GetSkyAmbientSkyColor()[2] };
+                float ground[3] = { renderer.GetSkyAmbientGroundColor()[0], renderer.GetSkyAmbientGroundColor()[1],
+                                    renderer.GetSkyAmbientGroundColor()[2] };
+                for (const std::string& arg : args) {
+                    if (arg.rfind("sky=", 0) == 0) {
+                        if (!ParseFloat3(arg.substr(4), sky)) {
+                            return "ERR sky= needs r,g,b";
+                        }
+                    } else if (arg.rfind("ground=", 0) == 0) {
+                        if (!ParseFloat3(arg.substr(7), ground)) {
+                            return "ERR ground= needs r,g,b";
+                        }
+                    } else {
+                        const auto value = ParseFloat(arg);
+                        if (!value) {
+                            return "ERR unknown argument: " + arg;
+                        }
+                        app.SetSkyAmbientIntensity(*value);
+                    }
+                }
+                renderer.SetSkyAmbientColors(sky, ground);
+                return "OK skyAmbient=" + FormatFloat(app.GetSkyAmbientIntensity())
+                     + " sky=" + FormatFloat(sky[0]) + "," + FormatFloat(sky[1]) + "," + FormatFloat(sky[2])
+                     + " ground=" + FormatFloat(ground[0]) + "," + FormatFloat(ground[1]) + "," + FormatFloat(ground[2])
+                     + " envSh=" + (renderer.HasEnvironmentDiffuseSh() ? "1" : "0")
+                     + " iblIntensity=" + FormatFloat(app.GetIblIntensity());
             });
 
         registry.Register("render.ibl", "<f> - set IBL intensity (no argument: report current)",
@@ -771,17 +1058,61 @@ namespace SasamiEngine::App::Debug
         // picks the probe branch whenever GI is enabled, so iblIntensity cannot be used to
         // isolate it. Setting this to 0 zeroes g_giIntensity, the final multiplier in
         // GI_SampleProbeGrid (GI_Common.hlsli), and whatever brightness survives is not GI.
-        registry.Register("render.gi", "<f> - set GI probe intensity (no argument: report current)",
+        registry.Register("render.gi", "<f> | on | off | bounce [passes] [gain=g] | backface reject|twosided|classify - set GI probe intensity, enable/disable the probes (off = sky ambient takes over), or the multi-bounce bake (next bake; no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
+                Renderer& renderer = app.GetRenderer();
+                static constexpr const char* kBackfaceNames[3] = { "reject", "twosided", "classify" };
+                const auto report = [&renderer]() {
+                    return "OK giIntensity=" + FormatFloat(renderer.GetGIIntensity())
+                         + " giEnabled=" + (renderer.GetGIEnabled() ? "1" : "0")
+                         + " bouncePasses=" + std::to_string(renderer.GetGIBouncePasses())
+                         + " bounceGain=" + FormatFloat(renderer.GetGIBounceGain())
+                         + " bakePass=" + std::to_string(renderer.GetGIBakePass())
+                         + " backface=" + kBackfaceNames[renderer.GetGIBackfaceMode()];
+                };
                 if (args.empty()) {
-                    return "OK giIntensity=" + FormatFloat(app.GetRenderer().GetGIIntensity());
+                    return report();
+                }
+                if (args[0] == "backface" && args.size() == 2) {
+                    for (uint32_t mode = 0; mode < 3u; ++mode) {
+                        if (args[1] == kBackfaceNames[mode]) {
+                            renderer.SetGIBackfaceMode(mode);
+                            return report();
+                        }
+                    }
+                    return "ERR backface reject|twosided|classify";
+                }
+                if (args[0] == "bounce") {
+                    uint32_t passes = renderer.GetGIBouncePasses();
+                    float gain = renderer.GetGIBounceGain();
+                    for (size_t i = 1; i < args.size(); ++i) {
+                        if (args[i].rfind("gain=", 0) == 0) {
+                            const auto g = ParseFloat(args[i].substr(5));
+                            if (!g) {
+                                return "ERR gain must be a number";
+                            }
+                            gain = *g;
+                        } else {
+                            const auto n = ParseInt(args[i]);
+                            if (!n || *n < 1) {
+                                return "ERR passes must be an integer >= 1";
+                            }
+                            passes = static_cast<uint32_t>(*n);
+                        }
+                    }
+                    renderer.SetGIBounce(passes, gain);
+                    return report();
+                }
+                if (args[0] == "on" || args[0] == "off") {
+                    renderer.SetGIEnabled(args[0] == "on");
+                    return report();
                 }
                 const auto value = ParseFloat(args[0]);
                 if (!value) {
                     return "ERR argument must be a number";
                 }
-                app.GetRenderer().SetGIIntensity(*value);
-                return "OK giIntensity=" + FormatFloat(app.GetRenderer().GetGIIntensity());
+                renderer.SetGIIntensity(*value);
+                return report();
             });
 
         registry.Register("render.lightfalloff", "[linear|smooth|physical] - point/spot light distance falloff (no argument: report current)",
@@ -956,6 +1287,89 @@ namespace SasamiEngine::App::Debug
                        (renderer.GetRasterSoftwareRayTracedReflectionEnabled() ? "1" : "0");
             });
 
+        // Screen-space reflections had no command either (PBRApp UI only); added for the RP-3 A/B.
+        // Enabling SSR turns SWRT reflections off and vice versa (RenderFeatureSettings).
+        registry.Register("render.ssr", "<0|1> - enable screen-space reflections (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                Renderer& renderer = app.GetRenderer();
+                if (!args.empty()) {
+                    const auto value = ParseInt(args[0]);
+                    if (!value || (*value != 0 && *value != 1)) {
+                        return "ERR usage: render.ssr <0|1>";
+                    }
+                    renderer.SetRasterScreenSpaceReflectionEnabled(*value != 0);
+                }
+                return std::string("OK ssr=") + (renderer.GetRasterScreenSpaceReflectionEnabled() ? "1" : "0") +
+                       " swrtReflection=" + (renderer.GetRasterSoftwareRayTracedReflectionEnabled() ? "1" : "0");
+            });
+
+        registry.Register("render.ssao",
+            "[noise=0|1|2] [blur=0|1|2] [blurtol=F] [minpx=F] [temporal=0|1] [alpha=F] [ttol=F] [clamp=0|1] | old | stable"
+            " - SSAO stability options (noise: white hash/tiled 4x4/IGN; blur: NDC 5x5/linear 5x5/linear 4x4 box). All 0 = old SSAO",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                Renderer& renderer = app.GetRenderer();
+                SsaoStabilitySettings s = renderer.GetSsaoStability();
+                for (const std::string& arg : args) {
+                    if (arg == "old") {
+                        s = SsaoStabilitySettings{};
+                        continue;
+                    }
+                    if (arg == "stable") {
+                        s.noise = SsaoNoiseMode::Tiled4x4;
+                        s.blur = SsaoBlurMode::LinearBox4;
+                        s.minRadiusPixels = 6.0f;
+                        s.temporal = true;
+                        continue;
+                    }
+                    const size_t eq = arg.find('=');
+                    if (eq == std::string::npos) {
+                        return "ERR expected key=value, old or stable: " + arg;
+                    }
+                    const std::string key = arg.substr(0, eq);
+                    const auto value = ParseFloat(arg.substr(eq + 1));
+                    if (!value) {
+                        return "ERR bad value for " + key;
+                    }
+                    const int iv = static_cast<int>(*value + 0.5f);
+                    if (key == "noise" && iv >= 0 && iv <= 2) s.noise = static_cast<SsaoNoiseMode>(iv);
+                    else if (key == "blur" && iv >= 0 && iv <= 2) s.blur = static_cast<SsaoBlurMode>(iv);
+                    else if (key == "blurtol") s.blurDepthTolerance = *value;
+                    else if (key == "minpx") s.minRadiusPixels = *value;
+                    else if (key == "temporal") s.temporal = iv != 0;
+                    else if (key == "alpha") s.temporalAlpha = *value;
+                    else if (key == "ttol") s.temporalDepthTolerance = *value;
+                    else if (key == "clamp") s.temporalClamp = iv != 0;
+                    else return "ERR unknown key or out of range: " + key;
+                }
+                if (!args.empty()) {
+                    renderer.SetSsaoStability(s);
+                }
+                const SsaoStabilitySettings& c = renderer.GetSsaoStability();
+                return "OK noise=" + std::to_string(static_cast<int>(c.noise)) +
+                       " blur=" + std::to_string(static_cast<int>(c.blur)) +
+                       " blurtol=" + FormatFloat(c.blurDepthTolerance) +
+                       " minpx=" + FormatFloat(c.minRadiusPixels) +
+                       " temporal=" + (c.temporal ? "1" : "0") +
+                       " alpha=" + FormatFloat(c.temporalAlpha) +
+                       " ttol=" + FormatFloat(c.temporalDepthTolerance) +
+                       " clamp=" + (c.temporalClamp ? "1" : "0") +
+                       " inGraph=" + (renderer.IsSsaoTemporalInGraph() ? "1" : "0");
+            });
+
+        registry.Register("render.contactshadow",
+            "[blur 0|1] - directional contact shadow denoise (mask + bilateral blur); 0 = old inline march",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                Renderer& renderer = app.GetRenderer();
+                if (!args.empty()) {
+                    if (args.size() != 2 || args[0] != "blur" || (args[1] != "0" && args[1] != "1")) {
+                        return "ERR usage: render.contactshadow [blur 0|1]";
+                    }
+                    renderer.SetContactShadowBlurEnabled(args[1] == "1");
+                }
+                return std::string("OK blur=") + (renderer.GetContactShadowBlurEnabled() ? "1" : "0") +
+                       " active=" + (renderer.IsContactShadowMaskActive() ? "1" : "0");
+            });
+
         registry.Register("render.ao", "<index> - set ambient occlusion mode (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {
@@ -1011,6 +1425,37 @@ namespace SasamiEngine::App::Debug
         // Which generator the runtime AO slot uses. Needed alongside the intensity switch because
         // the two methods share runtimeAoIntensity: without this, whichever method the restored
         // ini happened to select decided what the sweep was actually measuring.
+        // SWRT AO denoiser (SwrtAoDenoiser): temporal accumulation + edge-aware a-trous. 0 = the raw
+        // per-frame AO (the old behaviour), for A/B of the camera-motion flicker it removes.
+        registry.Register("render.runtimeao.denoise",
+            "[0|1] [history=F] [blur=0..3] [depth=F] [normal=F] [plane=F] [showlen=0|1] - SWRT AO denoiser (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                Renderer& renderer = app.GetRenderer();
+                SwrtAoDenoiseSettings s = renderer.GetSwrtAoDenoise();
+                for (const std::string& arg : args) {
+                    if (arg == "0" || arg == "1") {
+                        s.enabled = (arg == "1");
+                        continue;
+                    }
+                    const size_t eq = arg.find('=');
+                    if (eq == std::string::npos) return "ERR unknown argument: " + arg;
+                    const std::string key = arg.substr(0, eq);
+                    const auto value = ParseFloat(arg.substr(eq + 1));
+                    if (!value) return "ERR value of " + key + " must be a number";
+                    if (key == "history") s.maxHistory = std::max(1.0f, *value);
+                    else if (key == "blur") s.blurIterations = static_cast<uint32_t>(std::clamp(*value, 0.0f, 3.0f));
+                    else if (key == "depth") s.depthTolerance = std::max(0.0f, *value);
+                    else if (key == "normal") s.normalThreshold = std::clamp(*value, -1.0f, 1.0f);
+                    else if (key == "plane") s.planeTolerance = std::max(1e-4f, *value);
+                    else if (key == "showlen") s.showHistoryLength = (*value != 0.0f);
+                    else return "ERR unknown key: " + key;
+                }
+                renderer.SetSwrtAoDenoise(s);
+                return "OK denoise=" + std::string(s.enabled ? "1" : "0") + " history=" + FormatFloat(s.maxHistory) +
+                       " blur=" + std::to_string(s.blurIterations) + " depth=" + FormatFloat(s.depthTolerance) +
+                       " normal=" + FormatFloat(s.normalThreshold) + " plane=" + FormatFloat(s.planeTolerance);
+            });
+
         registry.Register("render.runtimeao.method", "<0=SSAO|1=RayTraced> - runtime AO generator (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {

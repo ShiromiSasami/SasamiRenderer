@@ -20,7 +20,10 @@ namespace SasamiEngine::Render
         uint32_t refinedGroup;    // ABSOLUTE index or ClusterDag::kInvalidIndex
         float    boundsCenter[3];
         float    boundsRadius;
-        float    pad[2];
+        // Normal cone for back-face cluster culling (meshopt_computeClusterBounds, 8-bit SNORM,
+        // conservative): axis x | y << 8 | z << 16 | cutoff << 24. cutoff 127 = cannot cull.
+        uint32_t coneAxisCutoffS8;
+        float    pad;
     };
     static_assert(sizeof(GpuClusterDesc) == 48);
 

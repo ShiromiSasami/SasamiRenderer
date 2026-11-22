@@ -274,15 +274,8 @@ namespace SasamiEngine::Render
                 snappedCenter[2] - lightForward[2] * lightOffset
             };
 
-            const float lightView[16] = {
-                lightRight[0],   lightUp[0],   lightForward[0], 0.0f,
-                lightRight[1],   lightUp[1],   lightForward[1], 0.0f,
-                lightRight[2],   lightUp[2],   lightForward[2], 0.0f,
-                -Dot3(lightPosition, lightRight),
-                -Dot3(lightPosition, lightUp),
-                -Dot3(lightPosition, lightForward),
-                1.0f
-            };
+            float lightView[16];
+            Math::BuildLookToView(lightPosition, lightRight, lightUp, lightForward, lightView);
 
             // snappedCenter sits at light-space (0, 0) by construction.
             const float minX = -halfWidth;
@@ -322,17 +315,9 @@ namespace SasamiEngine::Render
                                                           outContext.cascadeLightViewProjection[cascadeIndex],
                                                           lightForward);
             } else {
-                const float lightProjection[16] = {
-                    2.0f / (maxX - minX), 0.0f,                 0.0f,                0.0f,
-                    0.0f,                 2.0f / (maxY - minY),0.0f,                0.0f,
-                    0.0f,                 0.0f,                -1.0f / (maxZ - minZ),0.0f,
-                    -(maxX + minX) / (maxX - minX),
-                    -(maxY + minY) / (maxY - minY),
-                    // Reverse-Z: z_ndc = (maxZ - z) / (maxZ - minZ), so minZ maps to 1 and maxZ
-                    // to 0. Paired with the negated row above.
-                    maxZ / (maxZ - minZ),
-                    1.0f
-                };
+                // Reverse-Z: minZ maps to 1 and maxZ to 0.
+                float lightProjection[16];
+                Math::BuildOrthoReverseZ(minX, maxX, minY, maxY, minZ, maxZ, lightProjection);
                 Math::Mul4x4(lightView, lightProjection, outContext.cascadeLightViewProjection[cascadeIndex]);
             }
 
@@ -537,6 +522,7 @@ namespace SasamiEngine::Render
 
         cb.lightCounts[0] = static_cast<float>(pointCount);
         cb.lightCounts[1] = static_cast<float>(spotCount);
+        cb.lightCounts[2] = m_contactShadowMaskActive ? 1.0f : 0.0f;
 
         cb.cameraPos[0] = cameraPos[0];
         cb.cameraPos[1] = cameraPos[1];
@@ -607,6 +593,18 @@ namespace SasamiEngine::Render
             cb.diffuseSh[i][2] = (hasDiffuseSh && diffuseShCoefficients != nullptr) ? diffuseShCoefficients[i][2] : 0.0f;
             cb.diffuseSh[i][3] = 0.0f;
         }
+        // Sky ambient: with no environment SH, project a two-colour hemisphere (radiance S for
+        // y > 0, G for y < 0) onto the same L2 basis EvaluateDiffuseIrradianceFromSh uses. Only
+        // two terms survive by symmetry: c0 = Y00 * 2pi (S + G) and c1 (basis 0.488603 y) =
+        // 0.488603 * pi (S - G), since the hemisphere integrals of 1 and y are 2pi and pi.
+        cb.debugParams[3] = m_skyAmbientIntensity;
+        if (m_skyAmbientIntensity > 0.0f && !(hasDiffuseSh && diffuseShCoefficients != nullptr)) {
+            constexpr float PI = 3.14159265f;
+            for (int c = 0; c < 3; ++c) {
+                cb.diffuseSh[0][c] = 0.282095f * 2.0f * PI * (m_skyAmbientSky[c] + m_skyAmbientGround[c]);
+                cb.diffuseSh[1][c] = 0.488603f * PI * (m_skyAmbientSky[c] - m_skyAmbientGround[c]);
+            }
+        }
 
         // --- スポットライト（先頭 kMaxSpotShadows 個）のシャドウ VP を計算して書き込む ---
         // shadowIndex の割り当てはステップ5の spotDst[i].params[1] と同じ規則（配列順に 0, 1, 2, ...）。
@@ -666,7 +664,8 @@ namespace SasamiEngine::Render
         cb.toonParams3[1] = m_toonDepthRimWidth;
         cb.toonParams3[2] = m_toonDepthRimThreshold;
         cb.toonParams3[3] = m_toonDepthRimStrength;
-        cb.toonOutline[0] = m_toonOutlineWidth;
+        // Laplacian-only mode turns the inverted hull off (width 0 makes its VS emit nothing).
+        cb.toonOutline[0] = (m_toonEdge.mode == ToonOutlineMode::Laplacian) ? 0.0f : m_toonOutlineWidth;
         cb.toonOutline[1] = m_toonOutlineColor[0];
         cb.toonOutline[2] = m_toonOutlineColor[1];
         cb.toonOutline[3] = m_toonOutlineColor[2];
@@ -692,6 +691,18 @@ namespace SasamiEngine::Render
         cb.toonHairShadow[1] = m_toonHairShadow.thickness;
         cb.toonHairShadow[2] = m_toonHairShadow.strength;
         cb.toonHairShadow[3] = m_toonHairShadow.enabled ? 1.0f : 0.0f;
+        cb.toonEdge[0] = m_toonEdge.depthThreshold;
+        cb.toonEdge[1] = m_toonEdge.normalThreshold;
+        cb.toonEdge[2] = m_toonEdge.widthPx;
+        cb.toonEdge[3] = m_toonEdge.innerBandPx;
+        cb.toonEdge2[0] = m_toonEdge.fresnelPower;
+        cb.toonEdge2[1] = m_toonEdge.fresnelStrength;
+        cb.toonEdge2[2] = static_cast<float>(static_cast<int>(m_toonEdge.mode));
+        cb.toonEdge2[3] = 0.0f;
+        cb.toonOutline2[0] = m_toonOutlineScale.screenSpace ? (std::max)(m_toonOutlineScale.widthPx, 0.0f) : 0.0f;
+        cb.toonOutline2[1] = (std::max)(m_toonOutlineScale.maxWorldWidth, 0.0f);
+        cb.toonOutline2[2] = 0.0f;
+        cb.toonOutline2[3] = 0.0f;
         for (int i = 0; i < 3; ++i) {
             cb.toonHeadSphere[i] = m_toonHeadNormal.center[i];
         }
@@ -702,7 +713,7 @@ namespace SasamiEngine::Render
         cb.toonHeadNormal[3] = m_toonHeadNormal.enabled ? 1.0f : 0.0f;
 
         // 定数バッファのアップロードバッファに書き込む（永続 Map 済み）
-        std::memcpy(frame.lightCBPtr, &cb, sizeof(cb));
+        std::memcpy(frame.GetLightCBMapped(), &cb, sizeof(cb));
     }
 
     // =========================================================================
@@ -869,7 +880,7 @@ namespace SasamiEngine::Render
         BuildShadowPassContext(shadowContext, cameraPos, cameraPV, shadowMapWidth, shadowMapHeight);
 
         // 定数バッファを b3 に設定
-        cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+        cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
 
         // ルートシグネチャ/PSO/ディスクリプタテーブル/プリミティブトポロジを、通常メッシュ用の
         // 頂点シェーダー影描画状態に復元する。スキンメッシュ描画後(invokeSkinnedShadowDraw)と、
@@ -885,7 +896,7 @@ namespace SasamiEngine::Render
                 : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState() : pipelineStateCache.GetShadowPipelineState()));
             cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv());
             cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable);
-            cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+            cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
             cmdList->IASetPrimitiveTopology(useTessellationPath
                 ? D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST
                 : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -905,7 +916,7 @@ namespace SasamiEngine::Render
             // ルートシグネチャ切替で b3(ライトCB) の束縛もリセットされるため再設定する。
             // (drawSkinnedCallback 側は b2/b16 のみ設定し b3 には触れないため未設定のまま描画すると
             //  GPU Based Validation で uninitialized root argument エラーになる)
-            cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+            cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
             cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ShadowPassContext skinnedCtx = ctx;
             skinnedCtx.d16Target = useD16Dsv;
@@ -976,7 +987,7 @@ namespace SasamiEngine::Render
             cmdList->SetPipelineState(pipelineStateCache.GetShadowVsmPipelineState());
             DescriptorHeap* heapsVsm[] = { &srvHeap };
             cmdList->SetDescriptorHeaps(1, heapsVsm);
-            cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+            cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
             cmdList->RSSetViewports(1, &m_shadowMapManager.GetShadowViewport());
             cmdList->RSSetScissorRects(1, &m_shadowMapManager.GetShadowScissor());
             cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -1137,7 +1148,7 @@ namespace SasamiEngine::Render
             // ルートシグネチャ切替で b3(ライトCB) の束縛もリセットされるため再設定する。
             // (drawSkinnedCallback 側は b2/b16 のみ設定し b3 には触れないため未設定のまま描画すると
             //  GPU Based Validation で uninitialized root argument エラーになる)
-            cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+            cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
             cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ShadowPassContext skinnedCtx = ctx;
             skinnedCtx.d16Target = useD16Dsv;
@@ -1149,7 +1160,7 @@ namespace SasamiEngine::Render
                 : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState() : pipelineStateCache.GetShadowPipelineState()));
             cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv());
             cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable);
-            cmdList->SetGraphicsRootConstantBufferView(3, lightCB->GetGPUVirtualAddress());
+            cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
             cmdList->IASetPrimitiveTopology(useTessellationPath
                 ? D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST
                 : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

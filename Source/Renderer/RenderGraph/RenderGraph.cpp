@@ -116,6 +116,7 @@ namespace SasamiEngine::Render
             case RhiResourceState::CopyDest:        return D3D12_RESOURCE_STATE_COPY_DEST;
             case RhiResourceState::Present:         return D3D12_RESOURCE_STATE_PRESENT;
             case RhiResourceState::IndirectArgument: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+            case RhiResourceState::VertexBuffer:    return D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
             case RhiResourceState::Common:
             default:                                return D3D12_RESOURCE_STATE_COMMON;
             }

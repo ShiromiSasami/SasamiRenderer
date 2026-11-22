@@ -5,6 +5,9 @@ cbuffer SSAOCB : register(b0)
     float4 u_ssaoParams;   // x: radius, y: bias, z: intensity, w: thickness
     float4 u_screenSize;   // x: width, y: height, z: 1/width, w: 1/height
     float4 u_cameraPos;    // xyz: camera world position, w: quality index
+    float4 u_ssaoStability; // x: noise mode (SsaoNoiseMode), y: blur mode, z: min radius in pixels (0 = off),
+                            // w: frame index for the noise rotation (0 unless temporal accumulation is on)
+    float4 u_ssaoStability2; // x: blur depth tolerance (relative)
 }
 
 Texture2D<float>  DepthTex   : register(t0);
@@ -31,7 +34,13 @@ float4 PSMain(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
         normal = -normal;
     }
 
-    const float radius = max(u_ssaoParams.x, 0.01f);
+    float radius = max(u_ssaoParams.x, 0.01f);
+    if (u_ssaoStability.z > 0.0f)
+    {
+        // World size of one pixel at this depth: the next pixel's reconstruction at the same device depth.
+        const float pixelWorld = length(ReconstructWorldPos(uv + float2(0.0f, u_screenSize.w), depth) - worldPos);
+        radius = max(radius, u_ssaoStability.z * pixelWorld);
+    }
     const float bias = max(u_ssaoParams.y, 1e-4f);
     const float intensity = max(u_ssaoParams.z, 0.0f);
     const float thickness = max(u_ssaoParams.w, 1e-4f);
@@ -40,8 +49,7 @@ float4 PSMain(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
     const uint quality = (uint)qualityIndex;
     const uint sampleCount = ResolveSampleCount(quality);
 
-    float noise = Hash12(floor(pos.xy));
-    float angle = noise * PI * 2.0f;
+    float angle = SsaoNoiseRotation(floor(pos.xy), (uint)(u_ssaoStability.x + 0.5f), u_ssaoStability.w);
     float3 tangent = BuildTangent(normal, angle);
     float3 bitangent = normalize(cross(normal, tangent));
 

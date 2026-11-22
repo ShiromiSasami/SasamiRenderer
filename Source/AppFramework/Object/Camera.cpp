@@ -1,7 +1,9 @@
 #include "Object/Camera.h"
 #include <windows.h>
 #include <cmath>
+#include <cstring>
 #include "Foundation/Math/MathUtil.h"
+#include "Foundation/Math/ViewProjection.h"
 
 namespace SasamiEngine::App
 {
@@ -11,6 +13,9 @@ namespace SasamiEngine::App
     using Math::Normalize;
 
     namespace {
+        // Vertical field of view of every camera (the only place it is set).
+        constexpr float kFovYDegrees = 60.0f;
+
         static Vector3 ComputeForward(float yaw, float pitch)
         {
             // Delegates to Math::DirectionFromYawPitch so the camera and every
@@ -22,68 +27,52 @@ namespace SasamiEngine::App
             return Vector3(dir[0], dir[1], dir[2]);
         }
 
-        static void BuildPerspectiveProjection(float aspect, float fovRadians, float zn, float zf, float outProj[16])
+        // View basis, view matrix and projection of one camera pose (row vectors, LH, reverse-Z; see
+        // Foundation/Math/ViewProjection.h).
+        struct CameraMatrices
         {
-            // Perspective projection (row-major, LH, reversed depth: NDC z = 1 at near, 0 at far).
-            // yScale = 1 / tan(fov/2)
-            // xScale = yScale / aspect
-            // z mapping: z' = zn/(zn-zf) * z + (zf*zn)/(zf-zn)
-            // Reversed so that the hyperbolic 1/z falloff of NDC depth and the exponential
-            // spacing of float mantissa precision both concentrate near z=0 instead of
-            // fighting each other, giving much more usable precision at the far plane.
-            const float yScale = 1.0f / std::tan(fovRadians * 0.5f);
-            const float xScale = yScale / aspect;
-            outProj[0] = xScale; outProj[1] = 0;      outProj[2] = 0;                     outProj[3] = 0;
-            outProj[4] = 0;      outProj[5] = yScale; outProj[6] = 0;                     outProj[7] = 0;
-            outProj[8] = 0;      outProj[9] = 0;      outProj[10] = zn / (zn - zf);       outProj[11] = 1;
-            outProj[12] = 0;     outProj[13] = 0;     outProj[14] = (zf * zn) / (zf - zn); outProj[15] = 0;
+            Vector3 right;
+            Vector3 up;
+            Vector3 forward;
+            float view[16] = {};
+            float projection[16] = {};
+            float aspect = 1.0f;
+            float fovY = 0.0f;
+        };
+
+        CameraMatrices BuildCameraMatrices(const Vector3& position, float yaw, float pitch, float nearClip,
+                                           float farClip, float viewportWidth, float viewportHeight)
+        {
+            CameraMatrices m;
+            m.forward = ComputeForward(yaw, pitch);
+            Normalize(m.forward);
+            // right = normalize(upWorld x forward), up = normalize(forward x right)
+            const Vector3 upWorld(0.0f, 1.0f, 0.0f);
+            m.right = Cross(upWorld, m.forward);
+            Normalize(m.right);
+            m.up = Cross(m.forward, m.right);
+            Normalize(m.up);
+
+            const float eye[3] = { position.x, position.y, position.z };
+            const float right[3] = { m.right.x, m.right.y, m.right.z };
+            const float up[3] = { m.up.x, m.up.y, m.up.z };
+            const float forward[3] = { m.forward.x, m.forward.y, m.forward.z };
+            Math::BuildLookToView(eye, right, up, forward, m.view);
+
+            const float safeHeight = (viewportHeight > 0.0f) ? viewportHeight : 1.0f;
+            m.aspect = viewportWidth / safeHeight;
+            m.fovY = Deg(kFovYDegrees);
+            Math::BuildPerspectiveReverseZFov(m.fovY, m.aspect, nearClip, farClip, m.projection);
+            return m;
         }
     }
 
     std::array<float, 16> Camera::ComputeMVP(float viewportWidth, float viewportHeight) const {
-        const TransformComponent& transform = Transform();
-        Vector3 forward = ComputeForward(m_yaw, m_pitch);
-        Normalize(forward);
-
-        const Vector3 upWorld(0.0f, 1.0f, 0.0f);
-        // Camera orthonormal basis:
-        // right = normalize(upWorld x forward)
-        Vector3 right = Cross(upWorld, forward);
-        Normalize(right);
-
-        // up = normalize(forward x right)
-        Vector3 up = Cross(forward, right);
-        Normalize(up);
-
-        const float px = transform.position.x;
-        const float py = transform.position.y;
-        const float pz = transform.position.z;
-
-        // View matrix (row-major, row-vector convention).
-        // Rotational part uses camera basis vectors.
-        // Translation part is -dot(cameraPos, basisAxis).
-        float view[16] = {
-            right.x, up.x, forward.x, 0.0f,
-            right.y, up.y, forward.y, 0.0f,
-            right.z, up.z, forward.z, 0.0f,
-            -(px * right.x + py * right.y + pz * right.z),
-            -(px * up.x + py * up.y + pz * up.z),
-            -(px * forward.x + py * forward.y + pz * forward.z),
-            1.0f,
-        };
-
-        const float safeHeight = (viewportHeight > 0.0f) ? viewportHeight : 1.0f;
-        const float aspect = viewportWidth / safeHeight;
-        const float fov = Deg(60.0f);
-        const float zn = m_nearClip;
-        const float zf = m_farClip;
-        float proj[16];
-        BuildPerspectiveProjection(aspect, fov, zn, zf, proj);
-
+        const CameraMatrices m = BuildCameraMatrices(Transform().position, m_yaw, m_pitch, m_nearClip, m_farClip,
+                                                     viewportWidth, viewportHeight);
         // MVP = View * Projection (world is identity for camera-space computation here).
-        float mvp[16]; Mul4x4(view, proj, mvp);
         std::array<float, 16> out{};
-        for (int i = 0; i < 16; ++i) out[i] = mvp[i];
+        Mul4x4(m.view, m.projection, out.data());
         return out;
     }
 
@@ -97,47 +86,29 @@ namespace SasamiEngine::App
                                                      CameraMode mode) const
     {
         const TransformComponent& transform = Transform();
+        const CameraMatrices m = BuildCameraMatrices(transform.position, m_yaw, m_pitch, m_nearClip, m_farClip,
+                                                     viewportWidth, viewportHeight);
         RenderCameraProxy proxy{};
         proxy.cameraMode = mode;
-        Vector3 forward = ComputeForward(m_yaw, m_pitch);
-        Normalize(forward);
-        const Vector3 upWorld(0.0f, 1.0f, 0.0f);
-        Vector3 right = Cross(upWorld, forward);
-        Normalize(right);
-        Vector3 up = Cross(forward, right);
-        Normalize(up);
-        const auto vp = ComputeMVP(viewportWidth, viewportHeight);
-        for (int i = 0; i < 16; ++i) {
-            proxy.viewProjection[i] = vp[i];
-        }
+        Mul4x4(m.view, m.projection, proxy.viewProjection);
+        // The projection alone is needed too (SSAO hemisphere sampling, the editor gizmo).
+        std::memcpy(proxy.projection, m.projection, sizeof(proxy.projection));
         proxy.cameraPosition[0] = transform.position.x;
         proxy.cameraPosition[1] = transform.position.y;
         proxy.cameraPosition[2] = transform.position.z;
         proxy.nearClip = m_nearClip;
         proxy.farClip = m_farClip;
-
-        // Store the projection matrix separately (needed by SSAO pass for hemisphere sampling).
-        const float safeHeight = (viewportHeight > 0.0f) ? viewportHeight : 1.0f;
-        const float aspect = viewportWidth / safeHeight;
-        const float fov = Deg(60.0f);
-        const float zn = m_nearClip;
-        const float zf = m_farClip;
-        float proj[16];
-        BuildPerspectiveProjection(aspect, fov, zn, zf, proj);
-        for (int i = 0; i < 16; ++i) {
-            proxy.projection[i] = proj[i];
-        }
-        proxy.cameraRight[0] = right.x;
-        proxy.cameraRight[1] = right.y;
-        proxy.cameraRight[2] = right.z;
-        proxy.cameraUp[0] = up.x;
-        proxy.cameraUp[1] = up.y;
-        proxy.cameraUp[2] = up.z;
-        proxy.cameraForward[0] = forward.x;
-        proxy.cameraForward[1] = forward.y;
-        proxy.cameraForward[2] = forward.z;
-        proxy.tanHalfFovY = std::tan(fov * 0.5f);
-        proxy.aspectRatio = aspect;
+        proxy.cameraRight[0] = m.right.x;
+        proxy.cameraRight[1] = m.right.y;
+        proxy.cameraRight[2] = m.right.z;
+        proxy.cameraUp[0] = m.up.x;
+        proxy.cameraUp[1] = m.up.y;
+        proxy.cameraUp[2] = m.up.z;
+        proxy.cameraForward[0] = m.forward.x;
+        proxy.cameraForward[1] = m.forward.y;
+        proxy.cameraForward[2] = m.forward.z;
+        proxy.tanHalfFovY = std::tan(m.fovY * 0.5f);
+        proxy.aspectRatio = m.aspect;
 
         return proxy;
     }
@@ -182,6 +153,15 @@ namespace SasamiEngine::App
         m_rotating = true;
         m_lastX = x; 
         m_lastY = y;
+    }
+
+    void Camera::ReleaseInput()
+    {
+        m_moveForward = false;
+        m_moveBackward = false;
+        m_moveLeft = false;
+        m_moveRight = false;
+        m_rotating = false;
     }
 
     void Camera::OnMouseUp()

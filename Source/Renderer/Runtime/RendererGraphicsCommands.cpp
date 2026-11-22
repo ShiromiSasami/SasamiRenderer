@@ -3,6 +3,8 @@
 // reflection composite, tone mapping, history capture, and frame submit.
 #define NOMINMAX
 #include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Runtime/NativeBackendFrame.h"
+#include "Foundation/Profiling/Profiler.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
 
@@ -52,7 +54,7 @@ namespace SasamiEngine::Render
         D3D12_RESOURCE_BARRIER barrier = {};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-        const auto* backBuffer = m_renderTargetPool.GetBackBufferResource(backIndex);
+        const auto* backBuffer = m_renderTargetPool.GetSwapChainBufferResource(backIndex);
         barrier.Transition.pResource = backBuffer ? backBuffer->Get() : nullptr;
         barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
         barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -62,7 +64,7 @@ namespace SasamiEngine::Render
 
     void Renderer::BindMainTargets(CommandList* cmdList, UINT backIndex)
     {
-        auto rtvHandle = m_renderTargetPool.GetBackBufferRtv(backIndex);
+        auto rtvHandle = m_renderTargetPool.GetSwapChainBufferRtv(backIndex);
         auto dsvMain = m_renderTargetPool.GetDepthDsv();
         cmdList->OMSetRenderTargets(1, &rtvHandle, FALSE, &dsvMain);
     }
@@ -70,7 +72,7 @@ namespace SasamiEngine::Render
     void Renderer::ClearAndBindMainTargets(CommandList* cmdList, UINT backIndex)
     {
         BindMainTargets(cmdList, backIndex);
-        auto rtvHandle = m_renderTargetPool.GetBackBufferRtv(backIndex);
+        auto rtvHandle = m_renderTargetPool.GetSwapChainBufferRtv(backIndex);
         auto dsvMain = m_renderTargetPool.GetDepthDsv();
         const FLOAT clearColor[] = { 0.2f, 0.2f, 0.2f, 1.0f };
         cmdList->ClearRenderTargetView(rtvHandle, clearColor, 0, nullptr);
@@ -125,12 +127,83 @@ namespace SasamiEngine::Render
         return m_defaultTextures.back().get();
     }
 
+    bool Renderer::SupportsViewOutput() const
+    {
+        return m_device && !UsesNativeBackendFrame(*m_device) && m_device->GetDevice() != nullptr;
+    }
+
+    void Renderer::SetViewOutput(bool enabled, UINT width, UINT height, UINT slots)
+    {
+        enabled = enabled && SupportsViewOutput() && width > 0 && height > 0;
+        slots = slots >= 2 ? 2u : 1u;
+        if (!enabled) {
+            if (!m_viewOutputEnabled) {
+                return;
+            }
+            // The UI may still sample them, and passes of frames in flight write them.
+            m_device->WaitForGPU();
+            m_renderTargetPool.SetBackBufferOverride(nullptr, {});
+            for (ViewOutputTarget& target : m_viewOutputs) {
+                target.Release();
+            }
+            m_viewOutputEnabled = false;
+            m_viewOutputSlot = 0;
+            ApplyRenderSize(m_windowWidth, m_windowHeight);
+            return;
+        }
+        const DXGI_FORMAT format = m_hdrOutputActive ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+        bool unchanged = m_viewOutputEnabled && m_viewOutputSlots == slots;
+        for (UINT i = 0; unchanged && i < slots; ++i) {
+            const ViewOutputTarget& target = m_viewOutputs[i];
+            unchanged = target.IsValid() && target.Width() == width && target.Height() == height && target.Format() == format;
+        }
+        if (unchanged) {
+            return;
+        }
+        m_device->WaitForGPU();
+        bool ok = true;
+        for (UINT i = 0; i < 2; ++i) {
+            if (i < slots) {
+                ok = ok && m_viewOutputs[i].Ensure(m_device->GetDevice(), width, height, format);
+            } else {
+                m_viewOutputs[i].Release();
+            }
+        }
+        if (!ok) {
+            DebugLog("Renderer::SetViewOutput: view target creation failed; staying on the swap chain.\n");
+            m_renderTargetPool.SetBackBufferOverride(nullptr, {});
+            for (ViewOutputTarget& target : m_viewOutputs) {
+                target.Release();
+            }
+            m_viewOutputEnabled = false;
+            ApplyRenderSize(m_windowWidth, m_windowHeight);
+            return;
+        }
+        m_viewOutputSlots = slots;
+        m_viewOutputSlot = m_viewOutputSlot < slots ? m_viewOutputSlot : 0;
+        m_renderTargetPool.SetBackBufferOverride(&m_viewOutputs[m_viewOutputSlot].Texture(), m_viewOutputs[m_viewOutputSlot].Rtv());
+        m_viewOutputEnabled = true;
+        ApplyRenderSize(width, height);
+    }
+
+    void Renderer::SelectViewOutputSlot(UINT slot)
+    {
+        if (!m_viewOutputEnabled || slot >= m_viewOutputSlots || slot == m_viewOutputSlot) {
+            return;
+        }
+        m_viewOutputSlot = slot;
+        m_renderTargetPool.SetBackBufferOverride(&m_viewOutputs[slot].Texture(), m_viewOutputs[slot].Rtv());
+        // The histories hold the other view's last frame.
+        m_sceneColorHistoryValid = false;
+        m_ssaoTemporalHistoryValid = false;
+    }
+
     void Renderer::TransitionBackBufferToPresent(CommandList* cmdList, UINT backIndex)
     {
         D3D12_RESOURCE_BARRIER barrier = {};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-        const auto* backBuffer = m_renderTargetPool.GetBackBufferResource(backIndex);
+        const auto* backBuffer = m_renderTargetPool.GetSwapChainBufferResource(backIndex);
         barrier.Transition.pResource = backBuffer ? backBuffer->Get() : nullptr;
         barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
         barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
@@ -375,6 +448,7 @@ namespace SasamiEngine::Render
             m_gpuTimestampProfiler.EndFrame(cmdList->Get());
         }
 
+        Profiler::ScopedCpuEvent presentEvent("SubmitAndPresent");
         if (m_device &&
             RenderFrameOrchestrator::SubmitAndPresent(*m_device, m_frameCoordinator, cmdList, frameIndex)) {
             RetireDeferredUploadBatches();

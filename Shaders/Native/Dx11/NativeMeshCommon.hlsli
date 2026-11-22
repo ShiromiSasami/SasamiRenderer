@@ -19,7 +19,7 @@ cbuffer MeshCB : register(b0)
     float4 u_featureFlags2;       // x = post process (tonemap + gamma), y = ambient cube bound
     row_major float4x4 u_lightViewProjection;
     float4 u_shadowParams;        // x = depth bias, y = normal bias, z = texel world size, w = shadow map resolution (0 = none)
-    float4 u_exposureParams;      // x = exposure (RenderSettings::exposure)
+    float4 u_exposureParams;      // x = exposure (RenderSettings::exposure), y = contact shadow mask bound
 }
 
 cbuffer SkinnedBoneCB : register(b1)
@@ -74,5 +74,8 @@ TextureCube AmbientCube           : register(t3);
 // sampled when u_featureFlags.z confirms it was produced; otherwise Dx11GraphicsDevice binds the
 // same 1x1 white dummy OcclusionTex falls back to, so .r reads 1.0.
 Texture2D RuntimeAOTex            : register(t4);
+// Directional contact shadow mask (Dx11ContactShadowGenerator, CS-2a), 1 = lit. Read only when
+// u_exposureParams.y > 0.5; otherwise the white dummy is bound.
+Texture2D ContactShadowTex        : register(t5);
 SamplerState LinearWrap           : register(s0);
 SamplerComparisonState ShadowCmp  : register(s1);

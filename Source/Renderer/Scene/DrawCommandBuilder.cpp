@@ -9,7 +9,13 @@ namespace SasamiEngine::Render
         for (size_t i = 0; i < items.size(); ++i) {
             buffer.Bind(enc, i);
             const auto& it = items[i];
-            if (it.indexCount > 0) {
+            if (it.indirectArgs.IsValid()) {
+                RhiDrawIndexedIndirectDesc indirectDesc{};
+                indirectDesc.argsBuffer = it.indirectArgs;
+                indirectDesc.argsOffsetInBytes = 0;
+                indirectDesc.maxDrawCount = 1;
+                enc->DrawIndexedIndirect(indirectDesc);
+            } else if (it.indexCount > 0) {
                 enc->DrawIndexed({ it.indexCount, 1, 0, 0, 0 });
             } else if (it.vertexCount > 0) {
                 enc->Draw({ it.vertexCount, 1, 0, 0 });

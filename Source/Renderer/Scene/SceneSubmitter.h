@@ -108,6 +108,9 @@ namespace SasamiEngine::Render
         void ReleaseTextures();
 
         void SubmitRenderProxies(std::vector<RenderProxy>&& proxies);
+        // Toon preset: build smoothed outline normals (MeshBuffer::UploadOutlineNormals) after every mesh
+        // upload. Turning it on with meshes already uploaded builds them right away.
+        void SetBuildOutlineNormals(bool enabled);
         void ClearSubmittedRenderProxies();
 
         // Upload skinned proxies: evaluates bone matrices and builds the SkinnedDrawItem list.
@@ -183,6 +186,7 @@ namespace SasamiEngine::Render
         SrvAllocFn        m_srvAllocFn;
         SrvIndexFn        m_srvIndexFn;
         DeferredUploadSink m_deferredUploadSink;
+        bool              m_buildOutlineNormals = false;
 
         std::vector<DrawItem>                       m_drawItems;
         // Extent of the submitted object placements, reported once per submission. Backend

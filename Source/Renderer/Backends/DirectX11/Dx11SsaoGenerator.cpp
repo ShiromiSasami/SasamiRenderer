@@ -25,6 +25,8 @@ namespace SasamiEngine::Render
             float ssaoParams[4];   // x: radius, y: bias, z: intensity, w: thickness
             float screenSize[4];   // x: width, y: height, z: 1/width, w: 1/height
             float cameraPos[4];    // xyz: camera world position, w: quality index
+            float ssaoStability[4] = {};    // u_ssaoStability / u_ssaoStability2: all zero = the old SSAO
+            float ssaoStability2[4] = {};   // (SsaoStabilitySettings is DX12-only for now)
         };
         static_assert((sizeof(Dx11SsaoConstants) % 16) == 0,
                       "D3D11 constant buffers must be 16-byte aligned.");

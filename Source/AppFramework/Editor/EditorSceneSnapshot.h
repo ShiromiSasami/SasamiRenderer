@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AppFramework/Editor/EditorSelection.h"
 #include "AppFramework/Light/DirectionalLight.h"
 #include "Foundation/Math/Rotation3.h"
 #include "Foundation/Math/Vector3.h"
@@ -33,8 +34,16 @@ namespace SasamiEngine::App
     {
     public:
         void Capture(const ApplicationCore& app);
+        // Only the one object an editor edit touches (undo, EditorUndoHistory): `object` for models,
+        // lights and cameras, the directional light for EditorObjectKind::DirectionalLight. Restore
+        // then writes back just that object and leaves everything else alone.
+        void CaptureObject(const ApplicationCore& app, EditorObjectKind kind, const void* object);
         EditorSceneRestoreReport Restore(ApplicationCore& app) const;
+        // Same captured objects with bit-identical values.
+        bool SameAs(const EditorSceneSnapshot& other) const;
         bool IsEmpty() const { return !m_captured; }
+        // Points the captured state of `from` at `to` (an object re-created by undo / redo of a delete).
+        void RemapObject(const void* from, const void* to);
         void Clear();
 
     private:
@@ -67,6 +76,7 @@ namespace SasamiEngine::App
         };
 
         bool m_captured = false;
+        bool m_hasDirectionalLight = false;
         std::vector<ModelState> m_staticModels;
         std::vector<ModelState> m_skinnedModels;
         std::vector<LightState> m_pointLights;

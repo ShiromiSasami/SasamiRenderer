@@ -112,6 +112,13 @@ namespace SasamiEngine::Render
         // the meshes have not filled yet, and cannot write depth that would then reject them.
         ID3D11RenderTargetView* rtv = m_backBufferRtv.Get();
         m_context->OMSetRenderTargets(1, &rtv, nullptr);
+        // The sky is the frame's first draw: on the first frame nothing has set a viewport yet
+        // (D3D11 debug layer id=384), so set the full back buffer here.
+        D3D11_VIEWPORT viewport{};
+        viewport.Width = static_cast<float>(m_backBufferDepthWidth);
+        viewport.Height = static_cast<float>(m_backBufferDepthHeight);
+        viewport.MaxDepth = 1.0f;
+        m_context->RSSetViewports(1, &viewport);
         m_context->IASetInputLayout(nullptr);
         m_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         m_context->VSSetShader(m_skyVertexShader.Get(), nullptr, 0);

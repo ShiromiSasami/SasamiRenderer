@@ -1,5 +1,6 @@
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Scene/MeshBufferUploadUtility.h"
+#include "Renderer/Toon/OutlineNormalBuilder.h"
 
 namespace SasamiEngine::Render
 {
@@ -10,8 +11,76 @@ namespace SasamiEngine::Render
 
     void MeshBuffer::Release()
     {
+        m_gpuGeometryPreviousVb.clear();
         ReleaseDynamicVertices();
+        ReleaseOutlineNormals();
         MeshBufferUploadUtility::Release(m_device, m_items);
+    }
+
+    void MeshBuffer::ReleaseOutlineNormals()
+    {
+        if (m_device) {
+            for (RhiBufferHandle& handle : m_outlineNormals) {
+                if (handle.IsValid()) {
+                    m_device->DestroyRhiResource(handle);
+                }
+            }
+        }
+        m_outlineNormals.clear();
+    }
+
+    bool MeshBuffer::UploadOutlineNormals(GraphicsDevice& device, const std::vector<Mesh>& meshes)
+    {
+        // Upload() waited for the GPU before replacing the items; the old outline buffers were bound by the
+        // same in-flight draws, so they can go now.
+        ReleaseOutlineNormals();
+        if (meshes.size() != m_items.size() || !device.GetCapabilities().supportsRhiResourceCreation) {
+            return false;
+        }
+        m_outlineNormals.resize(m_items.size());
+        for (size_t i = 0; i < meshes.size(); ++i) {
+            if (meshes[i].vertices.empty() || m_items[i].vertexCount != meshes[i].vertices.size()) {
+                continue;
+            }
+            const std::vector<std::array<float, 3>> normals = BuildOutlineNormals(meshes[i]);
+            RhiBufferDesc desc{};
+            desc.sizeInBytes = sizeof(float) * 3 * normals.size();
+            desc.strideInBytes = sizeof(float) * 3;
+            desc.usage = RhiBufferUsageFlags::Vertex;
+            desc.memoryUsage = RhiMemoryUsage::CpuToGpu;
+            desc.initialState = RhiResourceState::Common;
+            m_outlineNormals[i] = device.CreateRhiBuffer(desc, normals.data());
+        }
+        return true;
+    }
+
+    size_t MeshBuffer::OutlineNormalMeshCount() const
+    {
+        size_t count = 0;
+        for (const RhiBufferHandle& handle : m_outlineNormals) {
+            count += handle.IsValid() ? 1u : 0u;
+        }
+        return count;
+    }
+
+    void MeshBuffer::BindOutlineStream(IRhiCommandEncoder* enc, size_t i) const
+    {
+        const GPUItem& item = m_items[i];
+        RhiVertexBufferBinding binding{};
+        if (m_outlineNormalsEnabled && i < m_outlineNormals.size() && m_outlineNormals[i].IsValid() &&
+            !HasDynamicVertices(i) && !HasGpuGeometry(i)) {
+            binding.buffer = m_outlineNormals[i];
+            binding.strideInBytes = sizeof(float) * 3;
+            binding.sizeInBytes = item.vertexCount * sizeof(float) * 3;
+        } else if (item.rhiVb.IsValid() && item.vbv.SizeInBytes > offsetof(Vertex, normal)) {
+            binding.buffer = item.rhiVb;
+            binding.offsetInBytes = offsetof(Vertex, normal);
+            binding.strideInBytes = item.vbv.StrideInBytes;
+            binding.sizeInBytes = item.vbv.SizeInBytes - static_cast<uint32_t>(offsetof(Vertex, normal));
+        } else {
+            return;
+        }
+        enc->SetVertexBufferBindings(1, 1, &binding);
     }
 
     void MeshBuffer::ReleaseDynamicVertices()
@@ -19,6 +88,7 @@ namespace SasamiEngine::Render
         for (auto& [index, dynamic] : m_dynamicVertices) {
             if (index < m_items.size()) {
                 m_items[index].rhiVb = dynamic.uploadedVb;
+                m_items[index].indirectArgs = {};
             }
             if (m_device) {
                 dynamic.ring.Release(*m_device);
@@ -36,7 +106,9 @@ namespace SasamiEngine::Render
             device.WaitForGPU();
             ReleaseDynamicVertices();
         }
-        return MeshBufferUploadUtility::Upload<Vertex>(device, meshes, m_device, m_items, sink);
+        m_gpuGeometryPreviousVb.clear();
+        ReleaseOutlineNormals();
+        return MeshBufferUploadUtility::Upload<Vertex>(device, meshes, m_device, m_items, sink, m_bufferMemory);
     }
 
     D3D12_GPU_VIRTUAL_ADDRESS MeshBuffer::GetVertexBufferGpuVA(size_t i) const
@@ -69,10 +141,40 @@ namespace SasamiEngine::Render
         return true;
     }
 
+    bool MeshBuffer::SetGpuGeometry(size_t i, RhiBufferHandle vertexBuffer, RhiBufferHandle indirectArgs)
+    {
+        if (i >= m_items.size() || !vertexBuffer.IsValid() || !indirectArgs.IsValid()) {
+            return false;
+        }
+        GPUItem& item = m_items[i];
+        if (item.ibv.SizeInBytes == 0) {
+            return false;
+        }
+        m_gpuGeometryPreviousVb.try_emplace(i, item.rhiVb);
+        item.rhiVb = vertexBuffer;
+        item.indirectArgs = indirectArgs;
+        return true;
+    }
+
+    void MeshBuffer::ClearGpuGeometry(size_t i)
+    {
+        const auto it = m_gpuGeometryPreviousVb.find(i);
+        if (it == m_gpuGeometryPreviousVb.end()) {
+            return;
+        }
+        if (i < m_items.size()) {
+            GPUItem& item = m_items[i];
+            const auto dynamic = m_dynamicVertices.find(i);
+            item.rhiVb = dynamic != m_dynamicVertices.end() ? dynamic->second.ring.Current() : it->second;
+            item.indirectArgs = {};
+        }
+        m_gpuGeometryPreviousVb.erase(it);
+    }
+
     bool MeshBuffer::WriteDynamicVertices(size_t i, const Vertex* vertices, size_t vertexCount, size_t first,
                                           size_t count, uint32_t slotCount, uint64_t frame, size_t* writtenVertices)
     {
-        if (!m_device || !vertices || i >= m_items.size()) {
+        if (!m_device || !vertices || i >= m_items.size() || HasGpuGeometry(i)) {
             return false;
         }
         GPUItem& item = m_items[i];
@@ -101,5 +203,9 @@ namespace SasamiEngine::Render
     void MeshBuffer::Bind(IRhiCommandEncoder* enc, size_t i)
     {
         MeshBufferUploadUtility::Bind(enc, i, m_items);
+        // Only once outline normals were requested (toon preset): other apps never bind slot 1.
+        if (enc && i < m_items.size() && !m_outlineNormals.empty()) {
+            BindOutlineStream(enc, i);
+        }
     }
 }

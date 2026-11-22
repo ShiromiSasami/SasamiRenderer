@@ -1,6 +1,7 @@
 #include "AppFramework/Debug/RemoteControl/DebugEditorCommands.h"
 
 #include "AppFramework/ApplicationCore.h"
+#include "Renderer/Runtime/Renderer.h"
 #include "AppFramework/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "AppFramework/Editor/ContentAssetCatalog.h"
 #include "AppFramework/Editor/EditorGizmo.h"
@@ -138,8 +139,10 @@ namespace SasamiEngine::App::Debug
             out << "OK panels=" << infos.size();
             for (const UI::PanelInfo& info : infos)
             {
+                const ImGuiWindow* window = ImGui::FindWindowByName(info.name.c_str());
                 out << " [" << info.category << "/" << info.name << " tabs=" << info.tabCount
-                    << " open=" << (info.open ? 1 : 0) << "]";
+                    << " open=" << (info.open ? 1 : 0) << " dock=0x" << std::hex
+                    << (window != nullptr ? window->DockId : 0u) << std::dec << "]";
             }
             return out.str();
         }
@@ -291,12 +294,189 @@ namespace SasamiEngine::App::Debug
             return out.str();
         }
 
+        bool ParseAddKind(const std::string& text, EditorObjectKind& kind)
+        {
+            if (text == "point") { kind = EditorObjectKind::PointLight; return true; }
+            if (text == "spot") { kind = EditorObjectKind::SpotLight; return true; }
+            if (text == "camera") { kind = EditorObjectKind::Camera; return true; }
+            return false;
+        }
+
+        std::string CountLine(const ApplicationCore& app)
+        {
+            return " points=" + std::to_string(app.GetPointLightObjects().size()) + " spots="
+                 + std::to_string(app.GetSpotLightObjects().size()) + " cameras="
+                 + std::to_string(app.GetCameraObjects().size()) + " statics="
+                 + std::to_string(app.GetStaticModels().size());
+        }
+
+        // ED-0 round trip: add one of each kind, edit them, delete them, then undo everything step by
+        // step (objects come back with their edited state) and redo it all. Compares object counts and
+        // the scene fingerprint at each end. Leaves the scene as it started and clears the history.
+        std::string AddDeleteCheck(ApplicationCore& app)
+        {
+            EditorWindows& editor = app.GetEditorWindows();
+            if (editor.PlaySession().IsPlaying())
+            {
+                return "ERR stop playing first";
+            }
+            EditorUndoHistory& history = editor.UndoHistory();
+            history.Clear();
+            const std::string startCounts = CountLine(app);
+            const std::vector<float> start = SceneFingerprint(app);
+            const EditorObjectKind kinds[] = { EditorObjectKind::PointLight, EditorObjectKind::SpotLight,
+                                               EditorObjectKind::Camera };
+            uint32_t steps = 0;
+            for (EditorObjectKind kind : kinds)
+            {
+                if (editor.AddObject(app, kind).rfind("OK", 0) != 0)
+                {
+                    return std::string("FAIL add ") + EditorObjectKindName(kind);
+                }
+                ++steps;
+                // An edit through the snapshot path, so undo has to bring the edited value back.
+                EditorSceneSnapshot before;
+                before.CaptureObject(app, kind, editor.Selection().object);
+                if (kind == EditorObjectKind::Camera)
+                {
+                    Camera* camera = static_cast<Camera*>(editor.Selection().object);
+                    camera->SetDistance(camera->Distance() + 0.75f);
+                }
+                else
+                {
+                    TransformComponent& t = kind == EditorObjectKind::PointLight
+                        ? static_cast<PointLight*>(editor.Selection().object)->Transform()
+                        : static_cast<SpotLight*>(editor.Selection().object)->Transform();
+                    t.position.y += 0.75f;
+                }
+                EditorSceneSnapshot after;
+                after.CaptureObject(app, kind, editor.Selection().object);
+                history.Record(before, after);
+                ++steps;
+            }
+            const std::string addedCounts = CountLine(app);
+            const std::vector<float> added = SceneFingerprint(app);
+            // Delete the three new objects (the last added is selected; select the others by list order).
+            for (EditorObjectKind kind : kinds)
+            {
+                SObject* last = nullptr;
+                if (kind == EditorObjectKind::PointLight) last = app.GetPointLightObjects().back();
+                if (kind == EditorObjectKind::SpotLight) last = app.GetSpotLightObjects().back();
+                if (kind == EditorObjectKind::Camera) last = app.GetCameraObjects().back();
+                editor.Selection().Select(kind, last, app.GetSceneGeneration());
+                if (editor.DeleteSelection(app).rfind("OK", 0) != 0)
+                {
+                    return std::string("FAIL delete ") + EditorObjectKindName(kind);
+                }
+                ++steps;
+            }
+            const bool deletedOk = CountLine(app) == startCounts;
+            uint32_t undone = 0;
+            while (editor.Undo(app)) { ++undone; }
+            const bool undoOk = CountLine(app) == startCounts && SceneFingerprint(app) == start;
+            // Redo up to (not including) the deletes: adds + edits.
+            for (uint32_t i = 0; i < 6; ++i) { editor.Redo(app); }
+            const bool redoOk = CountLine(app) == addedCounts && SceneFingerprint(app) == added;
+            while (editor.Redo(app)) {}
+            const bool redoAllOk = CountLine(app) == startCounts;
+            history.Clear();
+            editor.Selection().Clear();
+            const bool ok = deletedOk && undone == steps && undoOk && redoOk && redoAllOk;
+            std::ostringstream out;
+            out << (ok ? "OK" : "FAIL") << " steps=" << steps << " undone=" << undone << " deleted=" << deletedOk
+                << " undo=" << undoOk << " redoAdd=" << redoOk << " redoAll=" << redoAllOk << " start:" << startCounts
+                << " added:" << addedCounts;
+            return out.str();
+        }
+
+        // Records one edit per kind of object through the same path the panels use (before/after of the
+        // selected object), undoes them all, compares with the start, redoes them all, compares with the
+        // edited state. The history is cleared before and after.
+        std::string UndoCheck(ApplicationCore& app)
+        {
+            EditorWindows& editor = app.GetEditorWindows();
+            if (editor.PlaySession().IsPlaying())
+            {
+                return "ERR stop playing first";
+            }
+            EditorUndoHistory& history = editor.UndoHistory();
+            history.Clear();
+            const std::vector<float> start = SceneFingerprint(app);
+
+            uint32_t recorded = 0;
+            const auto edit = [&](EditorObjectKind kind, const void* object, const auto& mutate) {
+                EditorSceneSnapshot before;
+                before.CaptureObject(app, kind, object);
+                mutate();
+                EditorSceneSnapshot after;
+                after.CaptureObject(app, kind, object);
+                history.Record(before, after);
+                ++recorded;
+            };
+            for (StaticModel* model : app.GetStaticModels())
+            {
+                edit(EditorObjectKind::StaticModel, model, [model]() {
+                    float m[16];
+                    std::memcpy(m, model->MeshComponentRef().GetModelMatrix(), sizeof(m));
+                    m[13] += 0.5f;
+                    model->MeshComponentRef().SetModelMatrix(m);
+                });
+            }
+            for (PointLight* light : app.GetPointLightObjects())
+            {
+                edit(EditorObjectKind::PointLight, light, [light]() { light->Transform().position.x += 0.5f; });
+            }
+            for (Camera* camera : app.GetCameraObjects())
+            {
+                edit(EditorObjectKind::Camera, camera, [camera]() { camera->SetDistance(camera->Distance() + 0.5f); });
+            }
+            edit(EditorObjectKind::DirectionalLight, nullptr, [&app]() {
+                DirectionalLight sun = app.GetDirectionalLight();
+                sun.pitch *= 0.5f;
+                app.SetDirectionalLight(sun);
+            });
+            // A no-op edit must not add an entry.
+            EditorSceneSnapshot same;
+            same.CaptureObject(app, EditorObjectKind::DirectionalLight, nullptr);
+            history.Record(same, same);
+            const size_t entries = history.UndoCount();
+            const std::vector<float> edited = SceneFingerprint(app);
+
+            while (editor.Undo(app)) {}
+            const std::vector<float> undone = SceneFingerprint(app);
+            while (editor.Redo(app)) {}
+            const std::vector<float> redone = SceneFingerprint(app);
+            while (editor.Undo(app)) {}
+            history.Clear();
+
+            const auto diff = [](const std::vector<float>& a, const std::vector<float>& b) {
+                if (a.size() != b.size()) return static_cast<uint32_t>(1u + a.size());
+                uint32_t n = 0;
+                for (size_t i = 0; i < a.size(); ++i) n += std::memcmp(&a[i], &b[i], sizeof(float)) != 0 ? 1u : 0u;
+                return n;
+            };
+            const uint32_t undoMismatch = diff(start, undone);
+            const uint32_t redoMismatch = diff(edited, redone);
+            const bool ok = entries == recorded && undoMismatch == 0 && redoMismatch == 0 && edited != start;
+            std::ostringstream out;
+            out << (ok ? "OK" : "FAIL") << " recorded=" << recorded << " entries=" << entries
+                << " undoMismatch=" << undoMismatch << " redoMismatch=" << redoMismatch
+                << " values=" << start.size();
+            return out.str();
+        }
+
         std::string Play(ApplicationCore& app, const std::vector<std::string>& args)
         {
             EditorPlaySession& session = app.GetEditorWindows().PlaySession();
             if (args[0] == "play" && args.size() == 2 && args[1] == "check")
             {
                 return PlayCheck(app);
+            }
+            if (args[0] == "play" && args.size() == 2 && (args[1] == "full" || args[1] == "view"))
+            {
+                // Sets where the next Play shows the game (also while playing: applies at once).
+                session.SetFullWindow(args[1] == "full");
+                return std::string("OK playIn=") + (session.IsFullWindow() ? "full" : "view");
             }
             if (args[0] == "play")
             {
@@ -312,7 +492,9 @@ namespace SasamiEngine::App::Debug
                 return "OK playing=0 restored=" + std::to_string(report.restored) + " missing="
                      + std::to_string(report.missing) + " added=" + std::to_string(report.added);
             }
-            return std::string("OK playing=") + (session.IsPlaying() ? "1" : "0");
+            return std::string("OK playing=") + (session.IsPlaying() ? "1" : "0") + " mode=" + EditorModeName(app.GetEditorMode())
+                   + " view=" + EngineViewKindName(app.GetActiveView().kind)
+                   + " playIn=" + (session.IsFullWindow() ? "full" : "view");
         }
 
         std::string Content(ApplicationCore& app, const std::vector<std::string>& args)
@@ -369,7 +551,7 @@ namespace SasamiEngine::App::Debug
 
     void RegisterEditorCommands(DebugCommandRegistry& registry, ApplicationCore& app)
     {
-        registry.Register("editor", "on | off | status | select <static|skinned|point|spot|camera|directional> <index> | pick <x> <y> | panels | panel <name> on|off | view [lit|unlit|wireframe] | content list|refresh|open on|off|add <relpath> | gizmo translate|rotate|scale|local|world|status | layout reset | play [check] | stop | playstate | selftest - UE-style editor: WorldObjects/Details/Content Browser docked (Ctrl+E toggles, left click in the view picks, Window menu opens panels and resets the layout, View menu sets the view mode, the Play/Stop toolbar restores the edited scene, the ImGuizmo gizmo moves the selection; Space cycles T/R/S)",
+        registry.Register("editor", "on | off | status | select <static|skinned|point|spot|camera|directional> <index> | pick <x> <y> | panels | panel <name> on|off | view [lit|unlit|wireframe] | content list|refresh|open on|off|add <relpath> | gizmo translate|rotate|scale|local|world|status | undo | redo | undocheck | add point|spot|camera | delete | adddeletecheck | layout reset | play [check|full|view] | stop | playstate | tab [scene|game] | split on|off | selftest - UE-style editor: WorldObjects/Details/Content Browser docked (Ctrl+E toggles, left click in the view picks, Window menu opens panels and resets the layout, View menu sets the view mode, the Play/Stop toolbar restores the edited scene, the ImGuizmo gizmo moves the selection; Space cycles T/R/S)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.size() == 1 && (args[0] == "on" || args[0] == "off")) {
                     app.GetEditorWindows().SetVisible(args[0] == "on");
@@ -394,7 +576,38 @@ namespace SasamiEngine::App::Debug
                 if (args.size() >= 2 && args[0] == "content")
                     return Content(app, args);
 
-                if (args.size() == 2 && args[0] == "layout" && args[1] == "reset") {
+                if (args.size() == 1 && (args[0] == "undo" || args[0] == "redo"))
+            {
+                EditorWindows& editor = app.GetEditorWindows();
+                const bool done = args[0] == "undo" ? editor.Undo(app) : editor.Redo(app);
+                return std::string(done ? "OK " : "OK nothing ") + args[0]
+                     + " undo=" + std::to_string(editor.UndoHistory().UndoCount())
+                     + " redo=" + std::to_string(editor.UndoHistory().RedoCount());
+            }
+            if (args.size() == 1 && args[0] == "undocheck")
+            {
+                return UndoCheck(app);
+            }
+            if (args.size() == 2 && args[0] == "add")
+            {
+                EditorObjectKind kind = EditorObjectKind::None;
+                if (!ParseAddKind(args[1], kind))
+                {
+                    return "ERR usage: editor add point|spot|camera";
+                }
+                const std::string result = app.GetEditorWindows().AddObject(app, kind);
+                return result + CountLine(app);
+            }
+            if (args.size() == 1 && args[0] == "delete")
+            {
+                const std::string result = app.GetEditorWindows().DeleteSelection(app);
+                return result + CountLine(app);
+            }
+            if (args.size() == 1 && args[0] == "adddeletecheck")
+            {
+                return AddDeleteCheck(app);
+            }
+            if (args.size() == 2 && args[0] == "layout" && args[1] == "reset") {
                     app.GetEditorWindows().RequestLayoutReset();
                     return "OK layout=reset";
                 }
@@ -404,6 +617,35 @@ namespace SasamiEngine::App::Debug
 
                 if (!args.empty() && (args[0] == "play" || args[0] == "stop" || args[0] == "playstate"))
                     return Play(app, args);
+
+                if (args.size() == 2 && args[0] == "split" && (args[1] == "on" || args[1] == "off")) {
+                    app.GetViewportManager().SetSplit(args[1] == "on");
+                    return std::string("OK split=") + args[1];
+                }
+
+                if ((args.size() == 1 || args.size() == 2) && args[0] == "tab") {
+                    ViewportManager& viewports = app.GetViewportManager();
+                    if (args.size() == 2) {
+                        if (args[1] == "scene") {
+                            viewports.SelectView(EngineViewKind::Scene);
+                        } else if (args[1] == "game") {
+                            viewports.SelectView(EngineViewKind::Game);
+                        } else {
+                            return "ERR tab must be scene or game";
+                        }
+                    }
+                    // The active view follows on the next frame's update.
+                    const EngineViewport view = app.GetActiveView();
+                    Renderer& renderer = app.GetRenderer();
+                    return std::string("OK tab=") + EngineViewKindName(viewports.SelectedView())
+                         + " view=" + EngineViewKindName(view.kind)
+                         + " rect=" + std::to_string(static_cast<int>(view.width)) + "x" + std::to_string(static_cast<int>(view.height))
+                         + " render=" + std::to_string(renderer.GetViewOutputWidth()) + "x" + std::to_string(renderer.GetViewOutputHeight())
+                         + " deferredFrames=" + std::to_string(app.GetViewportPresenter().DeferredFrames())
+                         + " split=" + (viewports.IsSplit() ? "1" : "0")
+                         + " renderKind=" + EngineViewKindName(viewports.RenderKind())
+                         + " slots=" + std::to_string(renderer.GetViewOutputSlotCount());
+                }
 
                 if ((args.size() == 1 || args.size() == 2) && args[0] == "view") {
                     if (args.size() == 2) {
@@ -427,7 +669,7 @@ namespace SasamiEngine::App::Debug
                         + " failures=" + std::to_string(failures);
                 }
 
-                return "ERR usage: editor on | off | status | select <kind> <index> | pick <x> <y> | panels | panel <name> on|off | view [lit|unlit|wireframe] | content ... | gizmo <op|space|status> | layout reset | play [check] | stop | playstate | selftest";
+                return "ERR usage: editor on | off | status | select <kind> <index> | pick <x> <y> | panels | panel <name> on|off | view [lit|unlit|wireframe] | content ... | gizmo <op|space|status> | layout reset | play [check|full|view] | stop | playstate | tab [scene|game] | split on|off | selftest";
             });
     }
 }

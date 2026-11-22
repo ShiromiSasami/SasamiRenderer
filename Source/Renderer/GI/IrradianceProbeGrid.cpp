@@ -206,9 +206,12 @@ namespace SasamiEngine::Render
 
         // ---- Persistently-mapped upload CB ----
         // Slot 0 (256 bytes): GIProbeGridCBData   → bound to b2 in PBR_PS
-        // Slot 1 (256 bytes): GIUpdateCBData       → bound to b0 in GI_ProbeUpdate_CS
+        // Slots 1..kUpdateCbRing (256 bytes each): GIUpdateCBData → bound to b0 in GI_ProbeUpdate_CS.
+        // A ring, not one slot: each dispatch carries its own baseProbeIndex, and with frames in
+        // flight a single slot was overwritten by the next frame before the GPU ran this one, so
+        // every other 512-probe batch was never baked (4608 of 8932 probes all zero, 2026-11-02).
         constexpr UINT64 kCbSlotSize = 256u;
-        constexpr UINT64 kCbTotalSize = kCbSlotSize * 2u;
+        constexpr UINT64 kCbTotalSize = kCbSlotSize * (1u + kUpdateCbRing);
         if (device.GetCapabilities().supportsRhiResourceCreation) {
             RhiBufferDesc cbDesc{};
             cbDesc.sizeInBytes = kCbTotalSize;
@@ -589,7 +592,7 @@ namespace SasamiEngine::Render
         out.probeSpacing[0] = m_spacingX;
         out.probeSpacing[1] = m_spacingY;
         out.probeSpacing[2] = m_spacingZ;
-        out.pad1            = 0.0f;
+        out.twoSidedHits    = desc.backfaceMode;
         out.probeCountX     = m_countX;
         out.probeCountY     = m_countY;
         out.probeCountZ     = m_countZ;
@@ -624,7 +627,7 @@ namespace SasamiEngine::Render
         out.spotLightCount = desc.spotLights
             ? std::min(static_cast<uint32_t>(desc.spotLights->size()), kMaxSpotLights) : 0u;
         out.punctualLightFalloff = desc.punctualLightFalloff;
-        out.pad3 = 0u;
+        out.bounceGain = desc.bounceGain;
     }
 
     // =========================================================================
@@ -726,7 +729,8 @@ namespace SasamiEngine::Render
             // Slot 1: GIUpdateCBData (for probe update CS)
             GIUpdateCBData updateCB{};
             FillUpdateCB(desc, m_nextProbeIdx, probesThisFrame, updateCB);
-            memcpy(m_cbMapped + 256u, &updateCB, sizeof(updateCB));
+            m_updateCbSlot = (m_updateCbSlot + 1u) % kUpdateCbRing;
+            memcpy(m_cbMapped + 256u * (1u + m_updateCbSlot), &updateCB, sizeof(updateCB));
         }
 
         // ---- Write punctual light data (t6/t7) ----
@@ -752,7 +756,8 @@ namespace SasamiEngine::Render
         cl->SetPipelineState(m_pso.Get());
         cl->SetComputeRootSignature(m_rootSig.Get());
 
-        const D3D12_GPU_VIRTUAL_ADDRESS updateCbGpu = cbBuffer->GetGPUVirtualAddress() + 256u;
+        const D3D12_GPU_VIRTUAL_ADDRESS updateCbGpu =
+            cbBuffer->GetGPUVirtualAddress() + 256u * (1u + m_updateCbSlot);
         cl->SetComputeRootConstantBufferView(0, updateCbGpu);
         cl->SetComputeRootShaderResourceView (1, bvhAddrs.bvhNodes);
         cl->SetComputeRootShaderResourceView (2, bvhAddrs.triangles);

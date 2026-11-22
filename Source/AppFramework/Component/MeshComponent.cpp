@@ -169,6 +169,16 @@ namespace SasamiEngine::App
         return true;
     }
 
+    bool MeshComponent::SetEmissiveTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture)
+    {
+        if (meshIndex >= m_staticMeshes.size()) {
+            return false;
+        }
+
+        m_staticMeshes[meshIndex].emissiveTexture = std::move(texture);
+        return true;
+    }
+
     const SurfaceMaterial* MeshComponent::GetMaterial(size_t meshIndex) const
     {
         if (meshIndex >= m_staticMeshes.size()) {

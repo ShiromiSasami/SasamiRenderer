@@ -222,6 +222,7 @@ namespace SasamiEngine::Render
         glClearDepth(0.0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
         glDepthFunc(GL_GEQUAL);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);

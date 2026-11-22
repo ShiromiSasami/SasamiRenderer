@@ -2,6 +2,9 @@
 
 #include <wtypes.h>
 #include "IApplication.h"
+#include "AppFramework/Editor/EditorModeController.h"
+#include "AppFramework/Viewport/ViewportManager.h"
+#include "AppFramework/Viewport/ViewportPresenter.h"
 #include "Light/DirectionalLight.h"
 #include "Object/SObject.h"
 #include "Object/StaticModel.h"
@@ -10,7 +13,9 @@
 #include "Object/SpotLight.h"
 #include "ECS/EcsRegistry.h"
 #include "Renderer/Config/BackendFeatureSupport.h"
-#include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Config/RayTracingStats.h"
+#include "Renderer/GI/ReflectionProbeSettings.h"
+#include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 #include "Renderer/Structures/RendererEnums.h"
 
@@ -21,13 +26,16 @@
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
+#include <optional>
 #include <vector>
 
 // Foundation layer types: declared in their own namespace so these stay the same entities as
 // the definitions, not new SasamiEngine:: types that happen to share a name.
 namespace SasamiEngine::Foundation { class InitTaskScheduler; struct BootStatus; }
 // Renderer layer types, for the same reason as the Foundation ones above.
-namespace SasamiEngine::Render { class IRenderNode; class IRenderPass; struct RenderCameraProxy; }
+namespace SasamiEngine::Render { class IRenderNode; class IRenderPass; struct RenderCameraProxy; class Renderer; }
+// Renderer.h is not included here (it pulls in most of the renderer); include it where GetRenderer() is used.
+namespace SasamiEngine { using namespace Render; }
 namespace SasamiEngine::Render::Voxel { class SceneVoxelization; }
 
 namespace SasamiEngine::App
@@ -113,6 +121,19 @@ namespace SasamiEngine::App
         // Live smoke iso-surface behind smoke.mesh live. Main thread only.
         Debug::SmokeSurfaceOverlay& GetSmokeSurfaceOverlay() { return *m_smokeSurfaceOverlay; }
         EditorWindows& GetEditorWindows() { return *m_editorWindows; }
+        // Stage E1: game / edit / play (EditorModeController, updated before the app's OnUpdate).
+        EditorMode GetEditorMode() const { return m_editorModeController.Mode(); }
+        // Forwards a mode change to the app (called by EditorModeController).
+        void NotifyEditorModeChanged(EditorMode from, EditorMode to);
+        // View framework V1: the view being rendered (Scene = editor camera in Edit, else Game = the
+        // main camera). Rebuilt per call. Picking, gizmos, overlays and camera commands go through it.
+        EngineViewport GetActiveView() const
+        {
+            return m_viewports.ActiveView(m_activeCamera, static_cast<float>(m_width), static_cast<float>(m_height));
+        }
+        Camera* GetViewCamera() const { return GetActiveView().camera; }
+        ViewportManager& GetViewportManager() { return m_viewports; }
+        const ViewportPresenter& GetViewportPresenter() const { return m_viewportPresenter; }
 
         DirectionalLight GetDirectionalLight() const;
         void SetDirectionalLight(const DirectionalLight& light);
@@ -148,7 +169,6 @@ namespace SasamiEngine::App
         void RequestGIBake();
         void ResetAndRebakeGI();
         void CancelGIBake();
-        Renderer::GIBakeStatus GetGIBakeStatus() const;
         float GetGIBakeProgress() const;
         void FitProbeGridToScene(float bMinX, float bMinY, float bMinZ,
                                   float bMaxX, float bMaxY, float bMaxZ,
@@ -241,6 +261,8 @@ namespace SasamiEngine::App
         void SetSwrtAoSampleCount(int count);
         bool GetVsmBlurEnabled() const;
         void SetVsmBlurEnabled(bool enabled);
+        float GetSkyAmbientIntensity() const;
+        void  SetSkyAmbientIntensity(float v);
         float GetAoMinOcclusion() const;
         void  SetAoMinOcclusion(float v);
         float GetAoDirectLightingStrength() const;
@@ -260,7 +282,7 @@ namespace SasamiEngine::App
         bool IsHardwareRayTracingSupported() const;
         // Backend/GPU feature availability, for greying out controls the current backend cannot run.
         const BackendFeatureSupport& GetFeatureSupport() const;
-        Renderer::RayTracingStats GetRayTracingStats() const;
+        RayTracingStats GetRayTracingStats() const;
         int GetGBufferDebugViewIndex() const;
         void SetGBufferDebugViewIndex(int modeIndex);
         void CycleGBufferDebugView(int delta = 1);
@@ -334,13 +356,17 @@ namespace SasamiEngine::App
         // for completion.
         std::string RequestTargetDump(const std::string& name, const std::string& path);
         // Non-destructive: applies [camera]/[directional_light]/[point_light]/[spot_light]
-        // onto existing objects without clearing the scene. Ignores [static_model] and
+        // onto existing objects without clearing the scene. [reflection_probe] sections, if any,
+        // replace the renderer's probes (see m_pendingSceneProbes). Ignores [static_model] and
         // unknown sections. Intended for restoring saved view/light state at startup.
         bool ApplyCameraAndLights(const std::string& path);
         Camera* CreateCameraObject();
         bool SetMainCamera(Camera* camera);
+        // The app's (game) camera. In EditorMode::Edit the frame is rendered from the editor camera
+        // instead; use GetViewCamera / GetViewCameraProxy for what is on screen.
         Camera* GetMainCamera() const { return m_activeCamera; }
-        const RenderCameraProxy& GetMainCameraProxy() const { return m_activeCameraProxy; }
+        // Proxy of the active view's camera, refreshed after OnUpdate.
+        const RenderCameraProxy& GetViewCameraProxy() const { return m_activeCameraProxy; }
         Camera* GetActiveCamera() const { return m_activeCamera; }
         bool DeleteObject(SObject* object);
         void ClearObjects();
@@ -404,6 +430,10 @@ namespace SasamiEngine::App
         std::unique_ptr<Debug::ParticleCharacterOverlay> m_particleCharacterOverlay;
         std::unique_ptr<Debug::SmokeSurfaceOverlay> m_smokeSurfaceOverlay;
         std::unique_ptr<EditorWindows> m_editorWindows;
+        bool m_editorStartupApplied = false; // the editor starts shown once; imgui.ini may override it
+        EditorModeController m_editorModeController;
+        ViewportManager m_viewports;
+        ViewportPresenter m_viewportPresenter;
         GraphicsRuntime m_graphicsRuntime = GetBuildDefaultGraphicsRuntime();
         float m_deltaTime = 0.0f;
         float m_fixedDeltaTime = 0.0f;
@@ -415,6 +445,11 @@ namespace SasamiEngine::App
         RenderCameraProxy m_activeCameraProxy{};
         bool m_objectsDirty = false;
         uint64_t m_sceneGeneration = 0;
+        // RP-2: [reflection_probe] sections of the last loaded scene. Handed to the renderer (which then
+        // captures them) once it is ready and no asset load is in flight, so the captures see the
+        // finished scene. nullopt = nothing to apply.
+        std::optional<std::vector<ReflectionProbeSettings>> m_pendingSceneProbes;
+        void ApplyPendingSceneProbes();
         // Debug-only remote control channel. Null unless SASAMI_DEBUG_REMOTE=1 was set at
         // startup. Held by pointer so the header does not have to pull in the transport
         // (and with it <windows.h> networking headers) for every ApplicationCore user.

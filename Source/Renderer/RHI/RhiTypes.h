@@ -67,6 +67,9 @@ namespace SasamiEngine::Render
         // Vulkan DRAW_INDIRECT stage + INDIRECT_COMMAND_READ access). Appended last so the
         // numeric values of the older states do not move.
         IndirectArgument,
+        // Vertex buffer read by the input assembler after a compute write (D3D12
+        // VERTEX_AND_CONSTANT_BUFFER). Appended last like IndirectArgument.
+        VertexBuffer,
     };
 
     enum class RhiResourceDimension : uint32_t
@@ -487,7 +490,8 @@ namespace SasamiEngine::Render
         bool depthClipEnabled = true;
         // D3D-style rasterizer depth bias (constant in minimum-resolvable-depth units, clamp, slope).
         // Reverse-Z engines pass negative values to push casters away from the light.
-        // The OpenGL backend ignores the whole raster block for RHI pipelines (known gap).
+        // OpenGL applies cullMode / frontCounterClockwise on bind (2026-11-01); fill mode, depth clip
+        // and depth bias are still ignored there.
         int32_t depthBias = 0;
         float depthBiasClamp = 0.0f;
         float slopeScaledDepthBias = 0.0f;
@@ -504,7 +508,15 @@ namespace SasamiEngine::Render
 
     struct RhiBlendStateDesc
     {
+        // Colour = src * SRC_ALPHA + dst * (1 - SRC_ALPHA); alpha = src.
         bool alphaBlendEnabled = false;
+        // With alphaBlendEnabled: the shader outputs colour already multiplied by its alpha, so the
+        // colour source factor is ONE (src + dst * (1 - SRC_ALPHA)). Lets emission exceed the coverage it
+        // comes with, which the straight-alpha form cannot express.
+        bool premultipliedAlpha = false;
+        // With alphaBlendEnabled: colour and alpha = src + dst (ONE / ONE). Accumulates, e.g. a thickness
+        // target; overrides premultipliedAlpha.
+        bool additive = false;
     };
 
     struct RhiGraphicsPipelineDesc
@@ -673,6 +685,13 @@ namespace SasamiEngine::Render
         float    runtimeAoThickness = 0.15f;
         // 0 = 12 samples, 1 = 20, 2 = 32 (ResolveSampleCount in SSAO_PS.hlsl).
         uint32_t runtimeAoQuality = 1u;
+        // Directional contact shadow (CS-2a; same constants as LightSystemShadow's contactShadowParams).
+        // contactShadowBlur selects the bilateral-blurred mask over the raw march (render.contactshadow blur).
+        bool     enableContactShadow = false;
+        bool     contactShadowBlur = true;
+        float    contactShadowLength = 0.75f;
+        float    contactShadowThickness = 0.05f;
+        uint32_t contactShadowSteps = 12u;
     };
 
     // Defined in RhiUIOverlay.h. Backends that render their whole frame internally call this back

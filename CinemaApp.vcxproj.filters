@@ -1,0 +1,164 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Samples\CinemaApp\CinemaApp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\CinemaBeach.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\GltfSkinRig.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\SkinPoseBaker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\CinemaSitPose.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\CinemaCharacter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\CinemaShot.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\LoopedWaves.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\SurfFoamMesh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\SurfFoamSprites.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\SurfFoamParticles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\CinemaRocks.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+<ClInclude Include="Samples\CinemaApp\CinemaSunsetSky.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+<ClInclude Include="Samples\CinemaApp\CinemaDayCycle.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+<ClInclude Include="Samples\CinemaApp\CameraPathKeyEditor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+<ClInclude Include="Samples\CinemaApp\CameraSpline.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+<ClInclude Include="Samples\CinemaApp\CinemaSkyBaker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\LoopedRippleField.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\RadixTwoFft.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+<ClInclude Include="Samples\CinemaApp\CausticEstimate.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\CinemaApp\OceanShadingVertices.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\WaveApp\GerstnerWaveSet.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\WaveApp\OceanSurfaceMesh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\WaveApp\CoastalWindField.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Samples\WaveApp\WindWaveSpectrum.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Samples\CinemaApp\CinemaApp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\CinemaBeach.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\GltfSkinRig.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\SkinPoseBaker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\CinemaSitPose.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\CinemaCharacter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\LoopedWaves.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\SurfFoamMesh.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\SurfFoamSprites.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\SurfFoamParticles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\CinemaRocks.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="Samples\CinemaApp\CinemaSunsetSky.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="Samples\CinemaApp\CinemaDayCycle.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="Samples\CinemaApp\CameraPathKeyEditor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="Samples\CinemaApp\CameraSpline.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="Samples\CinemaApp\CinemaSkyBaker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\LoopedRippleField.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\RadixTwoFft.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="Samples\CinemaApp\CausticEstimate.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\CinemaApp\OceanShadingVertices.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\WaveApp\GerstnerWaveSet.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\WaveApp\OceanSurfaceMesh.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\WaveApp\CoastalWindField.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Samples\WaveApp\WindWaveSpectrum.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

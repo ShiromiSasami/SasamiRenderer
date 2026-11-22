@@ -49,6 +49,19 @@ namespace SasamiEngine::App::UI
         virtual void RenderDrawData(const Render::RhiOverlayFrameContext& context) = 0;
 
         virtual bool IsInitialized() const = 0;
+
+        // An ImGui texture id for a renderer-owned texture (`nativeResource`: ID3D12Resource* on D3D12,
+        // `format`: DXGI_FORMAT). `generation` must change whenever the resource is replaced; the view
+        // is rebuilt only then. 0 = not supported by this backend (the default).
+        // `key` (0..1) names an independent texture slot, so two textures can be shown at once.
+        virtual uint64_t GetExternalTextureId(void* nativeResource, uint32_t format, unsigned generation, unsigned key = 0)
+        {
+            (void)key;
+            (void)nativeResource;
+            (void)format;
+            (void)generation;
+            return 0;
+        }
     };
 
     // Creates the backend compiled into this binary. Null when the build has none.

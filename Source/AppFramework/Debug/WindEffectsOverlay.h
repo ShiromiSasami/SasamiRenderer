@@ -2,6 +2,7 @@
 
 #include "AppFramework/Debug/IsoSurfaceSceneMeshes.h"
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
+#include "Renderer/Fluid/GpuParticleVolumeSplatter.h"
 #include "Renderer/Fluid/ParticleSplatGrid.h"
 #include "Renderer/Voxel/WindDrivenParticles.h"
 #include "Renderer/Voxel/WindEmitterSet.h"
@@ -92,6 +93,15 @@ namespace SasamiEngine::App
             // flames). Replaces the flame/smoke sprites and the iso-surface; embers and petals stay points.
             void SetVolume(ApplicationCore& app, bool on);
             bool IsVolume() const { return m_volume; }
+            // GPU splat of the volume (default on): only the particles are uploaded and the renderer splats
+            // them (GpuParticleVolumeSplatter). Off = the CPU splat and the per-cell upload.
+            void SetVolumeGpuSplat(bool on) { m_volumeGpuSplat = on; }
+            bool IsVolumeGpuSplat() const { return m_volumeGpuSplat; }
+            // The next GPU-splat BuildVolume also splats on the CPU; the one after it compares the GPU cells with
+            // that (Renderer::CompareParticleVolumeGpuCells) and stores the result line in VolumeCheckResult().
+            void RequestVolumeCheck() { m_volumeCheckState = 1; }
+            const std::string& VolumeCheckResult() const { return m_volumeCheckResult; }
+            IsoSurfaceSceneMeshes& SceneSurfaces() { return m_sceneSurfaces; }
 
             // Returns "OK ..." or "ERR ...". Restarts the effect with this one source.
             std::string Start(ApplicationCore& app, WindEffect effect, const WindEffectSettings& settings);
@@ -186,6 +196,10 @@ namespace SasamiEngine::App
             Render::Fluid::ParticleSplatGrid m_volumeFlameGrid;
             Render::Fluid::ParticleSplatGrid m_volumeSmokeGrid;
             std::vector<float> m_volumeCells;       // float4 per cell
+            bool m_volumeGpuSplat = true;
+            std::vector<Render::Fluid::ParticleVolumeParticle> m_volumeParticles;  // GPU splat upload
+            int m_volumeCheckState = 0;             // 0 idle, 1 splat on the CPU too, 2 compare on the next build
+            std::string m_volumeCheckResult;
             std::vector<float> m_splatPositions;    // gather scratch for BuildSurface
             std::vector<float> m_splatRadii;
             std::vector<float> m_splatWeights;

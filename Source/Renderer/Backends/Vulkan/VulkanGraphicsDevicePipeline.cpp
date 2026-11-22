@@ -288,12 +288,18 @@ namespace SasamiEngine::Render
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
             if (desc.blend.alphaBlendEnabled) {
                 attachment.blendEnable = VK_TRUE;
-                attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                attachment.srcColorBlendFactor =
+                    desc.blend.premultipliedAlpha ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
                 attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
                 attachment.colorBlendOp = VK_BLEND_OP_ADD;
                 attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
                 attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
                 attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+                if (desc.blend.additive) {
+                    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                }
             }
         }
         VkPipelineColorBlendStateCreateInfo blend{};

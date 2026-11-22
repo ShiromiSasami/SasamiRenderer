@@ -48,9 +48,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Samples\ToonApp\ToonApp.h" />
+    <ClInclude Include="Samples\ToonApp\ToonCharacter.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Samples\ToonApp\ToonApp.cpp" />
+    <ClCompile Include="Samples\ToonApp\ToonCharacter.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="SasamiRenderer.vcxproj">
@@ -139,6 +141,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="RhiBuild.props" />
   <Import Project="SasamiPaths.props" />
+  <Import Project="SasamiBuild.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <ImportGroup Label="Shared">

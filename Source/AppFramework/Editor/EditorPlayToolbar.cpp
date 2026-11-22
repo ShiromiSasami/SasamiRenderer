@@ -99,6 +99,13 @@ namespace SasamiEngine::App
                 {
                     playSession.Play(app);
                 }
+                ImGui::SameLine();
+                bool fullWindow = playSession.IsFullWindow();
+                if (ImGui::Checkbox("Full", &fullWindow))
+                {
+                    playSession.SetFullWindow(fullWindow);
+                }
+                ImGui::SetItemTooltip("Play in the whole window (panels hidden) instead of the view area");
                 DrawGizmoButtons(gizmo);
             }
         }

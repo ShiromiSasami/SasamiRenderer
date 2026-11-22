@@ -5,6 +5,8 @@
 #include "Renderer/VirtualGeometry/ClusterDagStore.h"
 #include "Foundation/Tools/DebugOutput.h"
 
+#include "meshoptimizer/meshoptimizer.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <limits>
@@ -188,8 +190,8 @@ namespace SasamiEngine::Render
                 desc.boundsCenter[1] = cluster.bounds.center[1];
                 desc.boundsCenter[2] = cluster.bounds.center[2];
                 desc.boundsRadius = cluster.bounds.radius;
-                desc.pad[0] = 0.0f;
-                desc.pad[1] = 0.0f;
+                desc.coneAxisCutoffS8 = 127u << 24; // no cone until computed below
+                desc.pad = 0.0f;
 
                 // Clusters that fail to fit the mesh-shader limits are still pushed (with
                 // triangleCount/vertexCount == 0) so absolute cluster indices stay 1:1 with the
@@ -253,6 +255,20 @@ namespace SasamiEngine::Render
                     desc.triangleCount = 0;
                     m_clusters.push_back(desc);
                     continue;
+                }
+
+                // Normal cone (Wihlidal 2016, "Optimizing the Graphics Pipeline with Compute";
+                // meshoptimizer's bounds, whose 8-bit values are rounded conservatively). Built here
+                // from the mesh rather than stored in the .sdag, so the cache format is unchanged.
+                {
+                    const meshopt_Bounds cone = meshopt_computeClusterBounds(
+                        &dag->indices[cluster.indexOffset], cluster.indexCount,
+                        mesh.vertices[0].position, mesh.vertices.size(), sizeof(Vertex));
+                    desc.coneAxisCutoffS8 =
+                        static_cast<uint32_t>(static_cast<uint8_t>(cone.cone_axis_s8[0])) |
+                        (static_cast<uint32_t>(static_cast<uint8_t>(cone.cone_axis_s8[1])) << 8) |
+                        (static_cast<uint32_t>(static_cast<uint8_t>(cone.cone_axis_s8[2])) << 16) |
+                        (static_cast<uint32_t>(static_cast<uint8_t>(cone.cone_cutoff_s8)) << 24);
                 }
 
                 desc.vertexCount = static_cast<uint32_t>(uniqueVerts.size());

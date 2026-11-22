@@ -56,6 +56,28 @@ float Hash12(float2 p)
     return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453123f);
 }
 
+// Kernel rotation angle (radians) of a pixel. mode: 0 white hash (old), 1 4x4 interleaved tile (Bayer order,
+// rotations (i + 0.5) / 16 of a turn, so any 4x4 window holds all 16), 2 interleaved gradient noise
+// (Jimenez 2014). frame > 0 (temporal accumulation) moves the pattern every frame: hash/IGN offset the pixel
+// (IGN by 5.588238 px per frame, as in Jimenez's temporal variant), the tile adds a golden-ratio turn.
+float SsaoNoiseRotation(float2 pixel, uint mode, float frame)
+{
+    if (mode == 1u)
+    {
+        static const float kBayer4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        const uint2 p = (uint2)pixel & 3u;
+        const float index = kBayer4[p.y * 4u + p.x];
+        return frac((index + 0.5f) / 16.0f + frame * 0.61803399f) * 2.0f * PI;
+    }
+    if (mode == 2u)
+    {
+        const float2 q = pixel + frame * 5.588238f;
+        return frac(52.9829189f * frac(dot(q, float2(0.06711056f, 0.00583715f)))) * 2.0f * PI;
+    }
+    const float2 q = (frame > 0.0f) ? pixel + frame * float2(37.0f, 17.0f) : pixel;
+    return Hash12(q) * PI * 2.0f;
+}
+
 float3 BuildTangent(float3 normal, float angle)
 {
     float3 randDir = float3(cos(angle), sin(angle), 0.0f);

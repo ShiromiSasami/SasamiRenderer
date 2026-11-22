@@ -9,6 +9,8 @@
 #include "Renderer/Scene/SurfaceMaterial.h"
 #include "Renderer/Toon/FaceShadowSelfTest.h"
 #include "Renderer/Toon/FaceShadowThresholdMap.h"
+#include "Renderer/Toon/OutlineNormalBuilder.h"
+#include "Renderer/Scene/MeshBuffer.h"
 
 #include <algorithm>
 #include <chrono>
@@ -709,6 +711,75 @@ namespace SasamiEngine::App::Debug
                     << " length=" << settings.length
                     << " thickness=" << settings.thickness
                     << " strength=" << settings.strength;
+                return out.str();
+            });
+        registry.Register("toon.outline", "[smooth 0|1] [scale=screen|world px= maxw=] [mode=hull|laplacian|both depth= normal= width= band= fpow= fstr=] | selftest - toon outline: inverted hull (constant px or world width) with smoothed normals and/or the screen-space Laplacian + Fresnel lines",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                Render::Renderer& renderer = app.GetRenderer();
+                Render::MeshBuffer& meshBuffer = renderer.GetMeshBuffer();
+                if (!args.empty() && args[0] == "selftest") {
+                    return Render::RunOutlineNormalSelfTest();
+                }
+                LightSystem::ToonEdgeSettings edge = renderer.GetToonEdgeSettings();
+                LightSystem::ToonOutlineScaleSettings scale = renderer.GetToonOutlineScaleSettings();
+                for (size_t i = 0; i < args.size(); ++i) {
+                    const std::string& arg = args[i];
+                    if (arg == "smooth") {
+                        if (i + 1 >= args.size() || (args[i + 1] != "0" && args[i + 1] != "1")) {
+                            return "ERR usage: smooth 0|1";
+                        }
+                        meshBuffer.SetOutlineNormalsEnabled(args[++i] == "1");
+                        continue;
+                    }
+                    const size_t eq = arg.find('=');
+                    if (eq == std::string::npos) {
+                        return "ERR unknown argument: " + arg;
+                    }
+                    const std::string key = arg.substr(0, eq);
+                    const std::string value = arg.substr(eq + 1);
+                    if (key == "mode") {
+                        if (value == "hull") edge.mode = LightSystem::ToonOutlineMode::Hull;
+                        else if (value == "laplacian") edge.mode = LightSystem::ToonOutlineMode::Laplacian;
+                        else if (value == "both") edge.mode = LightSystem::ToonOutlineMode::Both;
+                        else return "ERR mode=hull|laplacian|both";
+                        continue;
+                    }
+                    if (key == "scale") {
+                        if (value == "screen") scale.screenSpace = true;
+                        else if (value == "world") scale.screenSpace = false;
+                        else return "ERR scale=screen|world";
+                        continue;
+                    }
+                    float* field = key == "px" ? &scale.widthPx
+                                 : key == "maxw" ? &scale.maxWorldWidth
+                                 : key == "depth" ? &edge.depthThreshold
+                                 : key == "normal" ? &edge.normalThreshold
+                                 : key == "width" ? &edge.widthPx
+                                 : key == "band" ? &edge.innerBandPx
+                                 : key == "fpow" ? &edge.fresnelPower
+                                 : key == "fstr" ? &edge.fresnelStrength : nullptr;
+                    if (!field) {
+                        return "ERR unknown key: " + key;
+                    }
+                    try {
+                        *field = std::stof(value);
+                    } catch (...) {
+                        return "ERR bad value: " + arg;
+                    }
+                }
+                renderer.SetToonEdgeSettings(edge);
+                renderer.SetToonOutlineScaleSettings(scale);
+                static const char* modeNames[] = { "hull", "laplacian", "both" };
+                std::ostringstream out;
+                out << "OK smooth=" << (meshBuffer.GetOutlineNormalsEnabled() ? 1 : 0)
+                    << " meshes=" << meshBuffer.OutlineNormalMeshCount() << "/" << meshBuffer.Items().size()
+                    << " scale=" << (scale.screenSpace ? "screen" : "world") << " px=" << scale.widthPx
+                    << " maxw=" << scale.maxWorldWidth
+                    << " mode=" << modeNames[static_cast<int>(edge.mode)]
+                    << " depth=" << edge.depthThreshold << " normal=" << edge.normalThreshold
+                    << " width=" << edge.widthPx << " band=" << edge.innerBandPx
+                    << " fpow=" << edge.fresnelPower << " fstr=" << edge.fresnelStrength
+                    << " inGraph=" << (renderer.IsToonEdgeInGraph() ? 1 : 0);
                 return out.str();
             });
         registry.Register("toon.headnormal", "[on|off | center=x,y,z | radius=<m> | blend=<0..1>] - pull non-hair toon normals inside a head sphere toward the sphere normal",

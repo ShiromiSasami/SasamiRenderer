@@ -13,7 +13,9 @@
 #include "Object/StaticModel.h"
 #include "AppFramework/Light/DirectionalLight.h"
 #include "AppFramework/Config/IniStreamParser.h"
+#include "AppFramework/Loader/AsyncAssetLoadService.h"
 #include "Foundation/Tools/DebugOutput.h"
+#include "Renderer/Runtime/Renderer.h"
 
 namespace SasamiEngine::App
 {
@@ -42,6 +44,10 @@ namespace SasamiEngine::App
             if (it == kv.end()) return fallback;
             try { return std::stol(it->second); } catch (...) { return fallback; }
         }
+
+        // [reflection_probe]: x/y/z capture point, min_x..max_z box, fade, intensity, enabled.
+        ReflectionProbeSettings ParseReflectionProbeSection(const std::unordered_map<std::string, std::string>& kv);
+        void WriteReflectionProbeSection(std::ofstream& out, const ReflectionProbeSettings& s);
 
         std::string ParseString(const std::unordered_map<std::string, std::string>& kv,
                                 const char* key, const char* fallback = "")
@@ -128,6 +134,55 @@ namespace SasamiEngine::App
         }
 
         static const char* kHeader = "# SasamiRenderer Scene v1\n";
+    }
+
+    namespace
+    {
+        ReflectionProbeSettings ParseReflectionProbeSection(const std::unordered_map<std::string, std::string>& kv)
+        {
+            ReflectionProbeSettings s;
+            s.position[0] = ParseFloat(kv, "x", s.position[0]);
+            s.position[1] = ParseFloat(kv, "y", s.position[1]);
+            s.position[2] = ParseFloat(kv, "z", s.position[2]);
+            s.boxMin[0] = ParseFloat(kv, "min_x", s.boxMin[0]);
+            s.boxMin[1] = ParseFloat(kv, "min_y", s.boxMin[1]);
+            s.boxMin[2] = ParseFloat(kv, "min_z", s.boxMin[2]);
+            s.boxMax[0] = ParseFloat(kv, "max_x", s.boxMax[0]);
+            s.boxMax[1] = ParseFloat(kv, "max_y", s.boxMax[1]);
+            s.boxMax[2] = ParseFloat(kv, "max_z", s.boxMax[2]);
+            s.fade = ParseFloat(kv, "fade", s.fade);
+            s.intensity = ParseFloat(kv, "intensity", s.intensity);
+            s.enabled = ParseInt(kv, "enabled", 1) != 0;
+            return s;
+        }
+
+        void WriteReflectionProbeSection(std::ofstream& out, const ReflectionProbeSettings& s)
+        {
+            out << "[reflection_probe]\n";
+            WriteFloat3(out, "x", "y", "z", s.position[0], s.position[1], s.position[2]);
+            WriteFloat3(out, "min_x", "min_y", "min_z", s.boxMin[0], s.boxMin[1], s.boxMin[2]);
+            WriteFloat3(out, "max_x", "max_y", "max_z", s.boxMax[0], s.boxMax[1], s.boxMax[2]);
+            out << "fade = " << s.fade << '\n';
+            out << "intensity = " << s.intensity << '\n';
+            out << "enabled = " << (s.enabled ? 1 : 0) << '\n';
+            out << '\n';
+        }
+    }
+
+    void ApplicationCore::ApplyPendingSceneProbes()
+    {
+        if (!m_pendingSceneProbes || !IsRendererReady() || (m_assetLoadService && !m_assetLoadService->IsIdle())) {
+            return;
+        }
+        ReflectionProbeSet& probes = m_renderer->GetReflectionProbes();
+        probes.Clear();
+        for (const ReflectionProbeSettings& settings : *m_pendingSceneProbes) {
+            if (probes.Add(settings) < 0) {
+                DebugLog("ApplicationCore::ApplyPendingSceneProbes: more probes than the renderer holds; rest dropped.\n");
+                break;
+            }
+        }
+        m_pendingSceneProbes.reset();
     }
 
     bool ApplicationCore::SaveScene(const std::string& path) const
@@ -254,6 +309,18 @@ namespace SasamiEngine::App
             out << '\n';
         }
 
+        // --- reflection_probe (RP-2) ---
+        if (m_pendingSceneProbes) {
+            for (const ReflectionProbeSettings& probe : *m_pendingSceneProbes) {
+                WriteReflectionProbeSection(out, probe);
+            }
+        }
+        else if (m_renderer) {
+            for (const ReflectionProbeEntry& entry : m_renderer->GetReflectionProbes().Entries()) {
+                WriteReflectionProbeSection(out, entry.settings);
+            }
+        }
+
         return true;
     }
 
@@ -263,6 +330,7 @@ namespace SasamiEngine::App
         if (!in.is_open()) return false;
 
         ClearObjects();
+        std::vector<ReflectionProbeSettings> sceneProbes;
 
         ParseIniStream(in, [&](const std::string& currentSection,
                                const std::unordered_map<std::string, std::string>& kv) {
@@ -378,7 +446,12 @@ namespace SasamiEngine::App
                 sl->ColorData()[1] = ParseFloat(kv, "g", 1.0f);
                 sl->ColorData()[2] = ParseFloat(kv, "b", 1.0f);
             }
+            else if (currentSection == "reflection_probe") {
+                sceneProbes.push_back(ParseReflectionProbeSection(kv));
+            }
         });
+        // Replaces the renderer's probes, also with none (a scene without probes clears them).
+        m_pendingSceneProbes = std::move(sceneProbes);
 
         // ClearObjects() destroyed the old camera. A file without a [camera] section used to leave
         // the app with none, so no frame rendered and ImGui's frame was never closed (its font
@@ -403,6 +476,7 @@ namespace SasamiEngine::App
         // Non-destructive: apply onto the currently active camera and existing
         // directional light; point/spot lights from the file are appended. The
         // procedural scene geometry created by the app is left untouched.
+        std::vector<ReflectionProbeSettings> sceneProbes;
         ParseIniStream(in, [&](const std::string& currentSection,
                                const std::unordered_map<std::string, std::string>& kv) {
             if (currentSection == "directional_light") {
@@ -467,8 +541,14 @@ namespace SasamiEngine::App
                 sl->ColorData()[1] = ParseFloat(kv, "g", 1.0f);
                 sl->ColorData()[2] = ParseFloat(kv, "b", 1.0f);
             }
+            else if (currentSection == "reflection_probe") {
+                sceneProbes.push_back(ParseReflectionProbeSection(kv));
+            }
             // [static_model], [instance] and unknown sections are intentionally ignored.
         });
+        if (!sceneProbes.empty()) {
+            m_pendingSceneProbes = std::move(sceneProbes);
+        }
 
         InvalidateRenderObjects();
         return true;

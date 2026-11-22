@@ -43,9 +43,9 @@ namespace SasamiEngine::App::Debug
             }
         }
 
-        std::string ViewCommand(ParticleCharacterOverlay& overlay, const std::vector<std::string>& args)
+        std::string ViewCommand(ApplicationCore& app, ParticleCharacterOverlay& overlay, const std::vector<std::string>& args)
         {
-            constexpr const char* USAGE = "ERR usage: pchar.view on [model=fox|vroid] [count=8000] [clip=0] [mode=scatter|swirl|melt] [height=1.5] [at=x,y,z] [cycle=0] | off | status | release | form | mode <m> | cycle <s>";
+            constexpr const char* USAGE = "ERR usage: pchar.view on [model=fox|vroid] [count=8000] [clip=0] [mode=scatter|swirl|melt|wind] [height=1.5] [at=x,y,z] [cycle=0] [color=bond|texture] [wind=x,y,z] [even=0|2..16] [chunk=m] [stiff=0..1] [draw=imgui|mesh] [size=m] [gpu=0|1] | off | status | release | form | mode <m> | cycle <s> | color <bond|texture> | wind x,y,z | draw <imgui|mesh>";
             if (args.empty()) {
                 return USAGE;
             }
@@ -71,6 +71,31 @@ namespace SasamiEngine::App::Debug
                 overlay.SetForce(force);
                 return overlay.Status();
             }
+            if (sub == "color") {
+                if (args.size() != 2 || (args[1] != "bond" && args[1] != "texture")) {
+                    return USAGE;
+                }
+                overlay.SetTextureColor(args[1] == "texture");
+                return overlay.Status();
+            }
+            if (sub == "draw") {
+                if (args.size() != 2 || (args[1] != "imgui" && args[1] != "mesh")) {
+                    return USAGE;
+                }
+                if (overlay.View().gpu && overlay.IsRunning() && args[1] == "imgui") {
+                    return "ERR gpu=1 draws only draw=mesh";
+                }
+                overlay.SetSceneMesh(args[1] == "mesh");
+                return overlay.Status();
+            }
+            if (sub == "wind") {
+                float w[3];
+                if (args.size() != 2 || !ParseFloat3(args[1], w)) {
+                    return USAGE;
+                }
+                overlay.SetUniformWind(w);
+                return overlay.Status();
+            }
             if (sub == "cycle") {
                 if (args.size() != 2) {
                     return USAGE;
@@ -85,7 +110,7 @@ namespace SasamiEngine::App::Debug
             }
             std::map<std::string, std::string> kv;
             const std::vector<std::string> rest(args.begin() + 1, args.end());
-            if (!ParseKeyValues(rest, { "model", "count", "clip", "mode", "height", "at", "cycle" }, kv)) {
+            if (!ParseKeyValues(rest, { "model", "count", "clip", "mode", "height", "at", "cycle", "color", "wind", "even", "chunk", "stiff", "draw", "size", "gpu" }, kv)) {
                 return USAGE;
             }
             ParticleCharacterViewSettings settings;
@@ -107,19 +132,52 @@ namespace SasamiEngine::App::Debug
                 settings.height = *v;
             }
             if (kv.count("at") && !ParseFloat3(kv["at"], settings.at)) { return USAGE; }
+            if (kv.count("wind") && !ParseFloat3(kv["wind"], settings.wind)) { return USAGE; }
+            if (kv.count("even")) {
+                const auto v = ParseUintInRange(kv["even"], 0, 16);
+                if (!v) { return USAGE; }
+                settings.even = *v;
+            }
+            if (kv.count("chunk")) {
+                const auto v = kv["chunk"] == "0" ? std::optional<float>(0.0f) : ParsePositiveFloat(kv["chunk"]);
+                if (!v) { return USAGE; }
+                settings.chunk = *v;
+            }
+            if (kv.count("draw")) {
+                if (kv["draw"] != "imgui" && kv["draw"] != "mesh") { return USAGE; }
+                settings.sceneMesh = kv["draw"] == "mesh";
+            }
+            if (kv.count("size")) {
+                const auto v = ParsePositiveFloat(kv["size"]);
+                if (!v) { return USAGE; }
+                settings.meshRadius = *v;
+            }
+            if (kv.count("stiff")) {
+                const auto v = ParsePositiveFloat(kv["stiff"]);
+                if (!v || *v > 1.0f) { return USAGE; }
+                settings.chunkStiffness = *v;
+            }
+            if (kv.count("color")) {
+                if (kv["color"] != "bond" && kv["color"] != "texture") { return USAGE; }
+                settings.textureColor = kv["color"] == "texture";
+            }
             if (kv.count("cycle")) {
                 const auto v = kv["cycle"] == "0" ? std::optional<float>(0.0f) : ParsePositiveFloat(kv["cycle"]);
                 if (!v) { return USAGE; }
                 settings.cycle = *v;
             }
-            return overlay.Start(settings);
+            if (kv.count("gpu")) {
+                if (kv["gpu"] != "0" && kv["gpu"] != "1") { return USAGE; }
+                settings.gpu = kv["gpu"] == "1";
+            }
+            return overlay.Start(app, settings);
         }
 
         std::string GpuCheckCommand(ApplicationCore& app, const std::vector<std::string>& args)
         {
-            constexpr const char* USAGE = "ERR usage: pchar.gpucheck [count=8000] [steps=120] [mode=scatter|swirl|melt] [model=fox|vroid]";
+            constexpr const char* USAGE = "ERR usage: pchar.gpucheck [count=8000] [steps=120] [mode=scatter|swirl|melt|wind] [model=fox|vroid] [oracle=0..15] [field=0|1]";
             std::map<std::string, std::string> kv;
-            if (!ParseKeyValues(args, { "count", "steps", "mode", "model" }, kv)) {
+            if (!ParseKeyValues(args, { "count", "steps", "mode", "model", "oracle", "field" }, kv)) {
                 return USAGE;
             }
             uint32_t count = 8000;
@@ -138,13 +196,24 @@ namespace SasamiEngine::App::Debug
             }
             if (kv.count("mode")) {
                 mode = kv["mode"];
-                if (mode != "scatter" && mode != "swirl" && mode != "melt") { return USAGE; }
+                if (mode != "scatter" && mode != "swirl" && mode != "melt" && mode != "wind") { return USAGE; }
             }
             if (kv.count("model")) {
                 model = kv["model"];
                 if (!ParticleCharacterModelPath(model)) { return USAGE; }
             }
-            return RunMolecularBodyGpuCheck(app, model, mode, count, steps);
+            uint32_t oracle = 0;
+            if (kv.count("oracle")) {
+                const auto v = ParseUintInRange(kv["oracle"], 0, 15);
+                if (!v) { return USAGE; }
+                oracle = *v;
+            }
+            bool useField = false;
+            if (kv.count("field")) {
+                if (kv["field"] != "0" && kv["field"] != "1") { return USAGE; }
+                useField = kv["field"] == "1";
+            }
+            return RunMolecularBodyGpuCheck(app, model, mode, count, steps, oracle, useField);
         }
 
         std::string BakeCommand(const std::vector<std::string>& args)
@@ -420,10 +489,10 @@ namespace SasamiEngine::App::Debug
                 }
             });
 
-        registry.Register("pchar.view", "on [model=fox|vroid] [count=8000] [clip=0] [mode=scatter|swirl|melt] [height=1.5] [at=x,y,z] [cycle=0] | off | status | release | form | mode <m> | cycle <s> - draw a molecular body on the animated model as ImGui points (no depth test)",
+        registry.Register("pchar.view", "on [model=fox|vroid] [count=8000] [clip=0] [mode=scatter|swirl|melt|wind] [height=1.5] [at=x,y,z] [cycle=0] [color=bond|texture] [wind=x,y,z] [even=0|2..16] [chunk=m] [stiff=0..1] [draw=imgui|mesh] [size=m] | off | status | release | form | mode <m> | cycle <s> | color <bond|texture> | wind x,y,z | draw <imgui|mesh> - draw a molecular body on the animated model as ImGui points (no depth test)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 try {
-                    return ViewCommand(app.GetParticleCharacterOverlay(), args);
+                    return ViewCommand(app, app.GetParticleCharacterOverlay(), args);
                 } catch (const std::exception& e) {
                     return std::string("ERR exception: ") + e.what();
                 } catch (...) {
@@ -431,7 +500,7 @@ namespace SasamiEngine::App::Debug
                 }
             });
 
-        registry.Register("pchar.gpucheck", "[count=8000] [steps=120] [mode=scatter|swirl|melt] [model=fox|vroid] - run the pchar.sim schedule on the CPU and on the DX12 compute twin, compare the final state",
+        registry.Register("pchar.gpucheck", "[count=8000] [steps=120] [mode=scatter|swirl|melt|wind] [model=fox|vroid] [oracle=0..15] [field=0|1] - run the pchar.sim schedule on the CPU and on the DX12 compute twin, compare the final state",
             [&app](const std::vector<std::string>& args) -> std::string {
                 try {
                     return GpuCheckCommand(app, args);

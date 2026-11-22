@@ -1,7 +1,9 @@
 #include "AppFramework/Editor/EditorWindows.h"
+#include "AppFramework/Viewport/EngineViewport.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Editor/EditorPicking.h"
+#include "AppFramework/Editor/EditorStartupSettings.h"
 #include "AppFramework/Object/Camera.h"
 #include "AppFramework/UI/ImGuiCoordinator.h"
 #include "AppFramework/UI/UIPanelRegistry.h"
@@ -18,6 +20,10 @@ namespace SasamiEngine::App
 
     void EditorWindows::SetVisible(bool visible)
     {
+        if (m_visible != visible)
+        {
+            EditorStartupSettings::MarkDirty();
+        }
         m_visible = visible;
         if (visible)
         {
@@ -37,14 +43,16 @@ namespace SasamiEngine::App
 
     EditorObjectKind EditorWindows::PickAt(ApplicationCore& app, float x, float y)
     {
-        Camera* camera = app.GetMainCamera();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        if (camera == nullptr || viewport == nullptr || viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f)
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        if (camera == nullptr || viewSize.x <= 0.0f || viewSize.y <= 0.0f)
         {
             return EditorObjectKind::None;
         }
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
-        const EditorPickResult hit = PickEditorObject(app, proxy, x, y, viewport->Size.x, viewport->Size.y);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
+        const EditorPickResult hit = PickEditorObject(app, proxy, x, y, viewSize.x, viewSize.y);
         if (hit.kind == EditorObjectKind::None)
         {
             m_selection.Clear();
@@ -56,11 +64,95 @@ namespace SasamiEngine::App
         return hit.kind;
     }
 
+    std::string EditorWindows::AddObject(ApplicationCore& app, EditorObjectKind kind)
+    {
+        if (m_playSession.IsPlaying())
+        {
+            return "ERR stop playing first";
+        }
+        m_undoHistory.SetLifecycle(&m_sceneEditor);
+        std::string error;
+        SObject* object = m_sceneEditor.Add(app, kind, m_selection, m_undoHistory, error);
+        if (object == nullptr)
+        {
+            return "ERR " + error;
+        }
+        m_editRecorder.Reset();
+        return std::string("OK added=") + EditorObjectKindName(kind);
+    }
+
+    bool EditorWindows::CanDeleteSelection(const ApplicationCore& app) const
+    {
+        return !m_playSession.IsPlaying() && m_sceneEditor.CanDelete(app, m_selection.kind, m_selection.object, nullptr);
+    }
+
+    std::string EditorWindows::DeleteSelection(ApplicationCore& app)
+    {
+        if (m_playSession.IsPlaying())
+        {
+            return "ERR stop playing first";
+        }
+        m_undoHistory.SetLifecycle(&m_sceneEditor);
+        const EditorObjectKind kind = m_selection.kind;
+        std::string error;
+        if (!m_sceneEditor.DeleteSelected(app, m_selection, m_undoHistory, error))
+        {
+            return "ERR " + error;
+        }
+        m_editRecorder.Reset();
+        return std::string("OK deleted=") + EditorObjectKindName(kind);
+    }
+
+    bool EditorWindows::Undo(ApplicationCore& app)
+    {
+        if (m_playSession.IsPlaying() || !m_undoHistory.Undo(app))
+        {
+            return false;
+        }
+        m_editRecorder.Reset();
+        return true;
+    }
+
+    bool EditorWindows::Redo(ApplicationCore& app)
+    {
+        if (m_playSession.IsPlaying() || !m_undoHistory.Redo(app))
+        {
+            return false;
+        }
+        m_editRecorder.Reset();
+        return true;
+    }
+
     void EditorWindows::Draw(ApplicationCore& app)
     {
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_E))
         {
             SetVisible(!IsVisible());
+        }
+        const bool editKeys = IsVisible() && !m_playSession.IsPlaying() && !ImGui::GetIO().WantTextInput;
+        if (editKeys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z))
+        {
+            Undo(app);
+        }
+        if (editKeys && (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y)
+                         || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)))
+        {
+            Redo(app);
+        }
+
+        if (m_sceneGeneration != app.GetSceneGeneration())
+        {
+            // Every object the history or the editor-owned list points at is gone.
+            m_sceneGeneration = app.GetSceneGeneration();
+            m_undoHistory.Clear();
+            m_sceneEditor = EditorSceneEditor{};
+            m_editRecorder.Reset();
+        }
+        m_undoHistory.SetLifecycle(&m_sceneEditor);
+        if (editKeys && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !ImGui::GetIO().WantCaptureKeyboard
+            && CanDeleteSelection(app))
+        {
+            DeleteSelection(app);
         }
 
         SceneHierarchyPanel::ValidateSelection(app, m_selection);
@@ -82,8 +174,10 @@ namespace SasamiEngine::App
             if (!io.WantCaptureMouse && !m_pressOnGizmo && ImGui::IsMouseReleased(ImGuiMouseButton_Left)
                 && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < CLICK_DRAG_LIMIT_SQ)
             {
-                const ImGuiViewport* viewport = ImGui::GetMainViewport();
-                PickAt(app, io.MousePos.x - viewport->Pos.x, io.MousePos.y - viewport->Pos.y);
+                float x = 0.0f;
+                float y = 0.0f;
+                app.GetActiveView().ToViewPixels(io.MousePos.x, io.MousePos.y, x, y);
+                PickAt(app, x, y);
                 SceneHierarchyPanel::ValidateSelection(app, m_selection);
             }
         }
@@ -92,6 +186,12 @@ namespace SasamiEngine::App
             return;
         }
         bool resetLayout = false;
+        if (m_playSession.IsPlayingFullWindow())
+        {
+            // Full-window Play: no menu, panels or dock layout, only Stop over the game image.
+            m_playToolbar.Draw(app, m_playSession, m_gizmo, 0);
+            return;
+        }
         m_mainMenu.Draw(app, ImGuiCoordinator::Instance().Panels(), m_showHierarchy, m_showInspector, m_showContentBrowser,
                         resetLayout);
         if (resetLayout)
@@ -121,5 +221,14 @@ namespace SasamiEngine::App
             m_contentBrowser.Draw(app, m_selection, &m_showContentBrowser);
         }
         ImGui::EndDisabled();
+        if (playing)
+        {
+            m_editRecorder.Reset();
+        }
+        else
+        {
+            const bool interacting = m_gizmo.IsUsing() || (m_showInspector && m_inspector.IsEditing());
+            m_editRecorder.Tick(app, m_selection, interacting, m_undoHistory);
+        }
     }
 }

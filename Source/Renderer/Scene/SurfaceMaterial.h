@@ -88,6 +88,13 @@ namespace SasamiEngine::Render
         return material.alphaMode == AlphaMode::Mask ? material.alphaCutoff : 0.0f;
     }
 
+    // Faces of both orientations must be drawn (no back-face cull): glTF doubleSided, and alpha-mask
+    // cut-outs (leaves, fences), which loaders rarely flag doubleSided although they are thin cards.
+    inline bool IsTwoSidedMaterial(const SurfaceMaterial& material)
+    {
+        return material.doubleSided || material.alphaMode == AlphaMode::Mask;
+    }
+
     inline bool IsTransparentMaterial(const SurfaceMaterial& material)
     {
         static constexpr float kOpaqueAlphaThreshold = 0.999f;

@@ -23,7 +23,7 @@ cbuffer ClusterSelectCB : register(b0)   // root CBV, 128 bytes
     row_major float4x4 g_viewProj;
     float3 g_cameraPos;  float g_lodThresholdPx;
     float  g_projScale;  float g_zNear;  float g_orthographic;  uint g_instanceCount;
-    uint   g_maxVisible; uint  g_collectStats; uint2 g_selectPad;  // g_collectStats: 0 skips the diagnostic counters below
+    uint   g_maxVisible; uint  g_collectStats; uint g_coneCull; uint g_selectPad;  // g_collectStats: 0 skips the diagnostic counters below; g_coneCull: 1 = back-face cluster cull for singleSided instances (perspective views only)
 }
 
 StructuredBuffer<ClusterDesc>  g_clusters  : register(t0);  // unused: resident cluster data is read from g_pagePool instead
@@ -126,6 +126,7 @@ void CS_ClusterSelect(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_Group
     float sy = length(inst.model[1].xyz);
     float sz = length(inst.model[2].xyz);
     float worldScale = max(sx, max(sy, sz));
+    bool coneCullInstance = g_coneCull != 0u && g_orthographic < 0.5f && inst.singleSided != 0u && IsUniformScale(inst.model);
 
     if (tid == 0u)
     {
@@ -238,6 +239,11 @@ void CS_ClusterSelect(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_Group
                             float3 clusterWorldCenter = mul(float4(c.boundsCenter, 1.0f), inst.model).xyz;
                             float  clusterWorldRadius = c.boundsRadius * worldScale;
                             bool clusterVisible = IsSphereVisible(clusterWorldCenter, clusterWorldRadius, g_viewProj);
+                            if (clusterVisible && coneCullInstance &&
+                                IsClusterBackfacing(c.coneAxisCutoffS8, clusterWorldCenter, clusterWorldRadius, inst.model, g_cameraPos))
+                            {
+                                clusterVisible = false;
+                            }
 
                             if (ownCoarse && refinedFine && clusterVisible)
                             {

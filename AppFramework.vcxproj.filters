@@ -40,6 +40,9 @@
     <Filter Include="Source Files\Config">
       <UniqueIdentifier>{b27a79e1-0ba1-4c83-8e9d-9994a39a63ae}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Viewport">
+      <UniqueIdentifier>{b089f400-a545-458f-916a-4f4c2deac068}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\Input">
       <UniqueIdentifier>{a8ef5c5c-2ec3-4159-a303-c7cf96b3f4e2}</UniqueIdentifier>
     </Filter>
@@ -124,6 +127,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\AppFramework\Loader\AsyncAssetLoadService.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Loader\CrowdVatAssetLoader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\AppFramework\Loader\ModelLoaderFbx.h">
@@ -281,6 +287,9 @@
     <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCullingCommands.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClInclude>
+    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugReflectionProbeCommands.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
     <ClInclude Include="Source\AppFramework\Gameplay\CharacterMovement.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -307,6 +316,12 @@
       <Filter>Source Files\Debug</Filter>
     </ClInclude>
     <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterOverlay.h">
+      <Filter>Source Files\Debug</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterSceneMesh.h">
+      <Filter>Source Files\Debug</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Debug\ParticleSampleColors.h">
       <Filter>Source Files\Debug</Filter>
     </ClInclude>
     <ClInclude Include="Source\AppFramework\Debug\SmokeSurfaceOverlay.h">
@@ -342,10 +357,43 @@
     <ClInclude Include="Source\AppFramework\Editor\EditorPlaySession.h">
       <Filter>Source Files\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorMode.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorModeController.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Viewport\EngineViewport.h">
+      <Filter>Source Files\Viewport</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Viewport\ViewportManager.h">
+      <Filter>Source Files\Viewport</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Viewport\ViewportPresenter.h">
+      <Filter>Source Files\Viewport</Filter>
+    </ClInclude>
     <ClInclude Include="Source\AppFramework\Editor\EditorDockLayout.h">
       <Filter>Source Files\Editor</Filter>
     </ClInclude>
     <ClInclude Include="Source\AppFramework\Editor\EditorPlayToolbar.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorStartupSettings.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorUndoHistory.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorObjectRecipe.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\IEditorObjectLifecycle.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorSceneEditor.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\AppFramework\Editor\EditorEditRecorder.h">
       <Filter>Source Files\Editor</Filter>
     </ClInclude>
     <ClInclude Include="Source\AppFramework\Editor\EditorGizmo.h">
@@ -479,6 +527,9 @@
     <ClCompile Include="Source\AppFramework\Loader\AsyncAssetLoadService.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\AppFramework\Loader\CrowdVatAssetLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\AppFramework\Loader\ModelLoaderFbx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -571,6 +622,9 @@
     <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCullingCommands.cpp">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
+    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugReflectionProbeCommands.cpp">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClCompile>
     <ClCompile Include="Source\AppFramework\Gameplay\CharacterMovement.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -597,6 +651,12 @@
       <Filter>Source Files\Debug</Filter>
     </ClCompile>
     <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterOverlay.cpp">
+      <Filter>Source Files\Debug</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterSceneMesh.cpp">
+      <Filter>Source Files\Debug</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Debug\ParticleSampleColors.cpp">
       <Filter>Source Files\Debug</Filter>
     </ClCompile>
     <ClCompile Include="Source\AppFramework\Debug\SmokeSurfaceOverlay.cpp">
@@ -632,10 +692,34 @@
     <ClCompile Include="Source\AppFramework\Editor\EditorPlaySession.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
+    <ClCompile Include="Source\AppFramework\Editor\EditorModeController.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Viewport\ViewportManager.cpp">
+      <Filter>Source Files\Viewport</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Viewport\ViewportPresenter.cpp">
+      <Filter>Source Files\Viewport</Filter>
+    </ClCompile>
     <ClCompile Include="Source\AppFramework\Editor\EditorDockLayout.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="Source\AppFramework\Editor\EditorPlayToolbar.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Editor\EditorStartupSettings.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Editor\EditorUndoHistory.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Editor\EditorObjectRecipe.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Editor\EditorSceneEditor.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\AppFramework\Editor\EditorEditRecorder.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="Source\AppFramework\Editor\EditorGizmo.cpp">

@@ -1,6 +1,7 @@
 #include "AppFramework/Debug/SmokeSurfaceOverlay.h"
 
 #include "AppFramework/ApplicationCore.h"
+#include "Renderer/Fluid/GpuIsoSurfaceExtractor.h"
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
 #include "Renderer/Fluid/ParticleSplatGrid.h"
 #include "Renderer/Runtime/Renderer.h"
@@ -20,9 +21,17 @@ namespace SasamiEngine::App::Debug
         }
     }
 
-    std::string SmokeSurfaceOverlay::Enable(ApplicationCore& app, float iso)
+    std::string SmokeSurfaceOverlay::Enable(ApplicationCore& app, float iso, bool gpu)
     {
         Disable(app);
+        Render::Fluid::GpuIsoSurfaceExtractor* extractor = nullptr;
+        if (gpu) {
+            std::string error;
+            extractor = app.GetRenderer().GetSmokeSurfaceExtractor(&error);
+            if (!extractor) {
+                return "ERR GPU iso-surface extractor unavailable: " + error;
+            }
+        }
         SmokeVolumeSim& sim = app.GetRenderer().GetSmokeSimMutable();
         const float cell = sim.GetCellSize();
         const float boundsMin[3] = { sim.GetOriginX(), sim.GetOriginY(), sim.GetOriginZ() };
@@ -33,13 +42,23 @@ namespace SasamiEngine::App::Debug
         if (result.rfind("OK", 0) != 0) {
             return result;
         }
-        sim.SetDensityStreaming(true);
+        m_gpu = gpu;
+        m_extractor = extractor;
+        m_attachedIndex = SIZE_MAX;
+        m_attachedCount = 0;
+        if (gpu) {
+            extractor->SetIso(iso);
+            extractor->SetEnabled(true);
+        }
+        else {
+            sim.SetDensityStreaming(true);
+        }
         m_enabled = true;
         m_iso = iso;
         m_lastRecord = UINT64_MAX;
         m_meshedFrames = 0;
         m_triangles = 0;
-        return "OK live=1 " + result.substr(3);
+        return std::string("OK live=1 ") + (gpu ? "gpu=1 " : "") + result.substr(3);
     }
 
     void SmokeSurfaceOverlay::Disable(ApplicationCore& app)
@@ -47,9 +66,20 @@ namespace SasamiEngine::App::Debug
         if (!m_enabled) {
             return;
         }
+        if (m_gpu) {
+            if (m_attachedIndex != SIZE_MAX) {
+                app.GetRenderer().ClearStaticMeshGpuGeometry(m_attachedIndex);
+            }
+            m_extractor->SetEnabled(false);
+        }
         m_meshes.Disable(app);
-        app.GetRenderer().GetSmokeSimMutable().SetDensityStreaming(false);
+        if (!m_gpu) {
+            app.GetRenderer().GetSmokeSimMutable().SetDensityStreaming(false);
+        }
         m_enabled = false;
+        m_gpu = false;
+        m_extractor = nullptr;
+        m_attachedIndex = SIZE_MAX;
     }
 
     void SmokeSurfaceOverlay::Tick(ApplicationCore& app)
@@ -59,8 +89,38 @@ namespace SasamiEngine::App::Debug
         }
         if (!m_meshes.IsEnabled(app)) {
             // The model was deleted (scene load, editor): stop streaming too.
-            app.GetRenderer().GetSmokeSimMutable().SetDensityStreaming(false);
+            if (m_gpu) {
+                m_extractor->SetEnabled(false);
+                m_gpu = false;
+                m_extractor = nullptr;
+                m_attachedIndex = SIZE_MAX;
+            }
+            else {
+                app.GetRenderer().GetSmokeSimMutable().SetDensityStreaming(false);
+            }
             m_enabled = false;
+            return;
+        }
+        if (m_gpu) {
+            Renderer& renderer = app.GetRenderer();
+            // A scene change re-uploads the meshes and drops the GPU geometry override.
+            if (m_attachedIndex != SIZE_MAX && renderer.GetSceneSubmitter().GetMeshes().size() != m_attachedCount) {
+                m_attachedIndex = SIZE_MAX;
+            }
+            if (m_attachedIndex != SIZE_MAX) {
+                return;
+            }
+            // Push both meshes empty first: it cuts their draws to one collapsed slot (IsoSurfaceSceneMeshes::Push).
+            // Without it the flame mesh, which GPU mode never writes, draws its full capacity of collapsed slots in
+            // every view (measured Shadow +6 ms, GBuffer +2 ms).
+            const Render::Fluid::IsoSurfaceMesh none;
+            m_meshes.Update(app, none, WhiteVertex, none, WhiteVertex);
+            size_t index = SIZE_MAX;
+            if (m_meshes.FindSmokeMeshIndex(app, index)
+                && renderer.SetStaticMeshGpuGeometry(index, m_extractor->VertexBuffer(), m_extractor->ArgsBuffer())) {
+                m_attachedIndex = index;
+                m_attachedCount = renderer.GetSceneSubmitter().GetMeshes().size();
+            }
             return;
         }
         SmokeVolumeSim& sim = app.GetRenderer().GetSmokeSimMutable();
@@ -94,6 +154,19 @@ namespace SasamiEngine::App::Debug
     {
         std::ostringstream out;
         out << std::fixed << std::setprecision(3);
+        if (m_enabled && m_gpu) {
+            uint32_t written = 0;
+            uint32_t requested = 0;
+            std::string error;
+            if (!m_extractor->ReadCounts(written, requested, error)) {
+                return "ERR GPU iso-surface counter readback failed: " + error;
+            }
+            out << "OK live=1 gpu=1 iso=" << m_iso << " attached=" << (m_attachedIndex != SIZE_MAX ? 1 : 0)
+                << " meshIndex=" << (m_attachedIndex == SIZE_MAX ? -1 : static_cast<int64_t>(m_attachedIndex))
+                << " records=" << m_extractor->RecordCount() << " tris=" << written << " requested=" << requested
+                << " dropped=" << (requested - written);
+            return out.str();
+        }
         out << "OK live=" << (m_enabled ? 1 : 0) << " iso=" << m_iso
             << " record=" << (m_lastRecord == UINT64_MAX ? -1 : static_cast<int64_t>(m_lastRecord))
             << " meshedFrames=" << m_meshedFrames << " tris=" << m_triangles

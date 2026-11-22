@@ -55,7 +55,7 @@ namespace SasamiEngine::Sample::RayMarch
         m_inputConnections = ConnectCameraInput([this]() { return m_camera; });
 
         // UI window
-        ImGuiCoordinator::Instance().RegisterWindow("Camera", [this]() {
+        ImGuiCoordinator::Instance().RegisterTab("Camera", "RayMarch", "Camera", [this]() {
             if (!m_camera) { ImGui::TextDisabled("Camera unavailable."); return; }
 
             // FPS

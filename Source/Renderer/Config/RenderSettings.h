@@ -1,6 +1,7 @@
 #pragma once
 #include "Renderer/Structures/RendererEnums.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
+#include "Renderer/Config/SwrtAoDenoiseSettings.h"
 #include <cstdint>
 
 namespace SasamiEngine::Render
@@ -107,6 +108,14 @@ namespace SasamiEngine::Render
         // because the exponent leaves ao near 0 and near 1 alone. Re-measure both methods if this
         // value is changed again -- the two mappings do not respond alike.
         float    runtimeAoIntensity                                 = 2.5f;
+        // Sky ambient (2026-11-02, Discord "dark areas are far too dark"): with GI off and IBL at 0,
+        // indirect diffuse used to be exactly 0, so anything out of the sun went black. This adds
+        // the sky's diffuse irradiance from L2 SH (Ramamoorthi & Hanrahan 2001), scaled by AO. The
+        // environment's own SH is used when the IBL generator produced one; otherwise a two-colour
+        // hemisphere (sky above, ground below) is projected onto SH. 0 restores the old black.
+        float    skyAmbientIntensity                                = 0.5f;  // 1.0 desaturated CinemaApp sand (2026-11-02 A/B)
+        float    skyAmbientSkyColor[3]                              = { 0.30f, 0.40f, 0.55f };  // by eye
+        float    skyAmbientGroundColor[3]                           = { 0.12f, 0.11f, 0.10f };  // by eye
         float    aoMinOcclusion                                     = 0.1f;  // UE MinOcclusion: 0=full black, >0=min brightness floor
         float    aoDirectLightingStrength                           = 0.5f;  // AO applied to direct lighting (0=indirect only, 1=full, UE-style)
         // Point/spot distance attenuation for every lighting path (raster, DXR, SWRT, GI probes).
@@ -114,6 +123,7 @@ namespace SasamiEngine::Render
         float    runtimeAoThickness                                 = 0.15f;
         uint32_t runtimeAoQuality                                   = 1u;
         uint32_t swrtAoSampleCount                                  = 16u;
+        SwrtAoDenoiseSettings swrtAoDenoise{};                      // temporal + a-trous on the SWRT AO
         GBufferDebugView gBufferDebugView                          = GBufferDebugView::FinalLit;
         float    hardwareRayTracingResolutionScale                  = 0.75f;
         bool     vsmBlurEnabled                                     = true;

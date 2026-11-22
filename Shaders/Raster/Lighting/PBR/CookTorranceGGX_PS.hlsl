@@ -242,7 +242,7 @@ PSOutput PSMain(PSInput i)
         float3 probeIrradiance = GI_SampleProbeGrid(i.worldPos, N);
         float3 diffuseGI = (probeIrradiance / 3.14159265) * diffuseReflectance;
         indirectDiffuse = kdIbl * diffuseGI * ao;
-    } else if (u_iblParams.x > 0.5) {
+    } else if (u_iblParams.x > 0.5 && u_iblParams.y > 0.0) {
         // EvaluateDiffuseIrradianceFromSh returns irradiance E (same cosine-lobe
         // convolution as the probe SH) and needs the Lambert 1/PI. The prefiltered
         // cubemap instead stores a cosine-weighted average radiance (E/PI already),
@@ -253,6 +253,10 @@ PSOutput PSMain(PSInput i)
         float3 diffuseIBL = iblDiffuse * diffuseReflectance;
 
         indirectDiffuse = kdIbl * diffuseIBL * ao * u_iblParams.y;
+    } else if (u_debugParams.w > 0.0) {
+        // Sky ambient, as in DeferredLighting_PS.
+        indirectDiffuse = kdIbl * (EvaluateDiffuseIrradianceFromSh(N) / 3.14159265) * diffuseReflectance * ao
+                        * u_debugParams.w;
     }
 
     // Specular environment fallback used when SSR/SWRT has no reflection data at this

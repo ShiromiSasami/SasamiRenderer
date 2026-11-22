@@ -11,6 +11,7 @@ namespace SasamiEngine::Render
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireSrvHeap();
+        builder.RequireFrameCoordinator();
     }
 
     void DeferredLightingRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -23,8 +24,10 @@ namespace SasamiEngine::Render
         builder.Read("GBufferEmissive");
         builder.Read("GBufferSpecularWorkflow");
         builder.Read("SSAOBlur");
+        builder.Read("SSAOTemporal");
         builder.Read("SSRReflection");
         builder.Read("SoftwareReflection");
+        builder.Read("ContactShadow");   // only imported while the contact shadow mask is active
         // Spot/point/VSM shadow maps are owned by LightSystem/ShadowMapManager and are not
         // imported into the render graph, so they can't be declared here; they remain an
         // implicit dependency (known, tracked issue).
@@ -82,6 +85,34 @@ namespace SasamiEngine::Render
         }
         enc->SetGraphicsDescriptorTable(17, { inputs.shadow.pointShadowSrv.ptr });
         enc->SetGraphicsDescriptorTable(18, { inputs.lighting.iblSpecularSrvTable.ptr });
+        // b3 must always hold a valid CBV: WaterCaustics.hlsli reads its enable flag on every pixel.
+        // PushCameraCB is the per-frame CB ring; mvp carries the 16 floats, the rest is padding.
+        static const float kZero16[16] = {};
+        static const float kZero4[4] = {};
+        {
+            const RhiGpuAddress waterCb = inputs.execution.frameCoordinator->PushCameraCB(
+                *inputs.execution.frame, inputs.lighting.waterCausticsConstants, kZero16, kZero4, kZero4, kZero4);
+            if (waterCb == 0) {
+                DebugLog("DeferredLightingRenderPass::Execute: water caustics CB push failed.\n");
+                return false;
+            }
+            enc->SetGraphicsConstantBufferView(19, waterCb);
+        }
+        if (inputs.lighting.waterCausticsActive) {
+            enc->SetGraphicsShaderResourceView(20, inputs.lighting.waterRippleGpu);
+            enc->SetGraphicsShaderResourceView(21, inputs.lighting.waterHeightGpu);
+        }
+        // t21: the blurred contact shadow mask while active; otherwise any valid Texture2D (unread).
+        enc->SetGraphicsDescriptorTable(22, { (inputs.contactShadow.active ? inputs.contactShadow.srv[2]
+                                                                           : inputs.gbuffer.depthSrv).ptr });
+        // RP-1/RP-2 reflection probes: t22 (a valid TextureCubeArray table always) and b4
+        // (ReflectionProbeConstantRing; count 0 = off).
+        enc->SetGraphicsDescriptorTable(23, { inputs.lighting.reflectionProbeSrvTable.ptr });
+        if (inputs.lighting.reflectionProbeCb == 0) {
+            DebugLog("DeferredLightingRenderPass::Execute: reflection probe CB missing.\n");
+            return false;
+        }
+        enc->SetGraphicsConstantBufferView(24, inputs.lighting.reflectionProbeCb);
         enc->Draw({ 3u, 1u, 0u, 0u });
         return true;
     }

@@ -7,6 +7,8 @@ float4 PSMain(PSInput i) : SV_TARGET
 {
     float3 sampleDir = normalize(i.dir);
     float3 color = SkyboxTex.Sample(LinearWrap, sampleDir).rgb;
+    const float4 moon = SkyMoonDisc(sampleDir);
+    color += SkyStarField(sampleDir) * (1.0f - moon.a) + moon.rgb;
     color = ApplyDirectionalLightMarker(color, sampleDir, 0.35, 0.5, 6.0, false);
 
     return float4(color, 1.0);

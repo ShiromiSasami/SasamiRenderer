@@ -173,6 +173,14 @@ namespace SasamiEngine::Render
             float toonHeadSphere[4];
             // x blend toward the sphere normal (0..1), w 1 = enabled.
             float toonHeadNormal[4];
+            // Screen-space toon outline (ToonEdge_PS, LightSystem::ToonEdgeSettings):
+            // x depth threshold, y normal threshold, z width (px), w inner band (px).
+            float toonEdge[4];
+            // x Fresnel power, y Fresnel strength, z mode (0 hull, 1 Laplacian, 2 both), w unused.
+            float toonEdge2[4];
+            // Hull outline width scaling (LightSystem::ToonOutlineScaleSettings): x width in pixels
+            // (0 = fixed world width toonOutline.x), y max world width (m, 0 = no cap), zw unused.
+            float toonOutline2[4];
         };
     }
 }

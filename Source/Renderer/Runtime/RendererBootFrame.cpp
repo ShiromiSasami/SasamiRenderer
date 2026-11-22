@@ -64,7 +64,7 @@ namespace SasamiEngine::Render
 
         TransitionBackBufferToRenderTarget(cmdList, backIndex);
 
-        auto rtvHandle = m_renderTargetPool.GetBackBufferRtv(backIndex);
+        auto rtvHandle = m_renderTargetPool.GetSwapChainBufferRtv(backIndex);
         cmdList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
         cmdList->RSSetViewports(1, &m_viewport);
         cmdList->RSSetScissorRects(1, &m_scissorRect);

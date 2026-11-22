@@ -20,11 +20,13 @@
 // relative to BeginFrame), the graph's Clear/Execute/Clear lifecycle, the two
 // pass-registration failure paths that still have to present something, and the frame-tail
 // simulation steps that are deliberately after the graph read their state.
-#include "Renderer/Runtime/Renderer.h"
+#include "d3dx12.h"
+#include "Renderer/Runtime/RendererPasses.h"
 
 #include <cstdio>
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
+#include "Renderer/Fluid/GpuIsoSurfaceExtractor.h"
 
 #include <algorithm>
 #include <array>
@@ -52,6 +54,7 @@
 #include "Foundation/Profiling/Profiler.h"
 #include "Foundation/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
+#include "Renderer/Runtime/FrameRenderContext.h"
 
 using namespace std;
 
@@ -96,6 +99,8 @@ namespace SasamiEngine::Render
         }
 
         RetireDeferredUploadBatches();
+        // RP-1: restores the render size after a reflection probe capture, or swaps in the face camera.
+        BeginReflectionProbeFrame();
 
         if (m_deltaTime > 0.0f) {
             m_sceneTime += m_deltaTime;
@@ -132,28 +137,59 @@ namespace SasamiEngine::Render
         m_gpuTimestampProfiler.BeginFrame(m_gpuProfilerFrameCounter);
         EnsureFrameCameraConstantBuffers(*frame);
 
-        m_environmentManager.EnsureTexturesUploaded(cmdList);
+        const bool atmosphereSky = m_skybox.GetAtmosphereSky().enabled;
+        if (atmosphereSky) {
+            m_gpuTimestampProfiler.BeginScope(cmdList->Get(), "AtmosphereSky");
+        }
+        m_environmentManager->EnsureTexturesUploaded(cmdList);
+        if (atmosphereSky) {
+            m_gpuTimestampProfiler.EndScope(cmdList->Get());
+        }
+
+        FrameRenderContext frameContext;
+        frameContext.cmdList   = &cmdList;
+        frameContext.frame     = frame;
+        frameContext.backIndex = backIndex;
+        // View framework V3-2a: the per-view half of the frame (targets, callbacks, graph,
+        // scene-colour history) is RecordFrameView; what follows runs once per frame whatever the
+        // number of views. One view is recorded today, so the frame is the same as before the split.
+        // The cluster path's page-pool residency, upload ring and offset table are per frame, not
+        // per view (V3-2b-2): the first view opens it (RecordFrameView) and it is closed here once
+        // every view has run, also when a view's graph failed: views that reported streaming
+        // feedback still decide the next frame's resident set, and skipping the close would stall
+        // streaming for as long as one pass keeps failing.
+        m_clusterFrameUpdateOpen = false;
+        const FrameViewResult viewResult = RecordFrameView(frameContext);
+        if (m_clusterFrameUpdateOpen) {
+            EndClusterFrameUpdate();
+            m_clusterFrameUpdateOpen = false;
+        }
+        if (viewResult == FrameViewResult::Aborted) {
+            return;
+        }
+        if (viewResult == FrameViewResult::GraphFailed) {
+            PresentFrameWithoutScene(overlay, cmdList, backIndex);
+            return;
+        }
+        EndReflectionProbeFrame(cmdList);
+        StepFrameTailSimulations(frameContext);
+        PresentFrame(overlay, cmdList, backIndex);
+    }
+
+
+    Renderer::FrameViewResult Renderer::RecordFrameView(FrameRenderContext& frameContext)
+    {
+        CommandList*& cmdList = *frameContext.cmdList;
+        const UINT backIndex = frameContext.backIndex;
+        // Each view writes its own light CB slot (camera, cascades), see LightSystem::FrameResources.
+        frameContext.frame->light.viewSlot = (std::min)(m_frameViewIndex, LightSystem::FrameResources::MAX_VIEWS - 1u);
+        // GPU timer scopes of a second view get a "V<n>." prefix; the first view keeps the old names.
+        m_gpuTimestampProfiler.SetScopePrefix(m_frameViewIndex == 0u ? std::string() : "V" + std::to_string(m_frameViewIndex) + ".");
 
         m_renderGraph.Clear();
         if (!EnsureAndImportFrameTargets(backIndex)) {
-            return;
+            return FrameViewResult::Aborted;
         }
-        // Configured after the imports rather than between two of them, which is where this used
-        // to sit. The order between them is immaterial, but *not* because the two touch disjoint
-        // state: both reach into m_renderTargetPool. The real reason is narrower --
-        // ConfigurePostProcessPasses' only use of the pool is a read, GetBackBufferResource(), and
-        // what it reads is the swap chain's back buffer, which EnsureAndImportFrameTargets neither
-        // creates nor resizes. The resources that function's Ensure* calls do allocate (scene
-        // colour, transmission copy, OIT, SSR, GBuffer, SSAO) are a separate set that the
-        // post-process configuration never looks at. Everything else it writes -- m_passRegistry,
-        // the pass objects, m_srvAllocator -- the imports really do not touch, and the registry is
-        // not read until RegisterPassesToRenderGraph below.
-        //
-        // That premise breaks the moment ConfigurePostProcessPasses starts calling an
-        // m_renderTargetPool Ensure* of its own, or reads a target the Ensure* calls above
-        // allocate: it would then depend on the imports having already run, and this call could no
-        // longer be moved freely with respect to them. Re-derive the ordering if that happens
-        // instead of trusting this comment.
         ConfigurePostProcessPasses(backIndex);
 
         // Stages 4-5 (draw-callback construction and render-pass input/service construction)
@@ -161,20 +197,15 @@ namespace SasamiEngine::Render
         // RendererPassServices.cpp. FrameRenderContext carries the state they build (and
         // that this function and stages 6-9 below still need) safely across that split --
         // see FrameRenderContext.h.
-        FrameRenderContext frameContext;
-        frameContext.cmdList   = &cmdList;
-        frameContext.frame     = frame;
-        frameContext.backIndex = backIndex;
         PrepareFrameDrawCallbacks(frameContext);
         BuildFramePassInputsAndServices(frameContext);
-        // The GPU-driven cluster path's per-frame preparation (RendererClusterFrame.cpp).
-        // Placed here, and not inside a pass, for two reasons that are both about order:
-        // it records page-pool copies onto cmdList, so it has to precede every pass that
-        // reads the pool (the directional-shadow cascades are the first); and it needs
-        // executionPolicy.useMeshShader, which stage 5 above is what computes. Everything
-        // before this point either only waits on fences and ensures render targets, or
-        // touches resources the page pool and the instance buffer have nothing to do with.
-        BeginClusterFrameUpdate(cmdList, backIndex, frameContext.executionPolicy.useMeshShader);
+        // Opened by the first view only, after its targets exist (an aborted view must not leave
+        // page copies on a command list that is never submitted) and before any pass reads the
+        // page pool (the shadow cascades come first).
+        if (!m_clusterFrameUpdateOpen) {
+            BeginClusterFrameUpdate(cmdList, backIndex, frameContext.executionPolicy.useMeshShader);
+            m_clusterFrameUpdateOpen = true;
+        }
         // Only computeCmdList/computeSlot are still read below (stage 7's compute-queue
         // submit); executionPolicy/frameInputs/executionServices etc. are consumed entirely
         // within stage 5 (BuildFramePassInputsAndServices) and RenderGraph::Execute(), which
@@ -184,41 +215,26 @@ namespace SasamiEngine::Render
 
         if (!m_passRegistry.RegisterPassesToRenderGraph(m_renderGraph, frameContext.executeContext, m_settings.renderPathMode, m_rayTracingRenderPass)) {
             m_renderGraph.Clear();
-            if (overlay) {
-                TransitionBackBufferToRenderTarget(cmdList, backIndex);
-                ClearAndBindMainTargets(cmdList, backIndex);
-                overlay(*cmdList, m_renderTargetPool.GetBackBufferRtv(backIndex));
-                TransitionBackBufferToPresent(cmdList, backIndex);
-            }
-            SubmitAndPresent(cmdList, backIndex);
-            return;
+            return FrameViewResult::GraphFailed;
         }
 
         m_passRegistry.RegisterPhaseCompletionNodesToRenderGraph(m_renderGraph, frameContext.executeContext);
 
         const bool graphExecuted = m_renderGraph.Execute();
         m_renderGraph.Clear();
-        // Deliberately before the !graphExecuted return below rather than with the frame-tail
-        // steps further down: a graph that fails in a later pass has still run the views that
-        // reported streaming feedback (the shadow cascades are near the front), and that
-        // feedback is what decides the next frame's resident set. Skipping the close on those
-        // frames would stall streaming for as long as any one pass keeps failing.
-        EndClusterFrameUpdate();
-
         SubmitFrameComputeCommands(computeCmdList, computeSlot);
 
         if (!graphExecuted) {
-            if (overlay) {
-                TransitionBackBufferToRenderTarget(cmdList, backIndex);
-                ClearAndBindMainTargets(cmdList, backIndex);
-                overlay(*cmdList, m_renderTargetPool.GetBackBufferRtv(backIndex));
-                TransitionBackBufferToPresent(cmdList, backIndex);
-            }
-            SubmitAndPresent(cmdList, backIndex);
-            return;
+            return FrameViewResult::GraphFailed;
         }
 
         CaptureSceneColorHistory(cmdList, backIndex);
+        return FrameViewResult::Recorded;
+    }
+
+    void Renderer::StepFrameTailSimulations(FrameRenderContext& frameContext)
+    {
+        CommandList* const cmdList = *frameContext.cmdList;
 
         // Advance the fluid heightfield simulation after the render graph has read this
         // frame's state (FluidSurface_VS samples GetCurrentHeightGpuVA/GetUpdateCBGpuVA);
@@ -230,7 +246,27 @@ namespace SasamiEngine::Render
         // Same one-frame lag as the heightfield: the raymarch pass read this frame's state earlier
         // in the graph, so stepping here makes the result visible next frame.
         if (m_readyState.IsFeatureReady(m_readyState.smokeReady) && m_smokeSim.IsInitialized() && cmdList) {
-            m_smokeSim.Update(*cmdList, m_deltaTime);
+            const bool smokeUpdated = m_smokeSim.Update(*cmdList, m_deltaTime);
+            // Reads the state buffer Update just left in NON_PIXEL_SHADER_RESOURCE, on the same command list.
+            if (smokeUpdated && m_smokeSurfaceGpu && m_smokeSurfaceGpu->IsEnabled() && frameContext.graphicsCommandEncoder) {
+                Fluid::GpuIsoSurfaceInputs inputs;
+                inputs.densityState = m_smokeSim.GetCurrentStateGpuVA();
+                inputs.dims[0] = m_smokeSim.GetCountX();
+                inputs.dims[1] = m_smokeSim.GetCountY();
+                inputs.dims[2] = m_smokeSim.GetCountZ();
+                inputs.origin[0] = m_smokeSim.GetOriginX();
+                inputs.origin[1] = m_smokeSim.GetOriginY();
+                inputs.origin[2] = m_smokeSim.GetOriginZ();
+                inputs.cellSize = m_smokeSim.GetCellSize();
+                std::string surfaceError;
+                if (!m_smokeSurfaceGpu->Record(*frameContext.graphicsCommandEncoder, inputs, surfaceError)) {
+                    static bool s_smokeSurfaceErrorLogged = false;
+                    if (!s_smokeSurfaceErrorLogged) {
+                        s_smokeSurfaceErrorLogged = true;
+                        DebugLog(("Renderer: GpuIsoSurfaceExtractor::Record failed: " + surfaceError + "\n").c_str());
+                    }
+                }
+            }
         }
         if (m_readyState.IsFeatureReady(m_readyState.particlesReady) && m_particleSystem.IsInitialized() && cmdList) m_particleSystem.Update(m_deltaTime, *m_device, *cmdList);
         if (GetCrowdEnabled() && m_crowdSystem.IsInitialized()) {
@@ -244,20 +280,63 @@ namespace SasamiEngine::Render
             }
         }
 
-        if (m_frameComputeHook && frameContext.graphicsCommandEncoder) {
-            m_frameComputeHook(*frameContext.graphicsCommandEncoder);
+        for (const FrameComputeHook& hook : m_frameComputeHooks) {
+            if (hook && frameContext.graphicsCommandEncoder) {
+                hook(*frameContext.graphicsCommandEncoder);
+            }
         }
 
         StepGIBake(cmdList);
+    }
 
+    void Renderer::PresentFrameWithoutScene(const OverlayRenderCallback& overlay, CommandList* cmdList, UINT backIndex)
+    {
         if (overlay) {
             TransitionBackBufferToRenderTarget(cmdList, backIndex);
-            BindMainTargets(cmdList, backIndex);
-            overlay(*cmdList, m_renderTargetPool.GetBackBufferRtv(backIndex));
+            ClearAndBindMainTargets(cmdList, backIndex);
+            overlay(*cmdList, m_renderTargetPool.GetSwapChainBufferRtv(backIndex));
             TransitionBackBufferToPresent(cmdList, backIndex);
         }
         SubmitAndPresent(cmdList, backIndex);
     }
 
+    void Renderer::PresentFrame(const OverlayRenderCallback& overlay, CommandList* cmdList, UINT backIndex)
+    {
+        // View framework V2: the passes above finished in the view texture (the pool's back buffer
+        // override), which rests in PRESENT/COMMON. The UI samples it while drawing into the swap
+        // chain buffer, which gets nothing else, so it is cleared to the editor background first.
+        // With two slots (V3-1) the UI shows both, so both go to PIXEL_SHADER_RESOURCE.
+        D3D12_RESOURCE_BARRIER viewToRead[2]{};
+        D3D12_RESOURCE_BARRIER viewToRest[2]{};
+        UINT viewBarrierCount = 0;
+        for (UINT i = 0; m_viewOutputEnabled && i < m_viewOutputSlots; ++i) {
+            if (!m_viewOutputs[i].IsValid()) {
+                continue;
+            }
+            viewToRead[viewBarrierCount] = CD3DX12_RESOURCE_BARRIER::Transition(
+                m_viewOutputs[i].Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            viewToRest[viewBarrierCount] = CD3DX12_RESOURCE_BARRIER::Transition(
+                m_viewOutputs[i].Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_PRESENT);
+            ++viewBarrierCount;
+        }
+        const bool viewOutput = viewBarrierCount > 0;
+        if (viewOutput) {
+            cmdList->ResourceBarrier(viewBarrierCount, viewToRead);
+        }
+        if (overlay) {
+            TransitionBackBufferToRenderTarget(cmdList, backIndex);
+            if (viewOutput) {
+                ClearAndBindMainTargets(cmdList, backIndex);
+            } else {
+                BindMainTargets(cmdList, backIndex);
+            }
+            overlay(*cmdList, m_renderTargetPool.GetSwapChainBufferRtv(backIndex));
+            TransitionBackBufferToPresent(cmdList, backIndex);
+        }
+        if (viewOutput) {
+            cmdList->ResourceBarrier(viewBarrierCount, viewToRest);
+        }
+        SubmitAndPresent(cmdList, backIndex);
+    }
 
 } // namespace SasamiEngine::Render

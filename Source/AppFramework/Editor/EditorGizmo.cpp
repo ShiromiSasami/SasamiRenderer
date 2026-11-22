@@ -1,9 +1,11 @@
 #include "AppFramework/Editor/EditorGizmo.h"
+#include "AppFramework/Viewport/EngineViewport.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Editor/EditorPicking.h"
 #include "AppFramework/Editor/EditorSelection.h"
 #include "AppFramework/Editor/EditorTransformMath.h"
+#include "Foundation/Math/ViewProjection.h"
 #include "AppFramework/Light/DirectionalLight.h"
 #include "AppFramework/Object/Camera.h"
 #include "AppFramework/Object/PointLight.h"
@@ -69,17 +71,7 @@ namespace SasamiEngine::App
 
     void BuildEditorViewMatrix(const Render::RenderCameraProxy& proxy, float out[16])
     {
-        const float* r = proxy.cameraRight;
-        const float* u = proxy.cameraUp;
-        const float* f = proxy.cameraForward;
-        const float* p = proxy.cameraPosition;
-        const float view[16] = {
-            r[0], u[0], f[0], 0.0f,
-            r[1], u[1], f[1], 0.0f,
-            r[2], u[2], f[2], 0.0f,
-            -Dot3(p, r), -Dot3(p, u), -Dot3(p, f), 1.0f,
-        };
-        std::memcpy(out, view, sizeof(view));
+        Math::BuildLookToView(proxy.cameraPosition, proxy.cameraRight, proxy.cameraUp, proxy.cameraForward, out);
     }
 
     void GizmoMatrixFromYawPitch(const float position[3], float yaw, float pitch, float out[16])
@@ -125,9 +117,11 @@ namespace SasamiEngine::App
         }
 
         ImGuizmo::BeginFrame();
-        Camera* camera = app.GetMainCamera();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        if (!enabled || camera == nullptr || viewport == nullptr || viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f
+        const EngineViewport activeView = app.GetActiveView();
+        Camera* camera = activeView.camera;
+        const ImVec2 viewPos(activeView.x, activeView.y);
+        const ImVec2 viewSize(activeView.width, activeView.height);
+        if (!enabled || camera == nullptr || viewSize.x <= 0.0f || viewSize.y <= 0.0f
             || selection.IsEmpty() || selection.kind == EditorObjectKind::Camera)
         {
             m_lastInputEnabled = false;
@@ -140,15 +134,19 @@ namespace SasamiEngine::App
             m_operation = static_cast<EditorGizmoOperation>((static_cast<int>(m_operation) + 1) % 3);
         }
 
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         float view[16];
         BuildEditorViewMatrix(proxy, view);
         float projection[16];
         BuildEditorGizmoProjection(proxy, projection);
 
         ImGuizmo::SetOrthographic(false);
-        ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
-        ImGuizmo::SetRect(viewport->Pos.x, viewport->Pos.y, viewport->Size.x, viewport->Size.y);
+        ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+        ImGuizmo::SetDrawlist(drawList);
+        ImGuizmo::SetRect(viewPos.x, viewPos.y, viewSize.x, viewSize.y);
+        // Keep the gizmo inside its view (V3-1 split: the other half shows another camera).
+        drawList->PushClipRect(viewPos, ImVec2(viewPos.x + viewSize.x, viewPos.y + viewSize.y), true);
+        struct ClipPop { ImDrawList* list; ~ClipPop() { list->PopClipRect(); } } clipPop{ drawList };
         m_lastInputEnabled = !io.WantCaptureMouse || ImGuizmo::IsUsingAny();
         ImGuizmo::Enable(m_lastInputEnabled);
 

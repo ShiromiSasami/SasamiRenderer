@@ -68,6 +68,8 @@ namespace SasamiEngine::App
         void OnMouseMove(int x, int y, bool rotateButtonHeld);
         void OnMouseWheel(int delta);
         void Update(float deltaTime);
+        // Drops held move keys and the rotate button (used when the input moves to another camera).
+        void ReleaseInput();
         void SetMoveSpeed(float speed) { m_moveSpeed = speed; }
         float MoveSpeed() const { return m_moveSpeed; }
 

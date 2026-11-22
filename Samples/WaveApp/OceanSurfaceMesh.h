@@ -52,12 +52,20 @@ namespace SasamiEngine::Sample::Wave
 
         const Mesh& GetMesh() const { return m_mesh; }
         const OceanSurfaceStats& Stats() const { return m_stats; }
+        // Rows in ParallelFor chunks (default) or serially; both give the same result bit for bit.
+        void SetParallel(bool parallel) { m_parallel = parallel; }
+        bool IsParallel() const { return m_parallel; }
+        // Per-vertex foam 0..1, same order as GetMesh().vertices.
+        const std::vector<float>& Foam() const { return m_foam; }
 
     private:
         OceanSurfaceSettings m_settings;
         SeaBedFunction m_seaBed = nullptr;
         Mesh m_mesh;
         std::vector<float> m_foam;
+        std::vector<float> m_gust;     // per-vertex gust of the last Update, summed serially for the mean
         OceanSurfaceStats m_stats;
+        bool m_parallel = true;
+        static constexpr uint32_t kRowsPerChunk = 8;
     };
 }

@@ -366,6 +366,11 @@ namespace SasamiEngine::Sample::PBR
                                    4.0f)) {
                         app.SetRuntimeAOIntensity(runtimeAoIntensity);
                     }
+                    float skyAmbient = app.GetSkyAmbientIntensity();
+                    if (UI::Volume("Sky Ambient", &skyAmbient, 0.0f, 4.0f, "%.2f")) {
+                        app.SetSkyAmbientIntensity(skyAmbient);
+                    }
+                    ImGui::SetItemTooltip("Diffuse light from the sky (environment SH, else a sky/ground hemisphere), scaled by AO. Used while GI is off and IBL is 0; 0 = none.");
                     float aoMinOcc = app.GetAoMinOcclusion();
                     if (UI::Volume("AO Min Occlusion", &aoMinOcc, 0.0f, 1.0f,
                                    "%.2f")) {
@@ -389,6 +394,47 @@ namespace SasamiEngine::Sample::PBR
                         int ssaoQuality = app.GetRuntimeAOQualityIndex();
                         if (ImGui::Combo("SSAO Quality", &ssaoQuality, "Low\0Medium\0High\0")) {
                             app.SetRuntimeAOQualityIndex(ssaoQuality);
+                        }
+                        // Stability options (2026-10-30, far-field AO boiled when the camera moved). The first
+                        // entry of each combo is the old behaviour.
+                        Render::SsaoStabilitySettings stability = app.GetRenderer().GetSsaoStability();
+                        bool stabilityChanged = false;
+                        int noise = static_cast<int>(stability.noise);
+                        if (ImGui::Combo("SSAO Noise", &noise, "White hash (old)\0Tiled 4x4\0Interleaved gradient\0")) {
+                            stability.noise = static_cast<Render::SsaoNoiseMode>(noise);
+                            stabilityChanged = true;
+                        }
+                        ImGui::SetItemTooltip("Per-pixel kernel rotation. Tiled 4x4 pairs with the 4x4 box blur.");
+                        int blur = static_cast<int>(stability.blur);
+                        if (ImGui::Combo("SSAO Blur", &blur, "5x5 NDC depth (old)\0005x5 linear depth\0004x4 box linear depth\0")) {
+                            stability.blur = static_cast<Render::SsaoBlurMode>(blur);
+                            stabilityChanged = true;
+                        }
+                        if (stability.blur != Render::SsaoBlurMode::NdcGaussian5) {
+                            stabilityChanged |= UI::Volume("SSAO Blur Depth Tol", &stability.blurDepthTolerance, 0.002f, 0.2f, "%.3f");
+                        }
+                        stabilityChanged |= UI::Volume("SSAO Min Radius (px)", &stability.minRadiusPixels, 0.0f, 32.0f, "%.1f");
+                        ImGui::SetItemTooltip("0 = off. Far away the world radius shrinks to a few pixels; this keeps it wider.");
+                        stabilityChanged |= ImGui::Checkbox("SSAO Temporal", &stability.temporal);
+                        if (stability.temporal) {
+                            stabilityChanged |= UI::Volume("SSAO Temporal Alpha", &stability.temporalAlpha, 0.02f, 1.0f, "%.2f");
+                            stabilityChanged |= UI::Volume("SSAO Temporal Depth Tol", &stability.temporalDepthTolerance, 0.005f, 0.3f, "%.3f");
+                            stabilityChanged |= ImGui::Checkbox("SSAO Temporal Clamp", &stability.temporalClamp);
+                        }
+                        if (ImGui::Button("SSAO Stable Preset")) {
+                            stability.noise = Render::SsaoNoiseMode::Tiled4x4;
+                            stability.blur = Render::SsaoBlurMode::LinearBox4;
+                            stability.minRadiusPixels = 6.0f;
+                            stability.temporal = true;
+                            stabilityChanged = true;
+                        }
+                        ImGui::SameLine();
+                        if (ImGui::Button("SSAO Old")) {
+                            stability = Render::SsaoStabilitySettings{};
+                            stabilityChanged = true;
+                        }
+                        if (stabilityChanged) {
+                            app.GetRenderer().SetSsaoStability(stability);
                         }
                     }
                     if (aoUsesRtao) {

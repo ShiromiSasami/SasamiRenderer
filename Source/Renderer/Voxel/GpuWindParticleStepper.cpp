@@ -149,52 +149,9 @@ namespace SasamiEngine::Render::Voxel
             outError = MakeError("not initialized");
             return false;
         }
-        if (desc.dimX == 0 || desc.dimY == 0 || desc.dimZ == 0 || !(desc.voxelSize > 0.0f)) {
-            outError = MakeError("empty grid description");
+        if (!m_field.Upload(*m_device, sdf, velocity, desc, outError)) {
             return false;
         }
-
-        const uint64_t dimX = desc.dimX;
-        const uint64_t dimY = desc.dimY;
-        const uint64_t dimZ = desc.dimZ;
-        const std::vector<float>& sdfValues = sdf.Values();
-        const std::vector<float>& uValues = velocity.UValues();
-        const std::vector<float>& vValues = velocity.VValues();
-        const std::vector<float>& wValues = velocity.WValues();
-        if (sdfValues.size() != dimX * dimY * dimZ || uValues.size() != (dimX + 1) * dimY * dimZ ||
-            vValues.size() != dimX * (dimY + 1) * dimZ || wValues.size() != dimX * dimY * (dimZ + 1)) {
-            outError = MakeError("field sizes do not match the grid description");
-            return false;
-        }
-
-        ReleaseField();
-
-        const std::vector<float>* sources[kFieldBindingCount] = { &sdfValues, &uValues, &vValues, &wValues };
-        RhiBufferHandle created[kFieldBindingCount]{};
-        for (uint32_t i = 0; i < kFieldBindingCount; ++i) {
-            const uint64_t bytes = static_cast<uint64_t>(sources[i]->size()) * sizeof(float);
-            created[i] = m_device->CreateRhiBuffer(
-                MakeBufferDesc(bytes, sizeof(float), RhiBufferUsageFlags::ShaderResource | RhiBufferUsageFlags::Structured,
-                               RhiMemoryUsage::GpuOnly, RhiResourceState::ShaderResource),
-                sources[i]->data());
-            if (!created[i].IsValid()) {
-                for (uint32_t j = 0; j < i; ++j) {
-                    m_device->DestroyRhiResource(created[j]);
-                }
-                outError = MakeError("failed to create a field buffer");
-                return false;
-            }
-        }
-
-        m_sdfBuffer = created[0];
-        m_uBuffer = created[1];
-        m_vBuffer = created[2];
-        m_wBuffer = created[3];
-        m_sdfCount = sdfValues.size();
-        m_uCount = uValues.size();
-        m_vCount = vValues.size();
-        m_wCount = wValues.size();
-        m_desc = desc;
         return true;
     }
 
@@ -242,13 +199,11 @@ namespace SasamiEngine::Render::Voxel
 
         const uint64_t cpuBase = m_descriptors.cpu.ptr;
         const uint64_t increment = m_descriptors.increment;
-        const RhiBufferHandle fieldBuffers[kFieldBindingCount] = { m_sdfBuffer, m_uBuffer, m_vBuffer, m_wBuffer };
-        const uint64_t fieldCounts[kFieldBindingCount] = { m_sdfCount, m_uCount, m_vCount, m_wCount };
         bool viewsOk = true;
         for (uint32_t i = 0; i < kFieldBindingCount; ++i) {
             viewsOk = viewsOk
                 && m_device->CreateRhiBufferShaderResourceView(
-                    fieldBuffers[i], MakeStructuredView(fieldCounts[i] * sizeof(float), sizeof(float)),
+                    m_field.Buffer(i), MakeStructuredView(m_field.ElementCount(i) * sizeof(float), sizeof(float)),
                     { cpuBase + i * increment });
         }
         viewsOk = viewsOk
@@ -319,14 +274,14 @@ namespace SasamiEngine::Render::Voxel
     {
         WindParticleStepParamsGpu gpuParams{};
         for (int c = 0; c < 3; ++c) {
-            gpuParams.origin[c] = m_desc.origin[c];
+            gpuParams.origin[c] = m_field.Desc().origin[c];
             gpuParams.acceleration[c] = params.acceleration[c];
         }
-        gpuParams.voxelSize = m_desc.voxelSize;
-        gpuParams.invVoxelSize = 1.0f / m_desc.voxelSize;
-        gpuParams.dimX = m_desc.dimX;
-        gpuParams.dimY = m_desc.dimY;
-        gpuParams.dimZ = m_desc.dimZ;
+        gpuParams.voxelSize = m_field.Desc().voxelSize;
+        gpuParams.invVoxelSize = 1.0f / m_field.Desc().voxelSize;
+        gpuParams.dimX = m_field.Desc().dimX;
+        gpuParams.dimY = m_field.Desc().dimY;
+        gpuParams.dimZ = m_field.Desc().dimZ;
         gpuParams.dt = params.dt;
         gpuParams.tau = params.tau;
         gpuParams.decay = params.decay;
@@ -355,10 +310,9 @@ namespace SasamiEngine::Render::Voxel
             outError = MakeError("nothing to record");
             return false;
         }
-        const RhiBufferHandle fieldBuffers[kFieldBindingCount] = { m_sdfBuffer, m_uBuffer, m_vBuffer, m_wBuffer };
         RhiGpuAddress fieldAddresses[kFieldBindingCount]{};
         for (uint32_t i = 0; i < kFieldBindingCount; ++i) {
-            fieldAddresses[i] = m_device->GetRhiBufferGpuAddress(fieldBuffers[i]);
+            fieldAddresses[i] = m_field.Address(i);
             if (fieldAddresses[i] == 0) {
                 outError = MakeError("a field buffer has no GPU address");
                 return false;
@@ -391,21 +345,6 @@ namespace SasamiEngine::Render::Voxel
 
     void GpuWindParticleStepper::ReleaseField()
     {
-        if (m_device != nullptr) {
-            RhiBufferHandle* buffers[] = { &m_sdfBuffer, &m_uBuffer, &m_vBuffer, &m_wBuffer };
-            for (RhiBufferHandle* buffer : buffers) {
-                if (buffer->IsValid()) {
-                    m_device->DestroyRhiResource(*buffer);
-                }
-            }
-        }
-        m_sdfBuffer = {};
-        m_uBuffer = {};
-        m_vBuffer = {};
-        m_wBuffer = {};
-        m_sdfCount = 0;
-        m_uCount = 0;
-        m_vCount = 0;
-        m_wCount = 0;
+        m_field.Release();
     }
 }

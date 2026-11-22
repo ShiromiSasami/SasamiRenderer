@@ -391,6 +391,9 @@ namespace SasamiEngine::Render
                 meshDesc.runtimeAoIntensity = m_settings.runtimeAoIntensity;
                 meshDesc.runtimeAoThickness = m_settings.runtimeAoThickness;
                 meshDesc.runtimeAoQuality = m_settings.runtimeAoQuality;
+                // Only the DX11 backend reads these so far (CS-2b/2c: Vulkan, OpenGL).
+                meshDesc.enableContactShadow = light.contactShadowEnabled;
+                meshDesc.contactShadowBlur = m_contactShadowBlurEnabled;
                 meshDesc.enablePostProcess = true;
                 frameDesc.present = true;
                 // The D3D12 overlay callback has no meaning here (there is no command list to

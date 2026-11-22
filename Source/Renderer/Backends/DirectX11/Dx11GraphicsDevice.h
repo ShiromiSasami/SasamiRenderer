@@ -3,6 +3,7 @@
 #include "Renderer/Backends/DirectX11/Dx11DepthNormalPrepass.h"
 #include "Renderer/Backends/DirectX11/Dx11ShadowMap.h"
 #include "Renderer/Backends/DirectX11/Dx11SsaoGenerator.h"
+#include "Renderer/Backends/DirectX11/Dx11ContactShadowGenerator.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #include <cstddef>
@@ -171,6 +172,11 @@ namespace SasamiEngine::Render
         // native mesh shader samples. Returns false (and leaves no AO texture) when SSAO is off,
         // the resources are unavailable, or the frame has no opaque geometry to occlude with.
         bool RenderNativeAmbientOcclusion(const RhiBackendMeshFrameDesc& desc);
+        // Depth+normal prepass shared by SSAO and the contact shadow; runs once per frame when
+        // either needs it. Returns false when neither is on or there is no opaque geometry.
+        bool RenderNativeDepthNormalPrepass(const RhiBackendMeshFrameDesc& desc);
+        // Directional contact shadow mask (+ bilateral blur), read by the mesh passes at t5.
+        bool RenderNativeContactShadow(const RhiBackendMeshFrameDesc& desc);
         bool RenderMeshFrame(const RhiBackendMeshFrameDesc& desc);
         bool EnsureSkinnedMeshFrameResources(UINT width, UINT height);
         bool RenderSkinnedMeshFrame(const RhiBackendMeshFrameDesc& desc);
@@ -224,6 +230,10 @@ namespace SasamiEngine::Render
         // Dx11DepthNormalPrepass.h.
         Dx11DepthNormalPrepass m_aoPrepass;
         Dx11SsaoGenerator m_ssaoGenerator;
+        Dx11ContactShadowGenerator m_contactShadowGenerator;
+        bool m_prepassReadyThisFrame = false;
+        // Same role as m_ssaoReadyThisFrame for the contact-shadow mask (u_exposureParams.y).
+        bool m_contactShadowReadyThisFrame = false;
         // Whether this frame produced a usable runtime-AO texture. Same role as
         // m_shadowMapReadyThisFrame: the mesh passes clear the shader's SSAO feature flag when it
         // is false, so a failed AO pass degrades to materialAo-only instead of sampling nothing.
@@ -262,6 +272,9 @@ namespace SasamiEngine::Render
         // Last Present return code, so a persistent non-S_OK status is reported once instead of
         // once per frame.
         HRESULT m_lastPresentStatus = S_OK;
+        // Logs (and clears) the D3D11 debug layer's stored messages once per frame; no-op without the layer.
+        void DrainDebugMessages();
+        bool m_debugLayerActive = false;
         // Same idea for the mesh draw tally: report when the number of issued draws changes,
         // not every frame.
         uint32_t m_lastReportedIssuedMeshDraws = 0xFFFFFFFFu;

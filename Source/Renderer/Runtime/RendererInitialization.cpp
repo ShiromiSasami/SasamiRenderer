@@ -8,7 +8,7 @@
 // boot (runtime backend switching, tools).
 #define NOMINMAX
 #include "Renderer/Runtime/NativeBackendFrame.h"
-#include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
 #include "Foundation/Boot/InitTaskScheduler.h"
@@ -225,6 +225,8 @@ namespace SasamiEngine::Render
 
         m_viewport = { 0.0f, 0.0f, static_cast<float>(clientW), static_cast<float>(clientH), 0.0f, 1.0f };
         m_scissorRect = { 0, 0, static_cast<LONG>(clientW), static_cast<LONG>(clientH) };
+        m_windowWidth = static_cast<UINT>(clientW);
+        m_windowHeight = static_cast<UINT>(clientH);
 
         {
             ScopedPerfTimer stepTimer("Renderer::Initialize.NullTexture");
@@ -293,6 +295,13 @@ namespace SasamiEngine::Render
             if (!m_skybox.Initialize(*m_device, allocateSrv, m_srvAllocator.GetHeap())) {
                 return failInit("Renderer::Initialize: Skybox initialization failed.\n");
             }
+        }
+
+        // RP-1/RP-2: only the null probe cube SRV and the constant ring here; the cubes and filter PSOs
+        // come with the first capture.
+        if (!m_reflectionProbe.Initialize(*m_device, allocateSrv, m_srvAllocator.GetHeap()) ||
+            !m_reflectionProbeConstants.Initialize(*m_device)) {
+            DebugLog("Renderer::Initialize: reflection probe initialization failed (probes unavailable).\n");
         }
 
         {

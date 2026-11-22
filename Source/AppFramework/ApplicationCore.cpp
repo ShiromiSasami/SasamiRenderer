@@ -5,6 +5,7 @@
 #include "AppFramework/Debug/RemoteControl/DebugCaptureCommands.h"
 #include "AppFramework/Debug/RemoteControl/DebugAppCommands.h"
 #include "AppFramework/Debug/RemoteControl/DebugRenderCommands.h"
+#include "AppFramework/Debug/RemoteControl/DebugReflectionProbeCommands.h"
 #include "AppFramework/Debug/RemoteControl/DebugLightCommands.h"
 #include "AppFramework/Debug/RemoteControl/DebugVoxelCommands.h"
 #include "AppFramework/Debug/RemoteControl/DebugCrowdCommands.h"
@@ -20,6 +21,7 @@
 #include "AppFramework/Debug/VoxelStreamOverlay.h"
 #include "AppFramework/Debug/ParticleCharacterOverlay.h"
 #include "AppFramework/Debug/SmokeSurfaceOverlay.h"
+#include "AppFramework/Editor/EditorStartupSettings.h"
 #include "AppFramework/Editor/EditorWindows.h"
 #include "AppFramework/Debug/WindEffectsOverlay.h"
 #include "AppFramework/Debug/WindFlowOverlay.h"
@@ -45,6 +47,7 @@
 #include "Foundation/Tools/DebugOutput.h"
 #include "Foundation/Tools/ScopedPerfTimer.h"
 #include "Foundation/Profiling/Profiler.h"
+#include "Foundation/Profiling/CpuZoneRecorder.h"
 #include "Foundation/Jobs/JobSystem.h"
 #include "Input/InputSystem.h"
 #include "Loader/AssetLoader.h"
@@ -138,6 +141,7 @@ namespace SasamiEngine::App
         Debug::RegisterSceneCommands(server->Registry(), *this);
         Debug::RegisterCaptureCommands(server->Registry(), *this);
         Debug::RegisterRenderCommands(server->Registry(), *this);
+        Debug::RegisterReflectionProbeCommands(server->Registry(), *this);
         Debug::RegisterLightCommands(server->Registry(), *this);
         Debug::RegisterVoxelCommands(server->Registry(), *this);
         Debug::RegisterCrowdCommands(server->Registry(), *this);
@@ -223,15 +227,25 @@ namespace SasamiEngine::App
         }
 
         const ULONGLONG t0 = GetTickCount64();
-        SyncModelsToRenderer(*m_renderer);
+        {
+            Profiler::ScopedCpuEvent syncEvent("SyncModels");
+            SyncModelsToRenderer(*m_renderer);
+        }
         const ULONGLONG t1 = GetTickCount64();
-        SyncSkinnedModelsToRenderer(*m_renderer);
-        SyncLightObjectsToRenderer(*m_renderer);
-        m_renderer->UpdateCameraCB(&cameraProxy);
+        {
+            Profiler::ScopedCpuEvent syncEvent("SyncOther");
+            SyncSkinnedModelsToRenderer(*m_renderer);
+            SyncLightObjectsToRenderer(*m_renderer);
+            m_renderer->UpdateCameraCB(&cameraProxy);
+        }
         const ULONGLONG t2 = GetTickCount64();
         // Draw data must be finalized before the backend's own frame runs -- see the comment on
         // ImGuiCoordinator::EndFrame.
-        ImGuiCoordinator::Instance().EndFrame();
+        {
+            Profiler::ScopedCpuEvent imguiEvent("ImGui::EndFrame");
+            ImGuiCoordinator::Instance().EndFrame();
+        }
+        Profiler::ScopedCpuEvent renderEvent("RenderFrame::Submit");
         m_renderer->Render([](CommandList& cmdList, CpuDescriptorHandle rtvHandle) {
             Render::RhiOverlayFrameContext context{};
             context.api = Render::RhiBackendApi::DirectX12;
@@ -253,14 +267,21 @@ namespace SasamiEngine::App
 
     bool ApplicationCore::UpdateMainCameraProxy()
     {
-        if (!m_activeCamera) {
+        // The active view, not m_activeCamera: in Edit mode the frame shows the editor camera.
+        // A scene without a main camera renders nothing, editor or not.
+        const EngineViewport view =
+            m_viewports.RenderView(m_activeCamera, static_cast<float>(m_width), static_cast<float>(m_height));
+        if (!m_activeCamera || !view.camera) {
             return false;
+        }
+        if (m_renderer && m_viewports.IsSplit()) {
+            // Slot 0 = Scene half, 1 = Game half (ViewportPresenter shows them in that order).
+            m_renderer->SelectViewOutputSlot(view.kind == EngineViewKind::Scene ? 0u : 1u);
         }
 
         // Keep proxy generation conservative: always refresh before render/update
         // so direct Transform edits are also reflected without relying on dirty flags.
-        m_activeCameraProxy =
-            m_activeCamera->BuildRenderCameraProxy(static_cast<float>(m_width), static_cast<float>(m_height));
+        m_activeCameraProxy = view.BuildProxy();   // the view's size: the dock node with the editor shown
         return true;
     }
 
@@ -453,6 +474,13 @@ namespace SasamiEngine::App
             return false;
         }
         m_renderer->SetFrameOverlay(ImGuiCoordinator::Instance().GetFrameOverlay());
+        // Before the first NewFrame, when ImGui reads imgui.ini; no saved entry = editor shown.
+        // A renderer re-init makes a new ImGui context, which needs the handler again.
+        if (!m_editorStartupApplied) {
+            m_editorStartupApplied = true;
+            m_editorWindows->SetVisible(true);
+        }
+        EditorStartupSettings::Register(*m_editorWindows);
         // ImGuiCoordinator::Shutdown drops every overlay, so this re-registers on each renderer init.
         ImGuiCoordinator::Instance().RegisterOverlay([this]() { m_voxelViewer->Draw(*this); });
         ImGuiCoordinator::Instance().RegisterOverlay([this]() { m_windFlowOverlay->Draw(*this); });
@@ -461,6 +489,8 @@ namespace SasamiEngine::App
         ImGuiCoordinator::Instance().RegisterOverlay([this]() { m_voxelStreamOverlay->Draw(*this); });
         ImGuiCoordinator::Instance().RegisterOverlay([this]() { m_particleCharacterOverlay->Draw(*this); });
         ImGuiCoordinator::Instance().RegisterOverlay([this]() { m_editorWindows->Draw(*this); });
+        ImGuiCoordinator::Instance().SetBackgroundDraw(
+            [this](ImGuiID dockSpaceId) { m_viewportPresenter.DrawBackground(*this, dockSpaceId); });
         return true;
     }
 
@@ -827,9 +857,17 @@ namespace SasamiEngine::App
                         deltaTime = m_fixedDeltaTime;
                     }
 
-                    OnUpdate(deltaTime);
+                    // Frame boundary for the in-process CPU zone capture (perf.profile in PerfLabApp).
+                    Profiler::MarkCpuFrame();
+                    {
+                        Profiler::ScopedCpuEvent updateEvent("App::OnUpdate");
+                        OnUpdate(deltaTime);
+                    }
                     const ULONGLONG afterUpdate = GetTickCount64();
-                    OnRender();
+                    {
+                        Profiler::ScopedCpuEvent renderEvent("App::OnRender");
+                        OnRender();
+                    }
                     ++m_sceneFrameCount;
                     const ULONGLONG afterRender = GetTickCount64();
                     if (afterRender - currentTime > 1000) {
@@ -932,6 +970,7 @@ namespace SasamiEngine::App
         if (m_assetLoadService && m_assetLoadService->PumpCompletions()) {
             InvalidateRenderObjects();
         }
+        ApplyPendingSceneProbes();
         if (!m_renderer || m_renderer->SupportsUIOverlay()) {
             ImGuiCoordinator::Instance().NewFrame();
             if (m_startup && m_startup->Phase() == BootPhase::SceneReady) {
@@ -941,19 +980,37 @@ namespace SasamiEngine::App
         if (m_renderer) {
             m_renderer->SetDeltaTime(deltaTime);
         }
+        if (m_editorWindows) {
+            m_editorModeController.Tick(*this);
+        }
+        m_viewports.Update(GetEditorMode(), m_activeCamera);
+        m_viewports.TickEditorCamera(deltaTime);
         if (m_game) {
+            Profiler::ScopedCpuEvent gameEvent("Game::OnUpdate");
             m_game->OnUpdate(*this, deltaTime);
         }
         if (m_debugRemoteControl) {
             // Main thread only: the handlers touch the scene and camera.
+            Profiler::ScopedCpuEvent commandEvent("DebugCommands");
             m_debugRemoteControl->DrainPendingCommands();
         }
         // After the commands, so debug.record start/stop take effect on this frame.
-        m_frameRecorder->Tick(*this);
-        m_voxelStreamOverlay->Tick(*this);
-        m_particleCharacterOverlay->Tick(deltaTime);
-        m_smokeSurfaceOverlay->Tick(*this);
+        {
+            Profiler::ScopedCpuEvent overlayEvent("DebugOverlays::Tick");
+            m_frameRecorder->Tick(*this);
+            m_voxelStreamOverlay->Tick(*this);
+            m_particleCharacterOverlay->Tick(deltaTime, m_windFlowOverlay->Field());
+            m_particleCharacterOverlay->PushSceneMesh(*this);
+            m_smokeSurfaceOverlay->Tick(*this);
+        }
         UpdateMainCameraProxy();
+    }
+
+    void ApplicationCore::NotifyEditorModeChanged(EditorMode from, EditorMode to)
+    {
+        if (m_game) {
+            m_game->OnEditorModeChanged(*this, from, to);
+        }
     }
 
     void ApplicationCore::OnRender() 

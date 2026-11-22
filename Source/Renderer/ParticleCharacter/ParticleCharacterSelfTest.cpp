@@ -1,6 +1,8 @@
 #include "Renderer/ParticleCharacter/ParticleCharacterSelfTest.h"
 
 #include "Renderer/ParticleCharacter/MolecularBody.h"
+#include "Renderer/ParticleCharacter/SampleElimination.h"
+#include "Renderer/ParticleCharacter/ShapeMatchingClusters.h"
 #include "Renderer/ParticleCharacter/SurfaceSampleSet.h"
 
 #include <algorithm>
@@ -275,10 +277,110 @@ namespace SasamiEngine::Render::ParticleCharacter
             check(!SampleSkinnedSurface({ degenerate }, 10, 3, deg, degErr) && !degErr.empty(), "fail.zeroArea");
         }
 
+        // 3b. Sample elimination (stage 4): 5x candidates thinned to 2000 must keep exactly 2000, be
+        // deterministic, and space the points far more evenly than 2000 plain random samples.
+        float randomNnMin = 0.0f;
+        float evenNnMin = 0.0f;
+        float evenNnMean = 0.0f;
+        {
+            std::vector<float> bind;
+            for (const SkinnedVertex& v : meshA.vertices) {
+                bind.insert(bind.end(), v.position, v.position + 3);
+            }
+            SurfaceSampleSet random, candidates, even, evenAgain;
+            std::string err;
+            SampleSkinnedSurface({ meshA }, 2000, 21, random, err);
+            SampleSkinnedSurface({ meshA }, 10000, 21, candidates, err);
+            SampleEliminationStats st;
+            const bool ok = EliminateSamples(candidates, bind.data(), 2000, even, st, err);
+            EliminateSamples(candidates, bind.data(), 2000, evenAgain, st, err);
+            const float rMax = st.radiusMax;
+            float randomMean = 0.0f;
+            NearestNeighbourStats(random, bind.data(), 4.0f * rMax, randomMean, randomNnMin);
+            NearestNeighbourStats(even, bind.data(), 4.0f * rMax, evenNnMean, evenNnMin);
+            check(ok && even.samples.size() == 2000, "elim.count");
+            check(SameSamples(even.samples, evenAgain.samples), "elim.deterministic");
+            check(evenNnMin > 4.0f * randomNnMin, "elim.minSpacing");
+            check(evenNnMean > randomMean, "elim.meanSpacing");
+            // Nearest-neighbour distance is 2 r; Yuksel 2015 reports r ~0.75-0.8 r_max at factor 5 (2D),
+            // i.e. ~1.5 r_max. Require r_max (r >= 0.5 r_max), leaving room for the triangle borders.
+            check(evenNnMin > rMax, "elim.vsRmax");
+            SurfaceSampleSet bad;
+            check(!EliminateSamples(candidates, bind.data(), 10000, bad, st, err), "elim.failTarget");
+        }
+
+        // 3c. Shape matching (stage 4b): a rigidly moved block gives goals equal to the positions
+        // (rotation recovered), and a perturbed one is pulled back toward the rigid shape.
+        float rigidRotErr = 0.0f;
+        float rigidPullBefore = 0.0f;
+        float rigidPullAfter = 0.0f;
+        {
+            std::vector<float> rest;
+            for (int z = 0; z < 4; ++z) {
+                for (int y = 0; y < 4; ++y) {
+                    for (int x = 0; x < 4; ++x) {
+                        rest.insert(rest.end(), { 0.1f * x, 0.1f * y, 0.02f * z });   // flat-ish block
+                    }
+                }
+            }
+            const uint32_t n = static_cast<uint32_t>(rest.size() / 3);
+            ShapeMatchingClusters sm;
+            sm.Capture(rest.data(), n, 10.0f);
+            check(sm.ClusterCount() == 1 && sm.ClusteredParticles() == n, "sm.capture");
+
+            // Rotate 50 deg about (1, 2, 3)/|.| and translate.
+            const float ax[3] = { 0.26726f, 0.53452f, 0.80178f };
+            const float half = 0.5f * 50.0f * 3.14159265f / 180.0f;
+            const float q[4] = { ax[0] * std::sin(half), ax[1] * std::sin(half), ax[2] * std::sin(half), std::cos(half) };
+            float r[9];
+            QuaternionToMatrix(q, r);
+            std::vector<float> moved(rest.size());
+            for (uint32_t i = 0; i < n; ++i) {
+                for (int a = 0; a < 3; ++a) {
+                    moved[i * 3 + a] = r[a * 3] * rest[i * 3] + r[a * 3 + 1] * rest[i * 3 + 1] + r[a * 3 + 2] * rest[i * 3 + 2]
+                                     + (a == 1 ? 2.0f : 0.5f);
+                }
+            }
+            std::vector<float> goals(rest.size());
+            for (int k = 0; k < 5; ++k) {   // warm start converges over a few calls, like frames
+                rigidRotErr = sm.Solve(moved.data(), goals.data());
+            }
+            check(rigidRotErr < 1e-4f, "sm.rigidRecovered");
+
+            // Squash every particle's y by half: pulling with stiffness 1 lands on the fitted rigid goals.
+            std::vector<float> squashed = moved;
+            for (uint32_t i = 0; i < n; ++i) {
+                squashed[i * 3 + 1] = 2.0f + 0.5f * (squashed[i * 3 + 1] - 2.0f);
+            }
+            rigidPullBefore = sm.Solve(squashed.data(), goals.data());
+            MolecularBody body;
+            body.Reset(squashed.data(), n, 1);
+            body.SetBondGoal(0.0f);
+            MolecularBodySettings s;
+            s.bondRate = 1e6f;   // fully free after one step
+            s.bondDelaySpread = 0.0f;
+            s.gravity = 0.0f;
+            s.scatterSpeed = 0.0f;
+            s.floorY = -100.0f;
+            body.Step(squashed.data(), nullptr, 1.0f / 60.0f, s, false);
+            std::vector<float> p = body.Positions();
+            sm.Solve(p.data(), goals.data());
+            body.PullTowardGoals(goals.data(), 1.0f, 1.0f / 60.0f);
+            p = body.Positions();
+            rigidPullAfter = sm.Solve(p.data(), goals.data());
+            check(rigidPullBefore > 0.01f && rigidPullAfter < 1e-4f, "sm.pullToRigid");
+
+            ShapeMatchingClusters sparse;
+            sparse.Capture(rest.data(), n, 0.05f);   // one particle per cell: nothing clustered
+            check(sparse.ClusterCount() == 0, "sm.minClusterSize");
+        }
+
         // 4-6. MolecularBody
         float releaseMaxDist = 0.0f;
         float reformMaxDist = 0.0f;
         float meltMeanY = 0.0f;
+        float windMeanVx = 0.0f;
+        float windMeanDx = 0.0f;
         {
             Targets t;
             if (!check(MakeTargets(meshA, 2000, 5, t), "body.targets")) {
@@ -356,6 +458,32 @@ namespace SasamiEngine::Render::ParticleCharacter
                 check(meltMeanY < 0.5f * targetMeanY, "melt.meanY");
                 check(MinY(body.Positions()) >= s.floorY, "melt.floor");
             }
+            {
+                // Wind (stage 3b): uniform +x air at 5 units/s. Steady free velocity is
+                // windResponse * 5 / (windResponse + drag) = 4.03 with the defaults.
+                MolecularBody body;
+                body.Reset(t.points.data(), n, 3);
+                MolecularBodySettings s;
+                s.force = MolecularForce::Wind;
+                std::vector<float> air(static_cast<size_t>(n) * 3, 0.0f);
+                for (uint32_t i = 0; i < n; ++i) {
+                    air[static_cast<size_t>(i) * 3] = 5.0f;
+                }
+                body.SetBondGoal(0.0f);
+                for (int i = 0; i < 180; ++i) {
+                    body.Step(t.points.data(), t.normals.data(), dt, s, false, air.data());
+                }
+                double vx = 0.0, dx = 0.0;
+                for (uint32_t i = 0; i < n; ++i) {
+                    vx += body.Velocities()[static_cast<size_t>(i) * 3];
+                    dx += body.Positions()[static_cast<size_t>(i) * 3] - t.points[static_cast<size_t>(i) * 3];
+                }
+                windMeanVx = static_cast<float>(vx / n);
+                windMeanDx = static_cast<float>(dx / n);
+                check(!HasNaN(body.Positions()) && !HasNaN(body.Velocities()), "wind.finite");
+                check(windMeanVx > 3.0f && windMeanVx < 4.1f, "wind.meanVx");
+                check(windMeanDx > 3.0f, "wind.meanDx");
+            }
         }
 
         // 7. Serial vs parallel
@@ -393,7 +521,10 @@ namespace SasamiEngine::Render::ParticleCharacter
         }
         std::ostringstream o;
         o << "OK checks=" << checks << " tri1Fraction=" << tri1Fraction << " releaseMaxDist=" << releaseMaxDist
-          << " reformMaxDist=" << reformMaxDist << " meltMeanY=" << meltMeanY;
+          << " reformMaxDist=" << reformMaxDist << " meltMeanY=" << meltMeanY
+          << " windMeanVx=" << windMeanVx << " windMeanDx=" << windMeanDx
+          << " randomNnMin=" << randomNnMin << " evenNnMin=" << evenNnMin << " evenNnMean=" << evenNnMean
+          << " rigidRotErr=" << rigidRotErr << " rigidPull=" << rigidPullBefore << "->" << rigidPullAfter;
         return o.str();
     }
 }

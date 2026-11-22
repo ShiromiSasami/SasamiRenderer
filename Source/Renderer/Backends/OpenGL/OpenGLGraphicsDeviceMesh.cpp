@@ -270,6 +270,7 @@ namespace SasamiEngine::Render
 
         glViewport(0, 0, static_cast<GLsizei>(desc.renderWidth), static_cast<GLsizei>(desc.renderHeight));
         glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
         // reverse-Z: 近が1.0なので奥ではなく手前が勝つようにGEQUAL
         glDepthFunc(GL_GEQUAL);
         useProgram(m_meshProgram);
@@ -531,6 +532,7 @@ namespace SasamiEngine::Render
 
         glViewport(0, 0, static_cast<GLsizei>(desc.renderWidth), static_cast<GLsizei>(desc.renderHeight));
         glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
         glDepthFunc(GL_GEQUAL);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

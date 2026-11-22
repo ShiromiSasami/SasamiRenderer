@@ -118,12 +118,16 @@ namespace SasamiEngine::App
                 for (uint32_t slice = 0; slice < slices; ++slice) {
                     const uint32_t current = stack * ringVertexCount + slice;
                     const uint32_t next = current + ringVertexCount;
+                    // Clockwise seen from outside, the engine's front-face winding (like CreateBoxMesh).
+                    // It used to be counter-clockwise: harmless while every PSO culled nothing, but the
+                    // front-culled toon outline hull then kept the pushed-out FRONT faces and painted the
+                    // whole sphere in the outline colour, and `render.cull gbuffer=back` dropped it.
                     mesh.indices.push_back(current);
-                    mesh.indices.push_back(next + 1u);
                     mesh.indices.push_back(next);
-                    mesh.indices.push_back(current);
-                    mesh.indices.push_back(current + 1u);
                     mesh.indices.push_back(next + 1u);
+                    mesh.indices.push_back(current);
+                    mesh.indices.push_back(next + 1u);
+                    mesh.indices.push_back(current + 1u);
                 }
             }
 
@@ -195,6 +199,11 @@ namespace SasamiEngine::App
     bool StaticModel::SetDynamicVertices(size_t meshIndex, bool dynamic)
     {
         return MeshComponentRef().SetDynamicVertices(meshIndex, dynamic);
+    }
+
+    bool StaticModel::SetEmissiveTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture)
+    {
+        return MeshComponentRef().SetEmissiveTexture(meshIndex, std::move(texture));
     }
 
     void StaticModel::ClearModel()

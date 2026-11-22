@@ -45,6 +45,13 @@ namespace SasamiEngine::Render
         // so a previously uploaded fallback gets replaced.
         void AdoptPregeneratedIblData(GeneratedIblData&& data);
 
+        // Stage TD-2: points the IBL table at cubes generated on the GPU every frame (AtmosphereSkyGenerator)
+        // instead of uploaded ones; both must be R16G16B16A16_FLOAT cubes (6-slice arrays) that stay alive and
+        // readable while used. Builds the BRDF LUT on the CPU first if none exists yet. Diffuse SH is turned
+        // off, so the deferred lighting reads the irradiance cube. The CPU prefilter cache (SWRT) is not
+        // refreshed. Call after the GPU is idle: the descriptors are rewritten in place.
+        bool AdoptExternalCubes(CommandList* cmdList, Resource& irradiance, Resource& prefilter, UINT prefilterMipLevels);
+
         bool Initialize(IRHIDevice& device, const AllocateSrvRangeCallback& allocateSrvRange);
         void Shutdown();
         void Reset();
@@ -68,6 +75,7 @@ namespace SasamiEngine::Render
         // GPU handle for the second slot of the IBL table (prefiltered cube + BRDF LUT), t17-t18.
         GpuDescriptorHandle GetSpecularSrvTable() const { return m_iblSpecularSrv; }
         ID3D12Resource* GetPrefilterResource() const {
+            if (m_externalPrefilter) return m_externalPrefilter->Get();
             if (m_iblPrefilterCompat) return m_iblPrefilterCompat->Get();
             return m_iblPrefilterTexture.Get();
         }
@@ -109,6 +117,8 @@ namespace SasamiEngine::Render
         Resource*        m_iblPrefilterCompat  = nullptr;
         RhiTextureHandle m_iblBrdfLutHandle{};
         Resource*        m_iblBrdfLutCompat    = nullptr;
+        // Set by AdoptExternalCubes; not owned.
+        Resource*        m_externalPrefilter   = nullptr;
 
         bool  m_iblUploaded        = false;
         bool  m_iblUploadAttempted = false;

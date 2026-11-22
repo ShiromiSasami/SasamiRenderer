@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Renderer/RHI/GraphicsDevice.h"
+#include "Renderer/Fluid/GpuParticleVolumeSplatter.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
+#include "Renderer/Passes/Fluid/ParticleVolumeTemporal.h"
 
 #include <cstdint>
 
@@ -15,16 +17,25 @@ namespace SasamiEngine::Render
         float flameExtinction = 0.35f;  // sigma_t per unit flame density per metre (flames are thin)
         float flameEmission = 6.0f;     // emitted radiance scale of the blackbody colour
         float sootDarkening = 0.75f;    // albedo drop at soot 1 (smoke off the fire)
+        // Worley detail erosion (Schneider 2015): 0 = off. Cuts the thin edges into billows.
+        float detailErosion = 0.0f;
+        float detailPeriodCells = 3.0f; // base noise period in grid cells
+        float detailRiseSpeed = 0.6f;   // m/s the noise drifts upward (scene time)
+        // Temporal accumulation (ParticleVolumeTemporal): the march jitter changes every frame and the result
+        // is blended with the reprojected history. false = the old single-frame draw straight into SceneColor.
+        bool temporal = true;
+        float temporalBlend = 0.1f;     // weight of the current frame
     };
 
-    // Ray-marches a CPU-built particle density grid (the wind fire/smoke splat, ParticleSplatGrid)
-    // as a participating medium and blends it over SceneColor. Each cell is a float4
+    // Ray-marches a particle density grid (the wind fire/smoke splat: built on the CPU by ParticleSplatGrid and
+    // uploaded with SetVolumeData, or splatted on the GPU from SetVolumeParticles) as a participating medium and blends it over SceneColor. Each cell is a float4
     // (smokeDensity, soot 0..1, flameDensity, flameAge 0..1). Smoke scatters sunlight (Beer-Lambert
     // with a short self-shadow march and a Henyey-Greenstein phase, as SmokeVolume_PS); flames emit
     // blackbody light (Nguyen, Fedkiw & Jensen 2002) and absorb little. Each step is integrated
     // analytically, (S - S e^(-sigma_t d)) / sigma_t (Hillaire 2015, slide 28), so the result does
     // not depend on the step length the way a plain Riemann sum does.
-    // The grid buffer is a D3D12 upload heap read as a root SRV: DX12-only for now (debt).
+    // The grid buffer is read as a root SRV and the march CB comes from the D3D12 frame coordinator:
+    // DX12-only for now (debt; the render graph itself does not run on the other backends).
     class ParticleVolumeRenderPass : public IRenderPass
     {
     public:
@@ -41,7 +52,14 @@ namespace SasamiEngine::Render
         // most; an unchanged `version` is ignored. Returns false when the upload failed.
         bool SetVolumeData(const float origin[3], float cellSize, const uint32_t dims[3], const float* cells,
                            uint64_t version);
-        void SetStyle(const ParticleVolumeStyle& style) { m_style = style; }
+        // GPU splat (GpuParticleVolumeSplatter): uploads the particles instead of the cells; the pass splats them
+        // at Execute. Whichever of SetVolumeData / SetVolumeParticles ran last is drawn.
+        bool SetVolumeParticles(const Fluid::SplatGridDesc& desc, const Fluid::ParticleVolumeParticle* particles,
+                                uint32_t count, float smokeDensityCap, uint64_t version);
+        // See GpuParticleVolumeSplatter::CompareWithCpu (cells of the last GPU splat).
+        bool CompareGpuCells(const float* cpuCells, uint64_t cellCount, float outMaxError[4]);
+        bool UsesGpuSplat() const { return m_useGpuSplat; }
+        void SetStyle(const ParticleVolumeStyle& style);
         const ParticleVolumeStyle& Style() const { return m_style; }
 
         bool IsInitialized() const { return m_initialized; }
@@ -58,6 +76,12 @@ namespace SasamiEngine::Render
         RhiPipelineHandle       m_pipeline{};
         RhiPipelineLayoutHandle m_pipelineLayoutBindable{};
         RhiPipelineHandle       m_pipelineBindable{};
+
+        // Mutable: Execute is const but records the GPU splat and advances the temporal history.
+        mutable Fluid::GpuParticleVolumeSplatter m_splatter;
+        mutable ParticleVolumeTemporal m_temporal;
+        mutable uint32_t m_frameCounter = 0;   // jitter index, VolumetricFogRenderPass style
+        bool m_useGpuSplat = false;
 
         RhiBufferHandle m_ring[RING_SIZE]{};
         uint64_t m_ringCapacity = 0;    // bytes per slot

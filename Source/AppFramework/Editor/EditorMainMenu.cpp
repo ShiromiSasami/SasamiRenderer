@@ -1,6 +1,8 @@
 #include "AppFramework/Editor/EditorMainMenu.h"
 
+#include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Editor/ContentBrowserPanel.h"
+#include "AppFramework/Editor/EditorWindows.h"
 #include "AppFramework/Editor/ObjectInspectorPanel.h"
 #include "AppFramework/Editor/SceneHierarchyPanel.h"
 #include "AppFramework/Editor/EditorViewMode.h"
@@ -67,6 +69,41 @@ namespace SasamiEngine::App
             ImGui::EndMenu();
         }
 
+        void DrawEditMenu(ApplicationCore& app)
+        {
+            if (!ImGui::BeginMenu("Edit"))
+            {
+                return;
+            }
+            EditorWindows& editor = app.GetEditorWindows();
+            const bool playing = editor.PlaySession().IsPlaying();
+            const EditorUndoHistory& history = editor.UndoHistory();
+            if (ImGui::MenuItem("Undo", "Ctrl+Z", false, !playing && history.UndoCount() > 0))
+            {
+                editor.Undo(app);
+            }
+            if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !playing && history.RedoCount() > 0))
+            {
+                editor.Redo(app);
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Delete", "Del", false, editor.CanDeleteSelection(app)))
+            {
+                editor.DeleteSelection(app);
+            }
+            ImGui::EndMenu();
+        }
+
+        void DrawAddMenu(ApplicationCore& app)
+        {
+            if (!ImGui::BeginMenu("Add"))
+            {
+                return;
+            }
+            SceneHierarchyPanel::DrawAddMenuItems(app);
+            ImGui::EndMenu();
+        }
+
         void DrawViewMenu(ApplicationCore& app)
         {
             if (!ImGui::BeginMenu("View"))
@@ -97,6 +134,8 @@ namespace SasamiEngine::App
         {
             return;
         }
+        DrawEditMenu(app);
+        DrawAddMenu(app);
         DrawWindowMenu(panels, showHierarchy, showInspector, showContentBrowser, resetLayout);
         DrawViewMenu(app);
         ImGui::EndMainMenuBar();

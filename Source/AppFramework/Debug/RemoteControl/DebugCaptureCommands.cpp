@@ -48,7 +48,7 @@ namespace SasamiEngine::App::Debug
             });
 
         registry.Register("debug.dumptarget",
-            "<name> <path> - queue a dump of one render target to a PNG. name: backbuffer | shadow0..shadow3 | gbuffer.albedo | gbuffer.normal | gbuffer.material | gbuffer.emissive | gbuffer.specular. Poll debug.screenshot.status for completion.",
+            "<name> <path> - queue a dump of one render target to a PNG. name: backbuffer (the rendered view; with the editor shown, the view image without the editor) | view (same, only while the editor shows a view) | window (the whole window incl. UI) | shadow0..shadow3 | gbuffer.albedo | gbuffer.normal | gbuffer.material | gbuffer.emissive | gbuffer.specular. Poll debug.screenshot.status for completion.",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.size() != 2) {
                     return "ERR usage: debug.dumptarget <name> <path>";

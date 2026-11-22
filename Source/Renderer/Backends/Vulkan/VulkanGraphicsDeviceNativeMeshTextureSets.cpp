@@ -14,8 +14,9 @@ namespace SasamiEngine::Render
 {
     namespace
     {
-        // The 10 bindings of the native mesh texture set, in layout order. The layout and
-        // WriteNativeMeshTextureSet both walk this table, so a new pair is added in one place.
+        // The 10 bindings of the native mesh texture set, in layout order. The layout and the pool
+        // sizes are derived from this table; WriteNativeMeshTextureSet's infos[] must list the
+        // same bindings in the same order (its static_assert checks the count only).
         struct NativeMeshTextureBinding
         {
             uint32_t binding;
@@ -33,16 +34,23 @@ namespace SasamiEngine::Render
             { 104, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE }, // t4 runtime AO
             { 204, VK_DESCRIPTOR_TYPE_SAMPLER },       // s4
         };
+
+        constexpr uint32_t CountNativeMeshTextureBindings(VkDescriptorType type)
+        {
+            uint32_t count = 0;
+            for (const NativeMeshTextureBinding& b : kNativeMeshTextureBindings) {
+                if (b.type == type) {
+                    ++count;
+                }
+            }
+            return count;
+        }
     } // namespace
 
     // Called from EnsureNativeMeshResources after the default textures.
     bool VulkanGraphicsDevice::CreateNativeMeshTextureSetLayout()
     {
-        // --- descriptor set layout (t0=binding100 sampled image, s0=binding200 sampler,
-        // t1=binding101 sampled ambient cube, s1=binding201 ambient sampler,
-        // t2=binding102 sampled occlusion image, s2=binding202 occlusion sampler,
-        // t3=binding103 sampled shadow depth, s3=binding203 shadow comparison sampler,
-        // t4=binding104 sampled runtime-AO image, s4=binding204 runtime-AO sampler) ---
+        // --- descriptor set layout (bindings from kNativeMeshTextureBindings) ---
         {
             VkDescriptorSetLayoutBinding bindings[std::size(kNativeMeshTextureBindings)]{};
             for (size_t i = 0; i < std::size(bindings); ++i) {
@@ -69,16 +77,20 @@ namespace SasamiEngine::Render
     bool VulkanGraphicsDevice::CreateNativeMeshTexturePool()
     {
         // --- descriptor pool (1024 sets for unique albedo/ambient-cube/occlusion combinations; each
-        // set now consumes five SAMPLED_IMAGE and five SAMPLER descriptors, one pair per binding
-        // pair -- the fourth being the shadow depth view/comparison sampler at t3/s3 and the fifth
-        // the runtime-AO view/sampler at t4/s4. The counts are 1024 x 5, so they have to grow with
-        // every binding pair added or allocation starts failing part-way through a scene. ---
+        // set consumes one descriptor per table entry, so the counts are 1024 x the per-type count
+        // of kNativeMeshTextureBindings (5 + 5 = 5120 each today). Too small a pool makes
+        // allocation fail part-way through a scene. ---
         {
+            constexpr uint32_t kSetCount = 1024;
             VkDescriptorPoolSize poolSizes[2]{};
             poolSizes[0].type            = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            poolSizes[0].descriptorCount = 5120;
+            poolSizes[0].descriptorCount = kSetCount * CountNativeMeshTextureBindings(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
             poolSizes[1].type            = VK_DESCRIPTOR_TYPE_SAMPLER;
-            poolSizes[1].descriptorCount = 5120;
+            poolSizes[1].descriptorCount = kSetCount * CountNativeMeshTextureBindings(VK_DESCRIPTOR_TYPE_SAMPLER);
+            static_assert(CountNativeMeshTextureBindings(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)
+                              + CountNativeMeshTextureBindings(VK_DESCRIPTOR_TYPE_SAMPLER)
+                          == std::size(kNativeMeshTextureBindings),
+                          "pool sizes cover only sampled images and samplers");
             VkDescriptorPoolCreateInfo poolInfo{};
             poolInfo.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
             poolInfo.maxSets       = 1024;

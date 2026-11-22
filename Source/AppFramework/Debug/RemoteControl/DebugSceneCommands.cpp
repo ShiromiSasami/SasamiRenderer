@@ -10,6 +10,7 @@
 #include "AppFramework/Object/Camera.h"
 #include "AppFramework/Object/SpotLight.h"
 #include "AppFramework/Debug/RemoteControl/DebugCommandArgs.h"
+#include "Foundation/Math/ViewProjectionSelfTest.h"
 
 #include <charconv>
 #include <optional>
@@ -60,9 +61,20 @@ namespace SasamiEngine::App::Debug
             return std::string("pong");
         });
 
+        registry.Register("math.viewproj", "selftest - shared view/projection builders vs the old hand-written matrices",
+            [](const std::vector<std::string>& args) -> std::string {
+                if (args.size() != 1 || args[0] != "selftest") {
+                    return "ERR usage: math.viewproj selftest";
+                }
+                std::string failed;
+                const int passed = Math::RunViewProjectionSelfTest(failed);
+                return (failed.empty() ? "OK checks=" : "ERR checks=") + std::to_string(passed) +
+                       (failed.empty() ? "" : " failed=" + failed);
+            });
+
         registry.Register("camera.get", "current fly-camera position, pan scale, and orientation (yaw/pitch in radians)",
             [&app](const std::vector<std::string>&) -> std::string {
-                const Camera* camera = app.GetMainCamera();
+                const Camera* camera = app.GetViewCamera();
                 if (camera == nullptr) {
                     return "ERR no active camera";
                 }
@@ -72,7 +84,8 @@ namespace SasamiEngine::App::Debug
                      + "," + FormatFloat(transform.position.z)
                      + " yaw=" + FormatFloat(transform.rotation.yaw)
                      + " pitch=" + FormatFloat(transform.rotation.pitch)
-                     + " panScale=" + FormatFloat(camera->Distance());
+                     + " panScale=" + FormatFloat(camera->Distance())
+                     + " view=" + EngineViewKindName(app.GetActiveView().kind);
             });
 
         registry.Register("camera.setTarget", "<x> <y> <z> - set fly-camera position (legacy command name)",
@@ -80,7 +93,7 @@ namespace SasamiEngine::App::Debug
                 if (args.size() != 3) {
                     return "ERR usage: camera.setTarget <x> <y> <z>";
                 }
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (camera == nullptr) {
                     return "ERR no active camera";
                 }
@@ -99,7 +112,7 @@ namespace SasamiEngine::App::Debug
                 if (args.size() != 2) {
                     return "ERR usage: camera.setYawPitch <yaw-rad> <pitch-rad>";
                 }
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (camera == nullptr) {
                     return "ERR no active camera";
                 }
@@ -121,7 +134,7 @@ namespace SasamiEngine::App::Debug
                 if (args.size() != 1) {
                     return "ERR usage: camera.setDistance <d>";
                 }
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (camera == nullptr) {
                     return "ERR no active camera";
                 }

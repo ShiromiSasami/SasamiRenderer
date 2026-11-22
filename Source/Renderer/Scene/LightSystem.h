@@ -6,6 +6,7 @@
 #include "Renderer/Scene/ShadowMapManager.h"
 #include "Renderer/Structures/RendererEnums.h"
 
+#include <cstdint>
 #include <functional>
 #include <vector>
 
@@ -40,6 +41,26 @@ namespace SasamiEngine::Render
             CpuDescriptorHandle pointSrvCpu{};
             CpuDescriptorHandle spotSrvCpu{};
             GpuDescriptorHandle lightSrvTable{};
+
+            // View framework V3-2b-1: the light CB holds one 256-byte-aligned slot per view, so a
+            // frame that records two views (Scene + Game) gives each its own camera/cascade data
+            // instead of the second view overwriting the first before the GPU reads it.
+            static constexpr UINT MAX_VIEWS = 2u;
+            UINT lightCbStride = 0;
+            UINT viewSlot = 0;
+
+            void* GetLightCBMapped() const
+            {
+                return lightCBPtr ? static_cast<uint8_t*>(lightCBPtr) + static_cast<size_t>(viewSlot) * lightCbStride : nullptr;
+            }
+
+            D3D12_GPU_VIRTUAL_ADDRESS GetLightCBGpuAddress() const
+            {
+                const Resource* cb = GetLightCBResource();
+                return (cb && cb->IsValid())
+                    ? cb->GetGPUVirtualAddress() + static_cast<D3D12_GPU_VIRTUAL_ADDRESS>(viewSlot) * lightCbStride
+                    : 0;
+            }
 
             Resource* GetLightCBResource()
             {
@@ -221,6 +242,9 @@ namespace SasamiEngine::Render
             settings.depthRimStrength = m_toonDepthRimStrength;
             return settings;
         }
+        // Whether DeferredLighting reads the denoised contact shadow mask this frame (LightCB lightCounts[2]).
+        void SetContactShadowMaskActive(bool active) { m_contactShadowMaskActive = active; }
+
         void SetToonSettings(const ToonSettings& settings)
         {
             m_toonBandCount         = (settings.bandCount > 1.0f) ? settings.bandCount : 1.0f;
@@ -284,6 +308,42 @@ namespace SasamiEngine::Render
             float thickness = 0.03f;
             float strength = 1.0f;
         };
+        // Toon outline method (ToonEdge_PS). Hull = the inverted-hull pass only (old behaviour).
+        // Laplacian = screen-space lines: a Laplacian of linear depth and normals finds inner and outer
+        // edges, an inner band (silhouette within innerBandPx toward the far side) is laid over it so
+        // branches and gaps near the silhouette are covered, and a Fresnel term pow(1 - N.V, power) inside
+        // that band sets the band's strength. Both = hull + Laplacian. Lines only touch toon pixels.
+        enum class ToonOutlineMode : int { Hull = 0, Laplacian = 1, Both = 2 };
+        struct ToonEdgeSettings
+        {
+            ToonOutlineMode mode = ToonOutlineMode::Hull;
+            float depthThreshold = 0.02f;    // relative depth Laplacian (|4d0 - sum d| / d0) that counts as a line
+            float normalThreshold = 0.6f;    // |4N0 - sum N| that counts as a line
+            float widthPx = 1.0f;            // Laplacian sample distance in pixels (line width)
+            float innerBandPx = 2.0f;        // inner band width in pixels (0 = off)
+            float fresnelPower = 3.0f;
+            float fresnelStrength = 1.0f;    // band strength = Fresnel * strength
+        };
+        // Inverted-hull width scaling (OL-3). screenSpace keeps the hull a constant number of pixels
+        // wide: the world push is widthPx * (world size of one pixel at the vertex's view depth), so it
+        // grows in proportion to depth and distant outlines do not thin out. maxWorldWidth caps it
+        // (metres, 0 = no cap); a cap thins far lines again (0.05 m left 1.3 px at ~22 m), so it is
+        // only for limiting how much thin parts swell far away. Off = the fixed world width
+        // (toon outlineWidth). Same idea as MToon's
+        // OutlineWidthMode ScreenCoordinates (offset scaled by clip.w), done as a world push so the
+        // hull keeps its depth.
+        struct ToonOutlineScaleSettings
+        {
+            bool screenSpace = true;
+            float widthPx = 2.0f;
+            float maxWorldWidth = 0.0f;
+        };
+        const ToonOutlineScaleSettings& GetToonOutlineScaleSettings() const { return m_toonOutlineScale; }
+        void SetToonOutlineScaleSettings(const ToonOutlineScaleSettings& settings) { m_toonOutlineScale = settings; }
+
+        const ToonEdgeSettings& GetToonEdgeSettings() const { return m_toonEdge; }
+        void SetToonEdgeSettings(const ToonEdgeSettings& settings) { m_toonEdge = settings; }
+
         const ToonHairShadowSettings& GetToonHairShadowSettings() const { return m_toonHairShadow; }
         void SetToonHairShadowSettings(const ToonHairShadowSettings& settings) { m_toonHairShadow = settings; }
 
@@ -309,6 +369,17 @@ namespace SasamiEngine::Render
         const std::vector<PointLight>& GetPointLights() const { return m_pointLights; }
         std::vector<SpotLight>& GetSpotLights() { return m_spotLights; }
         const std::vector<SpotLight>& GetSpotLights() const { return m_spotLights; }
+
+        // Sky ambient (see RenderSettings::skyAmbientIntensity). Colours are the hemisphere
+        // fallback used only when the environment has no diffuse SH.
+        void SetSkyAmbient(float intensity, const float skyColor[3], const float groundColor[3])
+        {
+            m_skyAmbientIntensity = intensity < 0.0f ? 0.0f : intensity;
+            for (int i = 0; i < 3; ++i) {
+                m_skyAmbientSky[i] = skyColor[i];
+                m_skyAmbientGround[i] = groundColor[i];
+            }
+        }
 
         float GetAoMinOcclusion() const { return m_aoMinOcclusion; }
         void SetAoMinOcclusion(float v)
@@ -377,6 +448,9 @@ namespace SasamiEngine::Render
         float m_dirColor[3] = { 1.0f, 1.0f, 1.0f };
         float m_dirIntensity = 1.0f;
         float m_aoMinOcclusion = 0.0f;
+        float m_skyAmbientIntensity = 0.0f;
+        float m_skyAmbientSky[3] = {};
+        float m_skyAmbientGround[3] = {};
         float m_aoDirectLightingStrength = 0.5f;
         RendererEnums::PunctualLightFalloff m_punctualLightFalloff = RendererEnums::PunctualLightFalloff::InverseSquare;
         // See SetDirectionalShadowSourceState: 0 = raster cascades, 1 = SWRT (trustworthy),
@@ -404,6 +478,8 @@ namespace SasamiEngine::Render
         ToonFaceSettings m_toonFace{};
         ToonHairSettings m_toonHair{};
         ToonHairShadowSettings m_toonHairShadow{};
+        ToonEdgeSettings m_toonEdge{};
+        ToonOutlineScaleSettings m_toonOutlineScale{};
         ToonHeadNormalSettings m_toonHeadNormal{};
         float m_shadowDistance = 80.0f;
         float m_cascadeDistributionExponent = 2.0f;
@@ -414,6 +490,7 @@ namespace SasamiEngine::Render
         float m_shadowNormalBias = 0.02f;
         float m_shadowFarBiasScale = 1.5f;
         bool  m_contactShadowEnabled = true;
+        bool  m_contactShadowMaskActive = false;
 
         std::vector<PointLight> m_pointLights = { PointLight{} };
         std::vector<SpotLight> m_spotLights;

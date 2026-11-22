@@ -9,7 +9,7 @@
 // FrameRenderContext.h for why this and stage 4 (RendererDrawCallbacks.cpp) -- and the
 // stages that stay in RendererFrameGraph.cpp -- hand state to each other through a
 // shared context struct instead of ordinary locals.
-#include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Runtime/FrameRenderContext.h"
 #include "Renderer/VirtualGeometry/ClusterDagGpuBuffer.h"
 #include "Renderer/VirtualGeometry/ClusterDrawSubmitter.h"
@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "Foundation/Math/MathUtil.h"
+#include "Renderer/Scene/SceneSynchronizer.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros, which
 // breaks std::max and std::numeric_limits<T>::max(). Same guard as RendererFrameGraph.cpp.
@@ -156,8 +157,21 @@ namespace SasamiEngine::Render
                 }
             }
 
+            // `render.cull gbuffer=material` (opaque only; the transparent PSOs keep their own cull).
+            const bool perItemCull = !drawTransparent &&
+                                     m_pipelineStateCache.GetGBufferCull() == RasterCullSelection::Material;
+            bool boundTwoSided = true;
+
             for (const SceneSubmitter::SkinnedDrawItem* drawItem : drawList) {
                 const auto& item = *drawItem;
+                if (perItemCull) {
+                    const bool twoSided = IsTwoSidedMaterial(item.material);
+                    if (twoSided != boundTwoSided) {
+                        graphicsCommandEncoder.SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(
+                            m_pipelineStateCache.GetSkinnedGBufferPipelineStateFor(twoSided)));
+                        boundTwoSided = twoSided;
+                    }
+                }
 
                 const float extra0[4] = {
                     item.material.baseColor[0],
@@ -309,6 +323,9 @@ namespace SasamiEngine::Render
                 }
             };
 
+            const bool perItemShadowCull = shadowContext.allowAlphaMaskPipeline &&
+                                           m_pipelineStateCache.GetShadowCull() == RasterCullSelection::Material;
+            bool boundTwoSided = true;
             for (const auto& item : m_sceneSubmitter.GetSkinnedDrawItems()) {
                 if (item.transparent) {
                     continue;
@@ -317,7 +334,17 @@ namespace SasamiEngine::Render
                     alphaMaskItems.push_back(&item);
                     continue;
                 }
+                if (perItemShadowCull) {
+                    const bool twoSided = IsTwoSidedMaterial(item.material);
+                    if (twoSided != boundTwoSided) {
+                        cmdList->SetPipelineState(m_pipelineStateCache.GetSkinnedShadowPipelineStateFor(shadowContext.d16Target, twoSided));
+                        boundTwoSided = twoSided;
+                    }
+                }
                 drawSkinnedShadowMesh(item, nullptr, nullptr);
+            }
+            if (perItemShadowCull && !boundTwoSided && alphaMaskItems.empty()) {
+                cmdList->SetPipelineState(m_pipelineStateCache.GetSkinnedShadowPipelineStateFor(shadowContext.d16Target, true));
             }
 
             if (!alphaMaskItems.empty()) {
@@ -364,7 +391,7 @@ namespace SasamiEngine::Render
                 // its LOD requests into streaming; the CPU path reads the fully resident cluster
                 // buffer and never needed this. Feedback here is from the frame that last used this
                 // (backIndex, slot), i.e. GetBackBufferCount() frames old by construction.
-                if (m_clusterGpuCulling.ReadFeedback(backIndex, ClusterGpuCulling::kMainViewSlot, m_clusterFeedbackScratch)) {
+                if (m_clusterGpuCulling.ReadFeedback(backIndex, ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ClusterGpuCulling::kMainViewSlot, m_clusterFeedbackScratch)) {
                     m_clusterStreamingFeedback.Accumulate(m_clusterFeedbackScratch);
                 }
 
@@ -383,7 +410,7 @@ namespace SasamiEngine::Render
                 indirectIn.materials           = &m_clusterMaterialTable;
                 indirectIn.clusterBuffer       = &clusterBuffer;
                 indirectIn.frameIndex          = backIndex;
-                indirectIn.viewSlot            = ClusterGpuCulling::kMainViewSlot;
+                indirectIn.viewSlot            = ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ClusterGpuCulling::kMainViewSlot;
                 indirectIn.lodThresholdPx      = m_settings.clusterLodThresholdPx;
                 indirectIn.debugMode           = m_settings.clusterDebugMode;
                 indirectIn.nullTextureSrvIndex = m_srvAllocator.GetIndex(m_nullTextureSrv);
@@ -466,7 +493,7 @@ namespace SasamiEngine::Render
                 indirectIn.instances           = &m_clusterInstanceBuffer;
                 indirectIn.clusterBuffer       = &clusterBuffer;
                 indirectIn.frameIndex          = backIndex;
-                indirectIn.viewSlot            = ctx.activeCascadeIndex;
+                indirectIn.viewSlot            = ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ctx.activeCascadeIndex;
                 indirectIn.lightViewProjection = ctx.lightViewProjection;
                 indirectIn.texelsPerWorldUnit  = texelsPerWorldUnit;
                 indirectIn.lodThresholdPx      = m_settings.clusterShadowLodThresholdPx;
@@ -479,7 +506,7 @@ namespace SasamiEngine::Render
                 // slot, i.e. GetBackBufferCount() frames old by construction: the frame
                 // coordinator waits on that frame's fence before the slot is reused. This is
                 // the usual latency of Nanite-style GPU-driven streaming feedback.
-                if (m_clusterGpuCulling.ReadFeedback(backIndex, ctx.activeCascadeIndex, m_clusterFeedbackScratch)) {
+                if (m_clusterGpuCulling.ReadFeedback(backIndex, ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ctx.activeCascadeIndex, m_clusterFeedbackScratch)) {
                     m_clusterStreamingFeedback.Accumulate(m_clusterFeedbackScratch);
                 }
                 // Closing the feedback frame and re-deciding residency from it is per-frame
@@ -530,14 +557,14 @@ namespace SasamiEngine::Render
             if (!m_readyState.IsFeatureReady(m_readyState.swrtReady)) {
                 return false;
             }
-            const auto ctx = m_sceneSynchronizer.BuildSwrtFrameContext();
+            const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
             return m_swrtExecutor.ExecuteDirectionalShadow(cmdList, shadowContext, ctx, partialBehavior, m_settings, m_rayTracingStats);
         };
         executionServices.executeSoftwareReflections = [this, cmdList, partialBehavior]() {
             if (!m_readyState.IsFeatureReady(m_readyState.swrtReady)) {
                 return false;
             }
-            const auto ctx = m_sceneSynchronizer.BuildSwrtFrameContext();
+            const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
             return m_swrtExecutor.ExecuteReflections(cmdList, ctx, partialBehavior, m_settings, m_rayTracingStats);
         };
         executionServices.executeRayTracing = [this, cmdList, backIndex]() {
@@ -549,21 +576,18 @@ namespace SasamiEngine::Render
             // even when hardware RT was unused). UpdateScene's internal version check
             // makes this a no-op when the scene hasn't changed.
             m_dxrRayTracer.UpdateScene(*m_device, m_rayTracingScene);
-            const auto ctx = m_sceneSynchronizer.BuildSwrtFrameContext();
+            const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
             return m_swrtExecutor.ExecuteHardware(cmdList, backIndex, ctx, m_settings, m_rayTracingStats);
         };
 
         m_passRegistry.ClearPhaseCompletionNodes();
+        // Run by SwrtAmbientOcclusionRenderPass right before Lighting. As a Scene completion node it
+        // ran after Lighting, so every frame was shaded with the previous frame's AO.
         if (useSoftwareRayTracedAmbientOcclusion) {
-            m_passRegistry.AddPhaseCompletionNode(
-                "Scene",
-                "SwrtAmbientOcclusion",
-                [this, cmdList](const RenderPassContextView&) -> bool {
-                    const auto ctx = m_sceneSynchronizer.BuildSwrtFrameContext();
-                    return m_swrtExecutor.ExecuteAmbientOcclusion(cmdList, ctx, m_settings, m_rayTracingStats);
-                },
-                PhaseCompletionMode::Deterministic,
-                {});
+            executionServices.executeSoftwareAmbientOcclusion = [this, cmdList]() -> bool {
+                const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
+                return m_swrtExecutor.ExecuteAmbientOcclusion(cmdList, ctx, m_settings, m_rayTracingStats);
+            };
         }
         if (useSoftwareRayTracedReflections) {
             if (m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit ||

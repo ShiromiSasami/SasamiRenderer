@@ -2,6 +2,7 @@
 
 #include "IApplication.h"
 #include "Object/Camera.h"
+#include "ToonCharacter.h"
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -27,6 +28,7 @@ namespace SasamiEngine::Sample::Toon
         ApplicationCore* m_app = nullptr;
         std::vector<boost::signals2::scoped_connection> m_inputConnections;
         Camera* m_camera = nullptr;
+        ToonCharacter m_character;
         uint64_t m_sceneGeneration = 0;
 
         float m_yaw   = 0.0f;

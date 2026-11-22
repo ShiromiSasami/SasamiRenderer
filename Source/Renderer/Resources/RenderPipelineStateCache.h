@@ -88,12 +88,57 @@ namespace SasamiEngine::Render
         return sampler;
     }
 
+    // Rasterizer cull mode selectable at run time for the vertex-path opaque GBuffer PSOs and the
+    // plain depth-only shadow PSOs (`render.cull`, A/B measurement). None is the long-standing
+    // default: every mesh draws both faces and the GBuffer PS flips the normal of back faces.
+    // Front faces are clockwise on screen (D3D default, FrontCounterClockwise = FALSE).
+    // Material: back-face cull single-sided materials only; doubleSided and alpha-mask (MASK)
+    // materials keep drawing both faces. The draw loops switch PSO per item (Get*For below).
+    enum class RasterCullSelection : uint32_t
+    {
+        None,
+        Back,
+        Front,
+        Material,
+    };
+
     class RenderPipelineStateCache
     {
     public:
         bool Initialize(GraphicsDevice& device);
+
+        // Not covered: alpha-mask (MASK) shadow casters, tessellation, the mesh-shader / cluster
+        // paths, transparent and toon/wireframe overlays -- they keep their own cull mode.
+        void SetGBufferCull(RasterCullSelection cull) { m_gbufferCull = cull; }
+        void SetShadowCull(RasterCullSelection cull) { m_shadowCull = cull; }
+        RasterCullSelection GetGBufferCull() const { return m_gbufferCull; }
+        RasterCullSelection GetShadowCull() const { return m_shadowCull; }
+
+        // Per-item PSO for the Material mode: twoSided items get the cull-none base, the rest the
+        // back variant. In the other modes these equal the plain getters.
+        PipelineState& GetGBufferPipelineStateFor(bool twoSided) { return SelectCullFor(m_gbufferPipelineState, m_gbufferCullVariants, m_gbufferCull, twoSided); }
+
+        // Depth prepass (`render.prepass`): depth-only PSO and the EQUAL-test / no-write GBuffer
+        // PSO, with the same cull selection as the GBuffer. Available() is false if either failed.
+        void SetDepthPrepass(bool enable) { m_depthPrepass = enable; }
+        bool GetDepthPrepass() const { return m_depthPrepass; }
+        bool IsDepthPrepassAvailable() const { return m_gbufferPrepassPipelineState.Get() && m_gbufferEqualPipelineState.Get(); }
+        PipelineState& GetGBufferPrepassPipelineStateFor(bool twoSided) { return SelectCullFor(m_gbufferPrepassPipelineState, m_gbufferPrepassCullVariants, m_gbufferCull, twoSided); }
+        PipelineState& GetGBufferEqualPipelineStateFor(bool twoSided) { return SelectCullFor(m_gbufferEqualPipelineState, m_gbufferEqualCullVariants, m_gbufferCull, twoSided); }
+        PipelineState& GetSkinnedGBufferPipelineStateFor(bool twoSided) { return SelectCullFor(m_skinnedGBufferPipelineState, m_skinnedGBufferCullVariants, m_gbufferCull, twoSided); }
+        PipelineState& GetShadowPipelineStateFor(bool d16, bool twoSided)
+        {
+            return d16 ? SelectCullFor(m_shadowD16PipelineState, m_shadowD16CullVariants, m_shadowCull, twoSided)
+                       : SelectCullFor(m_shadowPipelineState, m_shadowCullVariants, m_shadowCull, twoSided);
+        }
+        PipelineState& GetSkinnedShadowPipelineStateFor(bool d16, bool twoSided)
+        {
+            return d16 ? SelectCullFor(m_skinnedShadowD16PipelineState, m_skinnedShadowD16CullVariants, m_shadowCull, twoSided)
+                       : SelectCullFor(m_skinnedShadowPipelineState, m_skinnedShadowCullVariants, m_shadowCull, twoSided);
+        }
+
         inline PipelineState& GetPipelineState() { return m_pipelineState; }
-        inline PipelineState& GetGBufferPipelineState() { return m_gbufferPipelineState; }
+        inline PipelineState& GetGBufferPipelineState() { return SelectCull(m_gbufferPipelineState, m_gbufferCullVariants, m_gbufferCull); }
         inline PipelineState& GetToonOutlinePipelineState() { return m_toonOutlinePipelineState; }
         inline PipelineState& GetWireframePipelineState() { return m_wireframePipelineState; }
         inline PipelineState& GetDeferredLightingPipelineState() { return m_deferredLightingPipelineState; }
@@ -103,9 +148,9 @@ namespace SasamiEngine::Render
         inline PipelineState& GetTransparentOitPipelineState() { return m_transparentOitPipelineState; }
         inline PipelineState& GetTransparentOitCompositePipelineState() { return m_transparentOitCompositePipelineState; }
         inline PipelineState& GetTransparentBackfaceDistancePipelineState() { return m_transparentBackfaceDistancePipelineState; }
-        inline PipelineState& GetShadowPipelineState() { return m_shadowPipelineState; }
+        inline PipelineState& GetShadowPipelineState() { return SelectCull(m_shadowPipelineState, m_shadowCullVariants, m_shadowCull); }
         // D16_UNORM DSV 版(スポット/ポイントライトの512x512シャドウマップ用)。DSVFormat 以外は GetShadowPipelineState() と同一。
-        inline PipelineState& GetShadowD16PipelineState() { return m_shadowD16PipelineState; }
+        inline PipelineState& GetShadowD16PipelineState() { return SelectCull(m_shadowD16PipelineState, m_shadowD16CullVariants, m_shadowCull); }
         inline PipelineState& GetShadowVsmPipelineState() { return m_shadowVsmPipelineState; }
         // glTF alphaMode MASK casters: full G-Buffer VS + ShadowAlphaMask_PS (alpha test). D16 = spot/point maps.
         inline PipelineState& GetShadowAlphaMaskPipelineState() { return m_shadowAlphaMaskPipelineState; }
@@ -127,6 +172,11 @@ namespace SasamiEngine::Render
         inline PipelineState& GetSkyboxLdrPipelineState() { return m_skyboxLdrPipelineState; }
         inline PipelineState& GetSsaoPipelineState() { return m_ssaoPipelineState; }
         inline PipelineState& GetSsaoBlurPipelineState() { return m_ssaoBlurPipelineState; }
+        inline PipelineState& GetSsaoTemporalPipelineState() { return m_ssaoTemporalPipelineState; }
+        inline PipelineState& GetContactShadowMaskPipelineState() { return m_contactShadowMaskPipelineState; }
+        inline PipelineState& GetContactShadowBlurHPipelineState() { return m_contactShadowBlurHPipelineState; }
+        inline PipelineState& GetContactShadowBlurVPipelineState() { return m_contactShadowBlurVPipelineState; }
+        inline PipelineState& GetToonEdgePipelineState() { return m_toonEdgePipelineState; }
         inline PipelineState& GetProceduralSkyPipelineState() { return m_proceduralSkyPipelineState; }
         inline PipelineState& GetRayMarchPipelineState() { return m_rayMarchPipelineState; }
         inline PipelineState& GetVolumetricCloudPipelineState() { return m_volumetricCloudPipelineState; }
@@ -154,11 +204,17 @@ namespace SasamiEngine::Render
         inline RootSignature& GetVolumetricCloudRootSignature() { return m_volumetricCloudRootSignature; }
         inline RootSignature& GetSsaoRootSignature() { return m_ssaoRootSignature; }
         inline RootSignature& GetSsaoBlurRootSignature() { return m_ssaoBlurRootSignature; }
+        inline RootSignature& GetContactShadowRootSignature() { return m_contactShadowRootSignature; }
+        inline RootSignature& GetVolumetricFogRootSignature() { return m_volumetricFogRootSignature; }
+        inline PipelineState& GetVolumetricFogPipelineState() { return m_volumetricFogPipelineState; }
+        inline PipelineState& GetVolumetricFogInjectPipelineState() { return m_volumetricFogInjectPipelineState; }
         inline RootSignature& GetScreenSpaceReflectionRootSignature() { return m_screenSpaceReflectionRootSignature; }
 
         // Mesh shader pipeline (AS + MS + PS). Available only on DX12 Ultimate hardware.
         // Returns a null PipelineState if mesh shaders are not supported.
-        inline PipelineState& GetMeshShaderPipelineState()  { return m_meshShaderPipelineState; }
+        // Cull follows `render.cull gbuffer`; Material keeps cull none (the indirect path draws every
+        // instance in one ExecuteIndirect) and relies on per-cluster cone culling instead.
+        inline PipelineState& GetMeshShaderPipelineState()  { return SelectCull(m_meshShaderPipelineState, m_meshShaderCullVariants, m_gbufferCull); }
         inline PipelineState& GetMeshShaderShadowPipelineState()  { return m_meshShaderShadowPipelineState; }
         inline RootSignature& GetMeshShaderRootSignature()  { return m_meshShaderRootSignature; }
 
@@ -172,18 +228,18 @@ namespace SasamiEngine::Render
         // cluster dispatch. Differs from the shadow one by a PIXEL-visible material-table SRV and
         // a static sampler. Returns a null PipelineState if mesh shaders are not supported.
         inline RootSignature& GetClusterIndirectGBufferRootSignature()  { return m_clusterIndirectGBufferRootSignature; }
-        inline PipelineState& GetClusterIndirectGBufferPipelineState()  { return m_clusterIndirectGBufferPipelineState; }
+        inline PipelineState& GetClusterIndirectGBufferPipelineState()  { return SelectCull(m_clusterIndirectGBufferPipelineState, m_clusterIndirectGBufferCullVariants, m_gbufferCull); }
 
         // Skinned mesh pipelines (GPU skinning with bone matrix CB at b3 / root param [14])
         inline PipelineState& GetSkinnedPipelineState()            { return m_skinnedPipelineState; }
-        inline PipelineState& GetSkinnedGBufferPipelineState()     { return m_skinnedGBufferPipelineState; }
+        inline PipelineState& GetSkinnedGBufferPipelineState()     { return SelectCull(m_skinnedGBufferPipelineState, m_skinnedGBufferCullVariants, m_gbufferCull); }
         // Currently unused; reserved for future sorted forward transparency.
         inline PipelineState& GetSkinnedTransparentPipelineState() { return m_skinnedTransparentPipelineState; }
         inline PipelineState& GetSkinnedTransparentOitPipelineState() { return m_skinnedTransparentOitPipelineState; }
         inline PipelineState& GetSkinnedTransparentBackfaceDistancePipelineState() { return m_skinnedTransparentBackfaceDistancePipelineState; }
-        inline PipelineState& GetSkinnedShadowPipelineState()      { return m_skinnedShadowPipelineState; }
+        inline PipelineState& GetSkinnedShadowPipelineState()      { return SelectCull(m_skinnedShadowPipelineState, m_skinnedShadowCullVariants, m_shadowCull); }
         // D16_UNORM DSV 版(スポット/ポイントライトの512x512シャドウマップ用)。DSVFormat 以外は GetSkinnedShadowPipelineState() と同一。
-        inline PipelineState& GetSkinnedShadowD16PipelineState()   { return m_skinnedShadowD16PipelineState; }
+        inline PipelineState& GetSkinnedShadowD16PipelineState()   { return SelectCull(m_skinnedShadowD16PipelineState, m_skinnedShadowD16CullVariants, m_shadowCull); }
         inline PipelineState& GetSkinnedShadowAlphaMaskPipelineState()    { return m_skinnedShadowAlphaMaskPipelineState; }
         inline PipelineState& GetSkinnedShadowAlphaMaskD16PipelineState() { return m_skinnedShadowAlphaMaskD16PipelineState; }
         inline RootSignature& GetSkinnedRootSignature()            { return m_skinnedRootSignature; }
@@ -198,6 +254,8 @@ namespace SasamiEngine::Render
         bool InitializeMeshShaderPipeline(GraphicsDevice& device, const std::string& shaderModel);
         bool InitializeEffectPipelines(GraphicsDevice& device, const std::string& vertexProfile, const std::string& pixelProfile);
         bool InitializeSsaoPipelines(GraphicsDevice& device, const std::string& vertexProfile, const std::string& pixelProfile);
+        bool InitializeContactShadowPipelines(GraphicsDevice& device, const std::string& vertexProfile, const std::string& pixelProfile);
+        bool InitializeVolumetricFogPipeline(GraphicsDevice& device, const std::string& vertexProfile, const std::string& pixelProfile);
         bool InitializeScreenSpaceReflectionPipeline(GraphicsDevice& device, const std::string& computeProfile);
 
         // Bundles the PSO building blocks that Initialize() assembles on its own stack
@@ -224,6 +282,45 @@ namespace SasamiEngine::Render
             const ComPtr<ID3DBlob>& shadowAlphaMaskPS;
         };
         bool InitializeSkinnedPipelines(GraphicsDevice& device, const SkinnedPipelineInputs& inputs);
+
+        // variants[0] = cull back, [1] = cull front; a variant that failed to build falls back to the
+        // cull-none base.
+        static PipelineState& SelectCull(PipelineState& base, PipelineState (&variants)[2], RasterCullSelection cull)
+        {
+            // Material mode binds the base for the pass; the draw loop switches per item.
+            if (cull == RasterCullSelection::None || cull == RasterCullSelection::Material) {
+                return base;
+            }
+            PipelineState& variant = variants[cull == RasterCullSelection::Back ? 0 : 1];
+            return variant.Get() ? variant : base;
+        }
+        static PipelineState& SelectCullFor(PipelineState& base, PipelineState (&variants)[2], RasterCullSelection cull,
+                                            bool twoSided)
+        {
+            if (cull == RasterCullSelection::Material) {
+                return (twoSided || !variants[0].Get()) ? base : variants[0];
+            }
+            return SelectCull(base, variants, cull);
+        }
+        // Builds the back / front variants of `desc` (its RasterizerState otherwise unchanged).
+        static void CreateCullVariants(GraphicsDevice& device, const char* label,
+                                       const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc, PipelineState (&variants)[2]);
+
+        RasterCullSelection m_gbufferCull = RasterCullSelection::None;
+        RasterCullSelection m_shadowCull = RasterCullSelection::None;
+        bool m_depthPrepass = false;
+        PipelineState m_meshShaderCullVariants[2];
+        PipelineState m_clusterIndirectGBufferCullVariants[2];
+        PipelineState m_gbufferPrepassPipelineState;
+        PipelineState m_gbufferEqualPipelineState;
+        PipelineState m_gbufferPrepassCullVariants[2];
+        PipelineState m_gbufferEqualCullVariants[2];
+        PipelineState m_gbufferCullVariants[2];
+        PipelineState m_skinnedGBufferCullVariants[2];
+        PipelineState m_shadowCullVariants[2];
+        PipelineState m_shadowD16CullVariants[2];
+        PipelineState m_skinnedShadowCullVariants[2];
+        PipelineState m_skinnedShadowD16CullVariants[2];
 
         PipelineState m_pipelineState;
         PipelineState m_gbufferPipelineState;
@@ -254,6 +351,11 @@ namespace SasamiEngine::Render
         PipelineState m_skyboxLdrPipelineState;
         PipelineState m_ssaoPipelineState;
         PipelineState m_ssaoBlurPipelineState;
+        PipelineState m_ssaoTemporalPipelineState;
+        PipelineState m_contactShadowMaskPipelineState;
+        PipelineState m_contactShadowBlurHPipelineState;
+        PipelineState m_contactShadowBlurVPipelineState;
+        PipelineState m_toonEdgePipelineState;
         PipelineState m_proceduralSkyPipelineState;
         PipelineState m_rayMarchPipelineState;
         PipelineState m_volumetricCloudPipelineState;
@@ -275,8 +377,12 @@ namespace SasamiEngine::Render
         RootSignature m_deferredLightingRootSignature;
         RootSignature m_rayMarchRootSignature;
         RootSignature m_volumetricCloudRootSignature;
+        RootSignature m_volumetricFogRootSignature;
+        PipelineState m_volumetricFogPipelineState;
+        PipelineState m_volumetricFogInjectPipelineState;
         RootSignature m_ssaoRootSignature;
         RootSignature m_ssaoBlurRootSignature;
+        RootSignature m_contactShadowRootSignature;
         RootSignature m_screenSpaceReflectionRootSignature;
         PipelineState m_meshShaderPipelineState;
         PipelineState m_meshShaderShadowPipelineState;

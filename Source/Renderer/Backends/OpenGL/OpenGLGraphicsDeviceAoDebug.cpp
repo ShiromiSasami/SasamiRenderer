@@ -76,6 +76,7 @@ namespace SasamiEngine::Render
         useProgram(0);
         glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
     }
 
     void OpenGLGraphicsDevice::ReleaseAoDebugResources()

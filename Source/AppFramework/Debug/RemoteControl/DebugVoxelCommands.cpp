@@ -519,7 +519,7 @@ namespace SasamiEngine::App::Debug
                 if (!vox.HasResult()) {
                     return "ERR no voxel.scene result (run voxel.scene first)";
                 }
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (!camera) {
                     return "ERR no active camera";
                 }
@@ -573,7 +573,7 @@ namespace SasamiEngine::App::Debug
                 if (!vox.HasResult()) {
                     return "ERR no voxel.scene result (run voxel.scene first)";
                 }
-                Camera* camera = app.GetMainCamera();
+                Camera* camera = app.GetViewCamera();
                 if (!camera) {
                     return "ERR no active camera";
                 }
@@ -962,9 +962,9 @@ namespace SasamiEngine::App::Debug
                 return overlay.Start(app, settings);
             });
 
-        registry.Register("voxel.wind.fx","smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | off | status | selftest | tracers 0|1 | surface 0|1|mesh | volume 0|1 | volume style [smoke=S] [flame=F] [emit=E] [soot=K] | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N] - smoke, spreading fire and petal showers carried by the wind overlay's field (needs voxel.wind.overlay on). on restarts the effect with one source, add appends a source (rate is per source); screen= picks the surface under a viewport pixel, the default is where the camera looks. fire radius= caps the spread distance from the sources in voxels (default 12, 0 = unlimited). surface mesh draws the flame/smoke iso-surfaces as renderer meshes (works with either render.meshshader setting; the surfaces stay on the vertex path). status reports per source the mean drift of its particles and its cosine to the local wind",
+        registry.Register("voxel.wind.fx","smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | off | status | selftest | tracers 0|1 | surface 0|1|mesh | surface style [translucent=0|1] [emissive=0|1] | volume 0|1 | volume style [smoke=S] [flame=F] [emit=E] [soot=K] [detail=D] [period=P] [rise=R] [temporal=0|1] [blend=B] | volume gpu 0|1 | volume check | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N] - smoke, spreading fire and petal showers carried by the wind overlay's field (needs voxel.wind.overlay on). on restarts the effect with one source, add appends a source (rate is per source); screen= picks the surface under a viewport pixel, the default is where the camera looks. fire radius= caps the spread distance from the sources in voxels (default 12, 0 = unlimited). surface mesh draws the flame/smoke iso-surfaces as renderer meshes (works with either render.meshshader setting; the surfaces stay on the vertex path); surface style translucent=1 draws the flames through the transparent (OIT) path with vertex alpha falling with age (no shadow), emissive=1 makes their glow follow the age through an emissive gradient texture. volume style temporal=1 (default) accumulates the march over frames with a changing jitter (blend = weight of the current frame, default 0.1); volume gpu 1 (default) splats the particles on the GPU, volume check compares the GPU cells with a CPU splat of the same particles (result in status after two frames). status reports per source the mean drift of its particles and its cosine to the local wind",
             [&app](const std::vector<std::string>& args) -> std::string {
-                constexpr const char* USAGE = "ERR usage: voxel.wind.fx smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | off | status | selftest | tracers 0|1 | surface 0|1|mesh | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N]";
+                constexpr const char* USAGE = "ERR usage: voxel.wind.fx smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | off | status | selftest | tracers 0|1 | surface 0|1|mesh | surface style [translucent=0|1] [emissive=0|1] | volume 0|1 | volume style ... [temporal=0|1] [blend=B] | volume gpu 0|1 | volume check | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N]";
                 Debug::WindEffectsOverlay& fx = app.GetWindEffectsOverlay();
                 if (!args.empty() && args[0] == "gpucheck") {
                     bool petals = false;
@@ -1038,6 +1038,16 @@ namespace SasamiEngine::App::Debug
                             style.flameEmission = *v;
                         } else if (key == "soot") {
                             style.sootDarkening = *v;
+                        } else if (key == "detail") {
+                            style.detailErosion = (std::min)(*v, 1.0f);
+                        } else if (key == "period") {
+                            style.detailPeriodCells = (std::max)(*v, 0.25f);
+                        } else if (key == "rise") {
+                            style.detailRiseSpeed = *v;
+                        } else if (key == "temporal") {
+                            style.temporal = *v >= 0.5f;
+                        } else if (key == "blend") {
+                            style.temporalBlend = (std::clamp)(*v, 0.01f, 1.0f);
                         } else {
                             return USAGE;
                         }
@@ -1045,8 +1055,41 @@ namespace SasamiEngine::App::Debug
                     app.GetRenderer().SetParticleVolumeStyle(style);
                     std::ostringstream out;
                     out << "OK smoke=" << style.smokeExtinction << " flame=" << style.flameExtinction
-                        << " emit=" << style.flameEmission << " soot=" << style.sootDarkening;
+                        << " emit=" << style.flameEmission << " soot=" << style.sootDarkening
+                        << " detail=" << style.detailErosion << " period=" << style.detailPeriodCells
+                        << " rise=" << style.detailRiseSpeed << " temporal=" << (style.temporal ? 1 : 0)
+                        << " blend=" << style.temporalBlend;
                     return out.str();
+                }
+                if (args.size() == 3 && args[0] == "volume" && args[1] == "gpu") {
+                    if (args[2] != "0" && args[2] != "1") {
+                        return USAGE;
+                    }
+                    fx.SetVolumeGpuSplat(args[2] == "1");
+                    return std::string("OK volumeGpu=") + args[2];
+                }
+                if (args.size() == 2 && args[0] == "volume" && args[1] == "check") {
+                    if (!fx.IsVolume() || !fx.IsVolumeGpuSplat()) {
+                        return std::string("ERR check needs volume 1 and volume gpu 1");
+                    }
+                    fx.RequestVolumeCheck();
+                    return std::string("OK check requested (see status after two frames)");
+                }
+                if (args.size() >= 2 && args[0] == "surface" && args[1] == "style") {
+                    Debug::IsoSurfaceSceneMeshes& surfaces = fx.SceneSurfaces();
+                    bool translucent = surfaces.FlameTranslucent();
+                    bool emissive = surfaces.FlameVertexEmissive();
+                    for (size_t i = 2; i < args.size(); ++i) {
+                        if (args[i] == "translucent=0" || args[i] == "translucent=1") {
+                            translucent = args[i].back() == '1';
+                        } else if (args[i] == "emissive=0" || args[i] == "emissive=1") {
+                            emissive = args[i].back() == '1';
+                        } else {
+                            return USAGE;
+                        }
+                    }
+                    surfaces.SetFlameStyle(app, translucent, emissive);
+                    return std::string("OK translucent=") + (translucent ? "1" : "0") + " emissive=" + (emissive ? "1" : "0");
                 }
                 if (args.size() == 2 && args[0] == "volume") {
                     if (args[1] != "0" && args[1] != "1") {

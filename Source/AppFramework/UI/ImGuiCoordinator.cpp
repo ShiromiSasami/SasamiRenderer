@@ -112,6 +112,7 @@ namespace SasamiEngine::App
         ImGui::DestroyContext();
         m_panels.Clear();
         m_overlays.clear();
+        m_backgroundDraw = nullptr;
         m_initialized = false;
     }
 
@@ -137,6 +138,9 @@ namespace SasamiEngine::App
         if (m_dockSpaceEnabled) {
             m_dockSpaceId = ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
         }
+        if (m_backgroundDraw) {
+            m_backgroundDraw(GetDockSpaceId());
+        }
 
         m_panels.Draw();
 
@@ -160,6 +164,14 @@ namespace SasamiEngine::App
         // returns to ApplicationCore's render call.
         ImGui::Render();
         m_frameEnded = true;
+    }
+
+    ImTextureID ImGuiCoordinator::GetExternalTextureId(void* nativeResource, uint32_t format, unsigned generation, unsigned key)
+    {
+        if (!m_initialized || !m_backend) {
+            return ImTextureID{};
+        }
+        return static_cast<ImTextureID>(m_backend->GetExternalTextureId(nativeResource, format, generation, key));
     }
 
     void ImGuiCoordinator::RenderDrawData(const Render::RhiOverlayFrameContext& context)

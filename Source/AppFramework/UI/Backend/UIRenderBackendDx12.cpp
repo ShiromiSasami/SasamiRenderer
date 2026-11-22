@@ -41,6 +41,13 @@ namespace SasamiEngine::App::UI
         info.SrvDescriptorFreeFn = &UIRenderBackendDx12::FreeSrvDescriptorForImGui;
         if (!ImGui_ImplDX12_Init(&info))
             return false;
+        for (ExternalTexture& external : m_external) {
+            for (int i = 0; i < 2; ++i) {
+                AllocateSrvDescriptor(&external.cpu[i], &external.gpu[i]);
+            }
+            external.slot = -1;
+            external.resource = nullptr;
+        }
 
         m_initialized = true;
         return true;
@@ -74,6 +81,35 @@ namespace SasamiEngine::App::UI
         ID3D12DescriptorHeap* heaps[] = { m_srvHeap.Get() };
         cmdList->SetDescriptorHeaps(1, heaps);
         ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cmdList);
+    }
+
+    uint64_t UIRenderBackendDx12::GetExternalTextureId(void* nativeResource, uint32_t format, unsigned generation,
+                                                       unsigned key)
+    {
+        if (!m_initialized || !nativeResource || key >= EXTERNAL_KEYS) {
+            return 0;
+        }
+        ExternalTexture& external = m_external[key];
+        if (external.cpu[0].ptr == 0 || external.cpu[1].ptr == 0) {
+            return 0;
+        }
+        if (external.slot < 0 || nativeResource != external.resource || generation != external.generation) {
+            Microsoft::WRL::ComPtr<ID3D12Device> device;
+            auto* resource = static_cast<ID3D12Resource*>(nativeResource);
+            if (FAILED(resource->GetDevice(IID_PPV_ARGS(&device)))) {
+                return 0;
+            }
+            external.slot = external.slot < 0 ? 0 : 1 - external.slot;
+            D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+            srv.Format = static_cast<DXGI_FORMAT>(format);
+            srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srv.Texture2D.MipLevels = 1;
+            device->CreateShaderResourceView(resource, &srv, external.cpu[external.slot]);
+            external.resource = nativeResource;
+            external.generation = generation;
+        }
+        return static_cast<uint64_t>(external.gpu[external.slot].ptr);
     }
 
     void UIRenderBackendDx12::AllocateSrvDescriptorForImGui(ImGui_ImplDX12_InitInfo* info,

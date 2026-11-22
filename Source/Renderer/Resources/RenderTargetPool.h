@@ -18,8 +18,19 @@ namespace SasamiEngine::Render
         // Back buffers
         bool InitializeBackBuffers(IRHIDevice& device, SwapChain& swapChain, UINT bufferCount);
         void ReleaseBackBuffers();
+        // The frame's final colour target: the swap chain buffer, or the view output while one is
+        // set (view framework V2, see ViewOutputTarget). Passes write here.
         CpuDescriptorHandle GetBackBufferRtv(UINT index) const;
         const Resource* GetBackBufferResource(UINT index) const;
+        // Always the swap chain buffer (UI overlay, present, the boot frame).
+        CpuDescriptorHandle GetSwapChainBufferRtv(UINT index) const;
+        const Resource* GetSwapChainBufferResource(UINT index) const;
+        void SetBackBufferOverride(const Resource* resource, CpuDescriptorHandle rtv)
+        {
+            m_backBufferOverride = resource;
+            m_backBufferOverrideRtv = rtv;
+        }
+        bool HasBackBufferOverride() const { return m_backBufferOverride != nullptr; }
 
         // HDR scene color
         bool EnsureSceneColor(IRHIDevice& device, UINT width, UINT height);
@@ -68,6 +79,13 @@ namespace SasamiEngine::Render
         CpuDescriptorHandle GetSSAOBlurRtv()    const { return m_ssaoBlurRtvCpu; }
         CpuDescriptorHandle GetSSAOBlurSrvCpu() const { return m_ssaoBlurSrvCpu; }
         GpuDescriptorHandle GetSSAOBlurSrv()    const { return m_ssaoBlurSrv; }
+        // SSAO temporal accumulation: two RGBA16F targets (AO, distance to camera) used ping-pong.
+        // Allocated on demand (SsaoStabilitySettings::temporal); EnsureSSAO's size change releases them.
+        bool EnsureSSAOTemporal(IRHIDevice& device, UINT width, UINT height);
+        bool HasSSAOTemporal() const { return m_ssaoTemporalTexture[0].IsValid() && m_ssaoTemporalTexture[1].IsValid(); }
+        Resource& GetSSAOTemporalTexture(uint32_t i)           { return m_ssaoTemporalTexture[i & 1u]; }
+        CpuDescriptorHandle GetSSAOTemporalRtv(uint32_t i) const { return m_ssaoTemporalRtvCpu[i & 1u]; }
+        GpuDescriptorHandle GetSSAOTemporalSrv(uint32_t i) const { return m_ssaoTemporalSrv[i & 1u]; }
         UINT GetSSAOWidth()  const { return m_ssaoWidth; }
         UINT GetSSAOHeight() const { return m_ssaoHeight; }
 
@@ -123,6 +141,19 @@ namespace SasamiEngine::Render
         GpuDescriptorHandle GetTransparentBackfaceDistanceSrv()    const { return m_transparentBackfaceDistanceSrv; }
         uint32_t GetTransparentBackfaceDistanceWidth()  const { return m_transparentBackfaceDistanceWidth; }
         uint32_t GetTransparentBackfaceDistanceHeight() const { return m_transparentBackfaceDistanceHeight; }
+        // Whitewater foam thickness (R16F, summed sprite coverage; FoamThicknessRenderPass). Allocated on demand.
+        bool EnsureFoamThickness(IRHIDevice& device, uint32_t width, uint32_t height);
+        Resource& GetFoamThicknessTexture()          { return m_foamThicknessTexture; }
+        CpuDescriptorHandle GetFoamThicknessRtv()    const { return m_foamThicknessRtv; }
+        GpuDescriptorHandle GetFoamThicknessSrv()    const { return m_foamThicknessSrv; }
+
+        // Screen-space contact shadow mask (R8, ContactShadowMask/Blur passes): [0] raw, [1] horizontal blur, [2] final. Allocated on demand.
+        static constexpr uint32_t CONTACT_SHADOW_TARGET_COUNT = 3;
+        bool EnsureContactShadow(IRHIDevice& device, uint32_t width, uint32_t height);
+        bool HasContactShadow() const { return m_contactShadowTexture[2].IsValid(); }
+        Resource& GetContactShadowTexture(uint32_t i)          { return m_contactShadowTexture[i]; }
+        CpuDescriptorHandle GetContactShadowRtv(uint32_t i)    const { return m_contactShadowRtv[i]; }
+        GpuDescriptorHandle GetContactShadowSrv(uint32_t i)    const { return m_contactShadowSrv[i]; }
 
         // Weighted blended OIT buffers for transparent lighting.
         bool EnsureTransparentOit(IRHIDevice& device, uint32_t width, uint32_t height);
@@ -184,6 +215,8 @@ namespace SasamiEngine::Render
         // Back buffers
         std::vector<Resource> m_backBuffers;
         std::vector<CpuDescriptorHandle> m_backBufferRtvs;
+        const Resource* m_backBufferOverride = nullptr;
+        CpuDescriptorHandle m_backBufferOverrideRtv{};
         DescriptorHeap m_rtvHeap;
 
         Resource m_sceneColor;
@@ -218,6 +251,14 @@ namespace SasamiEngine::Render
         CpuDescriptorHandle m_ssaoBlurRtvCpu{};
         CpuDescriptorHandle m_ssaoBlurSrvCpu{};
         GpuDescriptorHandle m_ssaoBlurSrv{};
+
+        Resource m_ssaoTemporalTexture[2];
+        RhiTextureHandle m_ssaoTemporalTextureHandle[2]{};
+        DescriptorHeap m_ssaoTemporalRtvHeap;
+        CpuDescriptorHandle m_ssaoTemporalRtvCpu[2]{};
+        CpuDescriptorHandle m_ssaoTemporalSrvCpu[2]{};
+        GpuDescriptorHandle m_ssaoTemporalSrv[2]{};
+        void ReleaseSSAOTemporal(IRHIDevice* device);
 
         // GBuffer
         Resource m_gbufferAlbedo, m_gbufferNormal, m_gbufferMaterial, m_gbufferEmissive, m_gbufferSpecularWorkflow;
@@ -285,6 +326,21 @@ namespace SasamiEngine::Render
         CpuDescriptorHandle m_transparentBackfaceDistanceSrvCpu{};
         GpuDescriptorHandle m_transparentBackfaceDistanceSrv{};
         uint32_t m_transparentBackfaceDistanceWidth = 0, m_transparentBackfaceDistanceHeight = 0;
+        Resource m_foamThicknessTexture;
+        RhiTextureHandle m_foamThicknessTextureHandle{};
+        DescriptorHeap m_foamThicknessRtvHeap;
+        CpuDescriptorHandle m_foamThicknessRtv{};
+        CpuDescriptorHandle m_foamThicknessSrvCpu{};
+        GpuDescriptorHandle m_foamThicknessSrv{};
+        uint32_t m_foamThicknessWidth = 0, m_foamThicknessHeight = 0;
+
+        Resource m_contactShadowTexture[CONTACT_SHADOW_TARGET_COUNT];
+        RhiTextureHandle m_contactShadowTextureHandle[CONTACT_SHADOW_TARGET_COUNT]{};
+        DescriptorHeap m_contactShadowRtvHeap;
+        CpuDescriptorHandle m_contactShadowRtv[CONTACT_SHADOW_TARGET_COUNT]{};
+        CpuDescriptorHandle m_contactShadowSrvCpu[CONTACT_SHADOW_TARGET_COUNT]{};
+        GpuDescriptorHandle m_contactShadowSrv[CONTACT_SHADOW_TARGET_COUNT]{};
+        uint32_t m_contactShadowWidth = 0, m_contactShadowHeight = 0;
 
         Resource m_transparentOitAccumTexture;
         Resource m_transparentOitRevealageTexture;

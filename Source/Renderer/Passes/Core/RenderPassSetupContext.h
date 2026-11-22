@@ -12,6 +12,7 @@
 
 namespace SasamiEngine::Render
 {
+    struct OceanSurfaceShading;
     class RenderPipelineStateCache;
     class Skybox;
 
@@ -86,6 +87,22 @@ namespace SasamiEngine::Render
         RhiGpuAddress lightCbGpu = 0;
         RhiGpuAddress giProbeGridCbGpu = 0;
         RhiGpuAddress giProbeDataGpu = 0;
+        // Ocean caustics on underwater receivers (stage 4e-2, WaterCaustics.hlsli). The constants go to b3
+        // every frame (all zero = off); the two buffers are bound only when waterCausticsActive.
+        bool waterCausticsActive = false;
+        float waterCausticsConstants[16] = {};
+        RhiGpuAddress waterRippleGpu = 0;
+        RhiGpuAddress waterHeightGpu = 0;
+        // RP-1/RP-2 reflection probes (PBR_ReflectionProbe.hlsli): t22 TextureCubeArray table (always valid)
+        // and ReflectionProbeCB at b4 (ReflectionProbeGpuData in ReflectionProbeConstantRing; count 0 = off).
+        GpuDescriptorHandle reflectionProbeSrvTable{};
+        RhiGpuAddress reflectionProbeCb = 0;
+        bool reflectionProbesActive = false;   // at least one probe packed (SSR leaves its misses to them)
+        // Stage 4g-1: camera under the CPU ocean (OceanSurfaceHeightField at the camera xz), for the
+        // underwater fog. waterShading points at OceanSurfaceRenderPass's shading while it has a mesh.
+        bool cameraUnderwater = false;
+        float cameraWaterDepth = 0.0f;   // m below the surface at the camera
+        const OceanSurfaceShading* waterShading = nullptr;
     };
 
     struct RenderPassGBufferData {
@@ -112,6 +129,17 @@ namespace SasamiEngine::Render
         CpuDescriptorHandle ssaoBlurRtv{};
         ID3D12Resource* ssaoBlurResource = nullptr;
         RhiGpuAddress ssaoCbGpu = 0;
+        // SSAO temporal accumulation (0 / null while off).
+        GpuDescriptorHandle ssaoBlurSrv{};
+        GpuDescriptorHandle ssaoTemporalHistorySrv{};
+        RhiGpuAddress ssaoTemporalCbGpu = 0;
+    };
+
+    // Denoised directional contact shadow (ContactShadowRenderPass). srv = [0] raw, [1] horizontal
+    // blur, [2] final; null SRVs while inactive.
+    struct RenderPassContactShadowData {
+        bool active = false;
+        GpuDescriptorHandle srv[3]{};
     };
 
     struct RenderPassSsrData {
@@ -132,12 +160,14 @@ namespace SasamiEngine::Render
         RenderPassGBufferData      gbuffer;
         RenderPassAoData           ao;
         RenderPassSsrData          ssr;
+        RenderPassContactShadowData contactShadow;
 
         // Flat fields with no natural group
         Skybox* skybox = nullptr;
         GpuDescriptorHandle reflectionSrv{};
         GpuDescriptorHandle transmissionSceneColorSrv{};
         GpuDescriptorHandle transparentBackfaceDistanceSrv{};
+        GpuDescriptorHandle foamThicknessSrv{};   // null SRV until the foam thickness composite allocates it
         GpuDescriptorHandle transparentOitAccumSrv{};
         GpuDescriptorHandle transparentOitRevealageSrv{};
         float sceneTimeSec = 0.0f;
@@ -156,6 +186,7 @@ namespace SasamiEngine::Render
         std::function<void(const LightSystem::ShadowPassContext&)> drawClusterShadowItems; // static opaque items through the mesh-shader cluster path for one directional cascade; null when unsupported
         std::function<bool(const LightSystem::ShadowPassContext&)> executeSoftwareDirectionalShadow;
         std::function<bool()> executeSoftwareReflections;
+        std::function<bool()> executeSoftwareAmbientOcclusion; // SWRT AO + denoise; empty while RTAO is off
         std::function<bool()> compositeSoftwareReflections;
         std::function<bool()> copySceneColorForTransmission;
         std::function<bool()> toneMapSceneColor;

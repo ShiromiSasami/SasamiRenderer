@@ -6,7 +6,7 @@
 namespace SasamiEngine::Render::Fluid
 {
     // Settings of Yu & Turk 2013 ("Reconstructing Surfaces of Particle-Based Fluids Using Anisotropic
-    // Kernels", ACM TOG 32(1); sec. 4-5, eq. 6 and 9-16). Defaults are the paper's values except kS.
+    // Kernels", ACM TOG 32(1); sec. 4-5, eq. 6 and 9-16). Defaults are the paper's values except kS and edgeFade (paper: 0, here 2).
     struct AnisotropySettings
     {
         float smoothing = 0.9f;        // lambda of eq. 6 (paper: 0.9..1)
@@ -23,8 +23,9 @@ namespace SasamiEngine::Render::Fluid
         // k_PB = 1/lambda + 1/mu = 0.1 with the defaults. 0 = the paper's eq. 6.
         // Our deviation: edgeFade scales eq. 6's lambda per particle by clamp(N_i / N_rest, 0, 1)^edgeFade,
         // N_rest = neighbours of a particle inside the rest lattice, so boundary particles (fewer, one-sided
-        // neighbours) move less. 0 = constant lambda (the paper).
-        float edgeFade = 0.0f;
+        // neighbours) move less. 0 = constant lambda (the paper). Default 2 (2026-10-28): about the volume of
+        // taubinIterations = 2 at a third of its cost (TODO 4c-1 measurements).
+        float edgeFade = 2.0f;
         uint32_t taubinIterations = 0;
         float taubinLambda = 0.5f;
         float taubinMu = -0.5263f;

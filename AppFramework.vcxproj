@@ -114,6 +114,7 @@
     <ClInclude Include="Source\Foundation\Boot\MainThreadTaskPump.h" />
     <ClInclude Include="Source\AppFramework\Boot\StartupCoordinator.h" />
     <ClInclude Include="Source\AppFramework\Loader\AsyncAssetLoadService.h" />
+    <ClInclude Include="Source\AppFramework\Loader\CrowdVatAssetLoader.h" />
     <ClInclude Include="Source\AppFramework\Loader\ModelLoaderFbx.h" />
     <ClInclude Include="Source\AppFramework\Loader\StaticMeshCache.h" />
     <ClInclude Include="Source\AppFramework\Loader\DdsTextureLoader.h" />
@@ -140,6 +141,7 @@
     <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugFluidCommands.h" />
     <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugSmokeMeshCommands.h" />
     <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCullingCommands.h" />
+    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugReflectionProbeCommands.h" />
     <ClInclude Include="Source\AppFramework\Gameplay\CharacterMovement.h" />
     <ClInclude Include="Source\AppFramework\Gameplay\FollowCamera.h" />
     <ClInclude Include="Source\AppFramework\Gameplay\CameraShake.h" />
@@ -149,6 +151,8 @@
     <ClInclude Include="Source\AppFramework\Debug\VoxelStreamOverlay.h" />
     <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterModel.h" />
     <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterOverlay.h" />
+    <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterSceneMesh.h" />
+    <ClInclude Include="Source\AppFramework\Debug\ParticleSampleColors.h" />
     <ClInclude Include="Source\AppFramework\Debug\SmokeSurfaceOverlay.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorSelection.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorTransformMath.h" />
@@ -161,8 +165,19 @@
     <ClInclude Include="Source\AppFramework\Editor\EditorModelSpawner.h" />
     <ClInclude Include="Source\AppFramework\Editor\ContentBrowserPanel.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorPlaySession.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorMode.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorModeController.h" />
+    <ClInclude Include="Source\AppFramework\Viewport\EngineViewport.h" />
+    <ClInclude Include="Source\AppFramework\Viewport\ViewportManager.h" />
+    <ClInclude Include="Source\AppFramework\Viewport\ViewportPresenter.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorDockLayout.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorPlayToolbar.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorStartupSettings.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorUndoHistory.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorObjectRecipe.h" />
+    <ClInclude Include="Source\AppFramework\Editor\IEditorObjectLifecycle.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorSceneEditor.h" />
+    <ClInclude Include="Source\AppFramework\Editor\EditorEditRecorder.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorGizmo.h" />
     <ClInclude Include="Libraries\ImGuizmo\ImGuizmo.h" />
     <ClInclude Include="Source\AppFramework\Editor\EditorSceneSnapshot.h" />
@@ -190,6 +205,7 @@
     <ClCompile Include="Source\AppFramework\Component\CpuTexturePathCache.cpp" />
     <ClCompile Include="Source\AppFramework\Boot\StartupCoordinator.cpp" />
     <ClCompile Include="Source\AppFramework\Loader\AsyncAssetLoadService.cpp" />
+    <ClCompile Include="Source\AppFramework\Loader\CrowdVatAssetLoader.cpp" />
     <ClCompile Include="Source\AppFramework\Loader\ModelLoaderFbx.cpp" />
     <ClCompile Include="Source\AppFramework\Loader\StaticMeshCache.cpp" />
     <ClCompile Include="Source\AppFramework\Loader\DdsTextureLoader.cpp" />
@@ -290,6 +306,7 @@
     <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugFluidCommands.cpp" />
     <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugSmokeMeshCommands.cpp" />
     <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCullingCommands.cpp" />
+    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugReflectionProbeCommands.cpp" />
     <ClCompile Include="Source\AppFramework\Gameplay\CharacterMovement.cpp" />
     <ClCompile Include="Source\AppFramework\Gameplay\FollowCamera.cpp" />
     <ClCompile Include="Source\AppFramework\Gameplay\CameraShake.cpp" />
@@ -299,6 +316,8 @@
     <ClCompile Include="Source\AppFramework\Debug\VoxelStreamOverlay.cpp" />
     <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterModel.cpp" />
     <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterOverlay.cpp" />
+    <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterSceneMesh.cpp" />
+    <ClCompile Include="Source\AppFramework\Debug\ParticleSampleColors.cpp" />
     <ClCompile Include="Source\AppFramework\Debug\SmokeSurfaceOverlay.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorSelection.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorTransformMath.cpp" />
@@ -311,8 +330,16 @@
     <ClCompile Include="Source\AppFramework\Editor\EditorModelSpawner.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\ContentBrowserPanel.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorPlaySession.cpp" />
+    <ClCompile Include="Source\AppFramework\Editor\EditorModeController.cpp" />
+    <ClCompile Include="Source\AppFramework\Viewport\ViewportManager.cpp" />
+    <ClCompile Include="Source\AppFramework\Viewport\ViewportPresenter.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorDockLayout.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorPlayToolbar.cpp" />
+    <ClCompile Include="Source\AppFramework\Editor\EditorStartupSettings.cpp" />
+    <ClCompile Include="Source\AppFramework\Editor\EditorUndoHistory.cpp" />
+    <ClCompile Include="Source\AppFramework\Editor\EditorObjectRecipe.cpp" />
+    <ClCompile Include="Source\AppFramework\Editor\EditorSceneEditor.cpp" />
+    <ClCompile Include="Source\AppFramework\Editor\EditorEditRecorder.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorGizmo.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorSceneSnapshot.cpp" />
     <ClCompile Include="Source\AppFramework\Editor\EditorPicking.cpp" />
@@ -405,6 +432,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="RhiBuild.props" />
   <Import Project="SasamiPaths.props" />
+  <Import Project="SasamiBuild.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <ImportGroup Label="Shared">
@@ -551,6 +579,7 @@
     </Link>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="SasamiPch.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" />
   </ImportGroup>

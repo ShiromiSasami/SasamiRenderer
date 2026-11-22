@@ -67,8 +67,8 @@ namespace SasamiEngine::Render
         // world[8..11]  = sunColor.rgb, cloudCover
         // world[12..15] = cloudDensity, windSpeed, cloudBaseAlt, cloudTopAlt
         // extra0[4]     = viewportWidth, viewportHeight, 0, 0
-        // extra1[4]     = reserved
-        // extra2[4]     = reserved
+        // extra1[4]     = noise tile scales + erosion (below)
+        // extra2[4]     = noise mode
 
         const RenderDirectionalLight& light = inputs.lighting.lightSystem->GetDirectionalLightSettings();
         float lightFwd[3] = {};
@@ -85,8 +85,21 @@ namespace SasamiEngine::Render
             inputs.execution.viewport ? inputs.execution.viewport->Height : 1.0f,
             0.0f, 0.0f
         };
-        const float extra1[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        // The PS declares the noise table, so it must always be bound (an unbound table hung the
+        // GPU for the skybox star catalogue even with the branch not taken). Without it, skip.
+        if (!m_noise.IsInitialized()) {
+            m_usedTextureNoise = false;
+            return true;
+        }
+        const bool useTexture = m_noiseMode == CloudNoiseMode::Texture && m_noise.IsReady();
+        m_usedTextureNoise = useTexture;
+        // extra1 = 1/shapeTile, 1/detailTile, 1/weatherTile, erosion (all in metres)
+        // extra2 = noise mode (0 hash, 1 texture), reserved
+        const float extra1[4] = {
+            1.0f / m_noiseShape.shapeTileMetres, 1.0f / m_noiseShape.detailTileMetres,
+            1.0f / m_noiseShape.weatherTileMetres, m_noiseShape.erosion,
+        };
+        const float extra2[4] = { useTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 
         const RhiGpuAddress cbGpu =
             inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
@@ -99,6 +112,7 @@ namespace SasamiEngine::Render
             // Root param 0 = CBV b0 in the VolumetricCloud root signature.
             enc->SetGraphicsConstantBufferView(0, cbGpu);
         }
+        enc->SetGraphicsDescriptorTable(1, { m_noise.GetTable().ptr });
 
         // --- Fullscreen triangle (no VB/IB needed) ---
         enc->Draw({3u, 1u, 0u, 0u});

@@ -76,6 +76,7 @@ namespace SasamiEngine::Render
         m_iblPrefilterCompat  = nullptr;
         m_iblBrdfLutHandle    = {};
         m_iblBrdfLutCompat    = nullptr;
+        m_externalPrefilter   = nullptr;
 
         m_iblIrradianceTexture.Reset();
         m_iblIrradianceUpload.Reset();
@@ -351,6 +352,55 @@ namespace SasamiEngine::Render
         }
 
         PublishIblSrvs(DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, 1);
+        return true;
+    }
+
+    bool IblSystem::AdoptExternalCubes(CommandList* cmdList, Resource& irradiance, Resource& prefilter, UINT prefilterMipLevels)
+    {
+        if (!m_device || !cmdList || !irradiance.IsValid() || !prefilter.IsValid() || prefilterMipLevels == 0) {
+            return false;
+        }
+        Resource* brdfResource = m_iblBrdfLutCompat ? m_iblBrdfLutCompat : &m_iblBrdfLutTexture;
+        if (!brdfResource->IsValid()) {
+            // Same 64^2 split-sum LUT as UploadGeneratedIblTextures; it does not depend on the sky.
+            const UINT brdfLutSize = 64;
+            std::vector<float> brdfPixels;
+            RendererMathUtility::GenerateBrdfLut(brdfLutSize, brdfLutSize, brdfPixels);
+            if (!ResourceUploadUtility::CreateTexture2DFromFloatRgba(*m_device, cmdList, brdfPixels, brdfLutSize, brdfLutSize,
+                                                                      m_iblBrdfLutTexture, m_iblBrdfLutUpload)) {
+                return false;
+            }
+            brdfResource = &m_iblBrdfLutTexture;
+        }
+
+        const UINT inc = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        m_iblSpecularSrv = { m_iblSrv.ptr + static_cast<UINT64>(inc) };
+        const CpuDescriptorHandle irrCpu  = m_iblSrvCpu;
+        const CpuDescriptorHandle preCpu  = { m_iblSrvCpu.ptr + static_cast<SIZE_T>(inc) };
+        const CpuDescriptorHandle brdfCpu = { m_iblSrvCpu.ptr + static_cast<SIZE_T>(inc) * 2 };
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC cubeSrvDesc = {};
+        cubeSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        cubeSrvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        cubeSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+        cubeSrvDesc.TextureCube.MipLevels = 1;
+        m_device->CreateShaderResourceView(irradiance, &cubeSrvDesc, irrCpu);
+        cubeSrvDesc.TextureCube.MipLevels = prefilterMipLevels;
+        m_device->CreateShaderResourceView(prefilter, &cubeSrvDesc, preCpu);
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC lutSrvDesc = {};
+        lutSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        // The LUT may be the 1x1 RGBA8 fallback, so the view takes the resource's own format.
+        lutSrvDesc.Format = brdfResource->Get()->GetDesc().Format;
+        lutSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        lutSrvDesc.Texture2D.MipLevels = 1;
+        m_device->CreateShaderResourceView(*brdfResource, &lutSrvDesc, brdfCpu);
+
+        m_externalPrefilter = &prefilter;
+        m_pregenerated.reset();
+        ApplyIblMetadata(true, static_cast<float>(prefilterMipLevels - 1u), false, nullptr);
+        m_iblUploaded = true;
+        m_iblUploadAttempted = true;
         return true;
     }
 

@@ -140,10 +140,11 @@ namespace SasamiEngine::Render
             if (FAILED(hr)) { LogFail("RenderPipelineStateCache: SSAO CreateRootSignature", hr); return false; }
         }
 
-        ComPtr<ID3DBlob> ssaoVS, ssaoPS, ssaoBlurPS;
+        ComPtr<ID3DBlob> ssaoVS, ssaoPS, ssaoBlurPS, ssaoTemporalPS;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl",      "VSMain", vertexProfile.c_str(), ssaoVS))      return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl",      "PSMain", pixelProfile.c_str(),  ssaoPS))      return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl", "PSMain", pixelProfile.c_str(),  ssaoBlurPS))  return false;
+        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_Temporal_PS.hlsl", "PSMain", pixelProfile.c_str(), ssaoTemporalPS)) return false;
 
         // SSAO PSO
         {
@@ -238,6 +239,12 @@ namespace SasamiEngine::Render
             pso.NumRenderTargets = 1;
             pso.RTVFormats[0]  = DXGI_FORMAT_R8G8B8A8_UNORM;
             if (!createPso("SSAOBlur", pso, m_ssaoBlurPipelineState)) return false;
+
+            // SSAO temporal accumulation: same root signature (t0 current AO, t1 depth, t2 history, b0),
+            // RGBA16F history (r AO, g distance to camera; no two-channel RhiFormat yet); 8-bit AO would stall a 0.1 blend.
+            pso.PS            = { ssaoTemporalPS->GetBufferPointer(), ssaoTemporalPS->GetBufferSize() };
+            pso.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            if (!createPso("SSAOTemporal", pso, m_ssaoTemporalPipelineState)) return false;
         }
 
         return true;

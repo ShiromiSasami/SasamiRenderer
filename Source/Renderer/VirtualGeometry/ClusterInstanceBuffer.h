@@ -19,7 +19,8 @@ namespace SasamiEngine::Render
         uint32_t nodeOffset;      // absolute node range; roots are nodeOffset .. nodeOffset+rootNodeCount
         uint32_t rootNodeCount;
         uint32_t vertexSrvIndex;  // shader-visible heap index of the mesh's StructuredBuffer<Vertex> SRV
-        uint32_t pad[3];
+        uint32_t singleSided;     // 1 = !IsTwoSidedMaterial: clusters may be cone-culled (ClusterSelect_CS)
+        uint32_t pad[2];
     };
     static_assert(sizeof(GpuClusterInstance) == 96);
 

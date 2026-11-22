@@ -58,7 +58,10 @@ void AS_Meshlet(uint dtid : SV_DispatchThreadID, uint gtid : SV_GroupThreadID)
             (c.refinedGroup == kInvalidIndex ||
              ScreenErrorPx(g_groups[c.refinedGroup], worldScale) <= g_lodThresholdPx);
 
-        bool visible = lodSelected && frustumVisible;
+        bool backfacing = g_draw.coneCull != 0u && IsUniformScale(g_draw.model) &&
+                          IsClusterBackfacing(c.coneAxisCutoffS8, worldCenter, worldRadius, g_draw.model, g_cameraPos);
+
+        bool visible = lodSelected && frustumVisible && !backfacing;
 
         if (visible)
         {

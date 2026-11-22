@@ -25,7 +25,8 @@ namespace
         uint32_t instanceCount = 0;
         uint32_t maxVisible = 0;
         uint32_t collectStats = 0;  // g_collectStats: gates the diagnostic counters
-        uint32_t pad[6] = {};
+        uint32_t coneCull = 0;      // g_coneCull
+        uint32_t pad[5] = {};
     };
     static_assert(sizeof(ClusterSelectCBData) == 128, "ClusterSelectCBData must match the 128-byte ClusterSelectCB root CBV layout.");
 
@@ -93,7 +94,11 @@ namespace SasamiEngine::Render
         }
 
         m_slots.resize(static_cast<size_t>(frameCount) * kViewSlotsPerFrame);
-        for (ViewSlotResources& slot : m_slots) {
+        for (size_t i = 0; i < m_slots.size(); ++i) {
+            if (i % kViewSlotsPerFrame >= kViewSlotsPerView) {
+                continue;   // a later view's slot: created by RecordSelect when that view first records
+            }
+            ViewSlotResources& slot = m_slots[i];
             if (!CreateSlotResources(slot)) {
                 DebugLog("ClusterGpuCulling::Initialize: failed to create per-view-slot resources.\n");
                 Release();
@@ -367,6 +372,7 @@ namespace SasamiEngine::Render
         readbackDesc.initialState = RhiResourceState::CopyDest;
         slot.readbackHandle = m_device->CreateRhiBuffer(readbackDesc);
         slot.readbackCompat = m_device->GetD3D12CompatibilityResource(slot.readbackHandle);
+        slot.created = true;
 
         return slot.visibleCompat && slot.visibleCompat->IsValid() &&
                slot.counterCompat && slot.counterCompat->IsValid() &&
@@ -531,6 +537,14 @@ namespace SasamiEngine::Render
         if (params.pageOffsetTableVA == 0 || params.pagePoolVA == 0) return false;
 
         ViewSlotResources* slot = FindSlot(frameIndex, viewSlot);
+        if (slot && !slot->created) {
+            // First recording of a later view's slot. Nothing has referenced it yet, so creating
+            // (or, on failure, releasing) it mid-frame is safe.
+            if (!CreateSlotResources(*slot)) {
+                ReleaseSlot(*slot);
+                return false;
+            }
+        }
         if (!slot || !slot->visibleCompat || !slot->visibleCompat->IsValid() ||
             !slot->counterCompat || !slot->counterCompat->IsValid() ||
             !slot->argsCompat || !slot->argsCompat->IsValid() ||
@@ -563,6 +577,7 @@ namespace SasamiEngine::Render
         cb.instanceCount  = params.instanceCount;
         cb.maxVisible     = slot->visibleCapacity;
         cb.collectStats   = params.collectStats ? 1u : 0u;
+        cb.coneCull       = params.coneCull ? 1u : 0u;
         std::memcpy(slot->cbMapped, &cb, sizeof(cb));
 
         // Reset counter, args and the wanted bitset to zero: UAV -> COPY_DEST, copy from the shared zero buffer, COPY_DEST -> UAV.

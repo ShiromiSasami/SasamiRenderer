@@ -123,6 +123,71 @@ namespace SasamiEngine::Render
             return 1.0f + (avg - 1.0f) * s;  // lerp(1, avg, s)
         }
 
+        // Same idea for the other textures SWRT cannot sample: glTF multiplies the factors by
+        // the texture, and a factor alone can be far off. Sponza leaves metallicFactor at its
+        // default 1 and keeps metallic ~0 in the texture, so without this every SWRT and GI probe
+        // hit read as a white metal with no diffuse bounce. At most ~16k texels are read per image.
+        template <typename Fn>
+        void ForEachSampledTexel(const CpuTextureRgba8& tex, Fn&& fn)
+        {
+            const size_t pixelCount = std::min<size_t>(
+                static_cast<size_t>(tex.width) * tex.height, tex.pixels.size() / 4u);
+            const size_t stride = std::max<size_t>(1u, pixelCount / 16384u);
+            for (size_t i = 0; i < pixelCount; i += stride) {
+                fn(&tex.pixels[i * 4u]);
+            }
+        }
+
+        float SrgbToLinear(uint8_t value)
+        {
+            static const std::array<float, 256> table = [] {
+                std::array<float, 256> t{};
+                for (size_t i = 0; i < t.size(); ++i) {
+                    const float c = static_cast<float>(i) / 255.0f;
+                    t[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+                }
+                return t;
+            }();
+            return table[value];
+        }
+
+        // Mean linear base colour of an sRGB albedo image; false when there is no image.
+        bool AverageLinearAlbedo(const std::shared_ptr<const CpuTextureRgba8>& tex, float outRgb[3])
+        {
+            if (!tex || tex->pixels.empty()) return false;
+            double sum[3] = { 0.0, 0.0, 0.0 };
+            size_t count = 0;
+            ForEachSampledTexel(*tex, [&](const uint8_t* p) {
+                sum[0] += SrgbToLinear(p[0]);
+                sum[1] += SrgbToLinear(p[1]);
+                sum[2] += SrgbToLinear(p[2]);
+                ++count;
+            });
+            if (count == 0) return false;
+            for (int c = 0; c < 3; ++c) {
+                outRgb[c] = static_cast<float>(sum[c] / static_cast<double>(count));
+            }
+            return true;
+        }
+
+        // Mean roughness (G) and metallic (B) of a glTF metallic-roughness image.
+        bool AverageMetallicRoughness(const RayTracingMaterial& mat, float& outRoughness, float& outMetallic)
+        {
+            const auto& tex = mat.occlusionTexture;
+            if (!mat.usesMetallicRoughnessTexture || !tex || tex->pixels.empty()) return false;
+            uint64_t sumG = 0, sumB = 0;
+            size_t count = 0;
+            ForEachSampledTexel(*tex, [&](const uint8_t* p) {
+                sumG += p[1];
+                sumB += p[2];
+                ++count;
+            });
+            if (count == 0) return false;
+            outRoughness = static_cast<float>(sumG) / (static_cast<float>(count) * 255.0f);
+            outMetallic  = static_cast<float>(sumB) / (static_cast<float>(count) * 255.0f);
+            return true;
+        }
+
     } // anonymous namespace
 
     // =========================================================================
@@ -679,6 +744,17 @@ namespace SasamiEngine::Render
             gm.emissive[1] = mat.material.emissive[1];
             gm.emissive[2] = mat.material.emissive[2];
             gm.occlusion = ComputeEffectiveOcclusion(mat);
+            float albedoAvg[3];
+            if (AverageLinearAlbedo(mat.albedoTexture, albedoAvg)) {
+                gm.baseColor[0] *= albedoAvg[0];
+                gm.baseColor[1] *= albedoAvg[1];
+                gm.baseColor[2] *= albedoAvg[2];
+            }
+            float roughnessAvg = 1.0f, metallicAvg = 1.0f;
+            if (AverageMetallicRoughness(mat, roughnessAvg, metallicAvg)) {
+                gm.roughness *= roughnessAvg;
+                gm.metallic  *= metallicAvg;
+            }
             matBuf.push_back(gm);
         }
 

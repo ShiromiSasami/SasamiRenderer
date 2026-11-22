@@ -34,6 +34,11 @@ float4 PSMain(PSInput input) : SV_TARGET
     float shadowTerm = (u_featureFlags.w > 0.5)
         ? SampleShadow(ShadowMap, ShadowCmp, input.worldPos, n, u_lightViewProjection, u_shadowParams)
         : 1.0;
+    // Contact shadow (CS-2a): the D3D12 DeferredLighting_PS multiplies its sun shadow by the same
+    // mask. Load by pixel: the mask is at full render resolution.
+    if (u_exposureParams.y > 0.5) {
+        shadowTerm *= ContactShadowTex.Load(int3(int2(input.position.xy), 0)).r;
+    }
 
     // materialAo does not check u_featureFlags.z (SSAO): it is a property of the mesh's own
     // material, not a toggleable screen-space effect. runtimeAo comes from Dx11SsaoGenerator and

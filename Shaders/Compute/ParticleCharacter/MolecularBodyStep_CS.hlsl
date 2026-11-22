@@ -2,7 +2,8 @@
 // MolecularBodyStep_CS.hlsl
 // GPU twin of MolecularBody::StepRange (MolecularBody.cpp): one thread per particle. Bond update,
 // release (+ scatter kick), free flight (gravity or swirl, drag), Holden's exact spring toward the
-// target, floor. To stay comparable with the CPU every intermediate is `precise` and written one
+// target, floor. Wind (force 3, 2b-3a) relaxes to one uniform air velocity (the CPU's per-particle
+// field samples are not ported). To stay comparable with the CPU every intermediate is `precise` and written one
 // operation per statement in the CPU's evaluation order, so the compiler cannot fuse anything into
 // mad/fma. exp, sqrt and division may still differ from the CPU by an ulp.
 //
@@ -11,6 +12,10 @@
 //   t1 : g_normals    count * 3 floats of this step
 //   t2 : g_params     single StepParams element of this step
 //   u0 : g_particles  MolecularParticle array (48 bytes each)
+//   t3 : g_oracle     (2a-2 diagnosis, only read when g_params.useOracle != 0) per particle of this step:
+//                     spring y, spring exp, drag exp, swirl len, swirl tangent x, z as the CPU computed them,
+//                     so every exp / sqrt / division comes from the CPU and only + - * run on the GPU.
+//                     useOracle bits: 1 spring exp, 2 drag exp, 4 swirl sqrt + divisions, 8 spring y (divisions).
 // DXIL, so DX12 only for now.
 //
 
@@ -35,13 +40,27 @@ struct StepParams
     uint   count;
     float  fourLn2;
     uint   resetReleased;
-    uint   pad0;
-    uint   pad1;
-    uint   pad2;
-    uint   pad3;
-    uint   pad4;
-    uint   pad5;
-    uint   pad6;
+    uint   useOracle;
+    float  windResponse;
+    float  windGravityScale;
+    float3 wind;
+    uint   useField;          // 2b-3a-2: 1 = sample the projected wind field (t4-t7) where it contains the particle
+    float3 fieldOrigin;
+    float  fieldVoxelSize;
+    float  fieldInvVoxelSize;
+    uint   fieldDimX;
+    uint   fieldDimY;
+    uint   fieldDimZ;
+    uint   useGusts;          // 2b-3a-3: 1 = add the gust noise (WindGustNoise.hlsli) inside the field
+    float3 gustWind;
+    float  gustRampWidth;
+    float  gustTurbulence;
+    float  gustNoiseScale;
+    float  gustTime;
+    float  gustMaxSpeedScale;
+    uint   gustPad0;
+    uint   gustPad1;
+    uint   gustPad2;
 };
 
 struct MolecularParticle
@@ -59,19 +78,25 @@ StructuredBuffer<float> g_targets : register(t0);
 StructuredBuffer<float> g_normals : register(t1);
 StructuredBuffer<StepParams> g_params : register(t2);
 RWStructuredBuffer<MolecularParticle> g_particles : register(u0);
+StructuredBuffer<float> g_oracle : register(t3);
+// Wind field (2b-3a-2), read only when useField != 0; always bound (a dummy buffer otherwise).
+StructuredBuffer<float> g_sdf : register(t4);
+StructuredBuffer<float> g_u : register(t5);
+StructuredBuffer<float> g_v : register(t6);
+StructuredBuffer<float> g_w : register(t7);
+
+#include "Compute/Voxel/WindFieldSampling.hlsli"
+#include "Compute/Voxel/WindGustNoise.hlsli"
+
+static const uint ORACLE_STRIDE = 6u;
 
 // Anim::SimpleSpringDamper for one component.
-void SpringComponent(inout float x, inout float v, float goal, float halflife, float fourLn2, float dt)
+// y = damping / 2 and e = exp(-y dt) are computed once per particle by the caller.
+void SpringComponent(inout float x, inout float v, float goal, float y, float e, float dt)
 {
-    precise float hEps = halflife + 1e-5f;
-    precise float damping = fourLn2 / hEps;
-    precise float y = damping / 2.0f;
     precise float j0 = x - goal;
     precise float j0y = j0 * y;
     precise float j1 = v + j0y;
-    precise float yDt = y * dt;
-    precise float negYDt = -yDt;
-    precise float e = exp(negYDt);
     precise float j1Dt = j1 * dt;
     precise float sum = j0 + j1Dt;
     precise float eSum = e * sum;
@@ -166,6 +191,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
             precise float rz2 = rz * rz;
             precise float r2 = rx2 + rz2;
             precise float len = sqrt(r2);
+            if ((sp.useOracle & 4u) != 0) len = g_oracle[i * ORACLE_STRIDE + 3u];
             precise float3 tangent = float3(0.0f, 0.0f, 0.0f);
             if (len > 1e-6f)
             {
@@ -173,6 +199,11 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
                 tangent.x = negRz / len;
                 tangent.y = 0.0f;
                 tangent.z = rx / len;
+                if ((sp.useOracle & 4u) != 0)
+                {
+                    tangent.x = g_oracle[i * ORACLE_STRIDE + 4u];
+                    tangent.z = g_oracle[i * ORACLE_STRIDE + 5u];
+                }
             }
             precise float rate = sp.swirlRate * len;
             precise float speed = min(rate, 6.0f);
@@ -190,6 +221,49 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
             a.y = ey * 4.0f;
             a.z = ez * 4.0f;
         }
+        else if (sp.force == 3)
+        {
+            // (air - v) * windResponse + (0, -gravity * windGravityScale, 0), as MolecularBody::StepRange.
+            // Air: the field at the step's start position for particles not fully bonded (as
+            // ParticleCharacterOverlay::SampleAir), else the uniform wind.
+            precise float3 air = sp.wind;
+            if (sp.useField != 0 && s.bond < 1.0f)
+            {
+                WindFieldGrid grid;
+                grid.origin = sp.fieldOrigin;
+                grid.voxelSize = sp.fieldVoxelSize;
+                grid.invVoxelSize = sp.fieldInvVoxelSize;
+                grid.dimX = sp.fieldDimX;
+                grid.dimY = sp.fieldDimY;
+                grid.dimZ = sp.fieldDimZ;
+                if (WindFieldContains(grid, s.position))
+                {
+                    air = WindFieldVelocity(grid, s.position);
+                    if (sp.useGusts != 0)
+                    {
+                        WindGustParams gp;
+                        gp.wind = sp.gustWind;
+                        gp.rampWidth = sp.gustRampWidth;
+                        gp.turbulence = sp.gustTurbulence;
+                        gp.noiseScale = sp.gustNoiseScale;
+                        gp.time = sp.gustTime;
+                        gp.maxSpeedScale = sp.gustMaxSpeedScale;
+                        air = air + GustVelocity(grid, gp, s.position);
+                    }
+                }
+            }
+            precise float wx = air.x - v.x;
+            precise float wy = air.y - v.y;
+            precise float wz = air.z - v.z;
+            precise float rx = wx * sp.windResponse;
+            precise float ry = wy * sp.windResponse;
+            precise float rz = wz * sp.windResponse;
+            precise float negGravity = -sp.gravity;
+            precise float pull = negGravity * sp.windGravityScale;
+            a.x = rx + 0.0f;
+            a.y = ry + pull;
+            a.z = rz + 0.0f;
+        }
         precise float dtFree = sp.dt * free;
         precise float ax = a.x * dtFree;
         precise float ay = a.y * dtFree;
@@ -201,6 +275,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
         precise float dragDt = negDrag * sp.dt;
         precise float dragFree = dragDt * free;
         precise float decay = exp(dragFree);
+        if ((sp.useOracle & 2u) != 0) decay = g_oracle[i * ORACLE_STRIDE + 2u];
         v.x = v.x * decay;
         v.y = v.y * decay;
         v.z = v.z * decay;
@@ -214,10 +289,19 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
 
     if (b > 1e-4f)
     {
+        // Anim::SimpleSpringDamper: y = HalflifeToDamping(halflife / b) / 2, e = exp(-y dt).
         precise float h = sp.halflife / b;
-        SpringComponent(x.x, v.x, t.x, h, sp.fourLn2, sp.dt);
-        SpringComponent(x.y, v.y, t.y, h, sp.fourLn2, sp.dt);
-        SpringComponent(x.z, v.z, t.z, h, sp.fourLn2, sp.dt);
+        precise float hEps = h + 1e-5f;
+        precise float damping = sp.fourLn2 / hEps;
+        precise float y = damping / 2.0f;
+        precise float yDt = y * sp.dt;
+        precise float negYDt = -yDt;
+        precise float e = exp(negYDt);
+        if ((sp.useOracle & 8u) != 0) y = g_oracle[i * ORACLE_STRIDE + 0u];
+        if ((sp.useOracle & 1u) != 0) e = g_oracle[i * ORACLE_STRIDE + 1u];
+        SpringComponent(x.x, v.x, t.x, y, e, sp.dt);
+        SpringComponent(x.y, v.y, t.y, y, e, sp.dt);
+        SpringComponent(x.z, v.z, t.z, y, e, sp.dt);
     }
 
     if (x.y < sp.floorY)

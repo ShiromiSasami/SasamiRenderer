@@ -25,7 +25,7 @@ cbuffer GIUpdateCB : register(b0)
     float3 g_probeOrigin;
     float  g_pad0;
     float3 g_probeSpacing;
-    float  g_pad1;
+    uint   g_twoSidedHits;        // 1 = a back-face hit is shaded with the flipped normal instead of rejected; 2 = classify (debug)
     uint   g_probeCountX;
     uint   g_probeCountY;
     uint   g_probeCountZ;
@@ -51,7 +51,7 @@ cbuffer GIUpdateCB : register(b0)
     uint   g_pointLightCount;
     uint   g_spotLightCount;
     uint   g_punctualLightFalloff; // RendererEnums::PunctualLightFalloff
-    uint   g_giCbPad3;
+    float  g_bounceGain;          // Multi-bounce weight (0 = direct + emissive only, 1 = DDGI infinite bounce)
 }
 
 // --------------------------------------------------------------------------
@@ -84,6 +84,7 @@ groupshared float  gs_distAccum[kSHCount][kRaysPerProbe];
 
 // Accumulate radiance projected onto L2 SH basis into an array of float3[9].
 #include "GI_ProbeTracing.hlsli"
+#include "GI_ProbeBounce.hlsli"
 
 [numthreads(64, 1, 1)]
 void CS_ProbeUpdate(
@@ -149,9 +150,30 @@ void CS_ProbeUpdate(
         // DDGI (Majercik 2019; RTXGI DDGIProbeTraceRays): a back-face hit means the probe
         // sits inside geometry, so it contributes no lit radiance.
         backFaceHit = dot(hitNorm, dir) > 0.0f;
+        // Single-sided cards (curtains, foliage, open shells) are drawn two-sided by the
+        // rasterizer; optionally treat them the same way here (A/B against DDGI's rejection).
+        if (backFaceHit && g_twoSidedHits == 1u)
+        {
+            hitNorm = -hitNorm;
+            backFaceHit = false;
+        }
         if (!backFaceHit)
+        {
             radiance = ShadePBRAtHit(hitPos, hitNorm, -dir, mat);
+            // Multi-bounce (DDGI sec. 4): Lambertian reflection of the irradiance the grid
+            // already holds at the hit, E * albedo / pi. One extra bounce per bake pass.
+            if (g_bounceGain > 0.0f)
+            {
+                radiance += SWRT_MaterialDiffuseReflectance(mat) / 3.14159265f
+                          * GIBounce_SampleIrradiance(hitPos, hitNorm) * g_bounceGain;
+            }
+        }
     }
+
+    // Debug classification: the probe stores the share of its rays that missed (b), hit a front
+    // face (g) or a back face (r) instead of radiance; SH0 * 0.282095 * 4pi / (4pi) = the share.
+    if (g_twoSidedHits == 2u)
+        radiance = !hit.hit ? float3(0, 0, 1) : (backFaceHit ? float3(1, 0, 0) : float3(0, 1, 0));
 
     // Directional visibility signal: how far this probe can see along `dir`
     // before hitting a surface. Misses read as "open" (g_maxTraceDistance),

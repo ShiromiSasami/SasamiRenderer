@@ -155,6 +155,7 @@ namespace SasamiEngine::Render
         psoSkinnedGBuffer.pRootSignature = m_skinnedRootSignature.Get();
         psoSkinnedGBuffer.VS = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
         if (!createPipelineState("SkinnedOpaqueGBuffer", psoSkinnedGBuffer, m_skinnedGBufferPipelineState)) { return false; }
+        CreateCullVariants(device, "SkinnedOpaqueGBuffer", psoSkinnedGBuffer, m_skinnedGBufferCullVariants);
 
         // Transparent skinned PSO
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedTransparent = psoSkinned;
@@ -200,12 +201,14 @@ namespace SasamiEngine::Render
         psoSkinnedShadow.NumRenderTargets = 0;
         psoSkinnedShadow.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         if (!createPipelineState("SkinnedShadow", psoSkinnedShadow, m_skinnedShadowPipelineState)) { return false; }
+        CreateCullVariants(device, "SkinnedShadow", psoSkinnedShadow, m_skinnedShadowCullVariants);
 
         // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedShadowD16 = psoSkinnedShadow;
         psoSkinnedShadowD16.DSVFormat = DXGI_FORMAT_D16_UNORM;
         psoSkinnedShadowD16.RasterizerState = inputs.pointSpotShadowRast;
         if (!createPipelineState("SkinnedShadowD16", psoSkinnedShadowD16, m_skinnedShadowD16PipelineState)) { return false; }
+        CreateCullVariants(device, "SkinnedShadowD16", psoSkinnedShadowD16, m_skinnedShadowD16CullVariants);
 
         // Alpha-tested (glTF MASK) variants. SkinnedMesh_VS already outputs the UV and colour that
         // ShadowAlphaMask_PS reads, so only the PS is added.

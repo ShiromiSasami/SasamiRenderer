@@ -510,6 +510,18 @@ namespace SasamiEngine::Render
             if (useProgram) {
                 useProgram(it->second.program);
             }
+            if (it->second.graphics) {
+                // Same winding meaning as D3D: the engine's NDC is +y up and glClipControl keeps
+                // LOWER_LEFT, so a triangle clockwise on screen is clockwise in GL window space too.
+                const auto& pipeline = it->second;
+                if (pipeline.cullMode == RhiCullMode::None) {
+                    glDisable(GL_CULL_FACE);
+                } else {
+                    glEnable(GL_CULL_FACE);
+                    glCullFace(pipeline.cullMode == RhiCullMode::Front ? GL_FRONT : GL_BACK);
+                    glFrontFace(pipeline.frontCounterClockwise ? GL_CCW : GL_CW);
+                }
+            }
         }
 
         OpenGLGraphicsDevice& m_device;

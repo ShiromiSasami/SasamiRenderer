@@ -357,6 +357,55 @@ namespace SasamiEngine::Render
         return true;
     }
 
+    bool Dx11GraphicsDevice::RenderNativeDepthNormalPrepass(const RhiBackendMeshFrameDesc& desc)
+    {
+        if (!m_context || !m_device || (!desc.enableSsao && !desc.enableContactShadow)) {
+            return false;
+        }
+        const UINT width = static_cast<UINT>(desc.renderWidth);
+        const UINT height = static_cast<UINT>(desc.renderHeight);
+        if (width == 0u || height == 0u || !m_aoPrepass.Ensure(m_device.Get(), width, height)) {
+            return false;
+        }
+        CollectOpaqueDraws(desc, m_resolvedOpaqueDraws);
+        if (m_resolvedOpaqueDraws.empty()) {
+            return false;
+        }
+        m_aoPrepass.Render(m_context.Get(),
+                           m_resolvedOpaqueDraws.data(),
+                           static_cast<uint32_t>(m_resolvedOpaqueDraws.size()),
+                           desc.viewProjection);
+        return true;
+    }
+
+    bool Dx11GraphicsDevice::RenderNativeContactShadow(const RhiBackendMeshFrameDesc& desc)
+    {
+        if (!desc.enableContactShadow || !m_prepassReadyThisFrame) {
+            return false;
+        }
+        const UINT width = static_cast<UINT>(desc.renderWidth);
+        const UINT height = static_cast<UINT>(desc.renderHeight);
+        if (!m_contactShadowGenerator.Ensure(m_device.Get(), width, height)) {
+            return false;
+        }
+        Dx11ContactShadowGenerator::Params params{};
+        params.lengthMeters = desc.contactShadowLength;
+        params.thicknessMeters = desc.contactShadowThickness;
+        params.steps = desc.contactShadowSteps;
+        params.blur = desc.contactShadowBlur;
+        m_contactShadowGenerator.Render(m_context.Get(),
+                                        m_aoPrepass.DepthSrv(),
+                                        m_aoPrepass.NormalSrv(),
+                                        desc.viewProjection,
+                                        desc.invViewProjection,
+                                        desc.cameraPos,
+                                        desc.sunDir,
+                                        width,
+                                        height,
+                                        params);
+        return true;
+    }
+
     bool Dx11GraphicsDevice::RenderNativeAmbientOcclusion(const RhiBackendMeshFrameDesc& desc)
     {
         // Every bail-out below leaves the frame without a runtime-AO texture, which the mesh
@@ -384,20 +433,13 @@ namespace SasamiEngine::Render
         if (width == 0u || height == 0u) {
             return skip("zero render size");
         }
-        if (!m_aoPrepass.Ensure(m_device.Get(), width, height) ||
-            !m_ssaoGenerator.Ensure(m_device.Get(), width, height)) {
-            return skip("prepass or SSAO resources unavailable");
+        if (!m_prepassReadyThisFrame) {
+            return skip("prepass unavailable or no opaque geometry");
+        }
+        if (!m_ssaoGenerator.Ensure(m_device.Get(), width, height)) {
+            return skip("SSAO resources unavailable");
         }
 
-        CollectOpaqueDraws(desc, m_resolvedOpaqueDraws);
-        if (m_resolvedOpaqueDraws.empty()) {
-            return skip("no opaque geometry");
-        }
-
-        m_aoPrepass.Render(m_context.Get(),
-                           m_resolvedOpaqueDraws.data(),
-                           static_cast<uint32_t>(m_resolvedOpaqueDraws.size()),
-                           desc.viewProjection);
         Dx11SsaoGenerator::Tuning tuning{};
         tuning.radius = desc.runtimeAoRadius;
         tuning.bias = desc.runtimeAoBias;
@@ -523,6 +565,11 @@ namespace SasamiEngine::Render
             ? m_ssaoGenerator.Srv()
             : m_meshOcclusionDummySrv.Get();
         m_context->PSSetShaderResources(4, 1, &runtimeAoSrv);
+        // Contact shadow mask (CS-2a); the white dummy reads 1.0 when there is none.
+        ID3D11ShaderResourceView* contactShadowSrv = m_contactShadowReadyThisFrame
+            ? m_contactShadowGenerator.Srv()
+            : m_meshOcclusionDummySrv.Get();
+        m_context->PSSetShaderResources(5, 1, &contactShadowSrv);
 
         // Every `continue` below drops a mesh from the frame silently. The submitter already
         // reports what it never handed over; these counters cover the other half, so "geometry is
@@ -583,6 +630,8 @@ namespace SasamiEngine::Render
             // in front of. DX12 reaches the same place from the other direction: its runtimeAo
             // lives in the deferred lighting pass, which only ever shades opaque geometry.
             constants.featureFlags[2] = (m_ssaoReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
+            // The mask is built from opaque depth only, so blended surfaces do not read it.
+            constants.exposureParams[1] = (m_contactShadowReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
             constants.featureFlags[3] = desc.enableShadow ? 1.0f : 0.0f;
             std::memcpy(constants.lightViewProjection,
                         desc.lightViewProjection,
@@ -753,6 +802,7 @@ namespace SasamiEngine::Render
         // Slot 4 (runtime AO) holds a render target the SSAO pass writes again next frame, so it
         // must not still be readable here -- the same reason slot 1 is released above.
         m_context->PSSetShaderResources(4, 1, &nullSrv);
+        m_context->PSSetShaderResources(5, 1, &nullSrv);
 
         return true;
     }

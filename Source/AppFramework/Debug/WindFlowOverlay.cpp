@@ -1,4 +1,5 @@
 #include "AppFramework/Debug/WindFlowOverlay.h"
+#include "AppFramework/Viewport/EngineViewport.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Object/Camera.h"
@@ -87,7 +88,7 @@ namespace SasamiEngine::App::Debug
             if (streamer == nullptr) {
                 return "ERR stream is off (voxel.stream on sdf=A first)";
             }
-            streamer->WorldToChunk(app.GetMainCameraProxy().cameraPosition, centre);
+            streamer->WorldToChunk(app.GetViewCameraProxy().cameraPosition, centre);
             window = std::make_unique<Render::Voxel::StreamedVoxelWindow>();
             uint32_t missing = 0;
             std::string error;
@@ -228,7 +229,7 @@ namespace SasamiEngine::App::Debug
             return;
         }
         int32_t centre[3] = { 0, 0, 0 };
-        streamer->WorldToChunk(app.GetMainCameraProxy().cameraPosition, centre);
+        streamer->WorldToChunk(app.GetViewCameraProxy().cameraPosition, centre);
         if (centre[0] == m_streamCentre[0] && centre[1] == m_streamCentre[1] && centre[2] == m_streamCentre[2]) {
             m_streamMissing = 0;
             return;
@@ -310,9 +311,11 @@ namespace SasamiEngine::App::Debug
         if (!m_enabled) {
             return;
         }
-        Camera* camera = app.GetMainCamera();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        if (!camera || viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f) {
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        if (!camera || viewSize.x <= 0.0f || viewSize.y <= 0.0f) {
             return;
         }
 
@@ -335,7 +338,7 @@ namespace SasamiEngine::App::Debug
         m_lastDt = (std::max)(dt, 0.0f);
         const auto drawStart = std::chrono::steady_clock::now();
 
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         if (!m_settings.tracers) {
             m_lastVisible = 0;
             m_lastStepMs = std::chrono::duration<double, std::milli>(drawStart - stepStart).count();
@@ -349,8 +352,6 @@ namespace SasamiEngine::App::Debug
         const uint32_t count = m_particles.Count();
         m_screenXy.resize(static_cast<size_t>(count) * trailLength * 2);
         m_screenPoints.assign(count, 0);
-        const ImVec2 viewPos = viewport->Pos;
-        const ImVec2 viewSize = viewport->Size;
         Foundation::ParallelFor((count + PROJECT_CHUNK - 1) / PROJECT_CHUNK, [&](uint32_t chunk) {
             const uint32_t begin = chunk * PROJECT_CHUNK;
             const uint32_t chunkEnd = (std::min)(begin + PROJECT_CHUNK, count);

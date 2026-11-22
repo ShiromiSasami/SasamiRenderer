@@ -24,7 +24,13 @@ namespace SasamiEngine::App
 
     private:
         static void Build(ImGuiID dockSpaceId, const std::vector<std::string>& appPanels);
+        // A layout saved before an app panel was a registry panel (or saved by another app sharing
+        // imgui.ini) leaves that panel floating over the view. Once per run, each app panel that is
+        // not docked anywhere is docked beside Details. A panel the user undocks stays floating for
+        // the rest of the run, but is docked again on the next start.
+        void AdoptFloatingPanels(const std::vector<std::string>& appPanels);
 
         bool m_resetRequested = false;
+        std::vector<std::string> m_adoptedPanels;
     };
 }

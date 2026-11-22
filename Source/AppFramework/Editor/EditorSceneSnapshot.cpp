@@ -8,6 +8,7 @@
 #include "AppFramework/Object/StaticModel.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace SasamiEngine::App
 {
@@ -45,6 +46,36 @@ namespace SasamiEngine::App
         {
             std::copy(matrix, matrix + 16, out.begin());
         }
+
+        // Keeps only the state of `object` (nothing when it is not in the list).
+        template <typename TState>
+        void KeepOnly(std::vector<TState>& states, const void* object)
+        {
+            states.erase(std::remove_if(states.begin(), states.end(),
+                                        [object](const TState& state) { return state.object != object; }),
+                         states.end());
+        }
+
+        // Bitwise: undo must notice any edit and restore exactly, so -0 vs 0 or NaN count as different.
+        template <typename T>
+        bool SameBits(const T& a, const T& b)
+        {
+            return std::memcmp(&a, &b, sizeof(T)) == 0;
+        }
+
+        bool SameDirectionalLight(const DirectionalLight& a, const DirectionalLight& b)
+        {
+            return SameBits(a.yaw, b.yaw) && SameBits(a.pitch, b.pitch) && SameBits(a.distance, b.distance)
+                && SameBits(a.orthoHalf, b.orthoHalf) && SameBits(a.nearZ, b.nearZ) && SameBits(a.farZ, b.farZ)
+                && SameBits(a.color.r, b.color.r) && SameBits(a.color.g, b.color.g) && SameBits(a.color.b, b.color.b)
+                && SameBits(a.color.a, b.color.a) && SameBits(a.intensity, b.intensity) && a.shadowMode == b.shadowMode
+                && SameBits(a.shadowDistance, b.shadowDistance)
+                && SameBits(a.cascadeDistributionExponent, b.cascadeDistributionExponent)
+                && SameBits(a.cascadeBlendFraction, b.cascadeBlendFraction) && a.depthRangeMode == b.depthRangeMode
+                && SameBits(a.depthBias, b.depthBias) && SameBits(a.slopeScaleBias, b.slopeScaleBias)
+                && SameBits(a.normalBias, b.normalBias) && SameBits(a.farBiasScale, b.farBiasScale)
+                && a.contactShadowEnabled == b.contactShadowEnabled;
+        }
     }
 
     void EditorSceneSnapshot::Clear()
@@ -55,6 +86,25 @@ namespace SasamiEngine::App
         m_pointLights.clear();
         m_spotLights.clear();
         m_cameras.clear();
+        m_hasDirectionalLight = false;
+    }
+
+    void EditorSceneSnapshot::RemapObject(const void* from, const void* to)
+    {
+        const auto remap = [from, to](auto& states) {
+            for (auto& state : states)
+            {
+                if (state.object == from)
+                {
+                    state.object = static_cast<decltype(state.object)>(to);
+                }
+            }
+        };
+        remap(m_staticModels);
+        remap(m_skinnedModels);
+        remap(m_pointLights);
+        remap(m_spotLights);
+        remap(m_cameras);
     }
 
     void EditorSceneSnapshot::Capture(const ApplicationCore& app)
@@ -112,7 +162,71 @@ namespace SasamiEngine::App
             m_cameras.push_back(state);
         }
         m_directionalLight = app.GetDirectionalLight();
+        m_hasDirectionalLight = true;
         m_captured = true;
+    }
+
+    void EditorSceneSnapshot::CaptureObject(const ApplicationCore& app, EditorObjectKind kind, const void* object)
+    {
+        Capture(app);
+        const bool directional = kind == EditorObjectKind::DirectionalLight;
+        const void* keep = directional ? nullptr : object;
+        KeepOnly(m_staticModels, kind == EditorObjectKind::StaticModel ? keep : nullptr);
+        KeepOnly(m_skinnedModels, kind == EditorObjectKind::SkinnedModel ? keep : nullptr);
+        KeepOnly(m_pointLights, kind == EditorObjectKind::PointLight ? keep : nullptr);
+        KeepOnly(m_spotLights, kind == EditorObjectKind::SpotLight ? keep : nullptr);
+        KeepOnly(m_cameras, kind == EditorObjectKind::Camera ? keep : nullptr);
+        m_hasDirectionalLight = directional;
+    }
+
+    bool EditorSceneSnapshot::SameAs(const EditorSceneSnapshot& other) const
+    {
+        const auto sameModels = [](const std::vector<ModelState>& a, const std::vector<ModelState>& b) {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+            {
+                if (a[i].object != b[i].object || !SameBits(a[i].matrix, b[i].matrix)) return false;
+            }
+            return true;
+        };
+        const auto sameLights = [](const std::vector<LightState>& a, const std::vector<LightState>& b) {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+            {
+                const LightState& x = a[i];
+                const LightState& y = b[i];
+                if (x.object != y.object || !SameBits(x.position.x, y.position.x) || !SameBits(x.position.y, y.position.y)
+                    || !SameBits(x.position.z, y.position.z) || !SameBits(x.rotation.pitch, y.rotation.pitch)
+                    || !SameBits(x.rotation.yaw, y.rotation.yaw) || !SameBits(x.rotation.roll, y.rotation.roll)
+                    || !SameBits(x.color, y.color) || !SameBits(x.intensity, y.intensity) || !SameBits(x.range, y.range)
+                    || !SameBits(x.innerAngle, y.innerAngle) || !SameBits(x.outerAngle, y.outerAngle))
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        const auto sameCameras = [](const std::vector<CameraState>& a, const std::vector<CameraState>& b) {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+            {
+                const CameraState& x = a[i];
+                const CameraState& y = b[i];
+                if (x.object != y.object || !SameBits(x.target.x, y.target.x) || !SameBits(x.target.y, y.target.y)
+                    || !SameBits(x.target.z, y.target.z) || !SameBits(x.yaw, y.yaw) || !SameBits(x.pitch, y.pitch)
+                    || !SameBits(x.distance, y.distance) || !SameBits(x.nearClip, y.nearClip)
+                    || !SameBits(x.farClip, y.farClip) || !SameBits(x.moveSpeed, y.moveSpeed))
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        return m_captured == other.m_captured && m_hasDirectionalLight == other.m_hasDirectionalLight
+            && sameModels(m_staticModels, other.m_staticModels) && sameModels(m_skinnedModels, other.m_skinnedModels)
+            && sameLights(m_pointLights, other.m_pointLights) && sameLights(m_spotLights, other.m_spotLights)
+            && sameCameras(m_cameras, other.m_cameras)
+            && (!m_hasDirectionalLight || SameDirectionalLight(m_directionalLight, other.m_directionalLight));
     }
 
     EditorSceneRestoreReport EditorSceneSnapshot::Restore(ApplicationCore& app) const
@@ -207,7 +321,10 @@ namespace SasamiEngine::App
         }
         report.missing += CountMissing(m_cameras, cameras);
 
-        app.SetDirectionalLight(m_directionalLight);
+        if (m_hasDirectionalLight)
+        {
+            app.SetDirectionalLight(m_directionalLight);
+        }
         app.InvalidateRenderObjects();
         return report;
     }

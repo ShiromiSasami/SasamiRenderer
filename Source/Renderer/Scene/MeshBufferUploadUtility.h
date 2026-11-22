@@ -34,7 +34,8 @@ namespace SasamiEngine::Render
         template<typename VertexT, typename MeshT, typename GPUItemT>
         bool Upload(GraphicsDevice& device, const std::vector<MeshT>& meshes,
                     GraphicsDevice*& deviceMember, std::vector<GPUItemT>& items,
-                    const DeferredUploadSink* sink = nullptr)
+                    const DeferredUploadSink* sink = nullptr,
+                    RhiMemoryUsage memory = RhiMemoryUsage::CpuToGpu)
         {
             // The previous upload may still be executing when a sink deferred its
             // retirement instead of blocking, and the buffers it wrote are also still
@@ -61,7 +62,7 @@ namespace SasamiEngine::Render
                         vbDesc.sizeInBytes = vbBytes;
                         vbDesc.strideInBytes = sizeof(VertexT);
                         vbDesc.usage = RhiBufferUsageFlags::Vertex;
-                        vbDesc.memoryUsage = RhiMemoryUsage::CpuToGpu;
+                        vbDesc.memoryUsage = memory;
                         vbDesc.initialState = RhiResourceState::Common;
                         item.rhiVb = device.CreateRhiBuffer(vbDesc, m.vertices.data());
                         if (!item.rhiVb.IsValid()) {
@@ -79,7 +80,7 @@ namespace SasamiEngine::Render
                         ibDesc.sizeInBytes = ibBytes;
                         ibDesc.strideInBytes = sizeof(uint32_t);
                         ibDesc.usage = RhiBufferUsageFlags::Index;
-                        ibDesc.memoryUsage = RhiMemoryUsage::CpuToGpu;
+                        ibDesc.memoryUsage = memory;
                         ibDesc.initialState = RhiResourceState::Common;
                         item.rhiIb = device.CreateRhiBuffer(ibDesc, m.indices.data());
                         if (!item.rhiIb.IsValid()) {

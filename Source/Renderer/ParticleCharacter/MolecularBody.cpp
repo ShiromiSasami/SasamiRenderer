@@ -50,7 +50,7 @@ namespace SasamiEngine::Render::ParticleCharacter
     }
 
     void MolecularBody::Step(const float* targets, const float* normals, float dt,
-                             const MolecularBodySettings& settings, bool parallel)
+                             const MolecularBodySettings& settings, bool parallel, const float* wind)
     {
         if (dt <= 0.0f || m_count == 0)
         {
@@ -65,12 +65,12 @@ namespace SasamiEngine::Render::ParticleCharacter
             {
                 const uint32_t begin = c * STEP_CHUNK_SIZE;
                 const uint32_t end = (std::min)(begin + STEP_CHUNK_SIZE, m_count);
-                StepRange(begin, end, targets, normals, dt, settings, &hits[c]);
+                StepRange(begin, end, targets, normals, wind, dt, settings, &hits[c]);
             });
         }
         else
         {
-            StepRange(0, m_count, targets, normals, dt, settings, &hits[0]);
+            StepRange(0, m_count, targets, normals, wind, dt, settings, &hits[0]);
         }
 
         for (uint32_t h : hits)
@@ -81,7 +81,8 @@ namespace SasamiEngine::Render::ParticleCharacter
     }
 
     void MolecularBody::StepRange(uint32_t begin, uint32_t end, const float* targets, const float* normals,
-                                  float dt, const MolecularBodySettings& settings, uint32_t* floorHits)
+                                  const float* wind, float dt, const MolecularBodySettings& settings,
+                                  uint32_t* floorHits)
     {
         using Anim::Vec3;
         for (uint32_t i = begin; i < end; ++i)
@@ -132,6 +133,15 @@ namespace SasamiEngine::Render::ParticleCharacter
                     const Vec3 desired = tangent * speed + Vec3{ 0.0f, settings.swirlRise, 0.0f };
                     a = (desired - v) * 4.0f;
                 }
+                else if (settings.force == MolecularForce::Wind)
+                {
+                    // Inertial particle relaxing to the air with drag time 1 / windResponse (the same model as
+                    // Voxel::WindDrivenParticles, integrated explicitly here like the other forces).
+                    const Vec3 air = wind != nullptr ? Vec3{ wind[i * 3 + 0], wind[i * 3 + 1], wind[i * 3 + 2] }
+                                                     : Vec3{ 0.0f, 0.0f, 0.0f };
+                    a = (air - v) * settings.windResponse
+                      + Vec3{ 0.0f, -settings.gravity * settings.windGravityScale, 0.0f };
+                }
                 const float dtFree = dt * free;
                 v += a * dtFree;
                 v = v * std::exp(-settings.drag * dt * free);
@@ -174,5 +184,28 @@ namespace SasamiEngine::Render::ParticleCharacter
             maxDist = (std::max)(maxDist, std::sqrt(dx * dx + dy * dy + dz * dz));
         }
         return maxDist;
+    }
+
+    void MolecularBody::PullTowardGoals(const float* goals, float stiffness, float dt)
+    {
+        if (!(dt > 0.0f) || goals == nullptr)
+        {
+            return;
+        }
+        const float invDt = 1.0f / dt;
+        for (uint32_t i = 0; i < m_count; ++i)
+        {
+            const float share = stiffness * (1.0f - m_bond[i]);
+            if (!(share > 0.0f))
+            {
+                continue;
+            }
+            for (uint32_t a = 0; a < 3; ++a)
+            {
+                const float d = (goals[i * 3 + a] - m_position[i * 3 + a]) * share;
+                m_position[i * 3 + a] += d;
+                m_velocity[i * 3 + a] += d * invDt;
+            }
+        }
     }
 }

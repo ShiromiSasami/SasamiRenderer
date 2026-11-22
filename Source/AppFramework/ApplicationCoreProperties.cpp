@@ -222,11 +222,6 @@ namespace SasamiEngine::App
         }
     }
 
-    Renderer::GIBakeStatus ApplicationCore::GetGIBakeStatus() const
-    {
-        return m_renderer ? m_renderer->GetGIBakeStatus() : Renderer::GIBakeStatus{};
-    }
-
     float ApplicationCore::GetGIBakeProgress() const
     {
         return m_renderer ? m_renderer->GetGIBakeProgress() : 0.0f;
@@ -783,6 +778,17 @@ namespace SasamiEngine::App
         m_renderer->SetVsmBlurEnabled(enabled);
     }
 
+    float ApplicationCore::GetSkyAmbientIntensity() const
+    {
+        return m_renderer ? m_renderer->GetSkyAmbientIntensity() : 0.0f;
+    }
+
+    void ApplicationCore::SetSkyAmbientIntensity(float v)
+    {
+        if (!m_renderer) return;
+        m_renderer->SetSkyAmbientIntensity(v);
+    }
+
     float ApplicationCore::GetAoMinOcclusion() const
     {
         return m_renderer ? m_renderer->GetAoMinOcclusion() : 0.0f;
@@ -894,7 +900,7 @@ namespace SasamiEngine::App
         return m_renderer ? m_renderer->GetFeatureSupport() : kNone;
     }
 
-    Renderer::RayTracingStats ApplicationCore::GetRayTracingStats() const
+    RayTracingStats ApplicationCore::GetRayTracingStats() const
     {
         if (!m_renderer) {
             return {};

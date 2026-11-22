@@ -44,8 +44,9 @@ cbuffer LightCB : register(b1)
     // ライト数カウント。
     // x: ポイントライト数（StructuredBuffer の要素数）
     // y: スポットライト数
-    // zw: 未使用
-    float4 u_lightCounts; // x: pointCount, y: spotCount
+    // z: 1 = DeferredLighting は方向ライトのコンタクトシャドウをブラー済みマスク (t21) から読む
+    // w: 未使用
+    float4 u_lightCounts; // x: pointCount, y: spotCount, z: contact shadow mask active
 
     // カメラのワールド座標。
     // xyz: カメラ位置（視線ベクトル・反射方向の計算に使用）
@@ -63,7 +64,7 @@ cbuffer LightCB : register(b1)
 
     // デバッグ表示モード。
     // x: 0=通常ライティング, 1=アルベド, 2=法線, 3=粗さ, 4=メタリック, 5=AO, 6=シャドウ
-    float4 u_debugParams; // x: gbuffer debug view mode, y: direct-light micro-shadowing strength (Chan 2018), z: punctual light falloff mode (RendererEnums::PunctualLightFalloff, PUNCTUAL_FALLOFF_*), w: unused
+    float4 u_debugParams; // x: gbuffer debug view mode, y: direct-light micro-shadowing strength (Chan 2018), z: punctual light falloff mode (RendererEnums::PunctualLightFalloff, PUNCTUAL_FALLOFF_*), w: sky ambient intensity (0 = off)
 
     // シャドウマップのテクセルサイズ（PCF サンプリングオフセット計算用）。
     // x: 1.0 / シャドウマップ幅
@@ -143,6 +144,12 @@ cbuffer LightCB : register(b1)
     // sphere xyz head centre (world), w radius (m); normal x blend 0..1, w 1 = enabled.
     float4 u_toonHeadSphere;
     float4 u_toonHeadNormal;
+    // Screen-space toon outline (ToonEdge_PS): x depth threshold, y normal threshold, z width px, w inner band px;
+    // edge2 x Fresnel power, y Fresnel strength, z mode (0 hull, 1 Laplacian, 2 both).
+    float4 u_toonEdge;
+    float4 u_toonEdge2;
+    // Hull outline width scaling: x width px (0 = fixed world width u_toonOutline.x), y max world width (m, 0 = no cap).
+    float4 u_toonOutline2;
 }
 
 #endif

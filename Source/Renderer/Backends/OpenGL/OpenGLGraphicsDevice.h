@@ -126,6 +126,10 @@ namespace SasamiEngine::Render
         struct OpenGLRhiPipeline
         {
             unsigned int program = 0;
+            // Graphics pipelines apply the RHI cull state on bind (compute pipelines leave it alone).
+            bool graphics = false;
+            RhiCullMode cullMode = RhiCullMode::None;
+            bool frontCounterClockwise = false;
         };
 
         struct OpenGLRhiPipelineLayout

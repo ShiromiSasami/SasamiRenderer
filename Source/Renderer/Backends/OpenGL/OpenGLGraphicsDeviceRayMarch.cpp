@@ -134,6 +134,7 @@ namespace SasamiEngine::Render
         const GLsizei h = desc.renderHeight > 0.0f ? static_cast<GLsizei>(desc.renderHeight) : 1;
         glViewport(0, 0, w, h);
         glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
 
         useProgram(m_rayMarchProgram);
 

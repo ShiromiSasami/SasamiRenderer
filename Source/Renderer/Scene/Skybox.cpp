@@ -67,6 +67,16 @@ namespace SasamiEngine::Render
         m_skyboxSrv = skyboxGpu;
         m_srvAlloc = allocateSrvRange;
 
+        // TD-3e: the skybox PS declares the star catalogue at t17, so the draw must always bind a valid
+        // descriptor there. Leaving root table 16 unset (the branch reading it was never taken) hung the GPU
+        // (DXGI_ERROR_DEVICE_HUNG at the first frame, 2026-10-30). A null structured-buffer SRV until a catalogue
+        // is uploaded; SetStarCatalog rewrites the same descriptor.
+        if (!allocateSrvRange(1, m_starCatalogSrvCpu, m_starCatalogSrv)) {
+            DebugLog("Skybox::Initialize: SRV allocation failed for the star catalogue.\n");
+            return false;
+        }
+        WriteStarCatalogSrv(nullptr, 1);
+
         if (!m_iblSystem.Initialize(device, allocateSrvRange)) {
             DebugLogDialog("Skybox::Initialize: IBL system initialization failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
             return false;
@@ -82,6 +92,8 @@ namespace SasamiEngine::Render
         const std::string configuredShaderModel = ShaderCompilationService::GetConfiguredShaderModel();
         const std::string shaderModel = ShaderCompilationService::ResolveEffectiveShaderModel(device.GetDevice(), configuredShaderModel);
         const std::string computeProfile = "cs_" + shaderModel;
+        m_computeProfile = computeProfile;
+        m_srvHeap = srvHeap;
         if (!m_cubemapGenerator.Initialize(device, computeProfile, m_srvAlloc, srvHeap)) {
             DebugLog("Skybox::Initialize: GPU sky cubemap generator initialization failed; falling back to CPU generation.\n");
         }
@@ -222,6 +234,115 @@ namespace SasamiEngine::Render
         m_hdrEquirectWidth = 0;
         m_hdrEquirectHeight = 0;
         m_hdrEquirectPixels.clear();
+    }
+
+    void Skybox::SetAtmosphereSky(const AtmosphereSkySettings& settings)
+    {
+        if (settings.enabled && !m_atmosphereSettings.enabled) {
+            // Faces left from before the switch-off are stale; refill all six once.
+            m_atmosphereGenerator.RequestFullIbl();
+        }
+        m_atmosphereSettings = settings;
+        if (!settings.enabled) {
+            m_atmosphereActive = false;
+        }
+    }
+
+    bool Skybox::RecordAtmosphereSky(CommandList* cmdList)
+    {
+        if (!m_atmosphereSettings.enabled || !cmdList || !m_device) {
+            return false;
+        }
+        if (!m_atmosphereInitTried) {
+            m_atmosphereInitTried = true;
+            if (!m_atmosphereGenerator.Initialize(*m_device, m_computeProfile, m_srvAlloc, m_srvHeap)) {
+                DebugLog("Skybox::RecordAtmosphereSky: AtmosphereSkyGenerator initialization failed; the uploaded sky stays.\n");
+            }
+        }
+        if (!m_atmosphereGenerator.IsReady() || !m_atmosphereGenerator.Record(cmdList, m_atmosphereSettings)) {
+            return false;
+        }
+        // Publish once, and again whenever something reset the flags (RefreshEnvironmentAssets); the
+        // generator's resources never change, so the views stay valid between publishes.
+        if (!m_atmosphereActive || !m_skyboxTextureUploaded || !m_iblSystem.IsUploaded()) {
+            D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+            srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+            srvDesc.TextureCube.MipLevels = AtmosphereSkyGenerator::kSkyMips;
+            m_device->CreateShaderResourceView(m_atmosphereGenerator.GetSkyCube(), &srvDesc, m_skyboxSrvCpu);
+            if (!m_iblSystem.AdoptExternalCubes(cmdList, m_atmosphereGenerator.GetIrradianceCube(),
+                                                m_atmosphereGenerator.GetPrefilterCube(),
+                                                AtmosphereSkyGenerator::kPrefilterMips)) {
+                DebugLog("Skybox::RecordAtmosphereSky: IBL views could not be published.\n");
+            }
+            m_skyboxTextureUploaded = true;
+            m_skyboxUploadAttempted = true;
+            m_skyboxTextureIsHdr = true;
+            m_atmosphereActive = true;
+        }
+        return true;
+    }
+
+    bool Skybox::SetStarCatalog(const std::vector<float>& packed)
+    {
+        WriteStarCatalogSrv(nullptr, 1);
+        m_starCatalogBuffer.Reset();
+        m_starCatalogElements = 0;
+        if (packed.empty()) {
+            return true;
+        }
+        if (!m_device || m_starCatalogSrv.ptr == 0 || packed.size() % 4 != 0) {
+            return false;
+        }
+        const UINT64 bytes = UINT64(packed.size()) * sizeof(float);
+        const CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_UPLOAD);
+        const CD3DX12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(bytes);
+        if (FAILED(m_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                     nullptr, m_starCatalogBuffer))) {
+            return false;
+        }
+        void* mapped = nullptr;
+        if (FAILED(m_starCatalogBuffer.Map(0, nullptr, &mapped)) || !mapped) {
+            m_starCatalogBuffer.Reset();
+            return false;
+        }
+        std::memcpy(mapped, packed.data(), size_t(bytes));
+        m_starCatalogBuffer.Unmap(0, nullptr);
+        m_starCatalogBuffer.Get()->SetName(L"skyStarCatalog");
+
+        WriteStarCatalogSrv(m_starCatalogBuffer.Get(), UINT(packed.size() / 4));
+        m_starCatalogElements = UINT(packed.size() / 4);
+        return true;
+    }
+
+    void Skybox::WriteStarCatalogSrv(ID3D12Resource* buffer, UINT elements)
+    {
+        ID3D12Device* nativeDevice = m_device ? m_device->GetDevice() : nullptr;
+        if (!nativeDevice || m_starCatalogSrvCpu.ptr == 0) {
+            return;
+        }
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = DXGI_FORMAT_UNKNOWN;
+        srv.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Buffer.NumElements = elements;
+        srv.Buffer.StructureByteStride = 16;
+        nativeDevice->CreateShaderResourceView(buffer, &srv, m_starCatalogSrvCpu);
+    }
+
+    AtmosphereSkyStats Skybox::GetAtmosphereSkyStats() const
+    {
+        AtmosphereSkyStats stats;
+        stats.active = m_atmosphereActive;
+        stats.recordedFrames = m_atmosphereGenerator.GetRecordedFrames();
+        stats.lutBuilds = m_atmosphereGenerator.GetLutBuilds();
+        stats.skyFaceSize = m_atmosphereGenerator.IsReady() ? AtmosphereSkyGenerator::kSkyFaceSize : 0u;
+        stats.prefilterFaceSize = m_atmosphereGenerator.IsReady() ? AtmosphereSkyGenerator::kPrefilterFaceSize : 0u;
+        stats.iblFacesPerFrame = m_atmosphereGenerator.GetIblFacesPerFrame();
+        stats.starCatalogActive = m_atmosphereSettings.starCatalog && m_starCatalogElements > 0;
+        stats.meanValid = m_atmosphereActive && m_atmosphereGenerator.GetSkyMeanLuminance(stats.meanLuminance);
+        return stats;
     }
 
     void Skybox::SetDirectionalLightMarkerAngularRadius(float radians)
@@ -775,6 +896,10 @@ namespace SasamiEngine::Render
 
         enc->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(srvHeap));
         enc->SetGraphicsDescriptorTable(0, { m_skyboxSrv.ptr });
+        // t17 must hold a valid descriptor whatever the branch (see Initialize): the catalogue or a null SRV.
+        if (m_starCatalogSrv.ptr != 0) {
+            enc->SetGraphicsDescriptorTable(16, { m_starCatalogSrv.ptr });
+        }
 
         float skyboxWorld[16] = {
             1,0,0,0,
@@ -800,14 +925,56 @@ namespace SasamiEngine::Render
                 directionalLight.color[2],
                 directionalLight.intensity
             };
+            // TD-4a: the debug light marker drew a glowing white ball over the moon at night (the directional light
+            // follows the moon then); the per-pixel moon replaces it.
+            const AtmosphereSkySettings& markerAtmosphere = m_atmosphereSettings;
+            const bool moonDrawn = m_atmosphereActive && markerAtmosphere.enabled && markerAtmosphere.moonPerPixel;
             const float directionalLightMarkerParams[4] = {
-                (m_directionalLightMarkerEnabled && directionalLight.intensity > 0.0f) ? 1.0f : 0.0f,
+                (m_directionalLightMarkerEnabled && !moonDrawn && directionalLight.intensity > 0.0f) ? 1.0f : 0.0f,
                 m_directionalLightMarkerAngularRadius,
                 m_directionalLightMarkerHaloAngularRadius,
                 m_directionalLightMarkerBrightness
             };
+            // The skybox shaders never read u_world (the VS only needs the MVP), so it carries the per-pixel
+            // star field of the GPU atmosphere (Skybox_Common.hlsli SkyStarParams): row 0 = axis.xyz, intensity;
+            // row 1 = rotation, enabled, twinkle sigma, time; row 2.x = twinkle period, 2.y catalogue. Zero = no stars.
+            // TD-4a moon disc (SkyMoonDisc): row 2.z = angular radius (0 = off), 2.w = radiance of albedo 1,
+            // row 3 = toMoon (azimuth, elevation), toSun (azimuth, elevation), so both fit beside the stars.
+            float starParams[16] = {};
+            const AtmosphereSkySettings& atmosphere = m_atmosphereSettings;
+            if (m_atmosphereActive && atmosphere.enabled && !atmosphere.starsInCube && atmosphere.starIntensity > 0.0f) {
+                const float* axis = atmosphere.starAxis;
+                const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+                if (length > 1e-6f) {
+                    starParams[0] = axis[0] / length;
+                    starParams[1] = axis[1] / length;
+                    starParams[2] = axis[2] / length;
+                    starParams[3] = atmosphere.starIntensity;
+                    starParams[4] = atmosphere.starRotation;
+                    starParams[5] = 1.0f;
+                    starParams[6] = atmosphere.starTwinkle;
+                    starParams[7] = atmosphere.starTime;
+                    starParams[8] = atmosphere.starTwinklePeriod;
+                    // TD-3e: catalogue stars from t17 (root table 16, bound below on every draw).
+                    if (atmosphere.starCatalog && m_starCatalogElements > 0) {
+                        starParams[9] = 1.0f;
+                    }
+                }
+            }
+            if (m_atmosphereActive && atmosphere.enabled && atmosphere.moonPerPixel && atmosphere.moonDiscRadius > 0.0f) {
+                const auto azimuthElevation = [](const float v[3], float& azimuth, float& elevation) {
+                    const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                    const float y = length > 1e-6f ? v[1] / length : 1.0f;
+                    elevation = std::asin((std::max)(-1.0f, (std::min)(1.0f, y)));
+                    azimuth = std::atan2(v[2], v[0]);
+                };
+                starParams[10] = atmosphere.moonDiscRadius;
+                starParams[11] = atmosphere.moonDiscRadiance;
+                azimuthElevation(atmosphere.toMoon, starParams[12], starParams[13]);
+                azimuthElevation(atmosphere.toSun, starParams[14], starParams[15]);
+            }
             const D3D12_GPU_VIRTUAL_ADDRESS cameraCbGpu = pushCameraCb(skyboxMVP,
-                                                                       skyboxWorld,
+                                                                       starParams,
                                                                        directionalLightDir,
                                                                        directionalLightColor,
                                                                        directionalLightMarkerParams);

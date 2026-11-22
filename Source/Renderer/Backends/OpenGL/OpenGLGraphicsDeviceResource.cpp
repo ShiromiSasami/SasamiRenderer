@@ -500,7 +500,12 @@ namespace SasamiEngine::Render
         }
 
         const uint64_t id = m_nextRhiPipelineHandle++;
-        m_rhiPipelines[id] = OpenGLRhiPipeline{ program };
+        OpenGLRhiPipeline pipeline{};
+        pipeline.program = program;
+        pipeline.graphics = true;
+        pipeline.cullMode = desc.raster.cullMode;
+        pipeline.frontCounterClockwise = desc.raster.frontCounterClockwise;
+        m_rhiPipelines[id] = pipeline;
         return RhiPipelineHandle{ id };
     }
 

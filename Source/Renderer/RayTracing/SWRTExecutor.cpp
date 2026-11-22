@@ -646,7 +646,8 @@ namespace SasamiEngine::Render
         // GI probe update (reuses the freshly-built BVH)
         {
             const auto bvhAddrs = m_gpuSoftwareRayTracer->GetBvhGpuAddresses();
-            if (bvhAddrs.valid && m_probeGrid->IsInitialized() && !m_probeGrid->IsBaked())
+            if (bvhAddrs.valid && m_probeGrid->IsInitialized() && !m_probeGrid->IsBaked()
+                && !m_probeGrid->IsExplicitBakeActive())
             {
                 const auto dirLight = m_lightSystem->GetDirectionalLightSettings();
                 float fwd[3];
@@ -846,7 +847,10 @@ namespace SasamiEngine::Render
             break;
         }
         aoDesc.sampleCount = std::max(4u, swrtAoSampleCount);
-        aoDesc.frameIndex = m_giFrameIndex;
+        // With the denoiser the rays must change every frame, or the accumulation averages the same
+        // samples and the noise stays a fixed screen-space pattern that swims when the camera moves.
+        // Without it the old index is kept (it only advances with the GI probe updates).
+        aoDesc.frameIndex = settings.swrtAoDenoise.enabled ? m_aoFrameIndex++ : m_giFrameIndex;
 
         m_gpuSoftwareRayTracer->UpdateScene(*m_rayTracingScene, *m_device, *cmdList);
         if (!m_gpuSoftwareRayTracer->GetBvhGpuAddresses().valid) {
@@ -884,6 +888,19 @@ namespace SasamiEngine::Render
                                                                               *cmdList,
                                                                               m_renderTargetPool->GetSWRTAmbientOcclusionTexture(),
                                                                               runtimeStats);
+        if (ok && aoDesc.gbufferNormalTex != nullptr) {
+            SwrtAoDenoiser::FrameInputs denoise{};
+            denoise.width = width;
+            denoise.height = height;
+            std::memcpy(denoise.invViewProjection, ctx.cameraInvPV, sizeof(ctx.cameraInvPV));
+            std::memcpy(denoise.cameraPosition, ctx.cameraPos, sizeof(ctx.cameraPos));
+            denoise.aoTexture = m_renderTargetPool->GetSWRTAmbientOcclusionTexture().Get();
+            denoise.gbufferNormal = aoDesc.gbufferNormalTex;
+            if (cacheInvalidated) m_aoDenoiser.ResetHistory();
+            if (!m_aoDenoiser.Denoise(*m_device, *cmdList, denoise, settings.swrtAoDenoise)) {
+                m_aoDenoiser.ResetHistory();
+            }
+        }
 
         const auto aoToSrv = CD3DX12_RESOURCE_BARRIER::Transition(
             m_renderTargetPool->GetSWRTAmbientOcclusionTexture().Get(),

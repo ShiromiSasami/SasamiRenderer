@@ -250,7 +250,7 @@ namespace SasamiEngine::App::Debug
 
     void RegisterFluidCommands(DebugCommandRegistry& registry, ApplicationCore& app)
     {
-        registry.Register("fluid.pbf", "selftest | run <particles 1..200000> <steps 1..2000> | mesh <particles 1..200000> <steps 0..2000> [aniso] [lambda=L nr=R taubin=K edge=E iso=F] [show [r g b] [at x,y,z]] | hide | meshtest - CPU Position Based Fluids reference (Macklin & Mueller 2013); mesh = dam break surfaced with the particle iso-surface (aniso = Yu & Turk 2013 anisotropic kernels, show = add it to the scene as an opaque static model, hide = remove it); meshtest = CPU checks of the surfacing",
+        registry.Register("fluid.pbf", "selftest | run <particles 1..200000> <steps 1..2000> | mesh <particles 1..200000> <steps 0..2000> [aniso] [lambda=L nr=R taubin=K edge=E iso=F] [show [r g b] [at x,y,z]] | hide | meshtest - CPU Position Based Fluids reference (Macklin & Mueller 2013); mesh = dam break surfaced with the particle iso-surface (aniso = Yu & Turk 2013 anisotropic kernels with edge=2 by default, edge=0 = the paper's constant lambda, show = add it to the scene as an opaque static model, hide = remove it); meshtest = CPU checks of the surfacing",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {
                     return PBF_USAGE;

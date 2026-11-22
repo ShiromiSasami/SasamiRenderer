@@ -25,8 +25,8 @@ cbuffer VolumetricCloudCB : register(b0)
                                      // row2: sunColor.rgb, cloudCover [0..1]
                                      // row3: cloudDensity, windSpeed, cloudBaseAlt(m), cloudTopAlt(m)
     float4 u_renderSize;             // x=width, y=height, z=1/width, w=1/height
-    float4 u_extra1;                 // reserved
-    float4 u_extra2;                 // reserved
+    float4 u_extra1;                 // 1/shapeTile(m), 1/detailTile(m), 1/weatherTile(m), erosion
+    float4 u_extra2;                 // x = density source (0 hash, 1 noise textures), yzw reserved
 };
 
 // ============================================================
@@ -34,7 +34,7 @@ cbuffer VolumetricCloudCB : register(b0)
 // ============================================================
 
 // Interleaved-gradient hash 窶・fast, low-pattern-repetition.
-#include "VolumetricCloud_Media.hlsli"
+#include "VolumetricCloud_NoiseTextures.hlsli"
 
 
 struct PSInput
@@ -61,6 +61,19 @@ PSOutput PSMain(PSInput input)
     float  windSpeed = u_worldData[3].y;
     float  baseAlt   = u_worldData[3].z;
     float  topAlt    = u_worldData[3].w;
+
+    CloudMediaParams media;
+    media.time           = sceneTime;
+    media.cover          = cloudCover;
+    media.density        = density;
+    media.windSpeed      = windSpeed;
+    media.baseAlt        = baseAlt;
+    media.topAlt         = topAlt;
+    media.invShapeTile   = u_extra1.x;
+    media.invDetailTile  = u_extra1.y;
+    media.invWeatherTile = u_extra1.z;
+    media.erosion        = u_extra1.w;
+    media.textureMode    = u_extra2.x > 0.5f;
 
     // Reconstruct world-space ray direction from screen UV.
     float2 ndcXY = float2(input.uv.x * 2.0f - 1.0f, 1.0f - input.uv.y * 2.0f);
@@ -107,13 +120,20 @@ PSOutput PSMain(PSInput input)
     float3 scatterAccum = float3(0,0,0);
     float  transmit     = 1.0f;
 
+    // Texture mode starts each pixel's march at an interleaved-gradient offset (Jimenez 2014)
+    // to break the step banding; hash mode keeps the old fixed half-step offset.
+    float jitter = 0.5f;
+    if (media.textureMode)
+    {
+        jitter = frac(52.9829189f * frac(dot(input.position.xy, float2(0.06711056f, 0.00583715f))));
+    }
+
     for (int s = 0; s < kSteps; ++s)
     {
-        float  t   = tRange.x + (float(s) + 0.5f) * stepSize;
+        float  t   = tRange.x + (float(s) + jitter) * stepSize;
         float3 pos = camPos + rayDir * t;
 
-        float  d   = SampleDensity(pos, sceneTime, cloudCover, density,
-                                    windSpeed, baseAlt, topAlt);
+        float  d   = SampleCloudDensity(pos, media, true);
         if (d <= 0.0f) continue;
 
         // Extinction coefficient (density ﾃ・absorption coefficient).
@@ -122,8 +142,7 @@ PSOutput PSMain(PSInput input)
         float  sampleTau = 1.0f - sampleT;
 
         // Sun lighting: shadow march + HG phase + powder effect.
-        float  sunT   = SunTransmittance(pos, sunDir, sceneTime, cloudCover,
-                                          density, windSpeed, baseAlt, topAlt);
+        float  sunT   = CloudSunTransmittance(pos, sunDir, media);
         // Powder darkening approximates multiple-scattering self-occlusion at
         // high density (dark edges, bright interior).
         float  powder = 1.0f - exp(-sigma * stepSize * 2.0f);

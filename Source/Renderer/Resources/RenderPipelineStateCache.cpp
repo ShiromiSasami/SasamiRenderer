@@ -31,6 +31,25 @@ namespace SasamiEngine::Render
 
     }
 
+    void RenderPipelineStateCache::CreateCullVariants(GraphicsDevice& device, const char* label,
+                                                      const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
+                                                      PipelineState (&variants)[2])
+    {
+        static constexpr D3D12_CULL_MODE kModes[2] = { D3D12_CULL_MODE_BACK, D3D12_CULL_MODE_FRONT };
+        for (int i = 0; i < 2; ++i) {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC variantDesc = desc;
+            variantDesc.RasterizerState.CullMode = kModes[i];
+            const HRESULT hr = device.CreateGraphicsPipelineState(variantDesc, variants[i]);
+            if (FAILED(hr)) {
+                // Optional A/B variant: the getter falls back to the cull-none base.
+                std::string context = "RenderPipelineStateCache::CreateCullVariants(";
+                context += label;
+                context += i == 0 ? ", back)" : ", front)";
+                LogFail(context.c_str(), hr);
+            }
+        }
+    }
+
     bool RenderPipelineStateCache::Initialize(GraphicsDevice& device)
     {
         ScopedPerfTimer perfTimer("RenderPipelineStateCache::Initialize");
@@ -553,6 +572,33 @@ namespace SasamiEngine::Render
             psoGBuffer.RTVFormats[rtIndex] = DXGI_FORMAT_UNKNOWN;
         }
         if (!createPipelineState("OpaqueGBuffer", psoGBuffer, m_gbufferPipelineState)) { return false; }
+        CreateCullVariants(device, "OpaqueGBuffer", psoGBuffer, m_gbufferCullVariants);
+
+        // `render.prepass 1`: a depth-only pass with the SAME vertex shader (PS null, no colour
+        // writes), then the GBuffer with DepthFunc EQUAL and no depth writes, so each pixel runs the
+        // GBuffer PS once. The identical VS bytecode keeps both passes' depth bit-equal (UE's
+        // "DepthPass + EarlyZPassOnlyMaterialMasking off" setup; Wihlidal 2016 / AMD GPUOpen notes).
+        // Optional: creation failures leave the handles null and the prepass off.
+        {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoPrepass = psoGBuffer;
+            psoPrepass.PS = { nullptr, 0 };
+            for (UINT rtIndex = 0; rtIndex < 8; ++rtIndex) {
+                psoPrepass.BlendState.RenderTarget[rtIndex].RenderTargetWriteMask = 0;
+            }
+            if (SUCCEEDED(device.CreateGraphicsPipelineState(psoPrepass, m_gbufferPrepassPipelineState))) {
+                CreateCullVariants(device, "OpaqueGBufferPrepass", psoPrepass, m_gbufferPrepassCullVariants);
+            } else {
+                LogFail("RenderPipelineStateCache::Initialize: CreateGraphicsPipelineState(OpaqueGBufferPrepass)", E_FAIL);
+            }
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoEqual = psoGBuffer;
+            psoEqual.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
+            psoEqual.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+            if (SUCCEEDED(device.CreateGraphicsPipelineState(psoEqual, m_gbufferEqualPipelineState))) {
+                CreateCullVariants(device, "OpaqueGBufferEqual", psoEqual, m_gbufferEqualCullVariants);
+            } else {
+                LogFail("RenderPipelineStateCache::Initialize: CreateGraphicsPipelineState(OpaqueGBufferEqual)", E_FAIL);
+            }
+        }
 
         // Toon outline pass (inverted-hull technique): the same vertex layout and root
         // signature as OpaqueGBuffer, but only front faces are culled so the back faces --
@@ -560,6 +606,15 @@ namespace SasamiEngine::Render
         // around the model. Renders straight into SceneColor with the shared GBuffer depth
         // test/state so the rim is properly occluded by nearer geometry.
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoToonOutline = psoDesc;
+        // Stream 1 = smoothed outline normals (MeshBuffer::BindOutlineStream).
+        static const D3D12_INPUT_ELEMENT_DESC toonOutlineInputElementDescs[] = {
+            { "POSITION",      0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,  D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL",        0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "COLOR",         0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD",      0, DXGI_FORMAT_R32G32_FLOAT,       0, 40, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "OUTLINENORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT,    1, 0,  D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        psoToonOutline.InputLayout = { toonOutlineInputElementDescs, _countof(toonOutlineInputElementDescs) };
         psoToonOutline.VS = { toonOutlineVS->GetBufferPointer(), toonOutlineVS->GetBufferSize() };
         psoToonOutline.PS = { toonOutlinePS->GetBufferPointer(), toonOutlinePS->GetBufferSize() };
         auto toonOutlineRast = rast;
@@ -621,7 +676,7 @@ namespace SasamiEngine::Render
             }
             deferredRanges[6].NumDescriptors = 2; // t6-t7 point/spot light buffers
 
-            D3D12_ROOT_PARAMETER deferredParams[19] = {};
+            D3D12_ROOT_PARAMETER deferredParams[25] = {};
             for (UINT i = 0; i < 14; ++i) {
                 deferredParams[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
                 deferredParams[i].DescriptorTable.NumDescriptorRanges = 1;
@@ -669,6 +724,51 @@ namespace SasamiEngine::Render
             deferredParams[18].DescriptorTable.NumDescriptorRanges = 1;
             deferredParams[18].DescriptorTable.pDescriptorRanges = &descRangeIblSpecularDeferred;
             deferredParams[18].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+            // [19] b3 - WaterCausticsCB (stage 4e-2), always bound (zeros = off).
+            // [20] t19 - ocean ripple slopes, [21] t20 - ocean surface heights; inline root SRVs, read only
+            // while WaterCausticsCB says they are bound (WaterCaustics.hlsli).
+            deferredParams[19].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            deferredParams[19].Descriptor.ShaderRegister = 3;
+            deferredParams[19].Descriptor.RegisterSpace = 0;
+            deferredParams[19].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            for (UINT i = 0; i < 2; ++i) {
+                deferredParams[20 + i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+                deferredParams[20 + i].Descriptor.ShaderRegister = 19 + i;
+                deferredParams[20 + i].Descriptor.RegisterSpace = 0;
+                deferredParams[20 + i].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            }
+
+            // [22] t21 - denoised directional contact shadow mask (ContactShadowRenderPass), read only
+            // while LightCB u_lightCounts.z says so; some Texture2D SRV is always bound.
+            D3D12_DESCRIPTOR_RANGE descRangeContactShadowDeferred{
+                .RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+                .NumDescriptors = 1,
+                .BaseShaderRegister = 21,
+                .RegisterSpace = 0,
+                .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
+            };
+            deferredParams[22].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            deferredParams[22].DescriptorTable.NumDescriptorRanges = 1;
+            deferredParams[22].DescriptorTable.pDescriptorRanges = &descRangeContactShadowDeferred;
+            deferredParams[22].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            // [23] t22 - RP-1 reflection probe prefilter cube (TextureCube, a null cube until captured), [24] b4
+            // - ReflectionProbeCB (PBR_ReflectionProbe.hlsli), always bound (boxMin.w = 0 means off).
+            D3D12_DESCRIPTOR_RANGE descRangeReflectionProbeDeferred{
+                .RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+                .NumDescriptors = 1,
+                .BaseShaderRegister = 22,
+                .RegisterSpace = 0,
+                .OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
+            };
+            deferredParams[23].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            deferredParams[23].DescriptorTable.NumDescriptorRanges = 1;
+            deferredParams[23].DescriptorTable.pDescriptorRanges = &descRangeReflectionProbeDeferred;
+            deferredParams[23].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            deferredParams[24].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            deferredParams[24].Descriptor.ShaderRegister = 4;
+            deferredParams[24].Descriptor.RegisterSpace = 0;
+            deferredParams[24].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
             D3D12_ROOT_SIGNATURE_DESC deferredRootDesc = {};
             deferredRootDesc.NumParameters = _countof(deferredParams);
@@ -972,6 +1072,7 @@ namespace SasamiEngine::Render
         psoShadow.DSVFormat = DXGI_FORMAT_D32_FLOAT;
 
         if (!createPipelineState("Shadow", psoShadow, m_shadowPipelineState)) { return false; }
+        CreateCullVariants(device, "Shadow", psoShadow, m_shadowCullVariants);
 
         // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
         // それ以外は psoShadow と同一(DSVFormat の不一致は GPU-Based Validation の
@@ -980,6 +1081,7 @@ namespace SasamiEngine::Render
         psoShadowD16.DSVFormat = DXGI_FORMAT_D16_UNORM;
         psoShadowD16.RasterizerState = pointSpotShadowRast;
         if (!createPipelineState("ShadowD16", psoShadowD16, m_shadowD16PipelineState)) { return false; }
+        CreateCullVariants(device, "ShadowD16", psoShadowD16, m_shadowD16CullVariants);
 
         // VSM shadow pipeline: same VS, writes (depth, depth²) to R32G32_FLOAT RTV
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoShadowVsm = psoShadow;
@@ -1188,6 +1290,8 @@ namespace SasamiEngine::Render
 
         // SSAO + SSAO Blur ↁEInitializeSsaoPipelines
         if (!InitializeSsaoPipelines(device, vertexProfile, pixelProfile)) { return false; }
+        if (!InitializeContactShadowPipelines(device, vertexProfile, pixelProfile)) { return false; }
+        if (!InitializeVolumetricFogPipeline(device, vertexProfile, pixelProfile)) { return false; }
         if (!InitializeScreenSpaceReflectionPipeline(device, computeProfile)) { return false; }
         // Mesh shader pipeline  Eoptional, requires D3D12 Mesh Shader Tier 1
         InitializeMeshShaderPipeline(device, shaderModel);

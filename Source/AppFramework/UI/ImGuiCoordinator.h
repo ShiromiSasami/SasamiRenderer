@@ -63,6 +63,11 @@ namespace SasamiEngine::App
         // that, because its drawing lived inside the "PBR Controls" callback. Overlays belong
         // here instead, so their own visibility flag is the only thing that controls them.
         void RegisterOverlay(std::function<void()> drawFn);
+        // Called every frame right after the dock space is submitted (so its central node is known)
+        // and before any window or overlay: what it adds to the background draw list lies under them.
+        void SetBackgroundDraw(std::function<void(ImGuiID dockSpaceId)> drawFn) { m_backgroundDraw = std::move(drawFn); }
+        // ImGui texture id of a renderer texture (see IUIRenderBackend::GetExternalTextureId); 0 = unsupported.
+        ImTextureID GetExternalTextureId(void* nativeResource, uint32_t format, unsigned generation, unsigned key = 0);
 
         // Feed a Win32 message to ImGui. Returns true if ImGui handled it.
         bool HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -80,6 +85,7 @@ namespace SasamiEngine::App
         UI::UIFrameOverlay m_frameOverlay;
         UI::UIPanelRegistry m_panels;
         std::vector<std::function<void()>> m_overlays;
+        std::function<void(ImGuiID)> m_backgroundDraw;
         bool m_initialized = false;
         bool m_drawVisible = true;
         bool m_dockSpaceEnabled = true;

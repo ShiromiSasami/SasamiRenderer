@@ -56,7 +56,7 @@ namespace SasamiEngine::Render
             float    probeOrigin[3];
             float    pad0;
             float    probeSpacing[3];
-            float    pad1;
+            uint32_t twoSidedHits;         // 0 = reject back faces, 1 = shade them with the flipped normal, 2 = classify rays (debug)
             uint32_t probeCountX;
             uint32_t probeCountY;
             uint32_t probeCountZ;
@@ -79,7 +79,7 @@ namespace SasamiEngine::Render
             uint32_t pointLightCount;
             uint32_t spotLightCount;
             uint32_t punctualLightFalloff; // RendererEnums::PunctualLightFalloff
-            uint32_t pad3;
+            float    bounceGain;           // Multi-bounce weight read from the probe buffer itself
         };
         static_assert(sizeof(GIUpdateCBData) == 256u); // alignas(256) pads to 256; raw data is 128 bytes
 
@@ -104,6 +104,13 @@ namespace SasamiEngine::Render
             const std::vector<RenderPointLight>* pointLights = nullptr;
             const std::vector<RenderSpotLight>*  spotLights  = nullptr;
             uint32_t punctualLightFalloff = 2u; // RendererEnums::PunctualLightFalloff
+            // Weight of the multi-bounce term (DDGI sec. 4): probe-ray hits also reflect the
+            // irradiance the grid already holds there. 0 = direct light + emissive only.
+            float bounceGain = 0.0f;
+            // Shade back-face hits with the flipped normal instead of rejecting them (DDGI
+            // rejects them because they mean the probe sits inside geometry).
+            // 2 = debug: store each probe's miss / front / back-face ray shares instead of radiance.
+            uint32_t backfaceMode = 0u;
         };
 
         IrradianceProbeGrid();
@@ -168,6 +175,12 @@ namespace SasamiEngine::Render
         // Unlike IsBaked(), stays true across ResetBakeState() (continuous-mode passes,
         // manual rebakes) until the buffer is actually reallocated/cleared.
         bool HasEverBaked()   const { return m_everBaked; }
+        // Set while the Renderer's explicit bake (StepGIBake) owns the probe dispatches. The
+        // SWRT executor's implicit bake then stays out: both advanced the same round-robin index,
+        // so with SWRT reflections/RTAO on in Raster mode every other 512-probe batch was written
+        // by the SWRT call with its own settings (seen 2026-11-03 with a classify bake).
+        void SetExplicitBakeActive(bool active) { m_explicitBakeActive = active; }
+        bool IsExplicitBakeActive() const { return m_explicitBakeActive; }
         const std::string& GetLastPipelineError() const { return m_lastPipelineError; }
         uint32_t GetBakedProbeCount() const;
         static constexpr uint32_t GetProbesPerBakeStep() { return kProbesPerFrame; }
@@ -252,6 +265,9 @@ namespace SasamiEngine::Render
 
         // Round-robin update state
         uint32_t m_nextProbeIdx = 0u;
+        // Update-CB ring (see Initialize): more slots than frames in flight times dispatches per frame.
+        static constexpr uint32_t kUpdateCbRing = 8u;
+        uint32_t m_updateCbSlot = 0u;
         // Rays per bake frame = kProbesPerFrame * kRaysPerProbe (64, in GI_ProbeUpdate_CS.hlsl).
         // 32 meant 2,048 rays/frame, which took minutes to bake a scene-sized grid for no good
         // reason -- that is nothing for the GPU. 512 gives 32,768 rays/frame and turns a ~2.6
@@ -261,6 +277,7 @@ namespace SasamiEngine::Render
 
         bool     m_initialized           = false;
         uint32_t m_totalProbesDispatched = 0u;
+        bool     m_explicitBakeActive    = false;
         // Sticky across ResetBakeState(): once a full pass over the grid has ever
         // completed, lighting keeps consuming probe data through subsequent passes
         // (continuous mode) instead of blacking out while a new pass converges.

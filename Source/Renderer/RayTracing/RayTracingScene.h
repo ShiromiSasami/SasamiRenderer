@@ -24,6 +24,9 @@ namespace SasamiEngine::Render
         std::shared_ptr<const CpuTextureRgba8> albedoTexture;
         std::shared_ptr<const CpuTextureRgba8> occlusionTexture;
         SurfaceMaterial material;
+        // occlusionTexture holds the glTF metallic-roughness image (G roughness, B metallic),
+        // possibly packed with occlusion in R (MeshComponent).
+        bool usesMetallicRoughnessTexture = false;
         int32_t albedoDescriptorIndex = -1;
         int32_t occlusionDescriptorIndex = -1;
     };

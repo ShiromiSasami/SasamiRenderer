@@ -61,6 +61,9 @@
     <Filter Include="Shader Files\Raster\Lighting\PBR">
       <UniqueIdentifier>{7a03e0a8-b451-403e-b0a1-8db53e27a13f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Shader Files\Raster\Lighting\ContactShadow">
+      <UniqueIdentifier>{5d2f7c1a-8e3b-4a6f-9c0d-3b1e7a4f2c68}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Shader Files\Raster\Lighting\Deferred">
       <UniqueIdentifier>{2bc0b9ea-f88f-4b21-bf6a-71704ac35a33}</UniqueIdentifier>
     </Filter>
@@ -169,6 +172,18 @@
     <Filter Include="Header Files\Runtime">
       <UniqueIdentifier>{12b99c01-a6cd-48bb-a2e9-cb49bbc9b17b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\VirtualShadow">
+      <UniqueIdentifier>{105f48b9-cf89-4418-883f-b12d36db029b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\Clouds">
+      <UniqueIdentifier>{d9ec9fb5-9226-46a9-bdbd-5073a83ce85a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\Clouds">
+      <UniqueIdentifier>{be3a1a61-6427-44a1-a483-43d585ee7da6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\VirtualShadow">
+      <UniqueIdentifier>{6a4f7318-ff55-45c4-885f-b0ef1f3272d8}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Header Files\Backends\DirectX11">
       <UniqueIdentifier>{26dedf62-b7ec-4ee2-a937-65dd6911bfda}</UniqueIdentifier>
     </Filter>
@@ -212,6 +227,11 @@
     <None Include="Shaders\Native\Dx11\NativeDepthNormalSkinned_VS.hlsl" />
     <None Include="Shaders\Native\Dx11\NativeDepthNormal_PS.hlsl" />
     <None Include="Shaders\Native\Dx11\NativeAoDebug_PS.hlsl" />
+    <None Include="Shaders\Native\ContactShadow\NativeContactShadowCB.hlsli" />
+    <None Include="Shaders\Native\ContactShadow\NativeContactShadowMask_PS.hlsl" />
+    <None Include="Shaders\Native\ContactShadow\NativeContactShadowBlur_PS.hlsl" />
+    <None Include="Shaders\Raster\Lighting\ContactShadow\ContactShadowMaskBody.hlsli" />
+    <None Include="Shaders\Raster\Lighting\ContactShadow\ContactShadowBlurBody.hlsli" />
     <None Include="Shaders\Shared\Common\LightCB.hlsli">
       <Filter>Shader Files\Shared\Common</Filter>
     </None>
@@ -239,6 +259,45 @@
     <ClInclude Include="Source\Renderer\Backends\DirectX11\Dx11SsaoGenerator.h">
       <Filter>Header Files\Backends\DirectX11</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Backends\DirectX11\Dx11ContactShadowGenerator.h">
+      <Filter>Header Files\Backends\DirectX11</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowMapLayout.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowClipmap.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowPageTable.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowPageMarker.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowSelfTest.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowLevelMath.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowSyntheticView.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\GpuVirtualShadowPageBuilder.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualShadow\GpuVirtualShadowSelfTest.h">
+      <Filter>Header Files\VirtualShadow</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\TileableNoise.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\CloudNoiseBaker.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\CloudNoiseTextures.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\NativeBackendFrame.h">
       <Filter>Header Files\Runtime</Filter>
     </ClInclude>
@@ -261,6 +320,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Config\RenderFeatureSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Config\SsaoStabilitySettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Frame\RenderFrameOrchestrator.h">
@@ -294,6 +356,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\Renderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Runtime\RendererPasses.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Runtime\ViewOutputTarget.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\FrameRenderContext.h">
@@ -363,6 +431,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Scene\ShadowMapManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Scene\AtmosphereSkyGenerator.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Scene\BrightStarCatalog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Scene\AtmosphereSkySettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Scene\SkyCubemapGenerator.h">
@@ -485,6 +562,27 @@
     <ClInclude Include="Source\Renderer\Passes\Lighting\SSAORenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Lighting\SSAOTemporalRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Lighting\ContactShadowRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Lighting\SwrtAmbientOcclusionRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Lighting\VolumetricFogRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\RayTracing\SwrtAoDenoiser.h">
+      <Filter>Source Files\RayTrace</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Config\SwrtAoDenoiseSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Fog\FroxelFogVolume.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
@@ -495,6 +593,24 @@
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Fluid\FluidSurfaceRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\OceanSurfaceRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\OceanSurfaceHeightField.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\FoamSpriteRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\FoamThicknessRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\UnderwaterBackdropCopyRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\UnderwaterRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Particles\ParticleRenderPass.h">
@@ -510,6 +626,27 @@
       <Filter>Source Files\RayTrace</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\GI\IrradianceProbeGrid.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeConstantRing.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeSet.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeCapture.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeCubeFilter.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeSelfTest.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeMath.h">
+      <Filter>Source Files\GI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeSettings.h">
       <Filter>Source Files\GI</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\FluidHeightfieldSim.h">
@@ -667,6 +804,9 @@
     <ClCompile Include="Source\Renderer\Runtime\Renderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Runtime\RendererPassToggles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Scene\SceneSynchronizer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -715,6 +855,39 @@
     <ClCompile Include="Source\Renderer\Backends\DirectX11\Dx11SsaoGenerator.cpp">
       <Filter>Source Files\Backends\DirectX11</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Backends\DirectX11\Dx11ContactShadowGenerator.cpp">
+      <Filter>Source Files\Backends\DirectX11</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowClipmap.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowPageTable.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowPageMarker.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowSelfTest.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowSyntheticView.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\GpuVirtualShadowPageBuilder.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualShadow\GpuVirtualShadowSelfTest.cpp">
+      <Filter>Source Files\VirtualShadow</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\TileableNoise.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\CloudNoiseBaker.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\CloudNoiseTextures.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Backends\DirectX11\Dx11GraphicsDeviceResource.cpp">
       <Filter>Source Files\Backends\DirectX11</Filter>
     </ClCompile>
@@ -746,6 +919,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Scene\ShadowMapManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Scene\AtmosphereSkyGenerator.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Scene\BrightStarCatalog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Scene\SkyCubemapGenerator.cpp">
@@ -823,6 +1002,24 @@
     <ClCompile Include="Source\Renderer\Passes\Lighting\SSAORenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Lighting\SSAOTemporalRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Lighting\ContactShadowRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Lighting\SwrtAmbientOcclusionRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Lighting\VolumetricFogRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\RayTracing\SwrtAoDenoiser.cpp">
+      <Filter>Source Files\RayTrace</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Fog\FroxelFogVolume.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
@@ -841,10 +1038,46 @@
     <ClCompile Include="Source\Renderer\Passes\Fluid\FluidSurfaceRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\OceanSurfaceRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\OceanSurfaceHeightField.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\FoamSpriteRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\FoamThicknessRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\UnderwaterBackdropCopyRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\UnderwaterRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Particles\ParticleRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\GI\IrradianceProbeGrid.cpp">
+      <Filter>Source Files\GI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeConstantRing.cpp">
+      <Filter>Source Files\GI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeSet.cpp">
+      <Filter>Source Files\GI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeCapture.cpp">
+      <Filter>Source Files\GI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeCubeFilter.cpp">
+      <Filter>Source Files\GI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeSelfTest.cpp">
+      <Filter>Source Files\GI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeMath.cpp">
       <Filter>Source Files\GI</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Fluid\FluidHeightfieldSim.cpp">
@@ -988,6 +1221,9 @@
     <ClCompile Include="Source\Renderer\Runtime\RendererCameraBudget.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Runtime\RendererReflectionProbe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Runtime\RendererFrameTargets.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1025,6 +1261,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheSsao.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheContactShadow.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheVolumetricFog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheMeshShader.cpp">
@@ -1087,6 +1329,15 @@
       <Filter>Shader Files\Effects\AmbientOcclusion\SSAO</Filter>
     </CustomBuild>
     <CustomBuild Include="Shaders\Effects\AmbientOcclusion\SSAO\SSAO_Blur_PS.hlsl">
+      <Filter>Shader Files\Effects\AmbientOcclusion\SSAO</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Raster\Lighting\ContactShadow\ContactShadowMask_PS.hlsl">
+      <Filter>Shader Files\Raster\Lighting\ContactShadow</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Raster\Lighting\ContactShadow\ContactShadowBlur_PS.hlsl">
+      <Filter>Shader Files\Raster\Lighting\ContactShadow</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\AmbientOcclusion\SSAO\SSAO_Temporal_PS.hlsl">
       <Filter>Shader Files\Effects\AmbientOcclusion\SSAO</Filter>
     </CustomBuild>
     <CustomBuild Include="Shaders\Effects\Reflections\SSR\ScreenSpaceReflection_CS.hlsl">
@@ -1152,7 +1403,19 @@
     <None Include="Shaders\Compute\Voxel\WindParticleStep_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="Shaders\Compute\Voxel\WindGustNoise.hlsli">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="Shaders\Compute\Voxel\WindFieldSampling.hlsli">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="Shaders\Compute\ParticleCharacter\MolecularBodyStep_CS.hlsl">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="Shaders\Compute\ParticleCharacter\MolecularBodyExpand_CS.hlsl">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="Shaders\Compute\ParticleCharacter\MolecularBodyChunk_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="Shaders\Compute\Voxel\SurfaceVoxelize_CS.hlsl">
@@ -1165,6 +1428,9 @@
       <Filter>Shader Files</Filter>
     </None>
     <None Include="Shaders\Compute\Culling\HzbDownsample_CS.hlsl">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="Shaders\Compute\Shadow\VirtualShadowPages_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="Shaders\Raster\Geometry\Crowd\CrowdVat_VS.hlsl">
@@ -1183,6 +1449,36 @@
       <Filter>Shader Files\Fluid</Filter>
     </None>
     <None Include="Shaders\Fluid\FluidSurface_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\OceanSurface_VS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\OceanSurface_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\Underwater_VS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\Underwater_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\OceanRippleSampling.hlsli">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Raster\Lighting\PBR\PBR_ContactShadow.hlsli">
+      <Filter>Shader Files\Raster\Lighting\PBR</Filter>
+    </None>
+    <None Include="Shaders\Raster\Lighting\Deferred\WaterCaustics.hlsli">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Raster\Lighting\PBR\PBR_ReflectionProbe.hlsli">
+      <Filter>Shader Files\Raster\Lighting\PBR</Filter>
+    </None>
+    <None Include="Shaders\Fluid\FoamSprite_VS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\FoamSprite_PS.hlsl">
       <Filter>Shader Files\Fluid</Filter>
     </None>
     <None Include="Shaders\Particles\ParticleUpdate_CS.hlsl">
@@ -1274,6 +1570,9 @@
     <ClCompile Include="Source\Renderer\Fluid\ParticleSplatGrid.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Fluid\GpuParticleVolumeSplatter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Fluid\MarchingTetrahedra.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1301,6 +1600,9 @@
     <ClCompile Include="Source\Foundation\Math\SymmetricEigen3.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Foundation\Math\ViewProjectionSelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Fluid\PbfIsoSurfaceSelfTest.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1308,6 +1610,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Toon\FaceShadowSelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Toon\OutlineNormalBuilder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Culling\GpuHzbBuilder.cpp">
@@ -1326,6 +1631,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\GpuWindParticleStepper.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Voxel\GpuWindFieldBuffers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\GpuWindParticleStream.cpp">
@@ -1403,6 +1711,12 @@
     <ClCompile Include="Source\Renderer\Voxel\AsyncWindowProjection.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\ParticleCharacter\SampleElimination.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\ParticleCharacter\ShapeMatchingClusters.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\ParticleCharacter\SurfaceSampleSet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1413,6 +1727,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\ParticleCharacter\GpuMolecularBodyStepper.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\ParticleCharacter\GpuMolecularBodyStream.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\StreamedVoxelWindow.cpp">
@@ -1574,6 +1891,9 @@
     <ClCompile Include="Source\Renderer\Fluid\SmokeVolumeSim.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Fluid\FluidBackdropCopyRenderPass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1583,10 +1903,16 @@
     <ClCompile Include="Source\Renderer\Passes\Fluid\ParticleVolumeRenderPass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\ParticleVolumeTemporal.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Geometry\WireframeOverlayRenderPass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Geometry\ToonOutlineRenderPass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Geometry\ToonEdgeRenderPass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\PostProcess\FxaaRenderPass.cpp">
@@ -1613,6 +1939,9 @@
     <ClCompile Include="Source\Renderer\Runtime\RendererScreenshot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Runtime\ViewOutputTarget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Scene\IblSystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1633,6 +1962,9 @@
     <ClInclude Include="Source\Renderer\Fluid\ParticleSplatGrid.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Fluid\GpuParticleVolumeSplatter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\AnisotropicKernels.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1640,6 +1972,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Foundation\Math\SymmetricEigen3.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Foundation\Math\ViewProjection.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Foundation\Math\ViewProjectionSelfTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\IsoSurfaceMesh.h">
@@ -1669,6 +2007,9 @@
     <ClInclude Include="Source\Renderer\Toon\FaceShadowSelfTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Toon\OutlineNormalBuilder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Culling\GpuHzbBuilder.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1685,6 +2026,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\GpuWindParticleStepper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Voxel\GpuWindFieldBuffers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\GpuWindParticleStream.h">
@@ -1765,6 +2109,12 @@
     <ClInclude Include="Source\Renderer\Voxel\AsyncWindowProjection.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\ParticleCharacter\SampleElimination.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\ParticleCharacter\ShapeMatchingClusters.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\ParticleCharacter\SurfaceSampleSet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1775,6 +2125,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\ParticleCharacter\GpuMolecularBodyStepper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\ParticleCharacter\GpuMolecularBodyStream.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\StreamedVoxelWindow.h">
@@ -1945,6 +2298,9 @@
     <ClInclude Include="Source\Renderer\Fluid\SmokeVolumeSim.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Fluid\FluidBackdropCopyRenderPass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1954,10 +2310,16 @@
     <ClInclude Include="Source\Renderer\Passes\Fluid\ParticleVolumeRenderPass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\ParticleVolumeTemporal.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Geometry\WireframeOverlayRenderPass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Geometry\ToonOutlineRenderPass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Geometry\ToonEdgeRenderPass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\PostProcess\FxaaRenderPass.h">

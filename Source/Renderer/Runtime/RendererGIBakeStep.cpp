@@ -139,6 +139,8 @@ namespace SasamiEngine::Render
                         giDesc.punctualLightFalloff = static_cast<uint32_t>(m_settings.punctualLightFalloff);
                         giDesc.frameIndex         = m_giBakeFrameIndex++;
                         giDesc.blendWithHistory   = m_giContinuousMode && m_probeGrid.HasEverBaked();
+                        giDesc.bounceGain         = m_giBounceGain;
+                        giDesc.backfaceMode       = m_giBackfaceMode;
 
                         const uint32_t beforeProbes = m_probeGrid.GetBakedProbeCount();
                         if (!m_probeGrid.UpdateProbes(giDesc, bvhAddrs, *m_device, *cmdList)) {
@@ -155,6 +157,14 @@ namespace SasamiEngine::Render
                                 SetGIBakePhase("Render tail: continuous refresh");
                                 RefreshGIBakeStatus(GIBakeState::Continuous);
                                 AddGIBakeLog("Continuous", "Full pass complete (%u probes); restarting for continuous refresh.", total);
+                            } else if (m_giBounceGain > 0.0f && ++m_giBakePass < m_giBouncePasses) {
+                                // Multi-bounce: the next full pass reads this one's probes at
+                                // every ray hit, adding one more bounce. Overwrites (no EMA).
+                                m_probeGrid.ResetBakeState();
+                                SetGIBakePhase("Render tail: next bounce pass");
+                                RefreshGIBakeStatus(GIBakeState::Baking);
+                                AddGIBakeLog("Bounce", "Pass %u/%u complete; next pass adds a bounce.",
+                                             m_giBakePass, m_giBouncePasses);
                             } else {
                                 m_giBakeRequested = false;
                                 SetGIBakePhase("Render tail: completed");
@@ -210,5 +220,8 @@ namespace SasamiEngine::Render
                 }
             }
         }
+        // Hand the probe dispatches back to the SWRT executor's implicit bake once this one
+        // finished or was canceled.
+        m_probeGrid.SetExplicitBakeActive(m_giBakeRequested);
     }
 }

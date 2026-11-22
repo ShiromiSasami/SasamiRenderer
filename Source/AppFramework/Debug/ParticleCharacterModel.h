@@ -2,6 +2,7 @@
 
 #include "AppFramework/Loader/ModelLoader.h"
 #include "Renderer/Crowd/VatAnimation.h"
+#include "Renderer/ParticleCharacter/SampleElimination.h"
 #include "Renderer/ParticleCharacter/SurfaceSampleSet.h"
 
 #include <cstdint>
@@ -23,10 +24,16 @@ namespace SasamiEngine::App::Debug
         double sampleMs = 0.0;
         double bakeMs = 0.0;
         float clipDuration = 0.0f;
+        uint32_t evenFactor = 0;   // 0 = plain random samples; else count * evenFactor candidates were eliminated
+        Render::ParticleCharacter::SampleEliminationStats elimination;
+        float nnMean = 0.0f;       // bind-pose nearest-neighbour distance of the samples (model units)
+        float nnMin = 0.0f;
     };
 
+    // evenFactor > 1: draw count * evenFactor random candidates and thin them to `count` with weighted
+    // sample elimination (stage 4, Yuksel 2015), which spaces the particles evenly. 0 or 1 = random only.
     bool LoadParticleCharacterModel(const std::string& model, uint32_t count, uint32_t seed, uint32_t clip,
-                                    ParticleCharacterModel& out, std::string& error);
+                                    ParticleCharacterModel& out, std::string& error, uint32_t evenFactor = 0);
 
     // Packed stride-3 position / normal of every concatenated vertex at playback time t of the baked clip
     // (SampleVatVertex wraps t over the clip).

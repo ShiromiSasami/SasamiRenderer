@@ -267,6 +267,7 @@ namespace SasamiEngine::Render
         // depth. Left unset deliberately so it keeps tracking the default.
         pipelineDesc.depthStencil.stencilEnabled = false;
         pipelineDesc.blend.alphaBlendEnabled = true;
+        pipelineDesc.blend.premultipliedAlpha = true;   // SmokeVolume_PS outputs premultiplied colour
         pipelineDesc.colorFormats = &colorFormat;
         pipelineDesc.colorFormatCount = 1;
         pipelineDesc.depthStencilFormat = RhiFormat::Unknown;

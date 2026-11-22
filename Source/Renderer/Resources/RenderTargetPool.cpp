@@ -202,6 +202,34 @@ namespace SasamiEngine::Render
             device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_transparentBackfaceDistanceSrvCpu);
         }
 
+        // Foam thickness
+        {
+            Resource nullResource;
+            if (!m_srvAllocFn(1, m_foamThicknessSrvCpu, m_foamThicknessSrv)) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc = {};
+            nullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            nullSrvDesc.Format = DXGI_FORMAT_R16_FLOAT;
+            nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            nullSrvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_foamThicknessSrvCpu);
+        }
+
+        // Contact shadow mask (raw, horizontal blur, final)
+        for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+            Resource nullResource;
+            if (!m_srvAllocFn(1, m_contactShadowSrvCpu[i], m_contactShadowSrv[i])) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc = {};
+            nullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            nullSrvDesc.Format = DXGI_FORMAT_R8_UNORM;
+            nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            nullSrvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_contactShadowSrvCpu[i]);
+        }
+
         // Transparent weighted blended OIT buffers
         {
             Resource nullResource;
@@ -284,6 +312,31 @@ namespace SasamiEngine::Render
                 return false;
             }
             m_ssaoBlurRtvCpu = m_ssaoBlurRtvHeap->GetCPUDescriptorHandleForHeapStart();
+
+            // SSAO temporal history (two SRVs, one RTV heap of two)
+            for (uint32_t i = 0; i < 2u; ++i) {
+                Resource temporalNullResource;
+                if (!m_srvAllocFn(1, m_ssaoTemporalSrvCpu[i], m_ssaoTemporalSrv[i])) {
+                    return false;
+                }
+                D3D12_SHADER_RESOURCE_VIEW_DESC temporalNullSrvDesc = {};
+                temporalNullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                temporalNullSrvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+                temporalNullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+                temporalNullSrvDesc.Texture2D.MipLevels = 1;
+                device.CreateShaderResourceView(temporalNullResource, &temporalNullSrvDesc, m_ssaoTemporalSrvCpu[i]);
+            }
+            D3D12_DESCRIPTOR_HEAP_DESC temporalRtvHeapDesc = {};
+            temporalRtvHeapDesc.NumDescriptors = 2;
+            temporalRtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            temporalRtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            if (FAILED(device.CreateDescriptorHeap(temporalRtvHeapDesc, m_ssaoTemporalRtvHeap))) {
+                return false;
+            }
+            const UINT rtvStride = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+            m_ssaoTemporalRtvCpu[0] = m_ssaoTemporalRtvHeap->GetCPUDescriptorHandleForHeapStart();
+            m_ssaoTemporalRtvCpu[1] = m_ssaoTemporalRtvCpu[0];
+            m_ssaoTemporalRtvCpu[1].ptr += rtvStride;
         }
 
         // GBuffer RTV heap (5 descriptors: Albedo, Normal, Material, Emissive, SpecularWorkflow)
@@ -391,6 +444,7 @@ namespace SasamiEngine::Render
         }
 
         // Reset SSAO so EnsureSSAO recreates at new size
+        ReleaseSSAOTemporal(&device);
         m_ssaoTexture.Reset();
         m_ssaoBlurTexture.Reset();
         if (m_ssaoTextureHandle.IsValid()) {
@@ -472,6 +526,18 @@ namespace SasamiEngine::Render
         }
         m_transparentBackfaceDistanceWidth = 0u;
         m_transparentBackfaceDistanceHeight = 0u;
+        m_foamThicknessTexture.Reset();
+        if (m_foamThicknessTextureHandle.IsValid()) {
+            device.DestroyRhiResource(m_foamThicknessTextureHandle);
+            m_foamThicknessTextureHandle = {};
+        }
+        m_foamThicknessWidth = 0u;
+        m_foamThicknessHeight = 0u;
+        for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+            ReleaseCompatibleRhiTexture(device, m_contactShadowTexture[i], m_contactShadowTextureHandle[i]);
+        }
+        m_contactShadowWidth = 0u;
+        m_contactShadowHeight = 0u;
         m_transparentOitAccumTexture.Reset();
         m_transparentOitRevealageTexture.Reset();
         if (m_transparentOitAccumTextureHandle.IsValid()) {
@@ -505,6 +571,8 @@ namespace SasamiEngine::Render
         }
         m_ssaoTextureHandle = {};
         m_ssaoBlurTextureHandle = {};
+        ReleaseSSAOTemporal(m_device);
+        m_ssaoTemporalRtvHeap.Reset();
         m_ssaoRtvHeap.Reset();
         m_ssaoBlurRtvHeap.Reset();
         m_gbufferAlbedo.Reset();
@@ -548,6 +616,12 @@ namespace SasamiEngine::Render
         m_transmissionSceneColorCopyTexture.Reset();
         m_transparentBackfaceDistanceTexture.Reset();
         m_transparentBackfaceDistanceRtvHeap.Reset();
+        m_foamThicknessTexture.Reset();
+        m_foamThicknessRtvHeap.Reset();
+        for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+            m_contactShadowTexture[i].Reset();
+        }
+        m_contactShadowRtvHeap.Reset();
         m_transparentOitAccumTexture.Reset();
         m_transparentOitRevealageTexture.Reset();
         m_transparentOitAccumRtvHeap.Reset();
@@ -578,6 +652,17 @@ namespace SasamiEngine::Render
         if (m_device && m_transparentBackfaceDistanceTextureHandle.IsValid()) {
             m_device->DestroyRhiResource(m_transparentBackfaceDistanceTextureHandle);
         }
+        if (m_device && m_foamThicknessTextureHandle.IsValid()) {
+            m_device->DestroyRhiResource(m_foamThicknessTextureHandle);
+        }
+        for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+            if (m_device && m_contactShadowTextureHandle[i].IsValid()) {
+                m_device->DestroyRhiResource(m_contactShadowTextureHandle[i]);
+            }
+            m_contactShadowTextureHandle[i] = {};
+        }
+        m_contactShadowWidth = 0u;
+        m_contactShadowHeight = 0u;
         if (m_device && m_transparentOitAccumTextureHandle.IsValid()) {
             m_device->DestroyRhiResource(m_transparentOitAccumTextureHandle);
         }
@@ -598,6 +683,7 @@ namespace SasamiEngine::Render
         m_transparentSceneColorCopyTextureHandle = {};
         m_transmissionSceneColorCopyTextureHandle = {};
         m_transparentBackfaceDistanceTextureHandle = {};
+        m_foamThicknessTextureHandle = {};
         m_transparentOitAccumTextureHandle = {};
         m_transparentOitRevealageTextureHandle = {};
         m_softwareShadowReSTIRTextureHandle = {};
@@ -649,13 +735,29 @@ namespace SasamiEngine::Render
 
     CpuDescriptorHandle RenderTargetPool::GetBackBufferRtv(UINT index) const
     {
+        if (m_backBufferOverride != nullptr) {
+            return m_backBufferOverrideRtv;
+        }
+        return GetSwapChainBufferRtv(index);
+    }
+
+    const Resource* RenderTargetPool::GetBackBufferResource(UINT index) const
+    {
+        if (m_backBufferOverride != nullptr) {
+            return m_backBufferOverride;
+        }
+        return GetSwapChainBufferResource(index);
+    }
+
+    CpuDescriptorHandle RenderTargetPool::GetSwapChainBufferRtv(UINT index) const
+    {
         if (index >= m_backBufferRtvs.size()) {
             return {};
         }
         return m_backBufferRtvs[index];
     }
 
-    const Resource* RenderTargetPool::GetBackBufferResource(UINT index) const
+    const Resource* RenderTargetPool::GetSwapChainBufferResource(UINT index) const
     {
         if (index >= m_backBuffers.size()) {
             return nullptr;
@@ -881,6 +983,7 @@ namespace SasamiEngine::Render
             return true;
         }
 
+        ReleaseSSAOTemporal(&device);
         m_ssaoTexture.Reset();
         m_ssaoBlurTexture.Reset();
         if (m_ssaoTextureHandle.IsValid()) {
@@ -949,6 +1052,57 @@ namespace SasamiEngine::Render
 
         m_ssaoWidth = width;
         m_ssaoHeight = height;
+        return true;
+    }
+
+    void RenderTargetPool::ReleaseSSAOTemporal(IRHIDevice* device)
+    {
+        for (uint32_t i = 0; i < 2u; ++i) {
+            m_ssaoTemporalTexture[i].Reset();
+            if (device && m_ssaoTemporalTextureHandle[i].IsValid()) {
+                device->DestroyRhiResource(m_ssaoTemporalTextureHandle[i]);
+            }
+            m_ssaoTemporalTextureHandle[i] = {};
+        }
+    }
+
+    bool RenderTargetPool::EnsureSSAOTemporal(IRHIDevice& device, UINT width, UINT height)
+    {
+        if (width == 0u || height == 0u || m_ssaoTemporalSrvCpu[0].ptr == 0 || m_ssaoTemporalRtvCpu[0].ptr == 0) {
+            return false;
+        }
+        // Sized with the SSAO targets (EnsureSSAO releases these when it resizes).
+        if (HasSSAOTemporal()) {
+            return true;
+        }
+        ReleaseSSAOTemporal(&device);
+
+        D3D12_CLEAR_VALUE clear{};
+        clear.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        clear.Color[0] = 1.0f;
+        for (uint32_t i = 0; i < 2u; ++i) {
+            if (!CreateCompatibleTexture(device, width, height, 1,
+                                         DXGI_FORMAT_R16G16B16A16_FLOAT, RhiFormat::R16G16B16A16Float,
+                                         RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::RenderTarget,
+                                         D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                                         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                         RhiResourceState::ShaderResource,
+                                         &clear, m_ssaoTemporalTexture[i], m_ssaoTemporalTextureHandle[i])) {
+                ReleaseSSAOTemporal(&device);
+                return false;
+            }
+            D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+            rtvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            device.CreateRenderTargetView(m_ssaoTemporalTexture[i], &rtvDesc, m_ssaoTemporalRtvCpu[i]);
+
+            D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+            srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            srvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(m_ssaoTemporalTexture[i], &srvDesc, m_ssaoTemporalSrvCpu[i]);
+        }
         return true;
     }
 

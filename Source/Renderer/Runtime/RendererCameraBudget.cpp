@@ -55,7 +55,9 @@ namespace SasamiEngine::Render
         // BloomRenderer pushes one CB per down and up step (2 * MAX_MIPS - 1), whether or not it is
         // on this frame, so toggling it never shifts the budget.
         const size_t cameraCbBloomSlots = 2u * static_cast<size_t>(BloomRenderer::MAX_MIPS);
-        const size_t cameraCbRequired = cameraCbDrawSlots + cameraCbExtraSlots + cameraCbBloomSlots;
+        // Every view recorded this frame pushes its own set (V3-2b-1); PushCameraCB only appends.
+        const size_t cameraCbRequired = (cameraCbDrawSlots + cameraCbExtraSlots + cameraCbBloomSlots)
+                                      * static_cast<size_t>((std::max)(1u, m_frameViewCount));
         const UINT cameraCbRequiredClamped = static_cast<UINT>(
             (std::min)(cameraCbRequired, static_cast<size_t>((std::numeric_limits<UINT>::max)())));
         m_frameCoordinator.EnsureCameraBuffers(frame, cameraCbRequiredClamped);

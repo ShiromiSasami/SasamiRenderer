@@ -2,6 +2,7 @@
 
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
+#include "Renderer/Clouds/CloudNoiseTextures.h"
 
 namespace SasamiEngine::Render
 {
@@ -18,6 +19,25 @@ namespace SasamiEngine::Render
     //   windSpeed      Eanimation speed in m/s           (default 8.0)
     //   cloudBaseAlt   Ecloud layer base altitude in m   (default 1500)
     //   cloudTopAlt    Ecloud layer top  altitude in m   (default 5000)
+    //
+    // Density source (CL-1, 2026-11-03): NoiseMode::Texture reads the baked Nubis noise
+    // (CloudNoiseTextures: Perlin-Worley shape 128^3, Worley detail 32^3, weather map 512^2;
+    // Schneider 2015 / GPU Pro 7 ch. 4.2); NoiseMode::Hash is the old per-sample hash FBM +
+    // Worley, kept for A/B. Texture mode falls back to Hash until the bake has been uploaded.
+    enum class CloudNoiseMode : uint32_t
+    {
+        Hash = 0,
+        Texture = 1,
+    };
+
+    struct CloudNoiseShapeSettings
+    {
+        float shapeTileMetres = 9000.0f;    // horizontal and vertical period of the 128^3 shape tile
+        float detailTileMetres = 900.0f;    // period of the 32^3 detail tile
+        float weatherTileMetres = 60000.0f; // period of the weather map
+        float erosion = 0.35f;              // detail erosion strength (GPU Pro 7 uses 0.2 at the base)
+    };
+
     class VolumetricCloudRenderPass : public IRenderPass
     {
     public:
@@ -44,7 +64,23 @@ namespace SasamiEngine::Render
         void SetCloudBaseAlt(float v)  { m_cloudBaseAlt  = v; }
         void SetCloudTopAlt(float v)   { m_cloudTopAlt   = v; }
 
+        CloudNoiseMode GetNoiseMode() const { return m_noiseMode; }
+        void SetNoiseMode(CloudNoiseMode mode) { m_noiseMode = mode; }
+        const CloudNoiseShapeSettings& GetNoiseShape() const { return m_noiseShape; }
+        void SetNoiseShape(const CloudNoiseShapeSettings& s) { m_noiseShape = s; }
+
+        // Owned here; the renderer initializes and ticks it (see Renderer::TickVolumetricCloudNoise).
+        Clouds::CloudNoiseTextures& GetNoiseTextures() { return m_noise; }
+        const Clouds::CloudNoiseTextures& GetNoiseTextures() const { return m_noise; }
+
+        // True when the last Execute drew with the baked textures.
+        bool UsedTextureNoiseLastFrame() const { return m_usedTextureNoise; }
+
     private:
+        Clouds::CloudNoiseTextures m_noise;
+        CloudNoiseMode m_noiseMode = CloudNoiseMode::Texture;
+        CloudNoiseShapeSettings m_noiseShape;
+        mutable bool m_usedTextureNoise = false;
         bool  m_enabled      = false;
         float m_cloudCover   = 0.45f;
         float m_cloudDensity = 2.0f;

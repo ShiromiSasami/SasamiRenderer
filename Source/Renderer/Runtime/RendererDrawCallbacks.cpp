@@ -130,6 +130,8 @@ namespace SasamiEngine::Render
                     runtimeAoSrv = m_renderTargetPool.GetSSAOTexture().IsValid()
                         ? m_renderTargetPool.GetSSAOSrv()
                         : runtimeAoFallback;
+                } else if (m_ssaoTemporalActiveThisFrame) {
+                    runtimeAoSrv = m_renderTargetPool.GetSSAOTemporalSrv(m_ssaoTemporalWriteIndex);
                 } else {
                     runtimeAoSrv =
                         m_renderTargetPool.GetSSAOBlurTexture().IsValid() ? m_renderTargetPool.GetSSAOBlurSrv()
@@ -152,7 +154,8 @@ namespace SasamiEngine::Render
         auto& selectRuntimeAoSrv = context.selectRuntimeAoSrv;
 
         context.drawItems = [this, &graphicsCommandEncoder, frame, &selectRuntimeAoSrv](bool drawTransparent,
-                                                                                         bool dynamicVerticesOnly) {
+                                                                                         bool dynamicVerticesOnly,
+                                                                                         bool gbufferPass) {
             auto* enc = &graphicsCommandEncoder;
             // Bind runtime-generated AO texture at slot 8 (t9 in shader) once per batch.
             enc->SetGraphicsDescriptorTable(8, { selectRuntimeAoSrv().ptr });
@@ -208,8 +211,70 @@ namespace SasamiEngine::Render
                     });
             }
 
+            // The GBuffer pass bound the plain GBuffer PSO for the pass. Two optional modes switch it
+            // per item (only on change; never for tessellation, whose PSOs are patch PSOs):
+            //  - `render.cull gbuffer=material`: single-sided items take the back-cull variant;
+            //  - `render.prepass 1`: a depth-only loop first (MASK items skipped: their depth depends
+            //    on the PS clip), then non-MASK items with EQUAL / no depth write, MASK items as before.
+            //    Vertex path only: with mesh shaders on, this loop draws just the dynamic-vertex items.
+            const bool vertexGBuffer = gbufferPass && !drawTransparent && !m_settings.useTessellation;
+            const bool useDepthPrepass = vertexGBuffer && !dynamicVerticesOnly &&
+                                         m_pipelineStateCache.GetDepthPrepass() &&
+                                         m_pipelineStateCache.IsDepthPrepassAvailable();
+            const bool perItemPso = vertexGBuffer &&
+                                    (useDepthPrepass || m_pipelineStateCache.GetGBufferCull() == RasterCullSelection::Material);
+            const PipelineState* boundPso = vertexGBuffer ? &m_pipelineStateCache.GetGBufferPipelineState() : nullptr;
+            const auto bindPso = [&](PipelineState& pso) {
+                if (&pso != boundPso) {
+                    enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso));
+                    boundPso = &pso;
+                }
+            };
+
+            if (useDepthPrepass) {
+                for (const SceneSubmitter::DrawItem* drawItem : drawList) {
+                    const auto& item = *drawItem;
+                    if (GetGBufferAlphaCutoff(item.material) > 0.0f) {
+                        continue;
+                    }
+                    bindPso(m_pipelineStateCache.GetGBufferPrepassPipelineStateFor(IsTwoSidedMaterial(item.material)));
+                    // Same camera CB contents as the main loop: the VS must see identical inputs.
+                    const MaterialConstants mc = PackMaterialConstants(item, GetEffectiveAmbientOcclusionMode());
+                    float objMVP[16];
+                    Mul4x4(item.model, m_cameraState.GetPV(), objMVP);
+                    const RhiGpuAddress cameraCbGpu =
+                        m_frameCoordinator.PushCameraCB(*frame, objMVP, item.model,
+                            mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
+                    if (cameraCbGpu != 0) {
+                        enc->SetGraphicsConstantBufferView(2, cameraCbGpu);
+                    }
+                    m_meshBuffer.Bind(enc, item.meshIndex);
+                    const auto& prepassItems = m_meshBuffer.Items();
+                    if (item.meshIndex < prepassItems.size()) {
+                        const auto& it = prepassItems[item.meshIndex];
+                        if (it.indirectArgs.IsValid()) {
+                            RhiDrawIndexedIndirectDesc indirectDesc{};
+                            indirectDesc.argsBuffer = it.indirectArgs;
+                            indirectDesc.maxDrawCount = 1;
+                            enc->DrawIndexedIndirect(indirectDesc);
+                        } else if (it.indexCount > 0) {
+                            enc->DrawIndexed({ it.indexCount, 1, 0, 0, 0 });
+                        } else if (it.vertexCount > 0) {
+                            enc->Draw({ it.vertexCount, 1, 0, 0 });
+                        }
+                    }
+                }
+            }
+
             for (const SceneSubmitter::DrawItem* drawItem : drawList) {
                 const auto& item = *drawItem;
+
+                if (perItemPso) {
+                    const bool twoSided = IsTwoSidedMaterial(item.material);
+                    const bool equalTest = useDepthPrepass && GetGBufferAlphaCutoff(item.material) <= 0.0f;
+                    bindPso(equalTest ? m_pipelineStateCache.GetGBufferEqualPipelineStateFor(twoSided)
+                                      : m_pipelineStateCache.GetGBufferPipelineStateFor(twoSided));
+                }
 
                 const RendererEnums::AmbientOcclusionMode effectiveAoMode =
                     GetEffectiveAmbientOcclusionMode();
@@ -268,7 +333,13 @@ namespace SasamiEngine::Render
                 const auto& items = m_meshBuffer.Items();
                 if (item.meshIndex < items.size()) {
                     const auto& it = items[item.meshIndex];
-                    if (it.indexCount > 0) {
+                    if (it.indirectArgs.IsValid()) {
+                        RhiDrawIndexedIndirectDesc indirectDesc{};
+                        indirectDesc.argsBuffer = it.indirectArgs;
+                        indirectDesc.argsOffsetInBytes = 0;
+                        indirectDesc.maxDrawCount = 1;
+                        enc->DrawIndexedIndirect(indirectDesc);
+                    } else if (it.indexCount > 0) {
                         enc->DrawIndexed({ it.indexCount, 1, 0, 0, 0 });
                     } else if (it.vertexCount > 0) {
                         enc->Draw({ it.vertexCount, 1, 0, 0 });
@@ -277,10 +348,7 @@ namespace SasamiEngine::Render
             }
         };
 
-        const Resource* lightCB = frame->light.GetLightCBResource();
-        context.lightCbGpu = (lightCB && lightCB->IsValid())
-            ? lightCB->GetGPUVirtualAddress()
-            : 0;
+        context.lightCbGpu = frame->light.GetLightCBGpuAddress();
         context.defaultAoSrv =
             (m_defaultOcclusionTexture != nullptr) ? m_defaultOcclusionTexture->srv : m_nullTextureSrv;
 
@@ -397,6 +465,11 @@ namespace SasamiEngine::Render
             size_t shadowDrawn     = 0;
             // glTF MASK casters, drawn after the rest with the alpha-tested PSO (one switch per pass).
             std::vector<const SceneSubmitter::DrawItem*> alphaMaskItems;
+            // `render.cull shadow=material`. allowAlphaMaskPipeline is the "plain Shadow/ShadowD16 PSO
+            // is bound" signal (false for VSM and tessellation, which keep their own PSO).
+            const bool perItemShadowCull = shadowContext.allowAlphaMaskPipeline &&
+                                           m_pipelineStateCache.GetShadowCull() == RasterCullSelection::Material;
+            bool boundTwoSided = true;
 
             const auto drawShadowMesh = [&](const SceneSubmitter::DrawItem& item, const float* maskExtra0,
                                             const float* maskExtra6) {
@@ -415,7 +488,14 @@ namespace SasamiEngine::Render
                 const auto& items = m_meshBuffer.Items();
                 if (item.meshIndex < items.size()) {
                     const auto& it = items[item.meshIndex];
-                    if (it.indexCount > 0) {
+                    if (it.indirectArgs.IsValid()) {
+                        RhiDrawIndexedIndirectDesc indirectDesc{};
+                        indirectDesc.argsBuffer = it.indirectArgs;
+                        indirectDesc.argsOffsetInBytes = 0;
+                        indirectDesc.maxDrawCount = 1;
+                        enc->DrawIndexedIndirect(indirectDesc);
+                        ++shadowRecordStats.draws;
+                    } else if (it.indexCount > 0) {
                         enc->DrawIndexed({ it.indexCount, 1, 0, 0, 0 });
                         shadowRecordStats.triangles += it.indexCount / 3u;
                         ++shadowRecordStats.draws;
@@ -446,7 +526,18 @@ namespace SasamiEngine::Render
                     alphaMaskItems.push_back(&item);
                     continue;
                 }
+                if (perItemShadowCull) {
+                    const bool twoSided = IsTwoSidedMaterial(item.material);
+                    if (twoSided != boundTwoSided) {
+                        cmdList->SetPipelineState(m_pipelineStateCache.GetShadowPipelineStateFor(shadowContext.d16Target, twoSided));
+                        boundTwoSided = twoSided;
+                    }
+                }
                 drawShadowMesh(item, nullptr, nullptr);
+            }
+            if (perItemShadowCull && !boundTwoSided && alphaMaskItems.empty()) {
+                // The shadow pass expects its plain (cull-none in this mode) PSO back.
+                cmdList->SetPipelineState(m_pipelineStateCache.GetShadowPipelineStateFor(shadowContext.d16Target, true));
             }
 
             if (!alphaMaskItems.empty()) {

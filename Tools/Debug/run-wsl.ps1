@@ -1,9 +1,12 @@
 param(
-    [ValidateSet("Debug", "Release")]
+    # Release_DX11 / Release_Vulkan / Release_OpenGL live in Build\bin\x64\Release\<backend> (2026-11-01).
+    [ValidateSet("Debug", "Release", "Release_DX11", "Release_Vulkan", "Release_OpenGL")]
     [string]$Configuration = "Debug",
-    # Which app to launch (exe name without .exe): PBRApp, FluidApp, ToonApp, WaveApp, RayMarchApp, ...
+    # Which app to launch (exe name without .exe): PBRApp, FluidApp, ToonApp, CrowdApp, WaveApp, RayMarchApp, ...
     [string]$App = "PBRApp",
-    [switch]$Headless
+    [switch]$Headless,
+    # Sets SASAMI_DX11_DEBUG_LAYER=1: the D3D11 debug layer in Release_DX11 (there is no DX11 Debug build).
+    [switch]$Dx11DebugLayer
 )
 
 Set-StrictMode -Version Latest
@@ -18,13 +21,20 @@ $ErrorActionPreference = "Stop"
 # windows (cmd + the app's own console) that Windows Terminal, as the default terminal, keeps
 # open and empty after the app exits.
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
-$exePath = Join-Path $repoRoot ("Build\bin\x64\{0}\{1}.exe" -f $Configuration, $App)
+$binDir = switch ($Configuration) {
+    "Release_DX11" { "Release\DirectX11" }
+    "Release_Vulkan" { "Release\Vulkan" }
+    "Release_OpenGL" { "Release\OpenGL" }
+    default { $Configuration }
+}
+$exePath = Join-Path $repoRoot ("Build\bin\x64\{0}\{1}.exe" -f $binDir, $App)
 if (-not (Test-Path -LiteralPath $exePath)) {
     throw "Executable not found (build it first): $exePath"
 }
 
 $envs = "set SASAMI_DEBUG_REMOTE=1&&"
 if ($Headless) { $envs += " set SASAMI_HEADLESS=1&&" }
+if ($Dx11DebugLayer) { $envs += " set SASAMI_DX11_DEBUG_LAYER=1&&" }
 $commandLine = 'cmd.exe /d /c "{0} start "" /b "{1}""' -f $envs, $exePath
 $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
 $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{

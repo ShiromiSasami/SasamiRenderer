@@ -17,6 +17,8 @@ namespace SasamiEngine::App
         static constexpr const char* WINDOW_NAME = "Details";
 
         void Draw(ApplicationCore& app, const EditorSelection& selection, bool* open);
+        // True while one of the panel's widgets is held (dragged, typed into) this frame.
+        bool IsEditing() const { return m_editing; }
 
     private:
         void DrawModel(ApplicationCore& app, const EditorSelection& selection);
@@ -28,6 +30,7 @@ namespace SasamiEngine::App
         // Euler angles are cached per selection: decomposing every frame would make the sliders jump
         // between equivalent angle triples.
         uint32_t m_cachedRevision = UINT32_MAX;
+        bool m_editing = false;
         EditorTrs m_cachedTrs{};
     };
 }

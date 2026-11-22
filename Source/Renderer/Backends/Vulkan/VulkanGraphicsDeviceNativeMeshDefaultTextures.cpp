@@ -64,7 +64,7 @@ namespace SasamiEngine::Render
 
         // --- 1x1x6 white dummy ambient cube (bound when desc.ambientCubeSrv is 0 or unresolved;
         // the sky's dummy cube in VulkanGraphicsDeviceSky.cpp is made by the same helper) ---
-        if (!CreateNativeMeshWhiteDummyImage(kLogPrefix, 6,m_nativeMeshDummyAmbientCubeImage, m_nativeMeshDummyAmbientCubeMemory,
+        if (!CreateNativeMeshWhiteDummyImage(kLogPrefix, 6, m_nativeMeshDummyAmbientCubeImage, m_nativeMeshDummyAmbientCubeMemory,
                                              m_nativeMeshDummyAmbientCubeImageView, "dummy ambient cube")) {
             DestroyNativeMeshResources();
             return false;

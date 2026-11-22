@@ -1,8 +1,8 @@
 #include "ToonApp.h"
 #include "ApplicationCore.h"
+#include "Renderer/Runtime/Renderer.h"
 #include "Light/DefaultSunLight.h"
 #include "ApplicationEntryPoint.h"
-#include "AppFramework/Debug/ParticleCharacterOverlay.h"
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
 #include "Object/StaticModel.h"
@@ -113,6 +113,9 @@ namespace SasamiEngine::Sample::Toon
             sphere->SetTranslation(p.x, p.y, p.z);
         }
 
+        // Character on the floor in front of the shapes (right of the green sphere), facing the camera.
+        m_character.Spawn(app, 1.2f, 0.0f, -2.8f);
+
         // Set up directional light (sun)
         // Much lower than a PBR scene would use. Measured at 1.1: every toon surface landed
         // at 195-216/255, inside the tonemapper's shoulder, where its highlight desaturation
@@ -124,7 +127,7 @@ namespace SasamiEngine::Sample::Toon
         m_inputConnections = ConnectCameraInput([this]() { return m_camera; });
 
         // UI window
-        ImGuiCoordinator::Instance().RegisterWindow("Toon Shading", [this]() {
+        ImGuiCoordinator::Instance().RegisterTab("Toon Shading", "Toon", "Toon Shading", [this]() {
             if (!m_camera) { ImGui::TextDisabled("Camera unavailable."); return; }
 
             // FPS
@@ -165,37 +168,6 @@ namespace SasamiEngine::Sample::Toon
             if (changed) {
                 renderer.SetToonSettings(toon);
             }
-
-            ImGui::Separator();
-            ImGui::Text("Particle Character");
-            ImGui::TextDisabled("Fox surface as molecular particles (CPU, no depth test). Same as pchar.view.");
-            Debug::ParticleCharacterOverlay& pchar = m_app->GetParticleCharacterOverlay();
-            static int pcharCount = 8000;
-            static float pcharCycle = 0.0f;
-            ImGui::SliderInt("Particles", &pcharCount, 1000, 50000);
-            if (!pchar.IsRunning()) {
-                if (ImGui::Button("Show Particle Fox")) {
-                    Debug::ParticleCharacterViewSettings view;
-                    view.count = static_cast<uint32_t>(pcharCount);
-                    view.cycle = pcharCycle;
-                    DebugLog(("[ToonApp] pchar.view " + pchar.Start(view) + "\n").c_str());
-                }
-            } else {
-                if (ImGui::Button("Hide")) {
-                    pchar.Stop();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(pchar.BondGoal() < 0.5f ? "Re-form" : "Release")) {
-                    pchar.SetBondGoal(pchar.BondGoal() < 0.5f ? 1.0f : 0.0f);
-                }
-                int force = static_cast<int>(pchar.Force());
-                if (ImGui::Combo("Release Mode", &force, "Scatter\0Swirl\0Melt\0")) {
-                    pchar.SetForce(static_cast<Render::ParticleCharacter::MolecularForce>(force));
-                }
-            }
-            if (UI::Volume("Auto Cycle (s, 0=off)", &pcharCycle, 0.0f, 8.0f) && pchar.IsRunning()) {
-                pchar.SetCycle(pcharCycle);
-            }
         });
     }
 
@@ -215,6 +187,7 @@ namespace SasamiEngine::Sample::Toon
         if (m_camera) {
             m_camera->Update(deltaTime);
         }
+        m_character.Tick(app);
     }
 
     void ToonApp::OnRender(ApplicationCore& app)

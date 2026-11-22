@@ -10,6 +10,8 @@ namespace SasamiEngine::Render::Fluid
 {
     // Colour of one iso-surface vertex from its interpolated attribute, linear RGBA (multiplies the albedo).
     using IsoSurfaceVertexColor = void (*)(float attribute, float outRgba[4]);
+    // Optional alpha of one iso-surface vertex from its interpolated attribute; replaces the colour's alpha.
+    using IsoSurfaceVertexAlpha = float (*)(float attribute);
 
     // A renderer Mesh with a fixed topology that holds a changing iso-surface, so a caller can push it every
     // frame with Renderer::UpdateStaticMeshDynamicVertices (which only rewrites vertices of the same count).
@@ -24,11 +26,13 @@ namespace SasamiEngine::Render::Fluid
     public:
         // Allocates the slots; every slot starts collapsed at the origin until the first Update.
         void Configure(uint32_t maxTriangles);
-        // Copies `iso` into the slots (positions, normals, colour(attribute), uv 0) and collapses the slots
-        // the previous Update used beyond the new count onto boundsMin. Colours are evaluated once per
-        // extractor vertex, not per triangle corner. Returns the triangles written.
+        // Copies `iso` into the slots (positions, normals, colour(attribute), uv = (attribute, 0.5) so a 1D
+        // gradient texture can be indexed by the attribute) and collapses the slots the previous Update used
+        // beyond the new count onto boundsMin. Colours are evaluated once per extractor vertex, not per
+        // triangle corner; a non-null `alpha` overrides the colour's alpha. Returns the triangles written.
         uint32_t Update(const IsoSurfaceMesh& iso, IsoSurfaceVertexColor color,
-                        const float boundsMin[3], const float boundsMax[3]);
+                        const float boundsMin[3], const float boundsMax[3],
+                        IsoSurfaceVertexAlpha alpha = nullptr);
 
         const Mesh& GetMesh() const { return m_mesh; }
         uint32_t Capacity() const { return m_capacity; }

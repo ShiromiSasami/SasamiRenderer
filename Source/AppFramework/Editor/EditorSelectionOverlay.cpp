@@ -1,4 +1,5 @@
 #include "AppFramework/Editor/EditorSelectionOverlay.h"
+#include "AppFramework/Viewport/EngineViewport.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Debug/WindOverlayProjection.h"
@@ -29,15 +30,25 @@ namespace SasamiEngine::App
         {
             return;
         }
-        Camera* camera = app.GetMainCamera();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        if (camera == nullptr || viewport == nullptr || viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f)
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        if (camera == nullptr || viewSize.x <= 0.0f || viewSize.y <= 0.0f)
         {
             return;
         }
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+        // Keep the outline inside its view (V3-1 split: the other half shows another camera).
+        drawList->PushClipRect(viewPos, ImVec2(viewPos.x + viewSize.x, viewPos.y + viewSize.y), true);
+        DrawShapes(selection, proxy, viewPos, viewSize, drawList);
+        drawList->PopClipRect();
+    }
 
+    void EditorSelectionOverlay::DrawShapes(const EditorSelection& selection, const Render::RenderCameraProxy& proxy,
+                                            const ImVec2& viewPos, const ImVec2& viewSize, ImDrawList* drawList)
+    {
         if (selection.kind == EditorObjectKind::PointLight || selection.kind == EditorObjectKind::SpotLight)
         {
             const Vector3& p = selection.kind == EditorObjectKind::PointLight
@@ -45,7 +56,7 @@ namespace SasamiEngine::App
                 : static_cast<SpotLight*>(selection.object)->Transform().position;
             const float position[3] = { p.x, p.y, p.z };
             ImVec2 screen;
-            if (Debug::ProjectToOverlay(proxy, viewport->Pos, viewport->Size, position, screen))
+            if (Debug::ProjectToOverlay(proxy, viewPos, viewSize, position, screen))
             {
                 drawList->AddCircle(screen, LIGHT_RADIUS, OUTLINE_COLOR, 24, OUTLINE_THICKNESS);
             }
@@ -70,7 +81,7 @@ namespace SasamiEngine::App
         bool visible[8];
         for (int i = 0; i < 8; ++i)
         {
-            visible[i] = Debug::ProjectToOverlay(proxy, viewport->Pos, viewport->Size, corners[i], screen[i]);
+            visible[i] = Debug::ProjectToOverlay(proxy, viewPos, viewSize, corners[i], screen[i]);
         }
         // Edges with an end behind the near limit are skipped rather than clipped.
         for (const auto& edge : BOX_EDGES)

@@ -18,10 +18,11 @@ namespace SasamiEngine::Sample::Wave
             { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
             { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f },
         };
-        // Counter-clockwise seen from outside, matching the height-field surface winding.
+        // Clockwise seen from outside, this engine's front face. The old counter-clockwise order made the
+        // both-faces GBuffer flip every normal inward (seen on the particle character's octahedra).
         constexpr uint32_t kFaces[8][3] = {
-            { 2, 0, 4 }, { 2, 4, 1 }, { 2, 1, 5 }, { 2, 5, 0 },
-            { 3, 4, 0 }, { 3, 1, 4 }, { 3, 5, 1 }, { 3, 0, 5 },
+            { 2, 4, 0 }, { 2, 1, 4 }, { 2, 5, 1 }, { 2, 0, 5 },
+            { 3, 0, 4 }, { 3, 4, 1 }, { 3, 1, 5 }, { 3, 5, 0 },
         };
 
         // Radius (m) and colour per DiffuseKind. Picked by eye for the h = 0.5 m tank.

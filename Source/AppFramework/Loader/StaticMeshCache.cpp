@@ -30,8 +30,9 @@ namespace SasamiEngine::App
             // v3 appends LoadedStaticMesh::emissiveTexturePath after normalTexturePath.
             // v4: SurfaceMaterial gained toonFaceShadow/toonHair inside existing tail padding, so
             //     sizeof() did not change and v3 files read stale padding bytes as toonHair=1.
+            // v5: the FBX loader marks base colours with cut-out alpha as MASK (same layout, new values).
             constexpr uint32_t kFormatVersion =
-                4u ^ (static_cast<uint32_t>(sizeof(Vertex)) << 8) ^
+                5u ^ (static_cast<uint32_t>(sizeof(Vertex)) << 8) ^
                 (static_cast<uint32_t>(sizeof(SurfaceMaterial)) << 16) ^
                 (static_cast<uint32_t>(sizeof(uint32_t)) << 24);
 

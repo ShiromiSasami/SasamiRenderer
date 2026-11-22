@@ -197,6 +197,7 @@ namespace SasamiEngine::Render
         case RhiResourceState::CopyDest: return VK_ACCESS_TRANSFER_WRITE_BIT;
         case RhiResourceState::Present: return VK_ACCESS_MEMORY_READ_BIT;
         case RhiResourceState::IndirectArgument: return VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
+        case RhiResourceState::VertexBuffer: return VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
         case RhiResourceState::Common:
         default: return VK_ACCESS_MEMORY_READ_BIT;
         }
@@ -217,6 +218,7 @@ namespace SasamiEngine::Render
             return VK_PIPELINE_STAGE_TRANSFER_BIT;
         case RhiResourceState::Present: return VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
         case RhiResourceState::IndirectArgument: return VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT;
+        case RhiResourceState::VertexBuffer: return VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
         case RhiResourceState::Common:
         default: return VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         }

@@ -159,7 +159,8 @@ namespace SasamiEngine::Render
         m_openScopeIndex = static_cast<int32_t>(index);
 
         FrameSlot& slot = m_frameSlots[m_currentRing];
-        slot.scopeNames[index].assign(name);
+        slot.scopeNames[index].assign(m_scopePrefix);
+        slot.scopeNames[index].append(name);
 
         cmdList->EndQuery(m_queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, m_currentFrameBase + index * 2u);
     }

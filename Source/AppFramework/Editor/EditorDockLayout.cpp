@@ -6,6 +6,8 @@
 
 #include "imgui_internal.h"
 
+#include <algorithm>
+
 namespace SasamiEngine::App
 {
     namespace
@@ -25,11 +27,46 @@ namespace SasamiEngine::App
         const bool empty = node == nullptr || (node->IsLeafNode() && node->Windows.Size == 0);
         if (!m_resetRequested && !empty)
         {
+            AdoptFloatingPanels(appPanels);
             return false;
         }
         m_resetRequested = false;
         Build(dockSpaceId, appPanels);
+        m_adoptedPanels = appPanels;
         return true;
+    }
+
+    void EditorDockLayout::AdoptFloatingPanels(const std::vector<std::string>& appPanels)
+    {
+        const ImGuiWindow* details = ImGui::FindWindowByName(ObjectInspectorPanel::WINDOW_NAME);
+        if (details == nullptr || details->DockId == 0)
+        {
+            return; // Details is not docked (yet); there is nothing to dock beside
+        }
+        for (const std::string& name : appPanels)
+        {
+            if (std::find(m_adoptedPanels.begin(), m_adoptedPanels.end(), name) != m_adoptedPanels.end())
+            {
+                continue;
+            }
+            const ImGuiID id = ImHashStr(name.c_str());
+            const ImGuiWindow* window = ImGui::FindWindowByID(id);
+            const ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(id);
+            const ImGuiID dockId = window != nullptr ? window->DockId : (settings != nullptr ? settings->DockId : 0);
+            if (dockId == 0 && window == nullptr && settings == nullptr)
+            {
+                continue; // not submitted yet: look again next frame
+            }
+            if (dockId == 0)
+            {
+                ImGui::DockBuilderDockWindow(name.c_str(), details->DockId);
+                if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(details->DockId))
+                {
+                    node->SelectedTabId = details->TabId;
+                }
+            }
+            m_adoptedPanels.push_back(name);
+        }
     }
 
     void EditorDockLayout::Build(ImGuiID dockSpaceId, const std::vector<std::string>& appPanels)

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Build-speed settings shared by every project (imported after SasamiPaths.props).
+       /MP: cl.exe compiles the .cpp files of one project in parallel. msbuild /m alone only runs
+       whole projects in parallel, so SasamiRenderer.lib (~300 files) used to compile one file at
+       a time. SasamiMpCount limits the processes (0 or empty = all logical cores), e.g.
+       msbuild ... /p:SasamiMpCount=8 or Tools/Build/build-app.ps1 -CompileJobs 8. -->
+  <PropertyGroup Label="SasamiBuild">
+    <SasamiMpCount Condition="'$(SasamiMpCount)' == ''">0</SasamiMpCount>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ProcessorNumber Condition="'$(SasamiMpCount)' != '0'">$(SasamiMpCount)</ProcessorNumber>
+      <!-- Extra cl.exe switches for one build, e.g. /p:SasamiExtraCl=/Bt+ (front/back-end time per file). -->
+      <AdditionalOptions Condition="'$(SasamiExtraCl)' != ''">$(SasamiExtraCl) %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

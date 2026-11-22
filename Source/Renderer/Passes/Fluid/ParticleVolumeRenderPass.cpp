@@ -17,9 +17,12 @@ namespace SasamiEngine::Render
 {
     // Camera CB layout (PushCameraCB slots), mirrored in ParticleVolume_PS.hlsl:
     //   mvp    = inverse view-projection (ray reconstruction), world = forward view-projection
-    //   extra0 = camera position, extra1 = light direction (light to surface) + intensity,
-    //   extra2 = light colour, extra3 = grid origin + cell size, extra4 = dims (as float) + 0,
-    //   extra5 = smoke sigma_t, flame sigma_t, flame emission, soot darkening.
+    //   extra0 = camera position + detail erosion, extra1 = light direction (light to surface) + intensity,
+    //   extra2 = light colour + detail period (cells), extra3 = grid origin + cell size,
+    //   extra4 = dims (as float) + detail rise (metres),
+    //   extra5 = smoke sigma_t, flame sigma_t, flame emission, soot darkening,
+    //   extra6 = jitter frame index (0 = fixed jitter, the single-frame draw), 0, 0, 0.
+    // The same CB feeds ParticleVolumeTemporal's march CS.
 
     void ParticleVolumeRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -51,15 +54,25 @@ namespace SasamiEngine::Render
         const RenderPassFrameInputs& inputs = context.Inputs();
         auto* enc = inputs.execution.commandEncoder;
 
-        const RhiGpuAddress gridGpu = m_device->GetRhiBufferGpuAddress(m_ring[m_current]);
-        if (gridGpu == 0) return true;  // not DX12
+        // GPU splat first: its pack leaves the cells readable for the march below.
+        RhiGpuAddress gridGpu = 0;
+        if (m_useGpuSplat) {
+            if (!m_splatter.HasData()) return true;
+            gridGpu = m_splatter.Record(*enc);
+        } else {
+            gridGpu = m_device->GetRhiBufferGpuAddress(m_ring[m_current]);
+        }
+        if (gridGpu == 0) return true;  // not DX12, or nothing splatted
+        const bool temporal = m_style.temporal && m_temporal.IsInitialized();
+        const float frameIndex = temporal ? float(m_frameCounter++ % 64u) : 0.0f;
 
         const float* invVp = inputs.camera.invPv;
         const float* vp = inputs.camera.pv;
         if (invVp == nullptr || vp == nullptr) return false;
 
         const float* camPos = inputs.camera.pos;
-        const float extra0[4] = { camPos ? camPos[0] : 0.0f, camPos ? camPos[1] : 0.0f, camPos ? camPos[2] : 0.0f, 1.0f };
+        const float extra0[4] = { camPos ? camPos[0] : 0.0f, camPos ? camPos[1] : 0.0f, camPos ? camPos[2] : 0.0f,
+                                  m_style.detailErosion };
 
         float lightDirection[3] = { 0.0f, -1.0f, 0.0f };
         float lightColor[3] = { 1.0f, 1.0f, 1.0f };
@@ -73,17 +86,23 @@ namespace SasamiEngine::Render
             lightIntensity = light.intensity;
         }
         const float extra1[4] = { lightDirection[0], lightDirection[1], lightDirection[2], lightIntensity };
-        const float extra2[4] = { lightColor[0], lightColor[1], lightColor[2], 0.0f };
+        const float extra2[4] = { lightColor[0], lightColor[1], lightColor[2], m_style.detailPeriodCells };
         const float extra3[4] = { m_origin[0], m_origin[1], m_origin[2], m_cellSize };
-        const float extra4[4] = { float(m_dims[0]), float(m_dims[1]), float(m_dims[2]), 0.0f };
+        const float extra4[4] = { float(m_dims[0]), float(m_dims[1]), float(m_dims[2]),
+                                  inputs.sceneTimeSec * m_style.detailRiseSpeed };
         const float extra5[4] = { m_style.smokeExtinction, m_style.flameExtinction, m_style.flameEmission,
                                   m_style.sootDarkening };
+        const float extra6[4] = { frameIndex, 0.0f, 0.0f, 0.0f };
 
         const RhiGpuAddress cameraCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, invVp, vp, extra0, extra1, extra2, extra3, extra4, extra5);
+            *inputs.execution.frame, invVp, vp, extra0, extra1, extra2, extra3, extra4, extra5, extra6);
         if (cameraCbGpu == 0) {
             DebugLog("ParticleVolumeRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;
+        }
+
+        if (temporal) {
+            return m_temporal.Record(*enc, inputs, cameraCbGpu, gridGpu, m_style.temporalBlend);
         }
 
         enc->SetGraphicsPipelineLayout(m_pipelineLayoutBindable);
@@ -104,6 +123,10 @@ namespace SasamiEngine::Render
                                                  const float* cells, uint64_t version)
     {
         if (!m_initialized || cells == nullptr) return false;
+        if (m_useGpuSplat) {
+            m_useGpuSplat = false;
+            m_version = ~0ull;  // the ring holds an older grid; upload this one
+        }
         if (version == m_version && m_hasData) return true;
 
         const uint64_t cellCount = uint64_t(dims[0]) * dims[1] * dims[2];
@@ -154,6 +177,39 @@ namespace SasamiEngine::Render
         return true;
     }
 
+    bool ParticleVolumeRenderPass::SetVolumeParticles(const Fluid::SplatGridDesc& desc,
+                                                      const Fluid::ParticleVolumeParticle* particles, uint32_t count,
+                                                      float smokeDensityCap, uint64_t version)
+    {
+        if (!m_initialized || !m_splatter.IsInitialized()) return false;
+        if (!m_splatter.SetParticles(desc, particles, count, smokeDensityCap, version)) {
+            m_hasData = false;
+            return false;
+        }
+        m_useGpuSplat = true;
+        m_hasData = m_splatter.HasData();
+        for (int i = 0; i < 3; ++i) {
+            m_origin[i] = desc.origin[i];
+            m_dims[i] = desc.dims[i];
+        }
+        m_cellSize = desc.cellSize;
+        return true;
+    }
+
+    bool ParticleVolumeRenderPass::CompareGpuCells(const float* cpuCells, uint64_t cellCount, float outMaxError[4])
+    {
+        if (!m_useGpuSplat || !m_splatter.IsInitialized()) return false;
+        return m_splatter.CompareWithCpu(cpuCells, cellCount, outMaxError);
+    }
+
+    void ParticleVolumeRenderPass::SetStyle(const ParticleVolumeStyle& style)
+    {
+        if (style.temporal != m_style.temporal) {
+            m_temporal.ResetHistory();
+        }
+        m_style = style;
+    }
+
     bool ParticleVolumeRenderPass::Initialize(IRHIDevice& device)
     {
         if (m_initialized) return true;
@@ -162,6 +218,13 @@ namespace SasamiEngine::Render
             DebugLog("ParticleVolumeRenderPass::Initialize: CreatePipeline failed.\n");
             return false;
         }
+        // Optional: without them the pass keeps the CPU grid and the single-frame draw.
+        if (!m_splatter.Initialize(device)) {
+            DebugLog("ParticleVolumeRenderPass::Initialize: GPU splatter unavailable (CPU splat only).\n");
+        }
+        if (!m_temporal.Initialize(device)) {
+            DebugLog("ParticleVolumeRenderPass::Initialize: temporal accumulation unavailable.\n");
+        }
         m_initialized = true;
         return true;
     }
@@ -169,6 +232,9 @@ namespace SasamiEngine::Render
     void ParticleVolumeRenderPass::Shutdown()
     {
         if (m_device == nullptr) return;
+        m_splatter.Shutdown();
+        m_temporal.Shutdown();
+        m_useGpuSplat = false;
         for (RhiBufferHandle& slot : m_ring) {
             if (slot.IsValid()) m_device->DestroyRhiResource(slot);
             slot = {};
@@ -248,8 +314,10 @@ namespace SasamiEngine::Render
         pipelineDesc.depthStencil.depthTestEnabled = false;
         pipelineDesc.depthStencil.depthWriteEnabled = false;
         pipelineDesc.depthStencil.stencilEnabled = false;
-        // SRC_ALPHA / INV_SRC_ALPHA: the shader outputs un-premultiplied colour (accum / alpha).
+        // ONE / INV_SRC_ALPHA: the shader outputs premultiplied colour (accum), so flame emission
+        // brighter than its coverage adds up without an alpha floor.
         pipelineDesc.blend.alphaBlendEnabled = true;
+        pipelineDesc.blend.premultipliedAlpha = true;
         pipelineDesc.colorFormats = &colorFormat;
         pipelineDesc.colorFormatCount = 1;
         pipelineDesc.depthStencilFormat = RhiFormat::Unknown;

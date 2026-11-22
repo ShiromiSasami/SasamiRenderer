@@ -22,6 +22,7 @@ namespace SasamiEngine::App::UI
         void NewFrame() override;
         void RenderDrawData(const Render::RhiOverlayFrameContext& context) override;
         bool IsInitialized() const override { return m_initialized; }
+        uint64_t GetExternalTextureId(void* nativeResource, uint32_t format, unsigned generation, unsigned key) override;
 
     private:
         static void AllocateSrvDescriptorForImGui(ImGui_ImplDX12_InitInfo* info,
@@ -40,6 +41,20 @@ namespace SasamiEngine::App::UI
         UINT m_srvDescriptorSize = 0;
         std::vector<UINT> m_freeSrvDescriptorIndices;
         bool m_initialized = false;
+
+        // Two SRV slots for the external texture, alternated on every replacement, so the slot a
+        // frame still in flight samples is never rewritten (replacements happen after a GPU wait,
+        // which retires the frame before that one).
+        static constexpr unsigned EXTERNAL_KEYS = 2;
+        struct ExternalTexture
+        {
+            D3D12_CPU_DESCRIPTOR_HANDLE cpu[2] = {};
+            D3D12_GPU_DESCRIPTOR_HANDLE gpu[2] = {};
+            int slot = -1;
+            void* resource = nullptr;
+            unsigned generation = 0;
+        };
+        ExternalTexture m_external[EXTERNAL_KEYS];
     };
 }
 

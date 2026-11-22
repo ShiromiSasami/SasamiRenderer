@@ -25,7 +25,8 @@ namespace SasamiEngine::Render::Fluid
     }
 
     uint32_t IsoSurfaceDynamicMesh::Update(const IsoSurfaceMesh& iso, IsoSurfaceVertexColor color,
-                                           const float boundsMin[3], const float boundsMax[3])
+                                           const float boundsMin[3], const float boundsMax[3],
+                                           IsoSurfaceVertexAlpha alpha)
     {
         const uint32_t triangles = iso.TriangleCount();
         const uint32_t written = (std::min)(triangles, m_capacity);
@@ -34,6 +35,9 @@ namespace SasamiEngine::Render::Fluid
         for (uint32_t i = 0; i < sourceVertices; ++i)
         {
             color(iso.attributes[i], &m_colors[size_t(i) * 4]);
+            if (alpha) {
+                m_colors[size_t(i) * 4 + 3] = alpha(iso.attributes[i]);
+            }
         }
         for (uint32_t t = 0; t < written; ++t)
         {
@@ -50,6 +54,8 @@ namespace SasamiEngine::Render::Fluid
                 {
                     v.color[c] = m_colors[size_t(src) * 4 + c];
                 }
+                v.uv[0] = iso.attributes[src];
+                v.uv[1] = 0.5f;
             }
         }
         for (uint32_t t = written; t < m_dirtyEnd; ++t)

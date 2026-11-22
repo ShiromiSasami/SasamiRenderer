@@ -55,6 +55,7 @@ namespace SasamiEngine::App
     {
         ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 328.0f, 40.0f), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(320.0f, 420.0f), ImGuiCond_FirstUseEver);
+        m_editing = false;
         if (ImGui::Begin(WINDOW_NAME, open))
         {
             ImGui::Text("%s", EditorObjectKindName(selection.kind));
@@ -82,6 +83,8 @@ namespace SasamiEngine::App
                 ImGui::TextDisabled("Select an object in WorldObjects.");
                 break;
             }
+            // A drag / text edit in progress on one of this window's widgets (undo groups it into one entry).
+            m_editing = ImGui::IsAnyItemActive() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         }
         ImGui::End();
     }

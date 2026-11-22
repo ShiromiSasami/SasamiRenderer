@@ -61,6 +61,11 @@ namespace SasamiEngine::App
             const Render::Voxel::SignedDistanceGrid* Sdf() const { return m_enabled ? &ActiveSdf() : nullptr; }
             // The steady projected field without gusts; null in curl mode or while disabled.
             const Render::Voxel::ProjectedWindField* ProjectedField() const { return m_enabled ? m_projected.get() : nullptr; }
+            // Settings (time included) of the gust noise added on top of ProjectedField() when turb > 0, else null.
+            const Render::Voxel::SdfWindSettings* GustSettings() const
+            {
+                return m_enabled && m_gustNoise ? &m_gustNoise->Settings() : nullptr;
+            }
             const Render::Voxel::VoxelGridDesc& Desc() const { return m_desc; }
             const float* WindVector() const { return m_settings.wind; }
             float WindSpeed() const { return m_windSpeed; }

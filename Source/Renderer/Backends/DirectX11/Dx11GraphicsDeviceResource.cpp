@@ -613,12 +613,17 @@ namespace SasamiEngine::Render
         blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         if (desc.blend.alphaBlendEnabled) {
             blend.RenderTarget[0].BlendEnable = TRUE;
-            blend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+            blend.RenderTarget[0].SrcBlend = desc.blend.premultipliedAlpha ? D3D11_BLEND_ONE : D3D11_BLEND_SRC_ALPHA;
             blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
             blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
             blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
             blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
             blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+            if (desc.blend.additive) {
+                blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+                blend.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+                blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+            }
         }
         if (FAILED(m_device->CreateBlendState(&blend, pipeline.blendState.GetAddressOf()))) {
             return {};

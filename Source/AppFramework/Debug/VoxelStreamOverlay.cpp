@@ -1,4 +1,5 @@
 #include "AppFramework/Debug/VoxelStreamOverlay.h"
+#include "AppFramework/Viewport/EngineViewport.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Debug/WindOverlayProjection.h"
@@ -90,11 +91,11 @@ namespace SasamiEngine::App::Debug
         if (!IsRunning()) {
             return "ERR stream is off (voxel.stream on sdf=A first)";
         }
-        if (app.GetMainCamera() == nullptr) {
+        if (app.GetViewCamera() == nullptr) {
             return "ERR no main camera";
         }
         int32_t centre[3] = { 0, 0, 0 };
-        m_streamer->WorldToChunk(app.GetMainCameraProxy().cameraPosition, centre);
+        m_streamer->WorldToChunk(app.GetViewCameraProxy().cameraPosition, centre);
 
         using Clock = std::chrono::steady_clock;
         const auto assembleBegin = Clock::now();
@@ -139,12 +140,12 @@ namespace SasamiEngine::App::Debug
         if (!IsRunning()) {
             return;
         }
-        if (app.GetMainCamera() == nullptr) {
+        if (app.GetViewCamera() == nullptr) {
             return;
         }
         // The proxy is rebuilt after Tick, so the position lags one frame.
         const auto begin = std::chrono::steady_clock::now();
-        m_streamer->Tick(app.GetMainCameraProxy().cameraPosition);
+        m_streamer->Tick(app.GetViewCameraProxy().cameraPosition);
         const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
         m_lastTickMs = elapsed.count();
     }
@@ -154,12 +155,14 @@ namespace SasamiEngine::App::Debug
         if (!IsRunning() || !m_drawBoxes) {
             return;
         }
-        Camera* camera = app.GetMainCamera();
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
         if (camera == nullptr) {
             return;
         }
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
         const Render::Voxel::VoxelGridDesc& desc = m_streamer->AnchorDesc();
@@ -187,7 +190,7 @@ namespace SasamiEngine::App::Debug
             bool visible[8];
             for (int i = 0; i < 8; ++i) {
                 const float corner[3] = { (i & 1) ? hi[0] : lo[0], (i & 2) ? hi[1] : lo[1], (i & 4) ? hi[2] : lo[2] };
-                visible[i] = ProjectToOverlay(proxy, viewport->Pos, viewport->Size, corner, screen[i]);
+                visible[i] = ProjectToOverlay(proxy, viewPos, viewSize, corner, screen[i]);
             }
             const ImU32 color = chunk.state == Render::Voxel::VoxelChunkState::Loaded ? LOADED_COLOR : LOADING_COLOR;
             for (const auto& edge : BOX_EDGES) {
@@ -199,7 +202,7 @@ namespace SasamiEngine::App::Debug
 
         char text[96];
         std::snprintf(text, sizeof(text), "stream loaded=%u loading=%u", stats.loaded, stats.loading);
-        drawList->AddText(ImVec2(viewport->Pos.x + 10.0f, viewport->Pos.y + viewport->Size.y - 24.0f),
+        drawList->AddText(ImVec2(viewPos.x + 10.0f, viewPos.y + viewSize.y - 24.0f),
                           IM_COL32(255, 255, 255, 220), text);
     }
 }

@@ -77,6 +77,9 @@ namespace SasamiEngine::App
         // Marks a mesh whose vertices the caller rewrites through Renderer::UpdateStaticMeshDynamicVertices.
         // Takes effect on the next render-object rebuild.
         bool SetDynamicVertices(size_t meshIndex, bool dynamic);
+        // sRGB texture that scales the material's emissive factor; nullptr clears it. Takes effect on the
+        // next render-object rebuild.
+        bool SetEmissiveTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture);
 
         void Clear();
         void SetTranslation(float x, float y, float z);

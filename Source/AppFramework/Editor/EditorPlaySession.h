@@ -19,9 +19,16 @@ namespace SasamiEngine::App
         // False when not playing; `outReport` is filled on success.
         bool Stop(ApplicationCore& app, EditorSceneRestoreReport* outReport = nullptr);
         bool IsPlaying() const { return m_playing; }
+        // V4: where Play shows the game. false (default) = in the editor's view area, panels stay;
+        // true = the whole window like Game mode, with only a small Stop toolbar on top (UE "Play in
+        // New Window" / full-screen PIE). A preference, kept across plays.
+        void SetFullWindow(bool fullWindow) { m_fullWindow = fullWindow; }
+        bool IsFullWindow() const { return m_fullWindow; }
+        bool IsPlayingFullWindow() const { return m_playing && m_fullWindow; }
 
     private:
         EditorSceneSnapshot m_snapshot;
         bool m_playing = false;
+        bool m_fullWindow = false;
     };
 }

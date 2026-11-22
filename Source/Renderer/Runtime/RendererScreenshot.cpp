@@ -35,6 +35,8 @@ namespace SasamiEngine::Render
         {
             static const char* const kKnownNames[] = {
                 "backbuffer",
+                "view",
+                "window",
                 "shadow0", "shadow1", "shadow2", "shadow3",
                 "gbuffer.albedo", "gbuffer.normal", "gbuffer.material", "gbuffer.emissive", "gbuffer.specular",
             };
@@ -59,7 +61,17 @@ namespace SasamiEngine::Render
                                                     LightSystem& lightSystem, UINT backIndex)
         {
             ResolvedCaptureTarget target;
-            if (name == "backbuffer") {
+            if (name == "window") {
+                // The whole window as presented, editor UI included.
+                const auto* swapChainBuffer = renderTargetPool.GetSwapChainBufferResource(backIndex);
+                if (swapChainBuffer && swapChainBuffer->IsValid()) {
+                    target.resource = swapChainBuffer->Get();
+                    target.subresource = 0;
+                    target.restingState = D3D12_RESOURCE_STATE_PRESENT;
+                }
+            } else if (name == "backbuffer") {
+                // The frame's final colour target: the editor's view texture while one is shown
+                // (both rest in PRESENT), else the swap chain buffer.
                 const auto* backBuffer = renderTargetPool.GetBackBufferResource(backIndex);
                 if (backBuffer && backBuffer->IsValid()) {
                     target.resource = backBuffer->Get();
@@ -183,8 +195,15 @@ namespace SasamiEngine::Render
             return;
         }
 
-        const ResolvedCaptureTarget target =
-            ResolveCaptureTarget(m_captureTargetName, m_renderTargetPool, m_lightSystem, backIndex);
+        ResolvedCaptureTarget target;
+        if (m_captureTargetName == "view") {
+            // View framework V2: the view texture only (null while the editor does not show one).
+            // "backbuffer" resolves to it too while it is active; "window" is the swap chain buffer.
+            target.resource = GetViewOutputResource();
+            target.restingState = D3D12_RESOURCE_STATE_PRESENT;
+        } else {
+            target = ResolveCaptureTarget(m_captureTargetName, m_renderTargetPool, m_lightSystem, backIndex);
+        }
         if (!target.resource) {
             fail("ERR capture target unavailable");
             return;

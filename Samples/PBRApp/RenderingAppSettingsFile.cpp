@@ -163,6 +163,7 @@ namespace SasamiEngine::Sample::PBR
         WRITE_F(runtimeAoBias);
         WRITE_F(runtimeAoIntensity);
         WRITE_F(aoMinOcclusion);
+        WRITE_F(skyAmbientIntensity);
         WRITE_F(aoDirectLightingStrength);
         WRITE_E(punctualLightFalloff);
         WRITE_F(runtimeAoThickness);
@@ -278,6 +279,7 @@ namespace SasamiEngine::Sample::PBR
         READ_F(runtimeAoBias);
         READ_F(runtimeAoIntensity);
         READ_F(aoMinOcclusion);
+        READ_F(skyAmbientIntensity);
         READ_F(aoDirectLightingStrength);
         READ_E(punctualLightFalloff, PunctualLightFalloff::InverseSquare);
         READ_F(runtimeAoThickness);

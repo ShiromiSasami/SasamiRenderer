@@ -236,9 +236,9 @@ namespace SasamiEngine::Render
             inst.nodeOffset = range->nodeOffset;
             inst.rootNodeCount = range->rootNodeCount;
             inst.vertexSrvIndex = vertexSrvIndex;
+            inst.singleSided = IsTwoSidedMaterial(item.material) ? 0u : 1u;
             inst.pad[0] = 0;
             inst.pad[1] = 0;
-            inst.pad[2] = 0;
             m_sourceItemIndices.push_back(static_cast<uint32_t>(itemIndex));
             ++written;
         }

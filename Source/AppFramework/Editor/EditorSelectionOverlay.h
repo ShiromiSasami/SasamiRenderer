@@ -2,6 +2,11 @@
 
 #include <cstdint>
 
+struct ImDrawList;
+struct ImVec2;
+
+namespace SasamiEngine::Render { struct RenderCameraProxy; }
+
 namespace SasamiEngine::App
 {
     class ApplicationCore;
@@ -17,6 +22,9 @@ namespace SasamiEngine::App
         void Draw(ApplicationCore& app, const EditorSelection& selection);
 
     private:
+        void DrawShapes(const EditorSelection& selection, const Render::RenderCameraProxy& proxy,
+                        const ImVec2& viewPos, const ImVec2& viewSize, ImDrawList* drawList);
+
         uint32_t m_cachedRevision = UINT32_MAX;
         bool m_hasBox = false;
         float m_boxMin[3] = {};

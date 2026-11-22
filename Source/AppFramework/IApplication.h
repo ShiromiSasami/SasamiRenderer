@@ -2,6 +2,8 @@
 
 #include <wtypes.h>
 
+#include "AppFramework/Editor/EditorMode.h"
+
 namespace SasamiEngine::App
 {
     class ApplicationCore;
@@ -15,6 +17,13 @@ namespace SasamiEngine::App
         virtual void OnRender(ApplicationCore& app) { (void)app; }
         virtual void OnShutdown(ApplicationCore& app) { (void)app; }
         virtual void OnResize(ApplicationCore& app, UINT width, UINT height) { (void)app; (void)width; (void)height; }
+        // Editor mode change (EditorModeController, before this frame's OnUpdate). The camera pose has already
+        // been switched; an app that wants Edit to hold its game time and Play to start from its beginning
+        // does that here and checks ApplicationCore::GetEditorMode() in OnUpdate. Default: nothing changes.
+        virtual void OnEditorModeChanged(ApplicationCore& app, EditorMode from, EditorMode to)
+        {
+            (void)app; (void)from; (void)to;
+        }
     };
 }
 namespace SasamiEngine { using namespace App; }

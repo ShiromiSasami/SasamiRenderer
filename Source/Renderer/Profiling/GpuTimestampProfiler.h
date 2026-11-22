@@ -20,7 +20,8 @@ namespace SasamiEngine::Render
     class GpuTimestampProfiler
     {
     public:
-        static constexpr uint32_t kMaxScopesPerFrame = 64u;
+        // Two views per frame (V3) record every graph pass twice, hence twice the old 64.
+        static constexpr uint32_t kMaxScopesPerFrame = 128u;
         static constexpr uint32_t kFrameLatency      = 3u;
 
         struct ScopeResult
@@ -41,6 +42,10 @@ namespace SasamiEngine::Render
         // Bracket GPU work. Nesting is NOT supported: each Begin must be matched by the next End.
         void BeginScope(ID3D12GraphicsCommandList* cmdList, std::string_view name);
         void EndScope(ID3D12GraphicsCommandList* cmdList);
+        // Prepended to every scope name until changed; a frame that records the graph for a
+        // second view sets it (e.g. "V1.") so the two views' "Shadow_0" scopes stay apart.
+        // Empty for the first view, so single-view names are unchanged.
+        void SetScopePrefix(std::string_view prefix) { m_scopePrefix.assign(prefix); }
 
         // Call after the last scope of the frame; records the ResolveQueryData.
         void EndFrame(ID3D12GraphicsCommandList* cmdList);
@@ -75,6 +80,7 @@ namespace SasamiEngine::Render
 
         uint32_t GetRingSlot(uint64_t frameIndex) const { return static_cast<uint32_t>(frameIndex % kFrameLatency); }
 
+        std::string m_scopePrefix;
         bool     m_ready               = false;
         Microsoft::WRL::ComPtr<ID3D12QueryHeap> m_queryHeap;
         Microsoft::WRL::ComPtr<ID3D12Resource>  m_readbackBuffer;

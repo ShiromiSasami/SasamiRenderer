@@ -327,6 +327,17 @@ namespace SasamiEngine::Render
                                     nativeDevice);
             return false;
         }
+        // `render.cull gbuffer=back|front` variants (optional; a failure leaves them null).
+        for (int i = 0; i < 2; ++i) {
+            MeshShaderPipelineStream variant = stream;
+            auto variantRast = rastState;
+            variantRast.CullMode = i == 0 ? D3D12_CULL_MODE_BACK : D3D12_CULL_MODE_FRONT;
+            variant.rasterizer.inner = variantRast;
+            if (FAILED(device.CreatePipelineStateFromStream(&variant, sizeof(MeshShaderPipelineStream),
+                                                             m_meshShaderCullVariants[i]))) {
+                DebugLog("RenderPipelineStateCache: MeshShader cull variant failed.\n");
+            }
+        }
 
         DebugLog("RenderPipelineStateCache: MeshShader pipeline initialised successfully.\n");
 
@@ -576,6 +587,16 @@ namespace SasamiEngine::Render
                                     nativeDevice);
         } else {
             DebugLog("RenderPipelineStateCache: ClusterIndirectGBuffer pipeline initialised successfully.\n");
+            for (int i = 0; i < 2; ++i) {
+                MeshShaderPipelineStream variant = indirectGBufferStream;
+                auto variantRast = rastState;
+                variantRast.CullMode = i == 0 ? D3D12_CULL_MODE_BACK : D3D12_CULL_MODE_FRONT;
+                variant.rasterizer.inner = variantRast;
+                if (FAILED(device.CreatePipelineStateFromStream(&variant, sizeof(MeshShaderPipelineStream),
+                                                                 m_clusterIndirectGBufferCullVariants[i]))) {
+                    DebugLog("RenderPipelineStateCache: ClusterIndirectGBuffer cull variant failed.\n");
+                }
+            }
         }
 
         return true;

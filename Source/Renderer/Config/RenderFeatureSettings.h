@@ -154,6 +154,11 @@ namespace SasamiEngine::Render
             swrtAoSampleCount = count;
         }
 
+        void SetSkyAmbientIntensity(float v)
+        {
+            skyAmbientIntensity = (v < 0.0f) ? 0.0f : v;
+        }
+
         void SetAoMinOcclusion(float v)
         {
             if (v < 0.0f) {

@@ -15,6 +15,7 @@ namespace SasamiEngine::Render
         float projScale = 0.0f;
         float zNear = 0.05f;
         bool  orthographic = false;
+        bool  coneCull = false;        // back-face cluster cull of singleSided instances (perspective only)
         uint32_t instanceCount = 0;
         uint32_t groupCount = 0;      // groups in the scene: sizes the wanted-bitset reset/readback (0 = all kMaxGroups)
         D3D12_GPU_VIRTUAL_ADDRESS pageOffsetTableVA = 0;  // uint per group: page byte offset in the pool or 0xFFFFFFFF when not resident
@@ -56,8 +57,17 @@ namespace SasamiEngine::Render
         // kOverflowVisibleList (0x8) and render.streamstats reports it, the same as before.
         static constexpr uint32_t kInitialVisibleClusters = 1u << 18;   // 262,144 entries = 2 MB of uint2 per view slot
         static constexpr uint32_t kVisibleClusterCeiling  = 1u << 22;   // 4,194,304 entries = 32 MB, only if a view ever demands it
-        static constexpr uint32_t kViewSlotsPerFrame  = 6;          // 4 shadow cascades + main view + spare
+        static constexpr uint32_t kViewSlotsPerView   = 6;          // 4 shadow cascades + main view + spare
         static constexpr uint32_t kMainViewSlot       = 4;          // the camera's GBuffer view (slots 0..3 are the cascades)
+        // View framework V3-2b-2: a frame may record two views (editor Scene + Game), each with its
+        // own cascades and main view, so callers add ViewSlotBase(viewIndex) to the per-view slot.
+        // The second view's slots are created on first use (most sessions never record one).
+        static constexpr uint32_t kMaxViews           = 2;
+        static constexpr uint32_t kViewSlotsPerFrame  = kViewSlotsPerView * kMaxViews;
+        static constexpr uint32_t ViewSlotBase(uint32_t viewIndex)
+        {
+            return (viewIndex < kMaxViews ? viewIndex : kMaxViews - 1u) * kViewSlotsPerView;
+        }
         static constexpr uint32_t kMaxGroups          = 1u << 20;   // bitset domain
         static constexpr uint32_t kWantedWordCount    = kMaxGroups / 32u;  // 128 KB per slot
 
@@ -125,6 +135,7 @@ namespace SasamiEngine::Render
             RhiBufferHandle readbackHandle{};
             Resource* readbackCompat = nullptr;
 
+            bool created = false;         // resources exist (view 0 at Initialize, later views on first RecordSelect)
             bool recorded = false;
             uint32_t wantedBytes = 0;     // bytes of the wanted bitset reset/copied for the last RecordSelect
 

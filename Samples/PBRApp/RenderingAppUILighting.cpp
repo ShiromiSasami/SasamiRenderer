@@ -226,7 +226,7 @@ namespace SasamiEngine::Sample::PBR
         UI::Separator();
         ImGui::Checkbox("Show Point/Spot Gizmos", &m_showLightGizmos);
         if (m_showLightGizmos) {
-            const auto& gProxy = app.GetMainCameraProxy();
+            const auto& gProxy = app.GetViewCameraProxy();
             const float* gvp   = gProxy.viewProjection;
             const float  gsw   = static_cast<float>(app.GetWidth());
             const float  gsh   = static_cast<float>(app.GetHeight());

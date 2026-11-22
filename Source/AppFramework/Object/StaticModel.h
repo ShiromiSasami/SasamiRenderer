@@ -58,6 +58,7 @@ namespace SasamiEngine::App
         bool SetMaterial(size_t meshIndex, const SurfaceMaterial& material);
         const SurfaceMaterial* GetMaterial(size_t meshIndex) const;
         bool SetDynamicVertices(size_t meshIndex, bool dynamic);
+        bool SetEmissiveTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture);
         void ClearModel();
         void SetTranslation(float x, float y, float z);
 

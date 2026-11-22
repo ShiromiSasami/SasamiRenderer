@@ -2,6 +2,7 @@
 
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
+#include "Renderer/Voxel/GpuWindFieldBuffers.h"
 #include "Renderer/Voxel/WindDrivenParticles.h"
 
 #include <cstdint>
@@ -53,7 +54,7 @@ namespace SasamiEngine::Render::Voxel
         // voxel units, on the same grid as `velocity` (ProjectedWindField::Grid()).
         bool UploadField(const SignedDistanceGrid& sdf, const StaggeredVelocityGrid& velocity,
                          const VoxelGridDesc& desc, std::string& outError);
-        bool HasField() const { return m_sdfBuffer.IsValid(); }
+        bool HasField() const { return m_field.IsValid(); }
 
         // Steps every particle `steps` times with the same params (one dispatch per step, UAV barrier
         // in between), then reads them back into `states`.
@@ -81,14 +82,6 @@ namespace SasamiEngine::Render::Voxel
         // t0 sdf, t1 u, t2 v, t3 w, t4 params, u0 particles -- one descriptor per root table slot.
         RhiDescriptorAllocation m_descriptors{};
 
-        VoxelGridDesc m_desc{};
-        RhiBufferHandle m_sdfBuffer{};
-        RhiBufferHandle m_uBuffer{};
-        RhiBufferHandle m_vBuffer{};
-        RhiBufferHandle m_wBuffer{};
-        uint64_t m_sdfCount = 0;
-        uint64_t m_uCount = 0;
-        uint64_t m_vCount = 0;
-        uint64_t m_wCount = 0;
+        GpuWindFieldBuffers m_field;   // t0 sdf, t1 u, t2 v, t3 w
     };
 }

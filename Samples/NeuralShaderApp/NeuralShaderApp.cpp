@@ -74,7 +74,7 @@ namespace SasamiEngine::Sample::NeuralShader
         m_inputConnections = ConnectCameraInput([this]() { return m_camera; });
 
         // UI window
-        ImGuiCoordinator::Instance().RegisterWindow("Neural Shader", [this]() {
+        ImGuiCoordinator::Instance().RegisterTab("Neural Shader", "Neural", "Neural Shader", [this]() {
             if (!m_camera) { ImGui::TextDisabled("Camera unavailable."); return; }
 
             // FPS

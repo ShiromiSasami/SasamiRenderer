@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
@@ -16,6 +17,7 @@
 
 #include "Foundation/Math/MathUtil.h"
 #include "Foundation/Tools/DebugOutput.h"
+#include "AppFramework/Loader/DdsTextureLoader.h"
 
 #include "ufbx/ufbx.h"
 
@@ -125,6 +127,54 @@ namespace SasamiEngine::App
             return resolvedStr;
         }
 
+        // FBX has no glTF-style alphaMode, and Bistro's foliage only says "cut out" through the alpha
+        // channel of its BC3 base colour. Like Falcor's Bistro import, a base-colour DDS whose alpha
+        // drops below 0.5 anywhere makes the material MASK (cutoff 0.5); BC1 and every other format
+        // stay opaque. The test decodes the first mip with at most 64x64 texels, which is enough to
+        // see a leaf cut-out and cheap (~0.1 ms) next to the full texture load.
+        bool BaseColorDdsHasCutout(const std::string& path)
+        {
+            std::filesystem::path fsPath(path);
+            std::string ext = fsPath.extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != ".dds") {
+                return false;
+            }
+            std::ifstream file(fsPath, std::ios::binary);
+            if (!file) {
+                return false;
+            }
+            const std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            namespace Dds = DdsTextureLoader;
+            Dds::DdsImageInfo info;
+            if (!Dds::ParseDds(data.data(), data.size(), info, fsPath.wstring())) {
+                return false;
+            }
+            if (info.format != Dds::DdsFormat::BC2 && info.format != Dds::DdsFormat::BC3 &&
+                info.format != Dds::DdsFormat::BC7 && info.format != Dds::DdsFormat::Rgba8 &&
+                info.format != Dds::DdsFormat::Bgra8) {
+                return false;
+            }
+            uint32_t mip = 0;
+            while (mip + 1 < info.mips.size() && (info.mips[mip].width > 64 || info.mips[mip].height > 64)) {
+                const Dds::DdsMipLevel& next = info.mips[mip + 1];
+                if (next.offset + next.byteSize > data.size()) {
+                    break;
+                }
+                ++mip;
+            }
+            std::vector<uint8_t> pixels;
+            if (!Dds::DecodeDdsMipToRgba8(data.data(), data.size(), info, mip, pixels, fsPath.wstring())) {
+                return false;
+            }
+            for (size_t i = 3; i < pixels.size(); i += 4) {
+                if (pixels[i] < 128) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         struct ResolvedMaterial {
             SurfaceMaterial material;
             std::string texturePath;
@@ -171,6 +221,10 @@ namespace SasamiEngine::App
             }
             if (baseColorTexture) {
                 result.texturePath = ResolveTexturePath(fbxDir, baseColorTexture, warnedMissingTextures);
+                if (!result.texturePath.empty() && BaseColorDdsHasCutout(result.texturePath)) {
+                    result.material.alphaMode = AlphaMode::Mask;
+                    result.material.alphaCutoff = 0.5f;
+                }
             }
 
             // Lumberyard convention: "*_Specular" textures pack roughness/metallic.

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Precompiled header for the two big static libraries (SasamiRenderer, AppFramework).
+       Imported at the END of those vcxproj files, so this ItemDefinitionGroup overrides their
+       per-configuration PrecompiledHeader=NotUsing / ForcedIncludeFiles=StdFirst.h.
+       Every project source gets /Yu with Source\SasamiPch.h force-included (it includes
+       StdFirst.h first); Source\SasamiPch.cpp is added here and compiled with /Yc.
+       Third-party sources under Libraries\ keep NotUsing and the old StdFirst.h prefix (ufbx.c
+       keeps its own empty prefix and C mode). /p:SasamiPch=false switches it all off (A/B). -->
+  <PropertyGroup>
+    <SasamiPch Condition="'$(SasamiPch)' == ''">true</SasamiPch>
+    <SasamiPchHeader>$(MSBuildThisFileDirectory)Source\SasamiPch.h</SasamiPchHeader>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(SasamiPch)' == 'true'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>$(SasamiPchHeader)</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)SasamiPch.pch</PrecompiledHeaderOutputFile>
+      <ForcedIncludeFiles>$(SasamiPchHeader)</ForcedIncludeFiles>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(SasamiPch)' == 'true'">
+    <ClCompile Update="Libraries\**\*.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles>$(MSBuildThisFileDirectory)Source\StdFirst.h</ForcedIncludeFiles>
+    </ClCompile>
+    <ClCompile Update="Libraries\**\*.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)Source\SasamiPch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
+</Project>

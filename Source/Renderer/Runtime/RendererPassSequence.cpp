@@ -5,7 +5,7 @@
 //
 // Split from Renderer.cpp because it edits the pass list rather than executing it -- these run in
 // response to a setting changing, never inside a frame.
-#include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Passes/Debug/DebugProbeGridRenderPass.h"
 #include "Foundation/Tools/DebugOutput.h"
 
@@ -34,11 +34,21 @@ namespace SasamiEngine::Render
         EnsureMeshShaderPassInserted();
         EnsureCrowdPassInserted();
         EnsureWireframeOverlayPassInserted();
+        EnsureSsaoTemporalPassInserted();
+        EnsureSwrtAmbientOcclusionPassInserted();
+        EnsureContactShadowPassesInserted();
+        EnsureVolumetricFogPassInserted();
+        EnsureOceanSurfacePassInserted();
+        EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
     }
 
     void Renderer::UseToonRenderNodePreset()
     {
         m_passRegistry.UseToonRenderNodePreset();
+        // The outline pass pushes vertices along smoothed normals (vertex stream 1); build them from now on.
+        m_sceneSubmitter.SetBuildOutlineNormals(true);
+        EnsureToonEdgePassInserted();
         // Same follow-up insertions as the default preset: this preset differs only by the
         // outline pass, so omitting these would silently drop the probe grid, fluid, particle
         // and cloud passes for any app that picks the toon path.
@@ -49,6 +59,13 @@ namespace SasamiEngine::Render
         EnsureMeshShaderPassInserted();
         EnsureCrowdPassInserted();
         EnsureWireframeOverlayPassInserted();
+        EnsureSsaoTemporalPassInserted();
+        EnsureSwrtAmbientOcclusionPassInserted();
+        EnsureContactShadowPassesInserted();
+        EnsureVolumetricFogPassInserted();
+        EnsureOceanSurfacePassInserted();
+        EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
     }
 
     Renderer::PassHandle Renderer::AddPass(const std::shared_ptr<IRenderPass>& renderPass)
@@ -119,6 +136,72 @@ namespace SasamiEngine::Render
         AddPassAfter("OpaqueGBuffer", m_crowdRenderPass);
     }
 
+    void Renderer::EnsureToonEdgePassInserted()
+    {
+        // Right after the inverted hull; the pass declares nothing unless toon.outline mode= asks for it.
+        if (!m_toonEdgeRenderPass || HasRenderPass("ToonEdge") || !HasRenderPass("ToonOutline")) {
+            return;
+        }
+        if (!AddPassAfter("ToonOutline", m_toonEdgeRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureToonEdgePassInserted: insertion after ToonOutline failed.\n");
+        }
+    }
+
+    void Renderer::EnsureVolumetricFogPassInserted()
+    {
+        // Always inserted (it declares nothing while disabled). After the sky so sky pixels get the
+        // haze too; the cloud pass inserts itself right after "Skybox", i.e. before the fog.
+        if (!m_volumetricFogRenderPass || HasRenderPass("VolumetricFog")) {
+            return;
+        }
+        if (AddPassAfter("Skybox", m_volumetricFogRenderPass).IsValid()) return;
+        if (AddPassAfter("ProceduralSky", m_volumetricFogRenderPass).IsValid()) return;
+        if (!AddPassAfter("Lighting", m_volumetricFogRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureVolumetricFogPassInserted: no Skybox/ProceduralSky/Lighting pass.\n");
+        }
+    }
+
+    void Renderer::EnsureContactShadowPassesInserted()
+    {
+        // Always inserted (each pass declares nothing while inactive), so `render.contactshadow blur`
+        // needs no reinsertion. Mask, BlurH, BlurV run in that order right before Lighting.
+        if (!HasRenderPass("Lighting")) {
+            return;
+        }
+        for (const auto& pass : m_contactShadowRenderPasses) {
+            if (!pass || HasRenderPass(pass->Tag())) {
+                continue;
+            }
+            if (!AddPassBefore("Lighting", pass).IsValid()) {
+                DebugLog("Renderer::EnsureContactShadowPassesInserted: insertion before Lighting failed.\n");
+            }
+        }
+    }
+
+    void Renderer::EnsureSwrtAmbientOcclusionPassInserted()
+    {
+        // Always inserted; it does nothing while the renderer leaves its service empty. Before the
+        // contact shadow passes so it sits right after the GBuffer/SSAO work.
+        if (!m_swrtAmbientOcclusionRenderPass || HasRenderPass("SwrtAmbientOcclusion") || !HasRenderPass("Lighting")) {
+            return;
+        }
+        if (!AddPassBefore("Lighting", m_swrtAmbientOcclusionRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureSwrtAmbientOcclusionPassInserted: insertion before Lighting failed.\n");
+        }
+    }
+
+    void Renderer::EnsureSsaoTemporalPassInserted()
+    {
+        // Inserted only once temporal accumulation is turned on; it declares the SSAOTemporal targets.
+        if (!m_ssaoTemporalRenderPass || !m_ssaoStability.temporal || HasRenderPass("SSAOTemporal") ||
+            !HasRenderPass("SSAOBlur")) {
+            return;
+        }
+        if (!AddPassAfter("SSAOBlur", m_ssaoTemporalRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureSsaoTemporalPassInserted: insertion after SSAOBlur failed.\n");
+        }
+    }
+
     void Renderer::EnsureWireframeOverlayPassInserted()
     {
         // Inserted only while enabled, so a renderer that never turns it on keeps its graph as is.
@@ -131,6 +214,100 @@ namespace SasamiEngine::Render
         // Before tone mapping, so the edges land in HDR SceneColor next to the lit image.
         if (HasRenderPass("PostProcess") && AddPassBefore("PostProcess", m_wireframeOverlayRenderPass).IsValid()) return;
         AddPass(m_wireframeOverlayRenderPass);
+    }
+
+    bool Renderer::EnsureOceanSurfacePass()
+    {
+        if (m_oceanSurfaceRenderPass) {
+            return m_oceanSurfaceRenderPass->IsInitialized();
+        }
+        if (!m_device) {
+            return false;
+        }
+        m_oceanSurfaceRenderPass = std::make_shared<OceanSurfaceRenderPass>();
+        if (!m_oceanSurfaceRenderPass->Initialize(*m_device)) {
+            DebugLog("Renderer::EnsureOceanSurfacePass: OceanSurfaceRenderPass initialization failed.\n");
+            return false;
+        }
+        return true;
+    }
+
+    void Renderer::EnsureOceanSurfacePassInserted()
+    {
+        // Inserted only once a mesh is set, so other apps keep their graph as is.
+        if (!m_oceanSurfaceRenderPass ||
+            !m_oceanSurfaceRenderPass->HasMesh() ||
+            HasRenderPass("OceanSurface")) {
+            return;
+        }
+        // Right after the heightfield water: FluidBackdropCopy snapshots SceneColor before "FluidSurface",
+        // and the ocean refracts that snapshot. Never after PostProcess (DependsOnPrevious in the Scene phase
+        // would make a cycle with the phase order).
+        if (AddPassAfter("FluidSurface", m_oceanSurfaceRenderPass).IsValid()) {
+            EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
+            return;
+        }
+        DebugLog("Renderer::EnsureOceanSurfacePassInserted: no FluidSurface pass; the ocean is not drawn.\n");
+    }
+
+    bool Renderer::EnsureUnderwaterPasses()
+    {
+        if (m_underwaterRenderPass) {
+            return m_underwaterRenderPass->IsInitialized();
+        }
+        if (!m_device) {
+            return false;
+        }
+        m_underwaterRenderPass = std::make_shared<UnderwaterRenderPass>();
+        m_underwaterBackdropCopyRenderPass = std::make_shared<UnderwaterBackdropCopyRenderPass>();
+        if (!m_underwaterRenderPass->Initialize(*m_device)) {
+            DebugLog("Renderer::EnsureUnderwaterPasses: UnderwaterRenderPass initialization failed.\n");
+            return false;
+        }
+        return true;
+    }
+
+    void Renderer::EnsureUnderwaterPassesInserted()
+    {
+        if (!m_underwaterRenderPass || !m_underwaterRenderPass->IsInitialized() || HasRenderPass("Underwater")) {
+            return;
+        }
+        // Over everything the ocean pass family drew (sea, then foam sprites), still in HDR before PostProcess.
+        const char* anchor = HasRenderPass("FoamSprites") ? "FoamSprites"
+                           : HasRenderPass("OceanSurface") ? "OceanSurface" : nullptr;
+        if (!anchor) {
+            return;
+        }
+        if (!AddPassAfter(anchor, m_underwaterBackdropCopyRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureUnderwaterPassesInserted: backdrop copy insertion failed.\n");
+            return;
+        }
+        if (!AddPassAfter("UnderwaterBackdropCopy", m_underwaterRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureUnderwaterPassesInserted: underwater pass insertion failed.\n");
+        }
+    }
+
+    void Renderer::EnsureFoamSpritePassInserted()
+    {
+        if (!m_foamSpriteRenderPass || !m_foamSpriteRenderPass->HasCapacity()) {
+            return;
+        }
+        if (!HasRenderPass("FoamSprites")) {
+            // Over the ocean (translucent, depth-tested against it); same Scene-phase slot reasoning as the ocean.
+            const bool inserted =
+                (HasRenderPass("OceanSurface") && AddPassAfter("OceanSurface", m_foamSpriteRenderPass).IsValid()) ||
+                AddPassAfter("FluidSurface", m_foamSpriteRenderPass).IsValid();
+            if (!inserted) {
+                DebugLog("Renderer::EnsureFoamSpritePassInserted: no FluidSurface pass; the foam sprites are not drawn.\n");
+                return;
+            }
+        }
+        // The thickness pass always sits right before the sprites; it declares nothing while the composite is off.
+        if (m_foamThicknessRenderPass && !HasRenderPass("FoamThickness") &&
+            !AddPassBefore("FoamSprites", m_foamThicknessRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureFoamSpritePassInserted: foam thickness pass insertion failed.\n");
+        }
     }
 
     bool Renderer::AddPhaseCompletionNode(std::string_view phaseTag,
@@ -186,6 +363,10 @@ namespace SasamiEngine::Render
         EnsureMeshShaderPassInserted();
         EnsureCrowdPassInserted();
         EnsureWireframeOverlayPassInserted();
+        EnsureSsaoTemporalPassInserted();
+        EnsureOceanSurfacePassInserted();
+        EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
     }
 
     void Renderer::EnsureDebugProbeGridPassInserted()
@@ -214,17 +395,27 @@ namespace SasamiEngine::Render
             HasRenderPass("FluidSurface")) {
             return;
         }
-        // After Lighting/Skybox so deferred PBR has already produced SceneColor.
+        // After Lighting/Skybox so deferred PBR has already produced SceneColor. The ocean pass goes right after
+        // it; this runs late (Fluid.Sim boot task), possibly after an app has already set its ocean mesh.
         if (AddPassAfter("Skybox", m_fluidSurfaceRenderPass).IsValid()) {
             EnsureFluidBackdropCopyInserted();
+            EnsureOceanSurfacePassInserted();
+            EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
             return;
         }
         if (AddPassAfter("Lighting", m_fluidSurfaceRenderPass).IsValid()) {
             EnsureFluidBackdropCopyInserted();
+            EnsureOceanSurfacePassInserted();
+            EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
             return;
         }
         AddPass(m_fluidSurfaceRenderPass);
         EnsureFluidBackdropCopyInserted();
+        EnsureOceanSurfacePassInserted();
+        EnsureFoamSpritePassInserted();
+        EnsureUnderwaterPassesInserted();
     }
 
     void Renderer::EnsureSmokeVolumePassInserted()

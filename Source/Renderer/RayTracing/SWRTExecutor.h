@@ -3,6 +3,7 @@
 #include "Renderer/Config/RenderSettings.h"
 #include "Renderer/Config/RayTracingStats.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
+#include "Renderer/RayTracing/SwrtAoDenoiser.h"
 #include "Renderer/Scene/LightSystem.h"
 #include <cstdint>
 #include <limits>
@@ -153,6 +154,8 @@ namespace SasamiEngine::Render
 
         CacheState m_cache{};
         uint32_t   m_giFrameIndex = 0u;
+        uint32_t   m_aoFrameIndex = 0u;
+        SwrtAoDenoiser m_aoDenoiser;
     };
 }
 

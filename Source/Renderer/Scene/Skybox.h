@@ -2,6 +2,7 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
+#include "Renderer/Scene/AtmosphereSkyGenerator.h"
 #include "Renderer/Scene/IblSystem.h"
 #include "Renderer/Scene/RenderLightProxy.h"
 #include "Renderer/Scene/SkyCubemapGenerator.h"
@@ -9,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace SasamiEngine::Render
@@ -50,6 +52,23 @@ namespace SasamiEngine::Render
         void AdoptPregeneratedIblData(IblSystem::GeneratedIblData&& data);
 
         void RefreshEnvironmentAssets();
+
+        // Stage TD-2: while enabled, the sky cube and the IBL come from AtmosphereSkyGenerator, recorded every
+        // frame by RecordAtmosphereSky (EnvironmentManager then skips the upload path). The generator and its
+        // ~70 MB of textures are created on the first enable. Turning it off leaves the old textures reset;
+        // the caller (Renderer::SetAtmosphereSky) waits for the GPU and refreshes the environment first.
+        void SetAtmosphereSky(const AtmosphereSkySettings& settings);
+        const AtmosphereSkySettings& GetAtmosphereSky() const { return m_atmosphereSettings; }
+        // True when this frame's sky and IBL come from the atmosphere.
+        bool RecordAtmosphereSky(CommandList* cmdList);
+        AtmosphereSkyStats GetAtmosphereSkyStats() const;
+        // Stage TD-3e: real stars for the per-pixel field (BuildBrightStarGrid output), bound at t17 of the skybox
+        // draw while AtmosphereSkySettings::starCatalog is on. Replacing it is not synchronised with the GPU:
+        // the caller (Renderer::SetSkyStarCatalog) waits first. Empty data removes it.
+        bool SetStarCatalog(const std::vector<float>& packed);
+        bool HasStarCatalog() const { return m_starCatalogElements > 0; }
+        void WriteStarCatalogSrv(ID3D12Resource* buffer, UINT elements);
+
         void EnsureSkyboxTextureUploaded(CommandList* cmdList);
         void EnsureIblTexturesUploaded(CommandList* cmdList);
 
@@ -64,6 +83,8 @@ namespace SasamiEngine::Render
                     const PushCameraCbCallback& pushCameraCb) const;
 
         bool IsSkyboxTextureUploaded() const { return m_skyboxTextureUploaded; }
+        // Shader-visible SRV of the cubemap the Skybox pass draws (valid once IsSkyboxTextureUploaded()).
+        GpuDescriptorHandle GetSkyboxSrv() const { return m_skyboxSrv; }
         bool HasSkyboxUploadAttempted() const { return m_skyboxUploadAttempted; }
         bool IsSkyboxVBValid() const { return m_skyboxVbBinding.buffer.IsValid() || m_skyboxVB.IsValid(); }
         const RhiVertexBufferBinding& GetSkyboxVBBinding() const { return m_skyboxVbBinding; }
@@ -151,6 +172,17 @@ namespace SasamiEngine::Render
         Resource m_skyboxTextureUpload;
         SkyCubemapGenerator m_cubemapGenerator;
         AllocateSrvRangeCallback m_srvAlloc;
+        DescriptorHeap* m_srvHeap = nullptr;
+        std::string m_computeProfile;
+
+        AtmosphereSkyGenerator m_atmosphereGenerator;
+        AtmosphereSkySettings m_atmosphereSettings;
+        bool m_atmosphereInitTried = false;
+        Resource m_starCatalogBuffer;             // upload heap, read in place by the pixel shader
+        CpuDescriptorHandle m_starCatalogSrvCpu{};
+        GpuDescriptorHandle m_starCatalogSrv{};
+        uint32_t m_starCatalogElements = 0;
+        bool m_atmosphereActive = false;   // the published sky/IBL views point at the generator's cubes
         bool m_gpuCubemapGenerationFailed = false;
         bool m_skyboxTextureUploaded = false;
         bool m_skyboxUploadAttempted = false;

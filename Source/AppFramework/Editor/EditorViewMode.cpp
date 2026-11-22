@@ -1,6 +1,7 @@
 #include "AppFramework/Editor/EditorViewMode.h"
 
 #include "AppFramework/ApplicationCore.h"
+#include "Renderer/Runtime/Renderer.h"
 
 #include <cstring>
 

@@ -15,11 +15,12 @@ namespace SasamiEngine::Render::ParticleCharacter
         using namespace Voxel::GpuVoxelBuffers;
 
         constexpr uint32_t kGroupSize = 64;
-        constexpr uint32_t kBindingCount = 4;
+        constexpr uint32_t kBindingCount = 9;   // + t4-t7 wind field (2b-3a-2), dummies here
         constexpr uint32_t kTargetsBinding = 0;
         constexpr uint32_t kNormalsBinding = 1;
         constexpr uint32_t kParamsBinding = 2;
         constexpr uint32_t kParticleBinding = 3;
+        constexpr uint32_t kOracleBinding = 4;
         constexpr float kLn2 = 0.69314718056f;
 
         std::string MakeError(const char* message)
@@ -29,7 +30,8 @@ namespace SasamiEngine::Render::ParticleCharacter
     }
 
     MolecularStepParamsGpu MakeMolecularStepParamsGpu(const MolecularBodySettings& settings, float dt, float bondGoal,
-                                                      float sinceGoalChange, uint32_t count, bool resetReleased)
+                                                      float sinceGoalChange, uint32_t count, bool resetReleased,
+                                                      const float* uniformWind)
     {
         MolecularStepParamsGpu params{};
         params.halflife = settings.halflife;
@@ -53,6 +55,11 @@ namespace SasamiEngine::Render::ParticleCharacter
         params.count = count;
         params.fourLn2 = 4.0f * kLn2;
         params.resetReleased = resetReleased ? 1u : 0u;
+        params.windResponse = settings.windResponse;
+        params.windGravityScale = settings.windGravityScale;
+        for (int c = 0; c < 3; ++c) {
+            params.wind[c] = uniformWind != nullptr ? uniformWind[c] : 0.0f;
+        }
         return params;
     }
 
@@ -89,9 +96,10 @@ namespace SasamiEngine::Render::ParticleCharacter
 
         RhiBindingRangeDesc bindings[kBindingCount]{};
         for (uint32_t i = 0; i < kBindingCount; ++i) {
-            bindings[i].type = (i < kParticleBinding) ? RhiBindingType::ShaderResource : RhiBindingType::UnorderedAccess;
+            const bool uav = (i == kParticleBinding);
+            bindings[i].type = uav ? RhiBindingType::UnorderedAccess : RhiBindingType::ShaderResource;
             bindings[i].visibility = RhiShaderStageFlags::Compute;
-            bindings[i].baseRegister = (i < kParticleBinding) ? i : 0;
+            bindings[i].baseRegister = uav ? 0 : (i == kOracleBinding ? 3 : (i > kOracleBinding ? i - 1 : i));
             bindings[i].registerSpace = 0;
             bindings[i].descriptorCount = 1;
             bindings[i].inlineRootDescriptor = true;
@@ -132,7 +140,8 @@ namespace SasamiEngine::Render::ParticleCharacter
 
     bool GpuMolecularBodyStepper::Run(std::vector<MolecularParticleGpu>& particles, const float* targets,
                                       const float* normals, const MolecularStepParamsGpu* params, uint32_t steps,
-                                      double& outGpuMs, std::string& outError)
+                                      double& outGpuMs, std::string& outError, const float* oracle,
+                                      const RhiGpuAddress* field)
     {
         if (m_device == nullptr) {
             outError = MakeError("not initialized");
@@ -177,6 +186,12 @@ namespace SasamiEngine::Render::ParticleCharacter
                                RhiBufferUsageFlags::Structured,
                            RhiMemoryUsage::GpuOnly, RhiResourceState::UnorderedAccess),
             particles.data());
+        // Without an oracle, t3 points at the targets (never read: useOracle stays 0).
+        const uint64_t oracleStepFloats = count * MOLECULAR_ORACLE_STRIDE;
+        const RhiBufferHandle oracleBuffer = oracle == nullptr ? RhiBufferHandle{} : guard.Create(
+            MakeBufferDesc(oracleStepFloats * sizeof(float) * steps, sizeof(float), readOnlyUsage, RhiMemoryUsage::CpuToGpu,
+                           RhiResourceState::ShaderResource),
+            oracle);
         const RhiBufferHandle readbackBuffer = guard.Create(
             MakeBufferDesc(particleBytes, 0, RhiBufferUsageFlags::CopyDest, RhiMemoryUsage::GpuToCpu,
                            RhiResourceState::CopyDest),
@@ -191,7 +206,8 @@ namespace SasamiEngine::Render::ParticleCharacter
         const RhiGpuAddress normalsAddress = m_device->GetRhiBufferGpuAddress(normalsBuffer);
         const RhiGpuAddress paramsAddress = m_device->GetRhiBufferGpuAddress(paramsBuffer);
         const RhiGpuAddress particleAddress = m_device->GetRhiBufferGpuAddress(particleBuffer);
-        if (targetsAddress == 0 || normalsAddress == 0 || paramsAddress == 0 || particleAddress == 0) {
+        const RhiGpuAddress oracleAddress = oracle == nullptr ? targetsAddress : m_device->GetRhiBufferGpuAddress(oracleBuffer);
+        if (targetsAddress == 0 || normalsAddress == 0 || paramsAddress == 0 || particleAddress == 0 || oracleAddress == 0) {
             outError = MakeError("a buffer has no GPU address");
             return false;
         }
@@ -216,6 +232,14 @@ namespace SasamiEngine::Render::ParticleCharacter
             encoder->SetComputeShaderResourceView(kParamsBinding,
                                                   paramsAddress + static_cast<uint64_t>(s) * sizeof(MolecularStepParamsGpu));
             encoder->SetComputeUnorderedAccessView(kParticleBinding, particleAddress);
+            encoder->SetComputeShaderResourceView(kOracleBinding, oracle == nullptr
+                ? targetsAddress
+                : oracleAddress + static_cast<uint64_t>(s) * oracleStepFloats * sizeof(float));
+            for (uint32_t f = kOracleBinding + 1; f < kBindingCount; ++f) {
+                const RhiGpuAddress fieldAddress = field != nullptr ? field[f - kOracleBinding - 1] : 0;
+                // Without a field: a dummy, never read (useField 0).
+                encoder->SetComputeShaderResourceView(f, fieldAddress != 0 ? fieldAddress : targetsAddress);
+            }
             encoder->Dispatch(dispatch);
             encoder->UavBarrier(&particleBuffer, 1);
         }

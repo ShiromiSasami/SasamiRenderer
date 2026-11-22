@@ -39,7 +39,7 @@ namespace SasamiEngine::Render
             uint32_t clusterOffset;
             uint32_t clusterCount;
             uint32_t groupOffset;
-            uint32_t pad;
+            uint32_t coneCull;  // 1 = the AS drops back-facing clusters (MeshShader_AS.hlsl)
         };
         static_assert(sizeof(DrawCBData) == 36 * sizeof(uint32_t));
 
@@ -83,7 +83,8 @@ namespace SasamiEngine::Render
                                    D3D12_GPU_VIRTUAL_ADDRESS vertexBufferVA,
                                    const float model[16],
                                    const float inverseModel[16],
-                                   const ClusterDagGpuBuffer::MeshRange& meshRange)
+                                   const ClusterDagGpuBuffer::MeshRange& meshRange,
+                                   bool coneCull)
         {
             // The mesh shader reads the mesh vertex buffer as a StructuredBuffer through root SRV t1;
             // MeshBuffer resolves the address from its RHI handle (the legacy view is 0 there).
@@ -96,7 +97,7 @@ namespace SasamiEngine::Render
             drawCb.clusterOffset = meshRange.clusterOffset;
             drawCb.clusterCount = meshRange.clusterCount;
             drawCb.groupOffset = meshRange.groupOffset;
-            drawCb.pad = 0;
+            drawCb.coneCull = coneCull ? 1u : 0u;
             cmdList6.SetGraphicsRoot32BitConstants(3, 36, &drawCb, 0);
 
             const UINT threadGroupCount = (meshRange.clusterCount + 63u) / 64u;
@@ -152,6 +153,12 @@ namespace SasamiEngine::Render
         }
 
         BindClusterPass(*in.encoder, *in.cmdList, rootSig, pso, in.srvHeap, in.viewport, in.scissorRect, *in.clusterBuffer);
+
+        // `render.cull gbuffer=`: back = back-cull PSO + cone cull for every item; material = cull-none
+        // PSO + cone cull for single-sided items only; none / front = no cone cull.
+        const RasterCullSelection gbufferCull = in.pipelineStateCache->GetGBufferCull();
+        const bool coneCullAll = gbufferCull == RasterCullSelection::Back;
+        const bool coneCullSingleSided = gbufferCull == RasterCullSelection::Material;
 
         // One shared camera CB slot (root [4]) for the whole draw list; extra0/extra1 match the
         // CameraCB layout the amplification shader's CameraCBData expects (see MS_Meshlet/AS_Meshlet).
@@ -264,7 +271,8 @@ namespace SasamiEngine::Render
                 std::memcpy(inverseModel, item.model, sizeof(inverseModel));
             }
             DispatchItemClusters(*in.cmdList, *cmdList6.Get(), *in.clusterBuffer, vertexBufferVA,
-                                  item.model, inverseModel, meshRange);
+                                  item.model, inverseModel, meshRange,
+                                  coneCullAll || (coneCullSingleSided && !IsTwoSidedMaterial(item.material)));
 
             ++stats.itemsDrawn;
             stats.clustersDispatched += meshRange.clusterCount;
@@ -357,7 +365,7 @@ namespace SasamiEngine::Render
             // depth-only pass), so the model matrix is passed again here to skip the Invert4x4
             // call the colour path needs.
             DispatchItemClusters(*in.cmdList, *cmdList6.Get(), *in.clusterBuffer, vertexBufferVA,
-                                  item.model, item.model, meshRange);
+                                  item.model, item.model, meshRange, false);
 
             ++stats.itemsDrawn;
             stats.clustersDispatched += meshRange.clusterCount;
@@ -530,6 +538,10 @@ namespace SasamiEngine::Render
         selectParams.projScale = view.projScale;
         selectParams.zNear = view.nearClip;
         selectParams.orthographic = false;
+        // Instances carry singleSided; back mode cone-culls them like material mode (doubleSided /
+        // MASK instances keep every cluster, matching the cull-none rasterization they need).
+        selectParams.coneCull = in.pipelineStateCache->GetGBufferCull() == RasterCullSelection::Back ||
+                                in.pipelineStateCache->GetGBufferCull() == RasterCullSelection::Material;
         selectParams.instanceCount = instanceCount;
         selectParams.groupCount = in.clusterBuffer->GetTotalGroupCount();
         selectParams.pageOffsetTableVA = in.pageOffsetTableVA;

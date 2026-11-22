@@ -1,4 +1,5 @@
 #include "AppFramework/Editor/ContentBrowserPanel.h"
+#include "AppFramework/Editor/EditorWindows.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Editor/EditorModelSpawner.h"
@@ -53,6 +54,8 @@ namespace SasamiEngine::App
             return "ERR " + error;
         }
         selection.Select(EditorObjectKind::StaticModel, model, app.GetSceneGeneration());
+        EditorWindows& editor = app.GetEditorWindows();
+        editor.SceneEditor().AdoptSpawned(app, EditorObjectKind::StaticModel, model, editor.UndoHistory());
 
         char text[512];
         std::snprintf(text, sizeof(text), "OK added=%s index=%zu at=%.2f,%.2f,%.2f", relPath.c_str(),

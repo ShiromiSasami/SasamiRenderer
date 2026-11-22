@@ -10,7 +10,9 @@
 #include <array>
 #include <cstring>
 #include <filesystem>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include <d3dcompiler.h>
 
@@ -46,6 +48,19 @@ namespace SasamiEngine::Render
 
 
 
+
+        // Opt-in: SASAMI_DX11_DEBUG_LAYER=1 creates the device with D3D11_CREATE_DEVICE_DEBUG in any
+        // configuration. There is no DX11 Debug build, so this is the only way to validate the native
+        // DX11 path (needs the Windows "Graphics Tools" feature; falls back to no layer without it).
+        bool IsDx11DebugLayerRequested()
+        {
+            static const bool enabled = [] {
+                char value[8] = {};
+                const DWORD length = GetEnvironmentVariableA("SASAMI_DX11_DEBUG_LAYER", value, sizeof(value));
+                return length > 0 && length < static_cast<DWORD>(sizeof(value)) && value[0] == '1';
+            }();
+            return enabled;
+        }
 
         UINT ToDx11TextureBindFlags(RhiTextureUsageFlags usage)
         {
@@ -157,6 +172,9 @@ namespace SasamiEngine::Render
 #if defined(_DEBUG)
         createFlags |= D3D11_CREATE_DEVICE_DEBUG;
 #endif
+        if (IsDx11DebugLayerRequested()) {
+            createFlags |= D3D11_CREATE_DEVICE_DEBUG;
+        }
 
         const D3D_FEATURE_LEVEL requestedLevels[] = {
             D3D_FEATURE_LEVEL_11_1,
@@ -193,6 +211,9 @@ namespace SasamiEngine::Render
                                                &createdLevel,
                                                m_context.GetAddressOf());
         }
+        m_debugLayerActive = SUCCEEDED(hr) && (createFlags & D3D11_CREATE_DEVICE_DEBUG) != 0;
+        DebugLog(m_debugLayerActive ? "Dx11GraphicsDevice::Initialize: D3D11 debug layer enabled.\n"
+                                    : "Dx11GraphicsDevice::Initialize: D3D11 debug layer off.\n");
         if (FAILED(hr)) {
             DebugLog("Dx11GraphicsDevice::Initialize: D3D11CreateDeviceAndSwapChain failed.\n");
             Cleanup();
@@ -290,6 +311,45 @@ namespace SasamiEngine::Render
         return 0;
     }
 
+    void Dx11GraphicsDevice::DrainDebugMessages()
+    {
+        if (!m_debugLayerActive || !m_device) {
+            return;
+        }
+        Microsoft::WRL::ComPtr<ID3D11InfoQueue> infoQueue;
+        if (FAILED(m_device.As(&infoQueue))) {
+            return;
+        }
+        // Same cap as the D3D12 drain: at most 4 copies of one ID, 256 lines in total per run.
+        static std::unordered_map<int, int> seenCounts;
+        static int loggedCount = 0;
+        const UINT64 count = infoQueue->GetNumStoredMessages();
+        for (UINT64 i = 0; i < count && loggedCount < 256; ++i) {
+            SIZE_T length = 0;
+            if (FAILED(infoQueue->GetMessage(i, nullptr, &length)) || length == 0) {
+                continue;
+            }
+            std::vector<char> storage(length);
+            auto* message = reinterpret_cast<D3D11_MESSAGE*>(storage.data());
+            if (FAILED(infoQueue->GetMessage(i, message, &length)) || message->pDescription == nullptr) {
+                continue;
+            }
+            if (message->Severity > D3D11_MESSAGE_SEVERITY_WARNING) {
+                continue;
+            }
+            const int id = static_cast<int>(message->ID);
+            if (++seenCounts[id] > 4) {
+                continue;
+            }
+            char line[640];
+            snprintf(line, sizeof(line), "[D3D11] id=%d sev=%d cat=%d: %.*s\n", id, static_cast<int>(message->Severity),
+                     static_cast<int>(message->Category), static_cast<int>(message->DescriptionByteLength), message->pDescription);
+            DebugLog(line);
+            ++loggedCount;
+        }
+        infoQueue->ClearStoredMessages();
+    }
+
     void Dx11GraphicsDevice::WaitForGPU()
     {
         if (m_context) {
@@ -317,6 +377,8 @@ namespace SasamiEngine::Render
         // and a stale `true` left over from an earlier frame would have the mesh shader sample an
         // AO texture that was never written this frame.
         m_ssaoReadyThisFrame = false;
+        m_contactShadowReadyThisFrame = false;
+        m_prepassReadyThisFrame = false;
         if (frameDesc.rayMarch.enabled) {
             (void)RenderRayMarchFrame(frameDesc.rayMarch);
         } else if (frameDesc.mesh.enabled) {
@@ -329,7 +391,9 @@ namespace SasamiEngine::Render
             // Ambient occlusion has to finish before the shaded passes start: it is an input to
             // their lighting, and like the shadow pass it binds targets of its own, so it cannot
             // run while the back buffer is bound.
+            m_prepassReadyThisFrame = RenderNativeDepthNormalPrepass(frameDesc.mesh);
             m_ssaoReadyThisFrame = RenderNativeAmbientOcclusion(frameDesc.mesh);
+            m_contactShadowReadyThisFrame = RenderNativeContactShadow(frameDesc.mesh);
             (void)RenderMeshFrame(frameDesc.mesh);
             (void)RenderSkinnedMeshFrame(frameDesc.mesh);
             if (m_ssaoReadyThisFrame && IsNativeAoDebugViewEnabled()) {
@@ -358,6 +422,7 @@ namespace SasamiEngine::Render
         // Present has success codes that mean "nothing reached the screen" -- DXGI_STATUS_OCCLUDED
         // above all, which SUCCEEDED() happily accepts. Without this the app runs at full speed,
         // logs healthy frame times and shows a blank window, with nothing anywhere saying why.
+        DrainDebugMessages();
         const HRESULT presentHr = m_swapChain->Present(1, 0);
         if (presentHr != S_OK) {
             if (presentHr != m_lastPresentStatus) {

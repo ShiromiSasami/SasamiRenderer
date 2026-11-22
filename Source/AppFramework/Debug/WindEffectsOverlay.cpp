@@ -1,4 +1,5 @@
 #include "AppFramework/Debug/WindEffectsOverlay.h"
+#include "AppFramework/Viewport/EngineViewport.h"
 
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Debug/IsoSurfaceOverlayDraw.h"
@@ -224,7 +225,7 @@ namespace SasamiEngine::App::Debug
     void WindEffectsOverlay::RemoveGpuHook()
     {
         if (m_hookApp) {
-            m_hookApp->GetRenderer().SetFrameComputeHook(nullptr);
+            m_hookApp->GetRenderer().SetFrameComputeHook(Renderer::FrameComputeHookSlot::WindEffects, nullptr);
             m_hookApp = nullptr;
         }
     }
@@ -263,7 +264,7 @@ namespace SasamiEngine::App::Debug
         m_gpuStepper = std::move(stepper);
         m_gpuError.clear();
         m_hookApp = &app;
-        app.GetRenderer().SetFrameComputeHook([this](Render::IRhiCommandEncoder& encoder) { RecordGpu(encoder); });
+        app.GetRenderer().SetFrameComputeHook(Renderer::FrameComputeHookSlot::WindEffects, [this](Render::IRhiCommandEncoder& encoder) { RecordGpu(encoder); });
         m_gpu = true;
         return "OK gpu=1 capacity=" + std::to_string(GPU_CAPACITY) + " maxSpawnPerRecord=" + std::to_string(GPU_MAX_SPAWN_PER_RECORD);
     }
@@ -544,7 +545,11 @@ namespace SasamiEngine::App::Debug
             if (m_volume) {
                 out << " volume=1 dims=" << m_lastVolumeDims[0] << "x" << m_lastVolumeDims[1] << "x"
                     << m_lastVolumeDims[2] << " volumeMs=" << m_lastVolumeMs
-                    << " maxSmoke=" << m_lastVolumeMaxSmoke << " maxFlame=" << m_lastVolumeMaxFlame;
+                    << " maxSmoke=" << m_lastVolumeMaxSmoke << " maxFlame=" << m_lastVolumeMaxFlame
+                    << " volumeGpu=" << (m_volumeGpuSplat ? 1 : 0);
+                if (!m_volumeCheckResult.empty()) {
+                    out << " check=\"" << m_volumeCheckResult << "\"";
+                }
             }
             if (m_surface) {
                 // splatMs = gather + fit + splat (isoMs minus the extraction).
@@ -618,7 +623,8 @@ namespace SasamiEngine::App::Debug
             }
             return true;
         }
-        Camera* camera = app.GetMainCamera();
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
         if (!camera) {
             error = "ERR no main camera";
             return false;
@@ -630,8 +636,9 @@ namespace SasamiEngine::App::Debug
             }
             return true;
         }
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         WindFlowOverlay& wind = app.GetWindFlowOverlay();
         float distance = 20.0f * wind.Desc().voxelSize;
         if (const Render::Voxel::SignedDistanceGrid* sdf = wind.Sdf()) {
@@ -649,17 +656,19 @@ namespace SasamiEngine::App::Debug
 
     bool WindEffectsOverlay::PickSurface(ApplicationCore& app, float screenX, float screenY, float outPosition[3]) const
     {
-        Camera* camera = app.GetMainCamera();
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
         WindFlowOverlay& wind = app.GetWindFlowOverlay();
         const Render::Voxel::SignedDistanceGrid* sdf = wind.Sdf();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        if (!camera || !sdf || viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f) {
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        if (!camera || !sdf || viewSize.x <= 0.0f || viewSize.y <= 0.0f) {
             return false;
         }
-        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
+        const Render::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         // Inverse of ProjectToOverlay.
-        const float sx = 2.0f * screenX / viewport->Size.x - 1.0f;
-        const float sy = 1.0f - 2.0f * screenY / viewport->Size.y;
+        const float sx = 2.0f * screenX / viewSize.x - 1.0f;
+        const float sy = 1.0f - 2.0f * screenY / viewSize.y;
         float dir[3];
         for (int i = 0; i < 3; ++i) {
             dir[i] = proxy.cameraForward[i] + sx * proxy.tanHalfFovY * proxy.aspectRatio * proxy.cameraRight[i] +
@@ -708,12 +717,10 @@ namespace SasamiEngine::App::Debug
         if (!m_placing || ImGui::GetIO().WantCaptureMouse || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             return;
         }
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         WindEffectSettings settings;
         settings.hasScreen = true;
-        settings.screen[0] = mouse.x - viewport->Pos.x;
-        settings.screen[1] = mouse.y - viewport->Pos.y;
+        app.GetActiveView().ToViewPixels(mouse.x, mouse.y, settings.screen[0], settings.screen[1]);
         m_lastMessage = Add(app, m_placeEffect, settings);
     }
 
@@ -740,9 +747,11 @@ namespace SasamiEngine::App::Debug
             }
             return;
         }
-        Camera* camera = app.GetMainCamera();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        if (!camera || viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f) {
+        const EngineViewport view = app.GetActiveView();
+        Camera* camera = view.camera;
+        const ImVec2 viewPos(view.x, view.y);
+        const ImVec2 viewSize(view.width, view.height);
+        if (!camera || viewSize.x <= 0.0f || viewSize.y <= 0.0f) {
             return;
         }
 
@@ -783,9 +792,9 @@ namespace SasamiEngine::App::Debug
         }
         const auto drawStart = std::chrono::steady_clock::now();
 
-        g_view.proxy = camera->BuildRenderCameraProxy(viewport->Size.x, viewport->Size.y);
-        g_view.origin = viewport->Pos;
-        g_view.size = viewport->Size;
+        g_view.proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
+        g_view.origin = viewPos;
+        g_view.size = viewSize;
         g_view.drawList = ImGui::GetBackgroundDrawList();
         g_view.sdf = wind.Sdf();
         g_view.desc = wind.Desc();
@@ -1083,6 +1092,52 @@ namespace SasamiEngine::App::Debug
     constexpr float VOLUME_SMOKE_DENSITY_CAP = 2.0f;  // soft cap of the packed smoke density
     constexpr float VOLUME_MIN_KERNEL_CELLS = 1.5f;   // narrower kernels are widened (mass kept) to avoid blocks
 
+    // Splats flames and smoke into the two grids (already Reset on one desc) and packs the float4 cells the
+    // volume shader reads; maxSmoke / maxFlame are the raw splat sums before saturation.
+    static void PackVolumeOnCpu(Render::Fluid::ParticleSplatGrid& flameGrid, Render::Fluid::ParticleSplatGrid& smokeGrid,
+                                const std::vector<float>& positions, const std::vector<float>& radii,
+                                const std::vector<float>& weights, const std::vector<float>& attributes,
+                                uint32_t flameCount, std::vector<float>& cells, float& maxSmokeOut,
+                                float& maxFlameOut)
+    {
+        const uint32_t count = static_cast<uint32_t>(radii.size());
+        if (flameCount > 0) {
+            flameGrid.SplatAll(positions.data(), flameCount, 3, radii.data(), 0.0f, weights.data(),
+                               attributes.data());
+        }
+        if (count > flameCount) {
+            smokeGrid.SplatAll(positions.data() + size_t(flameCount) * 3, count - flameCount, 3,
+                               radii.data() + flameCount, 0.0f, weights.data() + flameCount,
+                               attributes.data() + flameCount);
+        }
+
+        const Render::Fluid::SplatGridDesc& desc = smokeGrid.Desc();
+        cells.resize(size_t(smokeGrid.CellCount()) * 4);
+        const std::vector<float>& smokeDensity = smokeGrid.DensityData();
+        const std::vector<float>& flameDensity = flameGrid.DensityData();
+        float maxSmoke = 0.0f;
+        float maxFlame = 0.0f;
+        size_t i = 0;
+        for (uint32_t z = 0; z < desc.dims[2]; ++z) {
+            for (uint32_t y = 0; y < desc.dims[1]; ++y) {
+                for (uint32_t x = 0; x < desc.dims[0]; ++x, ++i) {
+                    // Soft cap cap*(1-e^(-d/cap)): many particles pile up near the source (raw sum ~35 on
+                    // Bistro vs <1 at the plume edge), which made the core opaque and self-shadowed while only
+                    // the thin rim was lit. Linear for small d, so thin smoke is unchanged.
+                    cells[i * 4 + 0] = VOLUME_SMOKE_DENSITY_CAP
+                                     * (1.0f - std::exp(-smokeDensity[i] / VOLUME_SMOKE_DENSITY_CAP));
+                    cells[i * 4 + 1] = smokeGrid.Attribute(x, y, z);
+                    cells[i * 4 + 2] = flameDensity[i];
+                    cells[i * 4 + 3] = flameGrid.Attribute(x, y, z);
+                    maxSmoke = (std::max)(maxSmoke, smokeDensity[i]);
+                    maxFlame = (std::max)(maxFlame, flameDensity[i]);
+                }
+            }
+        }
+        maxSmokeOut = maxSmoke;
+        maxFlameOut = maxFlame;
+    }
+
     void WindEffectsOverlay::SetVolume(ApplicationCore& app, bool on)
     {
         m_volume = on;
@@ -1134,49 +1189,56 @@ namespace SasamiEngine::App::Debug
                 m_splatRadii[p] = minRadius;
             }
         }
-        if (flameCount > 0) {
-            m_volumeFlameGrid.SplatAll(m_splatPositions.data(), flameCount, 3, m_splatRadii.data(), 0.0f,
-                                       m_splatWeights.data(), m_splatAttributes.data());
+        for (int k = 0; k < 3; ++k) {
+            m_lastVolumeDims[k] = desc.dims[k];
         }
-        if (count > flameCount) {
-            m_volumeSmokeGrid.SplatAll(m_splatPositions.data() + size_t(flameCount) * 3, count - flameCount, 3,
-                                       m_splatRadii.data() + flameCount, 0.0f, m_splatWeights.data() + flameCount,
-                                       m_splatAttributes.data() + flameCount);
+        bool uploaded = false;
+        if (m_volumeGpuSplat) {
+            // The previous check's CPU cells are still in m_volumeCells; compare before the particles change.
+            if (m_volumeCheckState == 2) {
+                float err[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+                const uint64_t checkCells = m_volumeCells.size() / 4;
+                const bool ok = app.GetRenderer().CompareParticleVolumeGpuCells(m_volumeCells.data(), checkCells, err);
+                std::ostringstream result;
+                result << (ok ? "OK" : "ERR") << " check cells=" << checkCells << " maxErr=" << err[0] << ","
+                       << err[1] << "," << err[2] << "," << err[3];
+                m_volumeCheckResult = result.str();
+                m_volumeCheckState = 0;
+            }
+            m_volumeParticles.resize(count);
+            for (uint32_t p = 0; p < count; ++p) {
+                Render::Fluid::ParticleVolumeParticle& particle = m_volumeParticles[p];
+                particle.position[0] = m_splatPositions[size_t(p) * 3 + 0];
+                particle.position[1] = m_splatPositions[size_t(p) * 3 + 1];
+                particle.position[2] = m_splatPositions[size_t(p) * 3 + 2];
+                particle.radius = m_splatRadii[p];
+                particle.weight = m_splatWeights[p];
+                particle.attribute = m_splatAttributes[p];
+                particle.channel = p < flameCount ? Render::Fluid::PARTICLE_VOLUME_FLAME
+                                                  : Render::Fluid::PARTICLE_VOLUME_SMOKE;
+                particle.pad = 0;
+            }
+            uploaded = app.GetRenderer().SetParticleVolumeParticles(desc, m_volumeParticles.data(), count,
+                                                                    VOLUME_SMOKE_DENSITY_CAP, ++m_volumeVersion);
+            if (m_volumeCheckState == 1) {
+                PackVolumeOnCpu(m_volumeFlameGrid, m_volumeSmokeGrid, m_splatPositions, m_splatRadii, m_splatWeights,
+                                m_splatAttributes, flameCount, m_volumeCells, m_lastVolumeMaxSmoke,
+                                m_lastVolumeMaxFlame);
+                m_volumeCheckState = 2;
+            } else {
+                m_lastVolumeMaxSmoke = -1.0f;
+                m_lastVolumeMaxFlame = -1.0f;
+            }
+        } else {
+            PackVolumeOnCpu(m_volumeFlameGrid, m_volumeSmokeGrid, m_splatPositions, m_splatRadii, m_splatWeights,
+                            m_splatAttributes, flameCount, m_volumeCells, m_lastVolumeMaxSmoke, m_lastVolumeMaxFlame);
+            uploaded = app.GetRenderer().SetParticleVolumeData(desc.origin, desc.cellSize, desc.dims,
+                                                               m_volumeCells.data(), ++m_volumeVersion);
         }
         m_splatPositions.clear();
         m_splatRadii.clear();
         m_splatWeights.clear();
         m_splatAttributes.clear();
-
-        m_volumeCells.resize(size_t(m_volumeSmokeGrid.CellCount()) * 4);
-        const std::vector<float>& smokeDensity = m_volumeSmokeGrid.DensityData();
-        const std::vector<float>& flameDensity = m_volumeFlameGrid.DensityData();
-        float maxSmoke = 0.0f;
-        float maxFlame = 0.0f;
-        size_t i = 0;
-        for (uint32_t z = 0; z < desc.dims[2]; ++z) {
-            for (uint32_t y = 0; y < desc.dims[1]; ++y) {
-                for (uint32_t x = 0; x < desc.dims[0]; ++x, ++i) {
-                    // Soft cap cap*(1-e^(-d/cap)): many particles pile up near the source (raw sum ~35 on
-                    // Bistro vs <1 at the plume edge), which made the core opaque and self-shadowed while only
-                    // the thin rim was lit. Linear for small d, so thin smoke is unchanged.
-                    m_volumeCells[i * 4 + 0] = VOLUME_SMOKE_DENSITY_CAP
-                                             * (1.0f - std::exp(-smokeDensity[i] / VOLUME_SMOKE_DENSITY_CAP));
-                    m_volumeCells[i * 4 + 1] = m_volumeSmokeGrid.Attribute(x, y, z);
-                    m_volumeCells[i * 4 + 2] = flameDensity[i];
-                    m_volumeCells[i * 4 + 3] = m_volumeFlameGrid.Attribute(x, y, z);
-                    maxSmoke = (std::max)(maxSmoke, smokeDensity[i]);
-                    maxFlame = (std::max)(maxFlame, flameDensity[i]);
-                }
-            }
-        }
-        m_lastVolumeMaxSmoke = maxSmoke;
-        m_lastVolumeMaxFlame = maxFlame;
-        for (int k = 0; k < 3; ++k) {
-            m_lastVolumeDims[k] = desc.dims[k];
-        }
-        const bool uploaded = app.GetRenderer().SetParticleVolumeData(desc.origin, desc.cellSize, desc.dims,
-                                                                      m_volumeCells.data(), ++m_volumeVersion);
         m_lastVolumeMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         return uploaded;
     }

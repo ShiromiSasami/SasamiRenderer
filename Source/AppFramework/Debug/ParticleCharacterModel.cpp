@@ -4,6 +4,7 @@
 #include "Foundation/Tools/ScopedPerfTimer.h"
 
 #include <chrono>
+#include <cmath>
 
 namespace SasamiEngine::App::Debug
 {
@@ -24,7 +25,7 @@ namespace SasamiEngine::App::Debug
     }
 
     bool LoadParticleCharacterModel(const std::string& model, uint32_t count, uint32_t seed, uint32_t clip,
-                                    ParticleCharacterModel& out, std::string& error)
+                                    ParticleCharacterModel& out, std::string& error, uint32_t evenFactor)
     {
         const char* relative = ParticleCharacterModelPath(model);
         if (!relative) {
@@ -39,11 +40,31 @@ namespace SasamiEngine::App::Debug
 
         auto start = std::chrono::steady_clock::now();
         std::string sampleError;
-        if (!Render::ParticleCharacter::SampleSkinnedSurface(out.data.meshes, count, seed, out.set, sampleError)) {
+        const bool even = evenFactor > 1;
+        const uint32_t drawCount = even ? count * evenFactor : count;
+        if (!Render::ParticleCharacter::SampleSkinnedSurface(out.data.meshes, drawCount, seed, out.set, sampleError)) {
             error = "sample: " + sampleError;
             return false;
         }
+        std::vector<float> bind;
+        for (const Render::SkinnedMesh& mesh : out.data.meshes) {
+            for (const Render::SkinnedVertex& vertex : mesh.vertices) {
+                bind.insert(bind.end(), vertex.position, vertex.position + 3);
+            }
+        }
+        if (even) {
+            Render::ParticleCharacter::SurfaceSampleSet kept;
+            if (!Render::ParticleCharacter::EliminateSamples(out.set, bind.data(), count, kept, out.elimination,
+                                                             sampleError)) {
+                error = "eliminate: " + sampleError;
+                return false;
+            }
+            out.set = std::move(kept);
+            out.evenFactor = evenFactor;
+        }
         out.sampleMs = MillisecondsSince(start);
+        const float spacing = static_cast<float>(std::sqrt(out.set.totalArea / (2.0 * std::sqrt(3.0) * count)));
+        Render::ParticleCharacter::NearestNeighbourStats(out.set, bind.data(), 4.0f * spacing, out.nnMean, out.nnMin);
 
         Render::Crowd::VatBakeDesc desc;
         desc.mode = Render::Crowd::VatMode::Vertex;

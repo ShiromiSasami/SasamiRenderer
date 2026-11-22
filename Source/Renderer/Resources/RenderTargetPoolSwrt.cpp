@@ -443,6 +443,136 @@ namespace SasamiEngine::Render
         return true;
     }
 
+    bool RenderTargetPool::EnsureFoamThickness(IRHIDevice& device, uint32_t width, uint32_t height)
+    {
+        if (width == 0u || height == 0u || m_foamThicknessSrvCpu.ptr == 0) {
+            return false;
+        }
+        if (m_foamThicknessTexture.IsValid() && m_foamThicknessWidth == width && m_foamThicknessHeight == height) {
+            return true;
+        }
+
+        ReleaseCompatibleRhiTexture(device, m_foamThicknessTexture, m_foamThicknessTextureHandle);
+        m_foamThicknessRtvHeap.Reset();
+        m_foamThicknessWidth = 0u;
+        m_foamThicknessHeight = 0u;
+
+        D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
+        rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        rtvHeapDesc.NumDescriptors = 1;
+        rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+        if (FAILED(device.CreateDescriptorHeap(rtvHeapDesc, m_foamThicknessRtvHeap))) {
+            return false;
+        }
+        m_foamThicknessRtv = m_foamThicknessRtvHeap->GetCPUDescriptorHandleForHeapStart();
+
+        D3D12_CLEAR_VALUE clearValue{};
+        clearValue.Format = DXGI_FORMAT_R16_FLOAT;
+        if (!CreateCompatibleTexture(device,
+                                     width,
+                                     height,
+                                     1,
+                                     DXGI_FORMAT_R16_FLOAT,
+                                     RhiFormat::R16Float,
+                                     RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::RenderTarget,
+                                     D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                     RhiResourceState::ShaderResource,
+                                     &clearValue,
+                                     m_foamThicknessTexture,
+                                     m_foamThicknessTextureHandle)) {
+            return false;
+        }
+
+        D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+        rtvDesc.Format = DXGI_FORMAT_R16_FLOAT;
+        rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+        device.CreateRenderTargetView(m_foamThicknessTexture, &rtvDesc, m_foamThicknessRtv);
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+        srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srvDesc.Format = DXGI_FORMAT_R16_FLOAT;
+        srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srvDesc.Texture2D.MipLevels = 1;
+        device.CreateShaderResourceView(m_foamThicknessTexture, &srvDesc, m_foamThicknessSrvCpu);
+
+        m_foamThicknessWidth = width;
+        m_foamThicknessHeight = height;
+        return true;
+    }
+
+    bool RenderTargetPool::EnsureContactShadow(IRHIDevice& device, uint32_t width, uint32_t height)
+    {
+        if (width == 0u || height == 0u || m_contactShadowSrvCpu[0].ptr == 0) {
+            return false;
+        }
+        if (HasContactShadow() && m_contactShadowWidth == width && m_contactShadowHeight == height) {
+            return true;
+        }
+
+        const auto releaseAll = [&]() {
+            for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+                ReleaseCompatibleRhiTexture(device, m_contactShadowTexture[i], m_contactShadowTextureHandle[i]);
+            }
+            m_contactShadowWidth = 0u;
+            m_contactShadowHeight = 0u;
+        };
+        releaseAll();
+
+        if (!m_contactShadowRtvHeap.Get()) {
+            D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
+            rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            rtvHeapDesc.NumDescriptors = CONTACT_SHADOW_TARGET_COUNT;
+            rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            if (FAILED(device.CreateDescriptorHeap(rtvHeapDesc, m_contactShadowRtvHeap))) {
+                return false;
+            }
+            const UINT rtvStride = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+            for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+                m_contactShadowRtv[i] = m_contactShadowRtvHeap->GetCPUDescriptorHandleForHeapStart();
+                m_contactShadowRtv[i].ptr += static_cast<SIZE_T>(rtvStride) * i;
+            }
+        }
+
+        D3D12_CLEAR_VALUE clearValue{};
+        clearValue.Format = DXGI_FORMAT_R8_UNORM;
+        clearValue.Color[0] = 1.0f;
+        for (uint32_t i = 0; i < CONTACT_SHADOW_TARGET_COUNT; ++i) {
+            if (!CreateCompatibleTexture(device,
+                                         width,
+                                         height,
+                                         1,
+                                         DXGI_FORMAT_R8_UNORM,
+                                         RhiFormat::R8UNorm,
+                                         RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::RenderTarget,
+                                         D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                                         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                         RhiResourceState::ShaderResource,
+                                         &clearValue,
+                                         m_contactShadowTexture[i],
+                                         m_contactShadowTextureHandle[i])) {
+                releaseAll();
+                return false;
+            }
+
+            D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+            rtvDesc.Format = DXGI_FORMAT_R8_UNORM;
+            rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            device.CreateRenderTargetView(m_contactShadowTexture[i], &rtvDesc, m_contactShadowRtv[i]);
+
+            D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+            srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srvDesc.Format = DXGI_FORMAT_R8_UNORM;
+            srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            srvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(m_contactShadowTexture[i], &srvDesc, m_contactShadowSrvCpu[i]);
+        }
+
+        m_contactShadowWidth = width;
+        m_contactShadowHeight = height;
+        return true;
+    }
+
     bool RenderTargetPool::EnsureTransparentOit(IRHIDevice& device, uint32_t width, uint32_t height)
     {
         if (width == 0u || height == 0u ||

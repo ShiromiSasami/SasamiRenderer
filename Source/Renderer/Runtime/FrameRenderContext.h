@@ -52,7 +52,7 @@ namespace SasamiEngine::Render
         // --- Produced by stage 4 (RendererDrawCallbacks.cpp), consumed by stage 5 -------
         std::optional<D3D12CommandListRhiEncoder> graphicsCommandEncoder;
         std::function<GpuDescriptorHandle()> selectRuntimeAoSrv;
-        std::function<void(bool drawTransparent, bool dynamicVerticesOnly)> drawItems;
+        std::function<void(bool drawTransparent, bool dynamicVerticesOnly, bool gbufferPass)> drawItems;
         std::function<void(const LightSystem::ShadowPassContext&)> drawShadowItems;
 
         // Accumulated across drawShadowItems' four per-frame cascade invocations; moved

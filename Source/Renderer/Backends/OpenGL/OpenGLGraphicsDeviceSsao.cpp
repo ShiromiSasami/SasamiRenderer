@@ -316,6 +316,7 @@ namespace SasamiEngine::Render
         // again from here on, so leave the depth state as they expect to find it.
         glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
         glViewport(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
 
         m_runtimeAoTexture = m_ssaoBlurTexture;

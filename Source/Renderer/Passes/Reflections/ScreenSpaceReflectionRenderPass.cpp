@@ -169,7 +169,8 @@ namespace SasamiEngine::Render
             inputs.skybox->IsIblEnabled() ? 1.0f : 0.0f,
             policy.iblIntensity,
             inputs.skybox->GetIblPrefilterMaxMip(),
-            0.0f,
+            // RP-3: with reflection probes, a miss is left to DeferredLighting (probe, then sky IBL).
+            inputs.lighting.reflectionProbesActive ? 1.0f : 0.0f,
         };
         const RhiGpuAddress ssrCbGpu =
             frameCoordinator->PushCameraCB(*frame,

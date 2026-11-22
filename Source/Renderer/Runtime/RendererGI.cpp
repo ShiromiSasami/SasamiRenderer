@@ -163,10 +163,12 @@ namespace SasamiEngine::Render
     {
         m_probeGrid.ResetBakeState();
         m_giBakeFrameIndex = 0u;
+        m_giBakePass = 0u;
         m_giBakeLastLoggedMissingMask = 0xFFFFFFFFu;
         m_giBakeLastLoggedCompletedProbes = 0xFFFFFFFFu;
         SetGIBakePhase("Request queued");
         m_giBakeRequested = true;
+        m_probeGrid.SetExplicitBakeActive(true);
         AddGIBakeLog("Request", "Bake requested. scene=%u instances / %u triangles",
                      static_cast<uint32_t>(m_rayTracingScene.instances.size()),
                      m_rayTracingScene.TriangleCount());
@@ -179,12 +181,14 @@ namespace SasamiEngine::Render
     {
         m_probeGrid.ResetBakeState();
         m_giBakeFrameIndex   = 0u;
+        m_giBakePass         = 0u;
         m_giBakeLastLoggedMissingMask = 0xFFFFFFFFu;
         m_giBakeLastLoggedCompletedProbes = 0xFFFFFFFFu;
         // Do not reallocate the probe buffer here. The current frame may already
         // have recorded lighting commands that read the existing buffer.
         m_giBakeClearPending = false;
         m_giBakeRequested    = true;
+        m_probeGrid.SetExplicitBakeActive(true);
         SetGIBakePhase("Rebuild queued");
         AddGIBakeLog("Request", "Rebuild queued. scene=%u instances / %u triangles, versions=%llu/%llu/%llu",
                      static_cast<uint32_t>(m_rayTracingScene.instances.size()),
@@ -326,6 +330,7 @@ namespace SasamiEngine::Render
 
         m_giBakeRequested = false;
         m_giBakeFrameIndex = 0u;
+        m_giBakePass = 0u;
         SetGIBakePhase("Loaded GI probe cache");
         RefreshGIBakeStatus(GIBakeState::Completed);
         AddGIBakeLog("Cache", "Loaded GI probe cache. probes=%u/%u",

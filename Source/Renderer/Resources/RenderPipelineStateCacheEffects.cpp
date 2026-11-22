@@ -140,19 +140,34 @@ namespace SasamiEngine::Render
         }
 
         // -------------------------------------------------------------------------
-        // Volumetric Cloud  Esingle root CBV at b0 (VS + PS visible)
+        // Volumetric Cloud: root CBV at b0 (VS + PS visible), param 1 = SRV table t0-t2 (cloud
+        // noise: shape 3D, detail 3D, weather 2D; CloudNoiseTextures), trilinear wrap sampler s0.
         // -------------------------------------------------------------------------
         {
-            D3D12_ROOT_PARAMETER param = {};
-            param.ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-            param.Descriptor.ShaderRegister = 0;
-            param.Descriptor.RegisterSpace  = 0;
-            param.ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+            D3D12_ROOT_PARAMETER params[2] = {};
+            params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            params[0].Descriptor.ShaderRegister = 0;
+            params[0].Descriptor.RegisterSpace  = 0;
+            params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+
+            const D3D12_DESCRIPTOR_RANGE noiseRange = {
+                D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
+            params[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            params[1].DescriptorTable.NumDescriptorRanges = 1;
+            params[1].DescriptorTable.pDescriptorRanges   = &noiseRange;
+            params[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
+
+            // The noise is sampled with SampleLevel inside the march, so anisotropy buys nothing.
+            D3D12_STATIC_SAMPLER_DESC sampler = MakeLinearWrapSampler(0);
+            sampler.Filter        = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+            sampler.MaxAnisotropy = 1;
 
             D3D12_ROOT_SIGNATURE_DESC rsDesc = {};
-            rsDesc.NumParameters = 1;
-            rsDesc.pParameters   = &param;
-            rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+            rsDesc.NumParameters     = 2;
+            rsDesc.pParameters       = params;
+            rsDesc.NumStaticSamplers = 1;
+            rsDesc.pStaticSamplers   = &sampler;
+            rsDesc.Flags             = D3D12_ROOT_SIGNATURE_FLAG_NONE;
 
             ComPtr<ID3DBlob> sig, err;
             hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);

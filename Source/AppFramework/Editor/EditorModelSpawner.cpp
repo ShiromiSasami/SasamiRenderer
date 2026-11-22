@@ -27,10 +27,10 @@ namespace SasamiEngine::App
 
     void EditorModelSpawner::PointInFrontOfCamera(ApplicationCore& app, float distance, float outPosition[3])
     {
-        const Render::RenderCameraProxy& proxy = app.GetMainCameraProxy();
+        const Render::RenderCameraProxy& proxy = app.GetViewCameraProxy();
         for (int i = 0; i < 3; ++i)
         {
-            outPosition[i] = app.GetMainCamera() != nullptr
+            outPosition[i] = app.GetViewCamera() != nullptr
                 ? proxy.cameraPosition[i] + proxy.cameraForward[i] * distance
                 : 0.0f;
         }

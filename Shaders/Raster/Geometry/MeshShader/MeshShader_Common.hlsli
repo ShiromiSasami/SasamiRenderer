@@ -12,7 +12,8 @@ struct ClusterDesc
     uint   refinedGroup;    // finer group this cluster was simplified from, or kInvalidIndex (absolute index)
     float3 boundsCenter;    // mesh space
     float  boundsRadius;
-    float2 pad;
+    uint   coneAxisCutoffS8; // normal cone, 8-bit SNORM axis.xyz | cutoff << 24 (127 = cannot cull)
+    float  pad;
 };
 
 // GPU layout of one DAG group (GpuGroupDesc, 32 bytes)
@@ -53,7 +54,8 @@ struct InstanceDesc
     uint  nodeOffset;
     uint  rootNodeCount;
     uint  vertexSrvIndex;
-    uint3 pad;
+    uint  singleSided;    // 1 = material is not doubleSided / MASK: clusters may be cone-culled
+    uint2 pad;
 };
 
 static const uint kInvalidIndex        = 0xFFFFFFFFu;
@@ -116,7 +118,7 @@ struct DrawCBData
     uint clusterOffset;   // first cluster of this mesh in g_clusters
     uint clusterCount;
     uint groupOffset;     // unused by the shaders (group indices in ClusterDesc are already absolute) — keep for layout
-    uint pad;
+    uint coneCull;        // 1 = drop back-facing clusters (single-sided material, perspective GBuffer view)
 };
 cbuffer DrawCB : register(b1) { DrawCBData g_draw; }
 
@@ -166,8 +168,38 @@ ClusterDesc LoadClusterDesc(ByteAddressBuffer pool, uint byteAddress)
     desc.refinedGroup   = b.y;
     desc.boundsCenter   = asfloat(uint3(b.z, b.w, c.x));
     desc.boundsRadius   = asfloat(c.y);
-    desc.pad            = asfloat(c.zw);
+    desc.coneAxisCutoffS8 = c.z;
+    desc.pad            = asfloat(c.w);
     return desc;
+}
+
+// Back-face cluster cull with meshoptimizer's apex-free sphere form (meshoptimizer.h,
+// meshopt_Bounds; Wihlidal 2016): every triangle faces away from a perspective camera at
+// cameraPos when dot(c - cameraPos, axis) >= cutoff * |c - cameraPos| + r. The mesh-space axis is
+// taken to world by the model's 3x3, which is exact only for rotation + uniform scale, so callers
+// skip the test for non-uniform scale. Front faces are clockwise on screen, and the cone normals
+// are (b-a) x (c-a), the engine's outward direction for that winding.
+bool IsClusterBackfacing(uint coneAxisCutoffS8, float3 worldCenter, float worldRadius,
+                         row_major float4x4 model, float3 cameraPos)
+{
+    int4 s8 = int4(coneAxisCutoffS8 << 24, coneAxisCutoffS8 << 16, coneAxisCutoffS8 << 8, coneAxisCutoffS8) >> 24;
+    if (s8.w >= 127)
+    {
+        return false;
+    }
+    float3 axis   = normalize(mul(float3(s8.xyz) / 127.0f, (float3x3)model));
+    float  cutoff = float(s8.w) / 127.0f;
+    float3 toCenter = worldCenter - cameraPos;
+    return dot(toCenter, axis) >= cutoff * length(toCenter) + worldRadius;
+}
+
+// Uniform-scale check for IsClusterBackfacing (1% tolerance).
+bool IsUniformScale(row_major float4x4 model)
+{
+    float sx = length(model[0].xyz);
+    float sy = length(model[1].xyz);
+    float sz = length(model[2].xyz);
+    return max(sx, max(sy, sz)) <= min(sx, min(sy, sz)) * 1.01f;
 }
 
 // Visible-list entry: x = instance index in the low kVisibleInstanceBits, the cluster's index
