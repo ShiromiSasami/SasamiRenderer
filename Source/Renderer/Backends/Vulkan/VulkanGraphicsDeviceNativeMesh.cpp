@@ -185,6 +185,7 @@ namespace SasamiEngine::Render
         renderPassInfo.pSubpasses = &subpass;
         if (vkCreateRenderPass(m_device, &renderPassInfo, nullptr, &m_nativeMeshRenderPass) != VK_SUCCESS) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: vkCreateRenderPass failed.\n");
+            DestroyNativeMeshResources();
             return false;
         }
 

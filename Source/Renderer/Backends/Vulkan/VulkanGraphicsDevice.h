@@ -156,6 +156,12 @@ namespace SasamiEngine::Render
         bool CreateNativeMeshPipelines();
         bool CreateNativeMeshFramebuffers();
         bool CreateNativeMeshTexturePool();
+        // Helpers of the steps above: a 1x1 white image (layerCount 6 = cube) with its view, and
+        // the 10 texture-set bindings (100-104 / 200-204) of one native mesh descriptor set.
+        bool CreateNativeMeshWhiteDummyImage(uint32_t layerCount, VkImage& image, VkDeviceMemory& memory,
+                                             VkImageView& view, const char* label);
+        void WriteNativeMeshTextureSet(VkDescriptorSet set, VkImageView albedoView,
+                                       VkImageView ambientCubeView, VkImageView occlusionView);
         bool EnsureNativeSkinnedMeshResources();
         void DestroyNativeSkinnedMeshResources();
         VkDescriptorSet GetOrCreateNativeMeshTextureDescriptorSet(uint64_t albedoSrv, uint64_t ambientCubeSrv, uint64_t occlusionSrv);

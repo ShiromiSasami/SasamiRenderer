@@ -118,102 +118,89 @@ namespace SasamiEngine::Render
                 DestroyNativeMeshResources();
                 return false;
             }
-            VkDescriptorImageInfo dummyImageInfo{};
-            dummyImageInfo.imageView   = m_nativeMeshDummyImageView;
-            dummyImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkDescriptorImageInfo dummySamplerInfo{};
-            dummySamplerInfo.sampler = m_nativeMeshSampler;
-            VkDescriptorImageInfo dummyAmbientImageInfo{};
-            dummyAmbientImageInfo.imageView   = m_nativeMeshDummyAmbientCubeImageView;
-            dummyAmbientImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkDescriptorImageInfo dummyAmbientSamplerInfo{};
-            dummyAmbientSamplerInfo.sampler = m_nativeMeshAmbientCubeSampler;
-            // Always valid regardless of whether the real shadow map exists this run -- see
-            // VulkanShadowMap::ImageView()/ComparisonSampler().
-            VkDescriptorImageInfo dummyShadowImageInfo{};
-            dummyShadowImageInfo.imageView   = m_nativeShadowMap.ImageView();
-            dummyShadowImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkDescriptorImageInfo dummyShadowSamplerInfo{};
-            dummyShadowSamplerInfo.sampler = m_nativeShadowMap.ComparisonSampler();
-            // Normally always valid, real or white-dummy (see VulkanAmbientOcclusion::AoImageView()),
-            // but fall back to this path's own 1x1 white image if even the AO module's fallback
-            // failed to build: a null imageView in a descriptor write is undefined behaviour, and
-            // the albedo dummy reads 1.0 in R, which is the same no-occlusion value.
-            VkDescriptorImageInfo dummyAoImageInfo{};
-            dummyAoImageInfo.imageView   = m_nativeAmbientOcclusion.AoImageView() != VK_NULL_HANDLE
-                ? m_nativeAmbientOcclusion.AoImageView()
-                : m_nativeMeshDummyImageView;
-            dummyAoImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkDescriptorImageInfo dummyAoSamplerInfo{};
-            dummyAoSamplerInfo.sampler = m_nativeAmbientOcclusion.AoSampler() != VK_NULL_HANDLE
-                ? m_nativeAmbientOcclusion.AoSampler()
-                : m_nativeMeshSampler;
-            VkWriteDescriptorSet writes[10]{};
-            writes[0].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[0].dstSet          = dummySet;
-            writes[0].dstBinding      = 100;
-            writes[0].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[0].descriptorCount = 1;
-            writes[0].pImageInfo      = &dummyImageInfo;
-            writes[1].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[1].dstSet          = dummySet;
-            writes[1].dstBinding      = 200;
-            writes[1].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[1].descriptorCount = 1;
-            writes[1].pImageInfo      = &dummySamplerInfo;
-            writes[2].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[2].dstSet          = dummySet;
-            writes[2].dstBinding      = 101;
-            writes[2].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[2].descriptorCount = 1;
-            writes[2].pImageInfo      = &dummyAmbientImageInfo;
-            writes[3].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[3].dstSet          = dummySet;
-            writes[3].dstBinding      = 201;
-            writes[3].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[3].descriptorCount = 1;
-            writes[3].pImageInfo      = &dummyAmbientSamplerInfo;
-            writes[4].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[4].dstSet          = dummySet;
-            writes[4].dstBinding      = 102;
-            writes[4].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[4].descriptorCount = 1;
-            writes[4].pImageInfo      = &dummyImageInfo;
-            writes[5].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[5].dstSet          = dummySet;
-            writes[5].dstBinding      = 202;
-            writes[5].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[5].descriptorCount = 1;
-            writes[5].pImageInfo      = &dummySamplerInfo;
-            writes[6].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[6].dstSet          = dummySet;
-            writes[6].dstBinding      = 103;
-            writes[6].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[6].descriptorCount = 1;
-            writes[6].pImageInfo      = &dummyShadowImageInfo;
-            writes[7].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[7].dstSet          = dummySet;
-            writes[7].dstBinding      = 203;
-            writes[7].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[7].descriptorCount = 1;
-            writes[7].pImageInfo      = &dummyShadowSamplerInfo;
-            writes[8].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[8].dstSet          = dummySet;
-            writes[8].dstBinding      = 104;
-            writes[8].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[8].descriptorCount = 1;
-            writes[8].pImageInfo      = &dummyAoImageInfo;
-            writes[9].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[9].dstSet          = dummySet;
-            writes[9].dstBinding      = 204;
-            writes[9].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[9].descriptorCount = 1;
-            writes[9].pImageInfo      = &dummyAoSamplerInfo;
-            vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(std::size(writes)), writes, 0, nullptr);
+            WriteNativeMeshTextureSet(dummySet, m_nativeMeshDummyImageView,
+                                      m_nativeMeshDummyAmbientCubeImageView, m_nativeMeshDummyImageView);
             m_nativeMeshDescSets[0][0][0] = dummySet;
         }
 
         return true;
+    }
+
+    // Writes all 10 bindings of one texture set. Albedo / ambient cube / occlusion come from the
+    // caller (real views or the dummies); shadow and runtime AO are the same for every set.
+    void VulkanGraphicsDevice::WriteNativeMeshTextureSet(VkDescriptorSet set, VkImageView albedoView,
+                                                         VkImageView ambientCubeView, VkImageView occlusionView)
+    {
+        VkDescriptorImageInfo imgInfo{};
+        imgInfo.imageView   = albedoView;
+        imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkDescriptorImageInfo smpInfo{};
+        smpInfo.sampler = m_nativeMeshSampler;
+        VkDescriptorImageInfo ambientImgInfo{};
+        ambientImgInfo.imageView   = ambientCubeView;
+        ambientImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkDescriptorImageInfo ambientSmpInfo{};
+        ambientSmpInfo.sampler = m_nativeMeshAmbientCubeSampler;
+        VkDescriptorImageInfo occlusionImgInfo{};
+        occlusionImgInfo.imageView   = occlusionView;
+        occlusionImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkDescriptorImageInfo occlusionSmpInfo{};
+        // Same linear/repeat sampler as albedo: the occlusion image shares the albedo's UV set and
+        // wrap conventions (it's either the same packed ORM texture or absent).
+        occlusionSmpInfo.sampler = m_nativeMeshSampler;
+        // Shadow map view/sampler are the same for every texture-set combination (there is only
+        // ever one shadow map), so every set just points at VulkanShadowMap's current
+        // view/sampler -- always valid, real or dummy (see VulkanShadowMap::ImageView()).
+        VkDescriptorImageInfo shadowImgInfo{};
+        shadowImgInfo.imageView   = m_nativeShadowMap.ImageView();
+        shadowImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkDescriptorImageInfo shadowSmpInfo{};
+        shadowSmpInfo.sampler = m_nativeShadowMap.ComparisonSampler();
+        // Likewise one runtime-AO texture for the whole frame, bound into every set. Linear-clamp
+        // rather than the albedo's linear-repeat: this is a screen-space lookup, so a wrap at the
+        // edges would read the opposite side of the frame. Normally always valid, real or
+        // white-dummy (see VulkanAmbientOcclusion::AoImageView()), but fall back to this path's own
+        // 1x1 white image if even the AO module's fallback failed to build: a null imageView in a
+        // descriptor write is undefined behaviour, and the albedo dummy reads 1.0 in R, which is
+        // the same no-occlusion value.
+        VkDescriptorImageInfo aoImgInfo{};
+        aoImgInfo.imageView   = m_nativeAmbientOcclusion.AoImageView() != VK_NULL_HANDLE
+            ? m_nativeAmbientOcclusion.AoImageView()
+            : m_nativeMeshDummyImageView;
+        aoImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkDescriptorImageInfo aoSmpInfo{};
+        aoSmpInfo.sampler = m_nativeAmbientOcclusion.AoSampler() != VK_NULL_HANDLE
+            ? m_nativeAmbientOcclusion.AoSampler()
+            : m_nativeMeshSampler;
+
+        struct BindingInfo
+        {
+            uint32_t binding;
+            VkDescriptorType type;
+            const VkDescriptorImageInfo* info;
+        };
+        const BindingInfo bindings[] = {
+            { 100, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &imgInfo },
+            { 200, VK_DESCRIPTOR_TYPE_SAMPLER,       &smpInfo },
+            { 101, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ambientImgInfo },
+            { 201, VK_DESCRIPTOR_TYPE_SAMPLER,       &ambientSmpInfo },
+            { 102, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &occlusionImgInfo },
+            { 202, VK_DESCRIPTOR_TYPE_SAMPLER,       &occlusionSmpInfo },
+            { 103, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &shadowImgInfo },
+            { 203, VK_DESCRIPTOR_TYPE_SAMPLER,       &shadowSmpInfo },
+            { 104, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &aoImgInfo },
+            { 204, VK_DESCRIPTOR_TYPE_SAMPLER,       &aoSmpInfo },
+        };
+        VkWriteDescriptorSet writes[std::size(bindings)]{};
+        for (size_t i = 0; i < std::size(bindings); ++i) {
+            writes[i].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet          = set;
+            writes[i].dstBinding      = bindings[i].binding;
+            writes[i].descriptorType  = bindings[i].type;
+            writes[i].descriptorCount = 1;
+            writes[i].pImageInfo      = bindings[i].info;
+        }
+        vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(std::size(writes)), writes, 0, nullptr);
     }
 
     VkDescriptorSet VulkanGraphicsDevice::GetOrCreateNativeMeshTextureDescriptorSet(
@@ -283,106 +270,7 @@ namespace SasamiEngine::Render
             return m_nativeMeshDescSets[0][0][0];
         }
 
-        VkDescriptorImageInfo imgInfo{};
-        imgInfo.imageView   = albedoView;
-        imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkDescriptorImageInfo smpInfo{};
-        smpInfo.sampler = m_nativeMeshSampler;
-        VkDescriptorImageInfo ambientImgInfo{};
-        ambientImgInfo.imageView   = ambientView;
-        ambientImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkDescriptorImageInfo ambientSmpInfo{};
-        ambientSmpInfo.sampler = m_nativeMeshAmbientCubeSampler;
-        VkDescriptorImageInfo occlusionImgInfo{};
-        occlusionImgInfo.imageView   = occlusionView;
-        occlusionImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkDescriptorImageInfo occlusionSmpInfo{};
-        // Same linear/repeat sampler as albedo: the occlusion image shares the albedo's UV set and
-        // wrap conventions (it's either the same packed ORM texture or absent).
-        occlusionSmpInfo.sampler = m_nativeMeshSampler;
-        // Shadow map view/sampler are the same for every texture-set combination (there is only
-        // ever one shadow map), so every newly created set just points at VulkanShadowMap's
-        // current view/sampler -- always valid, real or dummy (see ImageView()'s comment).
-        VkDescriptorImageInfo shadowImgInfo{};
-        shadowImgInfo.imageView   = m_nativeShadowMap.ImageView();
-        shadowImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkDescriptorImageInfo shadowSmpInfo{};
-        shadowSmpInfo.sampler = m_nativeShadowMap.ComparisonSampler();
-        // Likewise one runtime-AO texture for the whole frame, bound into every set. Linear-clamp
-        // rather than the albedo's linear-repeat: this is a screen-space lookup, so a wrap at the
-        // edges would read the opposite side of the frame.
-        VkDescriptorImageInfo aoImgInfo{};
-        aoImgInfo.imageView   = m_nativeAmbientOcclusion.AoImageView() != VK_NULL_HANDLE
-            ? m_nativeAmbientOcclusion.AoImageView()
-            : m_nativeMeshDummyImageView;
-        aoImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkDescriptorImageInfo aoSmpInfo{};
-        aoSmpInfo.sampler = m_nativeAmbientOcclusion.AoSampler() != VK_NULL_HANDLE
-            ? m_nativeAmbientOcclusion.AoSampler()
-            : m_nativeMeshSampler;
-
-        VkWriteDescriptorSet writes[10]{};
-        writes[0].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[0].dstSet          = newSet;
-        writes[0].dstBinding      = 100;
-        writes[0].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[0].descriptorCount = 1;
-        writes[0].pImageInfo      = &imgInfo;
-        writes[1].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[1].dstSet          = newSet;
-        writes[1].dstBinding      = 200;
-        writes[1].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[1].descriptorCount = 1;
-        writes[1].pImageInfo      = &smpInfo;
-        writes[2].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[2].dstSet          = newSet;
-        writes[2].dstBinding      = 101;
-        writes[2].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[2].descriptorCount = 1;
-        writes[2].pImageInfo      = &ambientImgInfo;
-        writes[3].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[3].dstSet          = newSet;
-        writes[3].dstBinding      = 201;
-        writes[3].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[3].descriptorCount = 1;
-        writes[3].pImageInfo      = &ambientSmpInfo;
-        writes[4].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[4].dstSet          = newSet;
-        writes[4].dstBinding      = 102;
-        writes[4].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[4].descriptorCount = 1;
-        writes[4].pImageInfo      = &occlusionImgInfo;
-        writes[5].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[5].dstSet          = newSet;
-        writes[5].dstBinding      = 202;
-        writes[5].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[5].descriptorCount = 1;
-        writes[5].pImageInfo      = &occlusionSmpInfo;
-        writes[6].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[6].dstSet          = newSet;
-        writes[6].dstBinding      = 103;
-        writes[6].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[6].descriptorCount = 1;
-        writes[6].pImageInfo      = &shadowImgInfo;
-        writes[7].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[7].dstSet          = newSet;
-        writes[7].dstBinding      = 203;
-        writes[7].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[7].descriptorCount = 1;
-        writes[7].pImageInfo      = &shadowSmpInfo;
-        writes[8].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[8].dstSet          = newSet;
-        writes[8].dstBinding      = 104;
-        writes[8].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[8].descriptorCount = 1;
-        writes[8].pImageInfo      = &aoImgInfo;
-        writes[9].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[9].dstSet          = newSet;
-        writes[9].dstBinding      = 204;
-        writes[9].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[9].descriptorCount = 1;
-        writes[9].pImageInfo      = &aoSmpInfo;
-        vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(std::size(writes)), writes, 0, nullptr);
+        WriteNativeMeshTextureSet(newSet, albedoView, ambientView, occlusionView);
 
         byOcclusion[occlusionSrv] = newSet;
         return newSet;

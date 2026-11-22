@@ -129,6 +129,7 @@ namespace SasamiEngine::Render
         layoutInfo.pPushConstantRanges    = &pushRange;
         if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_nativeMeshPipelineLayout) != VK_SUCCESS) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: vkCreatePipelineLayout failed.\n");
+            DestroyNativeMeshResources();
             return false;
         }
 
@@ -139,6 +140,7 @@ namespace SasamiEngine::Render
         if (!ShaderCompilationService::CompileShader(shaderPath, "VSMain", "vs_6_0", vsBlob, true) ||
             !ShaderCompilationService::CompileShader(shaderPath, "PSMain", "ps_6_0", psBlob, true)) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: SPIR-V shader compile failed.\n");
+            DestroyNativeMeshResources();
             return false;
         }
 
@@ -148,6 +150,7 @@ namespace SasamiEngine::Render
         vsInfo.pCode = static_cast<const uint32_t*>(vsBlob->GetBufferPointer());
         VkShaderModule vsModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &vsInfo, nullptr, &vsModule) != VK_SUCCESS) {
+            DestroyNativeMeshResources();
             return false;
         }
 
@@ -158,6 +161,7 @@ namespace SasamiEngine::Render
         VkShaderModule psModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &psInfo, nullptr, &psModule) != VK_SUCCESS) {
             vkDestroyShaderModule(m_device, vsModule, nullptr);
+            DestroyNativeMeshResources();
             return false;
         }
 
@@ -263,6 +267,7 @@ namespace SasamiEngine::Render
             DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: vkCreateGraphicsPipelines failed.\n");
             vkDestroyShaderModule(m_device, psModule, nullptr);
             vkDestroyShaderModule(m_device, vsModule, nullptr);
+            DestroyNativeMeshResources();
             return false;
         }
 
@@ -277,6 +282,7 @@ namespace SasamiEngine::Render
         vkDestroyShaderModule(m_device, vsModule, nullptr);
         if (transparentPipelineResult != VK_SUCCESS) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: transparent vkCreateGraphicsPipelines failed.\n");
+            DestroyNativeMeshResources();
             return false;
         }
 
