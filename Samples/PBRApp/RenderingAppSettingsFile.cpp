@@ -185,6 +185,20 @@ namespace SasamiEngine::Sample::PBR
         w.WriteBool("baked",           renderer.HasGIProbeData(),      SessionDefaults::giBaked);
         w.WriteBool("continuous_mode", renderer.GetGIContinuousMode(), SessionDefaults::giContinuousMode);
 
+        // Kept apart from RenderSettings by the renderer (SetSsaoStability), so it gets its own
+        // section; SsaoStabilitySettings{} is the yardstick the way RenderSettings{} is above.
+        const SsaoStabilitySettings& st = renderer.GetSsaoStability();
+        const SsaoStabilitySettings sd{};
+        w.BeginSection("ssao_stability");
+        w.WriteInt("noise",                    static_cast<long>(st.noise), static_cast<long>(sd.noise));
+        w.WriteInt("blur",                     static_cast<long>(st.blur),  static_cast<long>(sd.blur));
+        w.WriteFloat("blurDepthTolerance",     st.blurDepthTolerance,       sd.blurDepthTolerance);
+        w.WriteFloat("minRadiusPixels",        st.minRadiusPixels,          sd.minRadiusPixels);
+        w.WriteBool("temporal",                st.temporal,                 sd.temporal);
+        w.WriteFloat("temporalAlpha",          st.temporalAlpha,            sd.temporalAlpha);
+        w.WriteFloat("temporalDepthTolerance", st.temporalDepthTolerance,   sd.temporalDepthTolerance);
+        w.WriteBool("temporalClamp",           st.temporalClamp,            sd.temporalClamp);
+
         // kGIProbeCacheFile used to be echoed here as "probe_cache". It was a compile-time
         // constant that nothing ever read back, so under sparse rules it is not a setting at all.
         w.BeginSection("app");
@@ -300,6 +314,23 @@ namespace SasamiEngine::Sample::PBR
         renderer.SetGIEmaAlpha(doc.GetFloat("gi", "ema_alpha", SessionDefaults::giEmaAlpha));
         renderer.SetGIContinuousMode(doc.GetBool("gi", "continuous_mode", SessionDefaults::giContinuousMode));
         m_sessionGiBaked = doc.GetBool("gi", "baked", SessionDefaults::giBaked);
+
+        // Pristine defaults again, for the same reason as RenderSettings above. The enums are
+        // clamped like READ_E; the float ranges are clamped by SetSsaoStability itself.
+        SsaoStabilitySettings st{};
+        st.noise = static_cast<SsaoNoiseMode>(std::clamp(
+            doc.GetLong("ssao_stability", "noise", static_cast<long>(st.noise)),
+            0L, static_cast<long>(SsaoNoiseMode::InterleavedGradient)));
+        st.blur = static_cast<SsaoBlurMode>(std::clamp(
+            doc.GetLong("ssao_stability", "blur", static_cast<long>(st.blur)),
+            0L, static_cast<long>(SsaoBlurMode::LinearBox4)));
+        st.blurDepthTolerance = doc.GetFloat("ssao_stability", "blurDepthTolerance", st.blurDepthTolerance);
+        st.minRadiusPixels = doc.GetFloat("ssao_stability", "minRadiusPixels", st.minRadiusPixels);
+        st.temporal = doc.GetBool("ssao_stability", "temporal", st.temporal);
+        st.temporalAlpha = doc.GetFloat("ssao_stability", "temporalAlpha", st.temporalAlpha);
+        st.temporalDepthTolerance = doc.GetFloat("ssao_stability", "temporalDepthTolerance", st.temporalDepthTolerance);
+        st.temporalClamp = doc.GetBool("ssao_stability", "temporalClamp", st.temporalClamp);
+        renderer.SetSsaoStability(st);
 
         m_probeGridPreset = std::clamp(
             static_cast<int>(doc.GetLong("app", "probe_preset", SessionDefaults::probeGridPreset)), 0, 3);
