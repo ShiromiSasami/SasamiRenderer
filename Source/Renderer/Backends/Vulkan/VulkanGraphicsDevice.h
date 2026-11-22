@@ -156,11 +156,8 @@ namespace SasamiEngine::Render
         bool CreateNativeMeshPipelines();
         bool CreateNativeMeshFramebuffers();
         bool CreateNativeMeshTexturePool();
-        // Helpers of the steps above: a 1x1 white image (layerCount 6 = cube) with its view, and
-        // the 10 texture-set bindings (100-104 / 200-204) of one native mesh descriptor set.
-        // The sky's dummy cube (EnsureNativeSkyResources) uses the image helper too, with its own logPrefix.
-        bool CreateNativeMeshWhiteDummyImage(const char* logPrefix, uint32_t layerCount, VkImage& image,
-                                             VkDeviceMemory& memory, VkImageView& view, const char* label);
+        // Helper of the steps above: the 10 texture-set bindings (100-104 / 200-204) of one native
+        // mesh descriptor set.
         void WriteNativeMeshTextureSet(VkDescriptorSet set, VkImageView albedoView,
                                        VkImageView ambientCubeView, VkImageView occlusionView);
         bool EnsureNativeSkinnedMeshResources();
@@ -198,9 +195,9 @@ namespace SasamiEngine::Render
         void DestroyUIOverlayResources();
         void QueryCapabilities();
         uint32_t FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
-        // Shared by CreateRhiTexture2DFromRgba8 and CreateRhiTextureCubeFromFaces: staging-buffer
-        // upload of `layerCount` layers followed by an image-layout transition, differing only in
-        // array-layer count and whether the image is created VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT.
+        // Shared by CreateRhiTexture2DFromRgba8, CreateRhiTextureCubeFromFaces and
+        // CreateRhiTexture3DFromData: CreateUploadedImage, then registers the image in
+        // m_rhiResources and returns its RhiTextureHandle ({} on failure, nothing logged).
         RhiTextureHandle UploadRhiTextureLayers(uint32_t width,
                                                 uint32_t height,
                                                 uint32_t layerCount,
@@ -209,6 +206,27 @@ namespace SasamiEngine::Render
                                                 RhiFormat format,
                                                 bool cubeCompatible,
                                                 uint32_t volumeDepth = 0);
+        // The image part of UploadRhiTextureLayers (VulkanGraphicsDeviceResource.cpp): single mip,
+        // DEVICE_LOCAL, staging upload with a queue wait, left in SHADER_READ_ONLY_OPTIMAL. Returns
+        // nullptr on success, else the failed step (" image create failed.\n" ...); on failure
+        // nothing is left alive and image / memory are VK_NULL_HANDLE.
+        const char* CreateUploadedImage(uint32_t width,
+                                        uint32_t height,
+                                        uint32_t depth,
+                                        uint32_t layerCount,
+                                        const void* const* layerPixels,
+                                        uint32_t rowPitchBytes,
+                                        VkFormat vkFormat,
+                                        uint32_t bytesPerPixel,
+                                        VkImageType imageType,
+                                        bool cubeCompatible,
+                                        VkImage& image,
+                                        VkDeviceMemory& memory);
+        // A 1x1 RGBA8 white image (layerCount 1 = 2D, 6 = cube) with its view, used as the native
+        // mesh albedo / ambient-cube fallback and the sky's dummy cube. Failure lines read
+        // "<logPrefix><label><what>"; the caller destroys whatever is left in the out parameters.
+        bool CreateWhiteDummyImage(const char* logPrefix, uint32_t layerCount, VkImage& image,
+                                   VkDeviceMemory& memory, VkImageView& view, const char* label);
         void DestroyFrameResources();
         void DestroySwapChain();
         void Cleanup();
@@ -413,6 +431,8 @@ namespace SasamiEngine::Render
         VkDeviceMemory        m_nativeSkyDummyCubeMemory    = VK_NULL_HANDLE;
         std::unordered_map<uint64_t, VkDescriptorSet> m_nativeSkyDescSets;
         VkDescriptorSet GetOrCreateNativeSkyEnvironmentDescriptorSet(uint64_t environmentCubeSrv);
+        // Writes the sky set's cube (binding 100, SAMPLED_IMAGE) and m_nativeSkyCubeSampler (binding 200).
+        void WriteNativeSkyCubeSet(VkDescriptorSet set, VkImageView cubeView);
 
         VkRenderPass          m_nativeMeshRenderPass       = VK_NULL_HANDLE;
         VkPipelineLayout      m_nativeMeshPipelineLayout   = VK_NULL_HANDLE;

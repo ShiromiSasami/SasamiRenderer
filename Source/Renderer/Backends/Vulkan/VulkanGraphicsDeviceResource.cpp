@@ -1,6 +1,8 @@
 // VulkanGraphicsDeviceResource.cpp
 // Creating, updating and destroying the RHI's textures and buffers on Vulkan -- allocation,
-// memory type selection, staging uploads and readback.
+// memory type selection, staging uploads and readback. The raw-VkImage upload shared inside the
+// backend (CreateUploadedImage, CreateWhiteDummyImage for the native mesh and sky dummies) lives
+// here too; those images are owned by their callers, not by m_rhiResources.
 //
 // These lived in VulkanGraphicsDevicePipeline.cpp, whose name had stopped matching its contents:
 // resources were more than half of it, and they have nothing to do with pipelines.
@@ -15,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace SasamiEngine::Render
@@ -34,32 +37,43 @@ namespace SasamiEngine::Render
         }
     }
 
-    RhiTextureHandle VulkanGraphicsDevice::UploadRhiTextureLayers(uint32_t width,
-                                                                   uint32_t height,
-                                                                   uint32_t layerCount,
-                                                                   const void* const* layerPixels,
-                                                                   uint32_t rowPitchBytes,
-                                                                   RhiFormat format,
-                                                                   bool cubeCompatible,
-                                                                   uint32_t volumeDepth)
+    // Shared by UploadRhiTextureLayers and CreateWhiteDummyImage: creates a single-mip,
+    // DEVICE_LOCAL image, fills it from layerPixels through a staging buffer and a one-time
+    // command buffer (waits for the queue) and leaves it in SHADER_READ_ONLY_OPTIMAL, readable
+    // from the vertex, fragment and compute stages. Returns nullptr on success; on failure it
+    // destroys what it created, resets image / memory to VK_NULL_HANDLE and returns which step
+    // failed (" image create failed.\n" ...), for callers that log it.
+    const char* VulkanGraphicsDevice::CreateUploadedImage(uint32_t width,
+                                                          uint32_t height,
+                                                          uint32_t depth,
+                                                          uint32_t layerCount,
+                                                          const void* const* layerPixels,
+                                                          uint32_t rowPitchBytes,
+                                                          VkFormat vkFormat,
+                                                          uint32_t bytesPerPixel,
+                                                          VkImageType imageType,
+                                                          bool cubeCompatible,
+                                                          VkImage& image,
+                                                          VkDeviceMemory& memory)
     {
-        // volumeDepth > 0 makes a single-layer 3D image whose slices are packed back to back
-        // (slice pitch == rowPitchBytes * height) in layerPixels[0].
-        const bool volume = volumeDepth > 0;
-        const uint32_t depth = volume ? volumeDepth : 1u;
-        const uint32_t bytesPerPixel = UploadBytesPerPixel(format);
+        image = VK_NULL_HANDLE;
+        memory = VK_NULL_HANDLE;
         const VkDeviceSize layerSize =
             static_cast<VkDeviceSize>(rowPitchBytes) * static_cast<VkDeviceSize>(height) * depth;
         const VkDeviceSize uploadSize = layerSize * static_cast<VkDeviceSize>(layerCount);
 
-        VulkanRhiResource texture{};
-        texture.extent = { width, height, depth };
-        texture.format = format;
+        auto destroyImage = [this, &image, &memory]() {
+            if (memory != VK_NULL_HANDLE) vkFreeMemory(m_device, memory, nullptr);
+            if (image != VK_NULL_HANDLE) vkDestroyImage(m_device, image, nullptr);
+            memory = VK_NULL_HANDLE;
+            image = VK_NULL_HANDLE;
+        };
+
         VkImageCreateInfo imageInfo{};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         imageInfo.flags = cubeCompatible ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0u;
-        imageInfo.imageType = volume ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
-        imageInfo.format = ToVkFormat(format);
+        imageInfo.imageType = imageType;
+        imageInfo.format = vkFormat;
         imageInfo.extent = { width, height, depth };
         imageInfo.mipLevels = 1;
         imageInfo.arrayLayers = layerCount;
@@ -68,12 +82,13 @@ namespace SasamiEngine::Render
         imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (vkCreateImage(m_device, &imageInfo, nullptr, &texture.image) != VK_SUCCESS) {
-            return {};
+        if (vkCreateImage(m_device, &imageInfo, nullptr, &image) != VK_SUCCESS) {
+            image = VK_NULL_HANDLE;
+            return " image create failed.\n";
         }
 
         VkMemoryRequirements imageRequirements{};
-        vkGetImageMemoryRequirements(m_device, texture.image, &imageRequirements);
+        vkGetImageMemoryRequirements(m_device, image, &imageRequirements);
 
         VkMemoryAllocateInfo imageAllocateInfo{};
         imageAllocateInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -81,30 +96,36 @@ namespace SasamiEngine::Render
         imageAllocateInfo.memoryTypeIndex =
             FindMemoryType(imageRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (imageAllocateInfo.memoryTypeIndex == UINT32_MAX ||
-            vkAllocateMemory(m_device, &imageAllocateInfo, nullptr, &texture.memory) != VK_SUCCESS) {
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
+            vkAllocateMemory(m_device, &imageAllocateInfo, nullptr, &memory) != VK_SUCCESS) {
+            memory = VK_NULL_HANDLE;
+            destroyImage();
+            return " image memory failed.\n";
         }
-        if (vkBindImageMemory(m_device, texture.image, texture.memory, 0) != VK_SUCCESS) {
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
+        if (vkBindImageMemory(m_device, image, memory, 0) != VK_SUCCESS) {
+            destroyImage();
+            return " image memory failed.\n";
         }
 
-        VulkanRhiResource staging{};
+        VkBuffer stagingBuffer = VK_NULL_HANDLE;
+        VkDeviceMemory stagingMemory = VK_NULL_HANDLE;
+        auto destroyStaging = [this, &stagingBuffer, &stagingMemory]() {
+            if (stagingMemory != VK_NULL_HANDLE) vkFreeMemory(m_device, stagingMemory, nullptr);
+            if (stagingBuffer != VK_NULL_HANDLE) vkDestroyBuffer(m_device, stagingBuffer, nullptr);
+        };
+
         VkBufferCreateInfo stagingInfo{};
         stagingInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         stagingInfo.size = uploadSize;
         stagingInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         stagingInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        if (vkCreateBuffer(m_device, &stagingInfo, nullptr, &staging.buffer) != VK_SUCCESS) {
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
+        if (vkCreateBuffer(m_device, &stagingInfo, nullptr, &stagingBuffer) != VK_SUCCESS) {
+            stagingBuffer = VK_NULL_HANDLE;
+            destroyImage();
+            return " staging buffer failed.\n";
         }
 
         VkMemoryRequirements stagingRequirements{};
-        vkGetBufferMemoryRequirements(m_device, staging.buffer, &stagingRequirements);
+        vkGetBufferMemoryRequirements(m_device, stagingBuffer, &stagingRequirements);
 
         VkMemoryAllocateInfo stagingAllocateInfo{};
         stagingAllocateInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -113,34 +134,26 @@ namespace SasamiEngine::Render
             FindMemoryType(stagingRequirements.memoryTypeBits,
                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         if (stagingAllocateInfo.memoryTypeIndex == UINT32_MAX ||
-            vkAllocateMemory(m_device, &stagingAllocateInfo, nullptr, &staging.memory) != VK_SUCCESS) {
-            vkDestroyBuffer(m_device, staging.buffer, nullptr);
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
-        }
-        if (vkBindBufferMemory(m_device, staging.buffer, staging.memory, 0) != VK_SUCCESS) {
-            vkFreeMemory(m_device, staging.memory, nullptr);
-            vkDestroyBuffer(m_device, staging.buffer, nullptr);
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
+            vkAllocateMemory(m_device, &stagingAllocateInfo, nullptr, &stagingMemory) != VK_SUCCESS) {
+            stagingMemory = VK_NULL_HANDLE;
+            destroyStaging();
+            destroyImage();
+            return " staging buffer failed.\n";
         }
 
         void* mapped = nullptr;
-        if (vkMapMemory(m_device, staging.memory, 0, uploadSize, 0, &mapped) != VK_SUCCESS || !mapped) {
-            vkFreeMemory(m_device, staging.memory, nullptr);
-            vkDestroyBuffer(m_device, staging.buffer, nullptr);
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
+        if (vkBindBufferMemory(m_device, stagingBuffer, stagingMemory, 0) != VK_SUCCESS ||
+            vkMapMemory(m_device, stagingMemory, 0, uploadSize, 0, &mapped) != VK_SUCCESS || !mapped) {
+            destroyStaging();
+            destroyImage();
+            return " staging buffer failed.\n";
         }
         for (uint32_t layer = 0; layer < layerCount; ++layer) {
             std::memcpy(static_cast<uint8_t*>(mapped) + layer * layerSize,
                        layerPixels[layer],
                        static_cast<size_t>(layerSize));
         }
-        vkUnmapMemory(m_device, staging.memory);
+        vkUnmapMemory(m_device, stagingMemory);
 
         VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
         VkCommandBufferAllocateInfo commandAllocateInfo{};
@@ -149,11 +162,9 @@ namespace SasamiEngine::Render
         commandAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         commandAllocateInfo.commandBufferCount = 1;
         if (vkAllocateCommandBuffers(m_device, &commandAllocateInfo, &commandBuffer) != VK_SUCCESS) {
-            vkFreeMemory(m_device, staging.memory, nullptr);
-            vkDestroyBuffer(m_device, staging.buffer, nullptr);
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
-            return {};
+            destroyStaging();
+            destroyImage();
+            return " upload failed.\n";
         }
 
         VkCommandBufferBeginInfo beginInfo{};
@@ -169,7 +180,7 @@ namespace SasamiEngine::Render
             toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
             toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            toTransfer.image = texture.image;
+            toTransfer.image = image;
             toTransfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             toTransfer.subresourceRange.baseMipLevel = 0;
             toTransfer.subresourceRange.levelCount = 1;
@@ -202,8 +213,8 @@ namespace SasamiEngine::Render
                 copyRegion.imageExtent = { width, height, depth };
             }
             vkCmdCopyBufferToImage(commandBuffer,
-                                   staging.buffer,
-                                   texture.image,
+                                   stagingBuffer,
+                                   image,
                                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                                    layerCount,
                                    copyRegions.data());
@@ -216,7 +227,7 @@ namespace SasamiEngine::Render
             toShaderRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             toShaderRead.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             toShaderRead.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            toShaderRead.image = texture.image;
+            toShaderRead.image = image;
             toShaderRead.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             toShaderRead.subresourceRange.baseMipLevel = 0;
             toShaderRead.subresourceRange.levelCount = 1;
@@ -249,18 +260,91 @@ namespace SasamiEngine::Render
         }
 
         vkFreeCommandBuffers(m_device, m_commandPool, 1, &commandBuffer);
-        vkFreeMemory(m_device, staging.memory, nullptr);
-        vkDestroyBuffer(m_device, staging.buffer, nullptr);
+        destroyStaging();
 
         if (!uploadSucceeded) {
-            vkFreeMemory(m_device, texture.memory, nullptr);
-            vkDestroyImage(m_device, texture.image, nullptr);
+            destroyImage();
+            return " upload failed.\n";
+        }
+        return nullptr;
+    }
+
+    RhiTextureHandle VulkanGraphicsDevice::UploadRhiTextureLayers(uint32_t width,
+                                                                   uint32_t height,
+                                                                   uint32_t layerCount,
+                                                                   const void* const* layerPixels,
+                                                                   uint32_t rowPitchBytes,
+                                                                   RhiFormat format,
+                                                                   bool cubeCompatible,
+                                                                   uint32_t volumeDepth)
+    {
+        // volumeDepth > 0 makes a single-layer 3D image whose slices are packed back to back
+        // (slice pitch == rowPitchBytes * height) in layerPixels[0].
+        const bool volume = volumeDepth > 0;
+        const uint32_t depth = volume ? volumeDepth : 1u;
+
+        VulkanRhiResource texture{};
+        texture.extent = { width, height, depth };
+        texture.format = format;
+        if (CreateUploadedImage(width, height, depth, layerCount, layerPixels, rowPitchBytes,
+                                ToVkFormat(format), UploadBytesPerPixel(format),
+                                volume ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D, cubeCompatible,
+                                texture.image, texture.memory) != nullptr) {
             return {};
         }
 
         const uint64_t id = m_nextRhiResourceHandle++;
         m_rhiResources.emplace(id, texture);
         return RhiTextureHandle{ id };
+    }
+
+    // Creates a 1x1 RGBA8 white image with layerCount layers (1 = 2D, 6 = cube) through
+    // CreateUploadedImage and its view. Failure lines read "<logPrefix><label><what>". If the
+    // view fails, the image and memory stay in the out parameters; the caller destroys them with
+    // its own resource set (DestroyNativeMeshResources / DestroyNativeSkyResources).
+    bool VulkanGraphicsDevice::CreateWhiteDummyImage(const char* logPrefix,
+                                                     uint32_t layerCount,
+                                                     VkImage& image,
+                                                     VkDeviceMemory& memory,
+                                                     VkImageView& view,
+                                                     const char* label)
+    {
+        const uint8_t whitePixel[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
+        const bool cube = layerCount == 6;
+
+        auto logFailure = [logPrefix, label](const char* what) {
+            std::string message = logPrefix;
+            message += label;
+            message += what;
+            DebugLog(message.c_str());
+        };
+
+        // The view is either a single-layer 2D view or a cube; other layer counts have no view type here.
+        if (layerCount != 1 && !cube) {
+            logFailure(" image needs 1 or 6 layers.\n");
+            return false;
+        }
+
+        // Every layer reads the same 4-byte pixel.
+        const void* layerPixels[6] = { whitePixel, whitePixel, whitePixel, whitePixel, whitePixel, whitePixel };
+        if (const char* failure = CreateUploadedImage(1, 1, 1, layerCount, layerPixels, 4,
+                                                      VK_FORMAT_R8G8B8A8_UNORM, 4, VK_IMAGE_TYPE_2D, cube,
+                                                      image, memory)) {
+            logFailure(failure);
+            return false;
+        }
+
+        VkImageViewCreateInfo viewInfo{};
+        viewInfo.sType            = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        viewInfo.image            = image;
+        viewInfo.viewType         = cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
+        viewInfo.format           = VK_FORMAT_R8G8B8A8_UNORM;
+        viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, layerCount };
+        if (vkCreateImageView(m_device, &viewInfo, nullptr, &view) != VK_SUCCESS) {
+            logFailure(" image view failed.\n");
+            return false;
+        }
+        return true;
     }
 
     RhiTextureHandle VulkanGraphicsDevice::CreateRhiTexture2DFromRgba8(uint32_t width,

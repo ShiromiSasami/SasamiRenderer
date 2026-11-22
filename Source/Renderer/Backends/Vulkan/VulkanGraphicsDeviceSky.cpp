@@ -106,9 +106,9 @@ namespace SasamiEngine::Render
         // --- 1x1x6 dummy cube (bound when desc.environmentCubeSrv is 0 or unresolved, so the
         // shader's g_envCube/g_envSampler declarations are always satisfied; g_sky.hasEnvironmentCube
         // is what actually keeps its content out of the picture, via ComputeSkyColor() instead) ---
-        if (!CreateNativeMeshWhiteDummyImage("VulkanGraphicsDevice::EnsureNativeSkyResources: ", 6,
-                                             m_nativeSkyDummyCubeImage, m_nativeSkyDummyCubeMemory,
-                                             m_nativeSkyDummyCubeImageView, "dummy cube")) {
+        if (!CreateWhiteDummyImage("VulkanGraphicsDevice::EnsureNativeSkyResources: ", 6,
+                                   m_nativeSkyDummyCubeImage, m_nativeSkyDummyCubeMemory,
+                                   m_nativeSkyDummyCubeImageView, "dummy cube")) {
             DestroyNativeSkyResources();
             m_nativeSkyFailed = true;
             return false;
@@ -120,7 +120,7 @@ namespace SasamiEngine::Render
         // -fvk-t-shift/-fvk-s-shift 100/200 convention ShaderCompilationService compiles every native
         // shader with, so the layout here must match what the compiled shader actually declares.
         // The native mesh texture set follows the same numbering but has 10 bindings (100-104 /
-        // 200-204); this set has only 100/200, so WriteNativeMeshTextureSet does not apply here.
+        // 200-204); this set has only 100/200, written by WriteNativeSkyCubeSet.
         {
             VkDescriptorSetLayoutBinding bindings[2]{};
             bindings[0].binding         = 100;
@@ -176,25 +176,7 @@ namespace SasamiEngine::Render
                 m_nativeSkyFailed = true;
                 return false;
             }
-            VkDescriptorImageInfo dummyImageInfo{};
-            dummyImageInfo.imageView   = m_nativeSkyDummyCubeImageView;
-            dummyImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkDescriptorImageInfo dummySamplerInfo{};
-            dummySamplerInfo.sampler = m_nativeSkyCubeSampler;
-            VkWriteDescriptorSet writes[2]{};
-            writes[0].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[0].dstSet          = dummySet;
-            writes[0].dstBinding      = 100;
-            writes[0].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[0].descriptorCount = 1;
-            writes[0].pImageInfo      = &dummyImageInfo;
-            writes[1].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[1].dstSet          = dummySet;
-            writes[1].dstBinding      = 200;
-            writes[1].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[1].descriptorCount = 1;
-            writes[1].pImageInfo      = &dummySamplerInfo;
-            vkUpdateDescriptorSets(m_device, 2, writes, 0, nullptr);
+            WriteNativeSkyCubeSet(dummySet, m_nativeSkyDummyCubeImageView);
             m_nativeSkyDescSets[0] = dummySet;
         }
 
@@ -362,29 +344,34 @@ namespace SasamiEngine::Render
             return m_nativeSkyDescSets.at(0);
         }
 
+        WriteNativeSkyCubeSet(newSet, srvIt->second);
+
+        m_nativeSkyDescSets[environmentCubeSrv] = newSet;
+        return newSet;
+    }
+
+    void VulkanGraphicsDevice::WriteNativeSkyCubeSet(VkDescriptorSet set, VkImageView cubeView)
+    {
         VkDescriptorImageInfo imgInfo{};
-        imgInfo.imageView   = srvIt->second;
+        imgInfo.imageView   = cubeView;
         imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         VkDescriptorImageInfo smpInfo{};
         smpInfo.sampler = m_nativeSkyCubeSampler;
 
         VkWriteDescriptorSet writes[2]{};
         writes[0].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[0].dstSet          = newSet;
+        writes[0].dstSet          = set;
         writes[0].dstBinding      = 100;
         writes[0].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         writes[0].descriptorCount = 1;
         writes[0].pImageInfo      = &imgInfo;
         writes[1].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[1].dstSet          = newSet;
+        writes[1].dstSet          = set;
         writes[1].dstBinding      = 200;
         writes[1].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
         writes[1].descriptorCount = 1;
         writes[1].pImageInfo      = &smpInfo;
         vkUpdateDescriptorSets(m_device, 2, writes, 0, nullptr);
-
-        m_nativeSkyDescSets[environmentCubeSrv] = newSet;
-        return newSet;
     }
 
     void VulkanGraphicsDevice::RecordNativeSky(VkCommandBuffer cmd, const RhiBackendMeshFrameDesc& desc)
