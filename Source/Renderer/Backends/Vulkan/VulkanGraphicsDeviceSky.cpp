@@ -106,173 +106,21 @@ namespace SasamiEngine::Render
         // --- 1x1x6 dummy cube (bound when desc.environmentCubeSrv is 0 or unresolved, so the
         // shader's g_envCube/g_envSampler declarations are always satisfied; g_sky.hasEnvironmentCube
         // is what actually keeps its content out of the picture, via ComputeSkyColor() instead) ---
-        {
-            constexpr uint32_t w = 1, h = 1, faceCount = 6;
-            const uint8_t whitePixel[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
-            const VkDeviceSize uploadSize = 4 * faceCount;
-
-            VkImageCreateInfo dummyImageInfo{};
-            dummyImageInfo.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-            dummyImageInfo.flags         = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-            dummyImageInfo.imageType     = VK_IMAGE_TYPE_2D;
-            dummyImageInfo.format        = VK_FORMAT_R8G8B8A8_UNORM;
-            dummyImageInfo.extent        = { w, h, 1u };
-            dummyImageInfo.mipLevels     = 1;
-            dummyImageInfo.arrayLayers   = faceCount;
-            dummyImageInfo.samples       = VK_SAMPLE_COUNT_1_BIT;
-            dummyImageInfo.tiling        = VK_IMAGE_TILING_OPTIMAL;
-            dummyImageInfo.usage         = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-            dummyImageInfo.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
-            dummyImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            if (vkCreateImage(m_device, &dummyImageInfo, nullptr, &m_nativeSkyDummyCubeImage) != VK_SUCCESS) {
-                DebugLog("VulkanGraphicsDevice::EnsureNativeSkyResources: dummy cube image create failed.\n");
-                DestroyNativeSkyResources();
-                m_nativeSkyFailed = true;
-                return false;
-            }
-
-            VkMemoryRequirements dummyReqs{};
-            vkGetImageMemoryRequirements(m_device, m_nativeSkyDummyCubeImage, &dummyReqs);
-            VkMemoryAllocateInfo dummyAllocInfo{};
-            dummyAllocInfo.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            dummyAllocInfo.allocationSize  = dummyReqs.size;
-            dummyAllocInfo.memoryTypeIndex = FindMemoryType(dummyReqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            if (dummyAllocInfo.memoryTypeIndex == UINT32_MAX ||
-                vkAllocateMemory(m_device, &dummyAllocInfo, nullptr, &m_nativeSkyDummyCubeMemory) != VK_SUCCESS ||
-                vkBindImageMemory(m_device, m_nativeSkyDummyCubeImage, m_nativeSkyDummyCubeMemory, 0) != VK_SUCCESS) {
-                DebugLog("VulkanGraphicsDevice::EnsureNativeSkyResources: dummy cube image memory failed.\n");
-                DestroyNativeSkyResources();
-                m_nativeSkyFailed = true;
-                return false;
-            }
-
-            // Upload via staging buffer: the same 4-byte pixel repeated once per face.
-            VkBuffer stagingBuf = VK_NULL_HANDLE;
-            VkDeviceMemory stagingMem = VK_NULL_HANDLE;
-            VkBufferCreateInfo stagingBufInfo{};
-            stagingBufInfo.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-            stagingBufInfo.size        = uploadSize;
-            stagingBufInfo.usage       = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-            stagingBufInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            if (vkCreateBuffer(m_device, &stagingBufInfo, nullptr, &stagingBuf) != VK_SUCCESS) {
-                DebugLog("VulkanGraphicsDevice::EnsureNativeSkyResources: dummy cube staging buffer failed.\n");
-                DestroyNativeSkyResources();
-                m_nativeSkyFailed = true;
-                return false;
-            }
-            VkMemoryRequirements stagingReqs{};
-            vkGetBufferMemoryRequirements(m_device, stagingBuf, &stagingReqs);
-            VkMemoryAllocateInfo stagingAllocInfo{};
-            stagingAllocInfo.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            stagingAllocInfo.allocationSize  = stagingReqs.size;
-            stagingAllocInfo.memoryTypeIndex = FindMemoryType(stagingReqs.memoryTypeBits,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            bool stagingOk =
-                stagingAllocInfo.memoryTypeIndex != UINT32_MAX &&
-                vkAllocateMemory(m_device, &stagingAllocInfo, nullptr, &stagingMem) == VK_SUCCESS &&
-                vkBindBufferMemory(m_device, stagingBuf, stagingMem, 0) == VK_SUCCESS;
-            if (stagingOk) {
-                void* mapped = nullptr;
-                stagingOk = vkMapMemory(m_device, stagingMem, 0, uploadSize, 0, &mapped) == VK_SUCCESS && mapped;
-                if (stagingOk) {
-                    uint8_t* dst = static_cast<uint8_t*>(mapped);
-                    for (uint32_t face = 0; face < faceCount; ++face) {
-                        std::memcpy(dst + face * 4, whitePixel, 4);
-                    }
-                    vkUnmapMemory(m_device, stagingMem);
-                }
-            }
-            if (stagingOk) {
-                VkCommandBuffer uploadCmd = VK_NULL_HANDLE;
-                VkCommandBufferAllocateInfo uploadAllocInfo{};
-                uploadAllocInfo.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-                uploadAllocInfo.commandPool        = m_commandPool;
-                uploadAllocInfo.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-                uploadAllocInfo.commandBufferCount = 1;
-                stagingOk = vkAllocateCommandBuffers(m_device, &uploadAllocInfo, &uploadCmd) == VK_SUCCESS;
-                if (stagingOk) {
-                    VkCommandBufferBeginInfo uploadBegin{};
-                    uploadBegin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-                    uploadBegin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-                    stagingOk = vkBeginCommandBuffer(uploadCmd, &uploadBegin) == VK_SUCCESS;
-                    if (stagingOk) {
-                        VkImageMemoryBarrier toTransfer{};
-                        toTransfer.sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-                        toTransfer.dstAccessMask       = VK_ACCESS_TRANSFER_WRITE_BIT;
-                        toTransfer.oldLayout           = VK_IMAGE_LAYOUT_UNDEFINED;
-                        toTransfer.newLayout           = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                        toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                        toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                        toTransfer.image               = m_nativeSkyDummyCubeImage;
-                        toTransfer.subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, faceCount };
-                        vkCmdPipelineBarrier(uploadCmd,
-                            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                            0, 0, nullptr, 0, nullptr, 1, &toTransfer);
-
-                        VkBufferImageCopy copyRegion{};
-                        copyRegion.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, faceCount };
-                        copyRegion.imageExtent      = { w, h, 1u };
-                        vkCmdCopyBufferToImage(uploadCmd, stagingBuf, m_nativeSkyDummyCubeImage,
-                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
-
-                        VkImageMemoryBarrier toRead{};
-                        toRead.sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-                        toRead.srcAccessMask       = VK_ACCESS_TRANSFER_WRITE_BIT;
-                        toRead.dstAccessMask       = VK_ACCESS_SHADER_READ_BIT;
-                        toRead.oldLayout           = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                        toRead.newLayout           = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                        toRead.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                        toRead.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                        toRead.image               = m_nativeSkyDummyCubeImage;
-                        toRead.subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, faceCount };
-                        vkCmdPipelineBarrier(uploadCmd,
-                            VK_PIPELINE_STAGE_TRANSFER_BIT,
-                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                            0, 0, nullptr, 0, nullptr, 1, &toRead);
-
-                        stagingOk = vkEndCommandBuffer(uploadCmd) == VK_SUCCESS;
-                    }
-                    if (stagingOk) {
-                        VkSubmitInfo uploadSubmit{};
-                        uploadSubmit.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-                        uploadSubmit.commandBufferCount = 1;
-                        uploadSubmit.pCommandBuffers    = &uploadCmd;
-                        stagingOk =
-                            vkQueueSubmit(m_graphicsQueue, 1, &uploadSubmit, VK_NULL_HANDLE) == VK_SUCCESS &&
-                            vkQueueWaitIdle(m_graphicsQueue) == VK_SUCCESS;
-                    }
-                    vkFreeCommandBuffers(m_device, m_commandPool, 1, &uploadCmd);
-                }
-            }
-            if (stagingMem != VK_NULL_HANDLE) vkFreeMemory(m_device, stagingMem, nullptr);
-            if (stagingBuf != VK_NULL_HANDLE) vkDestroyBuffer(m_device, stagingBuf, nullptr);
-            if (!stagingOk) {
-                DebugLog("VulkanGraphicsDevice::EnsureNativeSkyResources: dummy cube upload failed.\n");
-                DestroyNativeSkyResources();
-                m_nativeSkyFailed = true;
-                return false;
-            }
-
-            VkImageViewCreateInfo dummyViewInfo{};
-            dummyViewInfo.sType            = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            dummyViewInfo.image            = m_nativeSkyDummyCubeImage;
-            dummyViewInfo.viewType         = VK_IMAGE_VIEW_TYPE_CUBE;
-            dummyViewInfo.format           = VK_FORMAT_R8G8B8A8_UNORM;
-            dummyViewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, faceCount };
-            if (vkCreateImageView(m_device, &dummyViewInfo, nullptr, &m_nativeSkyDummyCubeImageView) != VK_SUCCESS) {
-                DebugLog("VulkanGraphicsDevice::EnsureNativeSkyResources: dummy cube image view failed.\n");
-                DestroyNativeSkyResources();
-                m_nativeSkyFailed = true;
-                return false;
-            }
+        if (!CreateNativeMeshWhiteDummyImage("VulkanGraphicsDevice::EnsureNativeSkyResources: ", 6,
+                                             m_nativeSkyDummyCubeImage, m_nativeSkyDummyCubeMemory,
+                                             m_nativeSkyDummyCubeImageView, "dummy cube")) {
+            DestroyNativeSkyResources();
+            m_nativeSkyFailed = true;
+            return false;
         }
 
         // --- descriptor set layout (t0=binding100 sampled cube, s0=binding200 sampler) ---
         // Separate SAMPLED_IMAGE/SAMPLER bindings rather than one COMBINED_IMAGE_SAMPLER: DXC always
         // lowers a plain `TextureCube`/`SamplerState` pair to two distinct SPIR-V bindings under the
         // -fvk-t-shift/-fvk-s-shift 100/200 convention ShaderCompilationService compiles every native
-        // shader with (see GetOrCreateNativeMeshTextureDescriptorSet's identical binding 100/200
-        // split), so the layout here must match what the compiled shader actually declares.
+        // shader with, so the layout here must match what the compiled shader actually declares.
+        // The native mesh texture set follows the same numbering but has 10 bindings (100-104 /
+        // 200-204); this set has only 100/200, so WriteNativeMeshTextureSet does not apply here.
         {
             VkDescriptorSetLayoutBinding bindings[2]{};
             bindings[0].binding         = 100;

@@ -12,6 +12,29 @@
 
 namespace SasamiEngine::Render
 {
+    namespace
+    {
+        // The 10 bindings of the native mesh texture set, in layout order. The layout and
+        // WriteNativeMeshTextureSet both walk this table, so a new pair is added in one place.
+        struct NativeMeshTextureBinding
+        {
+            uint32_t binding;
+            VkDescriptorType type;
+        };
+        constexpr NativeMeshTextureBinding kNativeMeshTextureBindings[] = {
+            { 100, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE }, // t0 albedo
+            { 200, VK_DESCRIPTOR_TYPE_SAMPLER },       // s0
+            { 101, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE }, // t1 ambient cube
+            { 201, VK_DESCRIPTOR_TYPE_SAMPLER },       // s1
+            { 102, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE }, // t2 occlusion
+            { 202, VK_DESCRIPTOR_TYPE_SAMPLER },       // s2
+            { 103, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE }, // t3 shadow depth
+            { 203, VK_DESCRIPTOR_TYPE_SAMPLER },       // s3 shadow comparison
+            { 104, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE }, // t4 runtime AO
+            { 204, VK_DESCRIPTOR_TYPE_SAMPLER },       // s4
+        };
+    } // namespace
+
     // Called from EnsureNativeMeshResources after the default textures.
     bool VulkanGraphicsDevice::CreateNativeMeshTextureSetLayout()
     {
@@ -21,47 +44,13 @@ namespace SasamiEngine::Render
         // t3=binding103 sampled shadow depth, s3=binding203 shadow comparison sampler,
         // t4=binding104 sampled runtime-AO image, s4=binding204 runtime-AO sampler) ---
         {
-            VkDescriptorSetLayoutBinding bindings[10]{};
-            bindings[0].binding         = 100;
-            bindings[0].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            bindings[0].descriptorCount = 1;
-            bindings[0].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[1].binding         = 200;
-            bindings[1].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            bindings[1].descriptorCount = 1;
-            bindings[1].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[2].binding         = 101;
-            bindings[2].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            bindings[2].descriptorCount = 1;
-            bindings[2].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[3].binding         = 201;
-            bindings[3].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            bindings[3].descriptorCount = 1;
-            bindings[3].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[4].binding         = 102;
-            bindings[4].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            bindings[4].descriptorCount = 1;
-            bindings[4].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[5].binding         = 202;
-            bindings[5].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            bindings[5].descriptorCount = 1;
-            bindings[5].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[6].binding         = 103;
-            bindings[6].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            bindings[6].descriptorCount = 1;
-            bindings[6].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[7].binding         = 203;
-            bindings[7].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            bindings[7].descriptorCount = 1;
-            bindings[7].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[8].binding         = 104;
-            bindings[8].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            bindings[8].descriptorCount = 1;
-            bindings[8].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-            bindings[9].binding         = 204;
-            bindings[9].descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER;
-            bindings[9].descriptorCount = 1;
-            bindings[9].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+            VkDescriptorSetLayoutBinding bindings[std::size(kNativeMeshTextureBindings)]{};
+            for (size_t i = 0; i < std::size(bindings); ++i) {
+                bindings[i].binding         = kNativeMeshTextureBindings[i].binding;
+                bindings[i].descriptorType  = kNativeMeshTextureBindings[i].type;
+                bindings[i].descriptorCount = 1;
+                bindings[i].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+            }
             VkDescriptorSetLayoutCreateInfo descLayoutInfo{};
             descLayoutInfo.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
             descLayoutInfo.bindingCount = static_cast<uint32_t>(std::size(bindings));
@@ -173,32 +162,20 @@ namespace SasamiEngine::Render
             ? m_nativeAmbientOcclusion.AoSampler()
             : m_nativeMeshSampler;
 
-        struct BindingInfo
-        {
-            uint32_t binding;
-            VkDescriptorType type;
-            const VkDescriptorImageInfo* info;
+        // Same order as kNativeMeshTextureBindings.
+        const VkDescriptorImageInfo* const infos[] = {
+            &imgInfo, &smpInfo, &ambientImgInfo, &ambientSmpInfo, &occlusionImgInfo,
+            &occlusionSmpInfo, &shadowImgInfo, &shadowSmpInfo, &aoImgInfo, &aoSmpInfo,
         };
-        const BindingInfo bindings[] = {
-            { 100, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &imgInfo },
-            { 200, VK_DESCRIPTOR_TYPE_SAMPLER,       &smpInfo },
-            { 101, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ambientImgInfo },
-            { 201, VK_DESCRIPTOR_TYPE_SAMPLER,       &ambientSmpInfo },
-            { 102, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &occlusionImgInfo },
-            { 202, VK_DESCRIPTOR_TYPE_SAMPLER,       &occlusionSmpInfo },
-            { 103, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &shadowImgInfo },
-            { 203, VK_DESCRIPTOR_TYPE_SAMPLER,       &shadowSmpInfo },
-            { 104, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &aoImgInfo },
-            { 204, VK_DESCRIPTOR_TYPE_SAMPLER,       &aoSmpInfo },
-        };
-        VkWriteDescriptorSet writes[std::size(bindings)]{};
-        for (size_t i = 0; i < std::size(bindings); ++i) {
+        static_assert(std::size(infos) == std::size(kNativeMeshTextureBindings));
+        VkWriteDescriptorSet writes[std::size(kNativeMeshTextureBindings)]{};
+        for (size_t i = 0; i < std::size(writes); ++i) {
             writes[i].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[i].dstSet          = set;
-            writes[i].dstBinding      = bindings[i].binding;
-            writes[i].descriptorType  = bindings[i].type;
+            writes[i].dstBinding      = kNativeMeshTextureBindings[i].binding;
+            writes[i].descriptorType  = kNativeMeshTextureBindings[i].type;
             writes[i].descriptorCount = 1;
-            writes[i].pImageInfo      = bindings[i].info;
+            writes[i].pImageInfo      = infos[i];
         }
         vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(std::size(writes)), writes, 0, nullptr);
     }

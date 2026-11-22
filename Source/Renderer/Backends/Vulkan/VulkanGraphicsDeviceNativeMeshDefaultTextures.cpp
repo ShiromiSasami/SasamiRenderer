@@ -16,6 +16,8 @@ namespace SasamiEngine::Render
     // Called from EnsureNativeMeshResources right after the render pass.
     bool VulkanGraphicsDevice::CreateNativeMeshDefaultTextures()
     {
+        constexpr const char* kLogPrefix = "VulkanGraphicsDevice::EnsureNativeMeshResources: ";
+
         // --- default linear-repeat sampler ---
         {
             VkSamplerCreateInfo samplerInfo{};
@@ -54,15 +56,15 @@ namespace SasamiEngine::Render
         }
 
         // --- 1×1 white dummy texture (fallback when no albedo SRV is provided) ---
-        if (!CreateNativeMeshWhiteDummyImage(1, m_nativeMeshDummyImage, m_nativeMeshDummyMemory,
+        if (!CreateNativeMeshWhiteDummyImage(kLogPrefix, 1, m_nativeMeshDummyImage, m_nativeMeshDummyMemory,
                                              m_nativeMeshDummyImageView, "dummy")) {
             DestroyNativeMeshResources();
             return false;
         }
 
         // --- 1x1x6 white dummy ambient cube (bound when desc.ambientCubeSrv is 0 or unresolved;
-        // same shape as the sky's dummy cube in VulkanGraphicsDeviceSky.cpp) ---
-        if (!CreateNativeMeshWhiteDummyImage(6, m_nativeMeshDummyAmbientCubeImage, m_nativeMeshDummyAmbientCubeMemory,
+        // the sky's dummy cube in VulkanGraphicsDeviceSky.cpp is made by the same helper) ---
+        if (!CreateNativeMeshWhiteDummyImage(kLogPrefix, 6,m_nativeMeshDummyAmbientCubeImage, m_nativeMeshDummyAmbientCubeMemory,
                                              m_nativeMeshDummyAmbientCubeImageView, "dummy ambient cube")) {
             DestroyNativeMeshResources();
             return false;
@@ -73,9 +75,11 @@ namespace SasamiEngine::Render
 
     // Creates a 1x1 RGBA8 white image with layerCount layers (6 = cube), uploads it through a
     // staging buffer and a one-time command buffer (waits for the queue), and creates its view.
-    // On failure the handles created so far stay in the out parameters; the caller destroys
-    // them through DestroyNativeMeshResources.
-    bool VulkanGraphicsDevice::CreateNativeMeshWhiteDummyImage(uint32_t layerCount,
+    // Failure lines read "<logPrefix><label><what>". On failure the handles created so far stay
+    // in the out parameters; the caller destroys them with its own resource set
+    // (DestroyNativeMeshResources / DestroyNativeSkyResources).
+    bool VulkanGraphicsDevice::CreateNativeMeshWhiteDummyImage(const char* logPrefix,
+                                                               uint32_t layerCount,
                                                                VkImage& image,
                                                                VkDeviceMemory& memory,
                                                                VkImageView& view,
@@ -86,8 +90,8 @@ namespace SasamiEngine::Render
         const VkDeviceSize uploadSize = 4 * layerCount;
         const bool cube = layerCount == 6;
 
-        auto logFailure = [label](const char* what) {
-            std::string message = "VulkanGraphicsDevice::EnsureNativeMeshResources: ";
+        auto logFailure = [logPrefix, label](const char* what) {
+            std::string message = logPrefix;
             message += label;
             message += what;
             DebugLog(message.c_str());
