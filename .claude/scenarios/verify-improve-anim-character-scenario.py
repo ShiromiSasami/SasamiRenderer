@@ -1,9 +1,10 @@
 """Scenario for anim.character (task verify-improve-anim-character-scenario).
 
 Launches PBRApp (default Release, headless, private debug pipe) through Tools/Debug/run-wsl.ps1, waits until
-the pipe answers OK (Debug answers ERR timeout for about a minute after boot), sends anim.character commands
+the pipe answers OK three times in a row (Debug answers ERR timeout for a while after boot); a
+command answered with ERR timeout is resent, sends anim.character commands
 and checks each reply string. Screenshots of the Fox with the animator on / off go to
-Build/tmp/anim_character_scenario/ for a person to look at (not judged here). The app this script started
+Build/tmp/anim_character_scenario/<Release|Debug|attach>/ for a person to look at (not judged here). The app this script started
 is stopped at the end.
 
   python .claude/scenarios/verify-improve-anim-character-scenario.py [--config Release|Debug]
@@ -25,6 +26,8 @@ RUN_WSL = os.path.join(REPO, "Tools", "Debug", "run-wsl.ps1")
 SHOT_DIR = os.path.join(REPO, "Build", "tmp", "anim_character_scenario")
 APP = "PBRApp"
 FOX_POS = "pos=1.200,0.000,0.300"
+READY_STREAK = 3      # consecutive OK replies before the checks start
+TIMEOUT_RETRIES = 5   # resends of a command answered with ERR timeout
 
 
 class Pipe:
@@ -119,31 +122,45 @@ def main():
             print(f"-- launched {APP} {args.config} pid={sorted(started)} pipe={pipe_name}")
         pipe = Pipe(pipe_name, timeout=60)
 
-        # Debug answers ERR timeout for a while after boot: resend until OK.
+        # Debug answers ERR timeout for a while after boot, and OK and ERR timeout still alternate for a while
+        # after the first OK (LEARNINGS.md): wait for READY_STREAK OKs in a row.
         deadline = time.time() + args.ready_timeout
         reply = ""
-        while time.time() < deadline:
+        streak = 0
+        while time.time() < deadline and streak < READY_STREAK:
             reply = pipe.send("anim.character status")
-            if reply.startswith("OK"):
-                break
-            time.sleep(2.0)
-        if not report("pipe ready (anim.character status -> OK)", reply.startswith("OK"), f"last reply: {reply}"):
+            streak = streak + 1 if reply.startswith("OK") else 0
+            if streak == 0:
+                time.sleep(2.0)
+        if not report(f"pipe ready ({READY_STREAK} x anim.character status -> OK in a row)",
+                      streak >= READY_STREAK, f"last reply: {reply}"):
             return 1
 
-        def check(cmd, name, predicate, expect):
+        def send(cmd):
+            # A timed-out command stays queued and still runs later (DebugCommandQueue.cpp), so only resend
+            # commands that are safe to run twice (every command below is).
             r = pipe.send(cmd)
+            for attempt in range(1, TIMEOUT_RETRIES + 1):
+                if r != "ERR timeout":
+                    break
+                print(f"-- {cmd}: ERR timeout, resend {attempt}/{TIMEOUT_RETRIES}")
+                r = pipe.send(cmd)
+            return r
+
+        def check(cmd, name, predicate, expect):
+            r = send(cmd)
             report(f"{cmd} -> {name}", predicate(r), f"expected {expect}, got: {r}")
             return r
 
         # A running app (--attach) may have the animator on already; off is a no-op otherwise.
-        pipe.send("anim.character off")
+        check("anim.character off", "OK off", lambda r: r == "OK off", "'OK off'")
         check("anim.character status", "animator=0 clips=3",
               lambda r: r.startswith("OK") and "animator=0 clips=3" in r, "'animator=0 clips=3'")
 
         on = check("anim.character on clip=2 rootmotion=0", "state=Run, Fox position",
                    lambda r: r.startswith("OK") and "state=Run" in r and FOX_POS in r, f"'state=Run' and '{FOX_POS}'")
         time.sleep(3.0)
-        later = pipe.send("anim.character status")
+        later = send("anim.character status")
         m = re.search(r"time=([0-9.]+)", later)
         report("status after 3 s -> time advanced", bool(m) and float(m.group(1)) > 0.0, f"time=0 expected >0, got: {later}")
         report("status after 3 s -> pos unchanged (rootmotion=0)", FOX_POS in later, f"'{FOX_POS}', got: {later}")
@@ -157,19 +174,20 @@ def main():
               lambda r: r.startswith("ERR clip not found"), "'ERR clip not found: nosuch'")
 
         # Screenshots for a person to judge (the Fox sits behind pillars; this camera sees it, LEARNINGS.md).
-        os.makedirs(SHOT_DIR, exist_ok=True)
-        pipe.send("camera.setTarget 1.2 3.4 -1.6")
-        pipe.send("camera.setYawPitch 0 1.0")
-        pipe.send("anim.character on clip=2 rootmotion=0")
+        shot_dir = os.path.join(SHOT_DIR, "attach" if args.attach else args.config)
+        os.makedirs(shot_dir, exist_ok=True)
+        send("camera.setTarget 1.2 3.4 -1.6")
+        send("camera.setYawPitch 0 1.0")
+        send("anim.character on clip=2 rootmotion=0")
         time.sleep(1.0)
-        shot_on = screenshot(pipe, os.path.join(SHOT_DIR, "on.png"))
+        shot_on = screenshot(pipe, os.path.join(shot_dir, "on.png"))
         print(f"-- screenshot on: {shot_on}")
 
         check("anim.character off", "OK off", lambda r: r == "OK off", "'OK off'")
         check("anim.character status", "animator=0 after off",
               lambda r: r.startswith("OK") and "animator=0" in r, "'animator=0'")
         time.sleep(1.0)
-        shot_off = screenshot(pipe, os.path.join(SHOT_DIR, "off.png"))
+        shot_off = screenshot(pipe, os.path.join(shot_dir, "off.png"))
         print(f"-- screenshot off: {shot_off}")
         report("screenshots written", shot_on.startswith("OK") and shot_off.startswith("OK"),
                f"on: {shot_on} / off: {shot_off}")
