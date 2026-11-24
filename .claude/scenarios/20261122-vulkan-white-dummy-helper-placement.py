@@ -8,9 +8,10 @@ Checks without launching anything (code reading):
   4. WriteNativeSkyCubeSet is defined once and called from both the dummy set and the environment set.
 With --launch (needs the Release_Vulkan exes; build them first with build-app.ps1):
   5. Starts CrowdApp (sky dummy cube path, no environment) and PBRApp (environment cube) headless with
-     -VulkanValidation, waits, closes them with taskkill (no /F), and checks that the app log has no
-     "upload failed" / "staging buffer failed" line. The validation summary is printed for reading
-     (pre-existing VUIDs are not judged here).
+     -VulkanValidation, waits, closes them with Tools/Debug/close-app.ps1 (WM_CLOSE to the hidden window;
+     taskkill without /F refuses windowless-looking processes), checks they exited through WM_CLOSE and
+     left no process, and that the app log has no "upload failed" / "staging buffer failed" line.
+     The validation summary must print total= (pre-existing VUIDs are not judged here).
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -24,6 +25,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 VK = os.path.join(REPO, "Source", "Renderer", "Backends", "Vulkan")
 RUN_WSL = os.path.join(REPO, "Tools", "Debug", "run-wsl.ps1")
 SUMMARY = os.path.join(REPO, "Tools", "Debug", "vvl-summary.ps1")
+CLOSE_APP = os.path.join(REPO, "Tools", "Debug", "close-app.ps1")
 failures = 0
 
 
@@ -91,13 +93,7 @@ def launch(app):
                        capture_output=True, text=True)
     pids = [p for p in q.stdout.split() if p.isdigit()]
     report(f"{app}: app is running after 20 s", len(pids) > 0, q.stdout.strip())
-    for pid in pids:
-        subprocess.run(["taskkill", "/PID", pid], capture_output=True)
-    for _ in range(30):
-        q = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {app}.exe"], capture_output=True, text=True)
-        if f"{app}.exe" not in q.stdout:
-            break
-        time.sleep(1)
+    close_app(app, exe, pids)
     fresh = os.path.exists(applog) and os.path.getmtime(applog) >= start
     report(f"{app}: app log written by this run", fresh, applog)
     if fresh:
@@ -107,10 +103,33 @@ def launch(app):
     if os.path.exists(vlog) and os.path.getsize(vlog) > 0:
         r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SUMMARY,
                             "-Path", vlog], capture_output=True, text=True)
-        print(f"-- {app} validation summary ({vlog}):")
+        print(f"-- {app} validation summary ({vlog}), exit={r.returncode}:")
         print(r.stdout.strip())
+        if r.stderr.strip():
+            print(f"-- {app} vvl-summary stderr: {r.stderr.strip()}")
+        report(f"{app}: validation summary has total=", r.returncode == 0 and "total=" in r.stdout,
+               f"exit={r.returncode}")
     else:
-        print(f"-- {app} validation log empty or missing: {vlog}")
+        size = os.path.getsize(vlog) if os.path.exists(vlog) else -1
+        report(f"{app}: validation log written", False, f"path={vlog} size={size}")
+
+
+def close_app(app, exe, pids):
+    """Closes the app through WM_CLOSE (close-app.ps1), Stop-Process as a fallback, and reports how."""
+    args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", CLOSE_APP,
+            "-ExePath", exe, "-TimeoutSec", "30"]
+    r = subprocess.run(args, capture_output=True, text=True, timeout=90)
+    for line in r.stdout.strip().splitlines():
+        print(f"-- {app} {line.strip()}")
+    if r.stderr.strip():
+        print(f"-- {app} close-app.ps1 stderr: {r.stderr.strip()}")
+    report(f"{app}: closed through WM_CLOSE (not forced)", r.returncode == 0 and "method=wm_close" in r.stdout,
+           f"exit={r.returncode} pids={pids}")
+    q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                        "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
+                       capture_output=True, text=True)
+    left = [p for p in q.stdout.split() if p.isdigit()]
+    report(f"{app}: no process left", not left, f"left={left}")
 
 
 def main():

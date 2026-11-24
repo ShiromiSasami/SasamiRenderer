@@ -5,8 +5,10 @@ Checks without launching anything:
   2. Without -VulkanValidation no VK_* variable is set.
   3. vvl-summary.ps1 counts a synthetic log per severity and VUID.
 With --launch (needs Build/bin/x64/Release/Vulkan/CrowdApp.exe and the Vulkan SDK layer):
-  4. Starts CrowdApp Release_Vulkan headless with -VulkanValidation, waits, closes it with taskkill
-     (no /F, so the app exits through WM_CLOSE and the layer flushes its file), and checks the log is not empty.
+  4. Starts CrowdApp Release_Vulkan headless with -VulkanValidation, waits, closes it with
+     Tools/Debug/close-app.ps1 (WM_CLOSE to the hidden window, so the layer flushes its file; taskkill
+     without /F refuses a hidden window), checks no process is left, the log is not empty and the
+     summary prints total=.
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -20,6 +22,7 @@ import time
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RUN_WSL = os.path.join(REPO, "Tools", "Debug", "run-wsl.ps1")
 SUMMARY = os.path.join(REPO, "Tools", "Debug", "vvl-summary.ps1")
+CLOSE_APP = os.path.join(REPO, "Tools", "Debug", "close-app.ps1")
 failures = 0
 
 
@@ -89,18 +92,27 @@ def check_launch(tmp):
                        capture_output=True, text=True)
     pids = [p for p in q.stdout.split() if p.isdigit()]
     report("launch: app is running", len(pids) > 0, q.stdout.strip())
-    for pid in pids:
-        subprocess.run(["taskkill", "/PID", pid], capture_output=True)
-    for _ in range(30):
-        q = subprocess.run(["tasklist", "/FI", "IMAGENAME eq CrowdApp.exe"], capture_output=True, text=True)
-        if "CrowdApp.exe" not in q.stdout:
-            break
-        time.sleep(1)
+    code, out, err = ps(CLOSE_APP, "-ExePath", exe, "-TimeoutSec", "30", timeout=90)
+    for line in out.strip().splitlines():
+        print(f"-- {line.strip()}")
+    if err.strip():
+        print(f"-- close-app.ps1 stderr: {err.strip()}")
+    report("launch: closed through WM_CLOSE (not forced)", code == 0 and "method=wm_close" in out,
+           f"exit={code} pids={pids}")
+    q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                        "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
+                       capture_output=True, text=True)
+    left = [p for p in q.stdout.split() if p.isdigit()]
+    report("launch: no process left", not left, f"left={left}")
     size = os.path.getsize(log) if os.path.exists(log) else -1
     report("launch: validation log written", size > 0, f"path={log} size={size}")
     if size > 0:
-        _, out, _ = ps(SUMMARY, "-Path", log)
+        code, out, err = ps(SUMMARY, "-Path", log)
+        print(f"-- validation summary exit={code}:")
         print(out.strip())
+        if err.strip():
+            print(f"-- vvl-summary stderr: {err.strip()}")
+        report("launch: validation summary has total=", code == 0 and "total=" in out, f"exit={code}")
 
 
 def main():

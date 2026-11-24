@@ -20,12 +20,21 @@ if (-not (Test-Path -LiteralPath $Path)) {
 $pattern = '^\s*Validation (Error|Warning|Performance Warning|Information|Verbose)[^:]*:\s*\[\s*([^\]\s]+)\s*\]'
 $counts = @{}
 $total = 0
-foreach ($line in [System.IO.File]::ReadLines((Resolve-Path -LiteralPath $Path).Path)) {
-    $m = [regex]::Match($line, $pattern)
-    if (-not $m.Success) { continue }
-    $key = "{0}`t{1}" -f $m.Groups[1].Value, $m.Groups[2].Value
-    if ($counts.ContainsKey($key)) { $counts[$key]++ } else { $counts[$key] = 1 }
-    $total++
+# FileShare.ReadWrite: the layer keeps the file open for writing while the app runs, and
+# File.ReadLines (FileShare.Read) then fails with a sharing violation.
+$stream = [System.IO.FileStream]::new((Resolve-Path -LiteralPath $Path).Path, [System.IO.FileMode]::Open,
+    [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+$reader = [System.IO.StreamReader]::new($stream)
+try {
+    while ($null -ne ($line = $reader.ReadLine())) {
+        $m = [regex]::Match($line, $pattern)
+        if (-not $m.Success) { continue }
+        $key = "{0}`t{1}" -f $m.Groups[1].Value, $m.Groups[2].Value
+        if ($counts.ContainsKey($key)) { $counts[$key]++ } else { $counts[$key] = 1 }
+        $total++
+    }
+} finally {
+    $reader.Dispose()
 }
 
 $counts.GetEnumerator() |
