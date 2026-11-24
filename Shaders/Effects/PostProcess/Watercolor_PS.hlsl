@@ -44,6 +44,11 @@ struct PSInput
 static const int   kBleedTaps   = 24;
 static const int   kEdgeTaps    = 8;
 static const float kGoldenAngle = 2.39996323f;
+// W2 dry brush. Mean / sd of hDry were measured on a Python copy of PaperHeight + ValueNoise:
+// re-measure them whenever the paper octaves change. The bare-share cap only happens to equal the sd.
+static const float kDryHeightMean   = 0.500f;
+static const float kDryHeightSd     = 0.127f;
+static const float kDryMaxBareShare = 0.127f;
 
 float Luma(float3 c)
 {
@@ -190,15 +195,23 @@ float4 PSMain(PSInput input) : SV_TARGET
     colour *= sheet;
 
     // --- W2 dry brush: the deepest valleys of a finer paper octave stay bare, mostly along edges.
-    // hDry centres on 0.5, so the threshold stays well below it: at dry 1 it is 0.04 in flat areas
-    // (almost no specks) and 0.35 on full edges, where an estimated one pixel in ten breaks (not counted). A bare pixel
-    // keeps 15% of the pigment, so the edge darkening still reads as a broken line. The first rule
-    // (0.15 flat / 0.6 edge, full bare) passed the median on edges and replaced every outline by a
-    // white rim at dry 1 and specked flat areas at 0.6 (ToonApp check 2026-11-24).
+    // hDry is close to normal with mean 0.500 and sd 0.127 (a Python copy of this noise over
+    // 1264x681, paper cell 3 px; at cell 0.5 / 1 / 2 / 4-12 px the sd reads 0.118 / 0.114 / 0.135 /
+    // 0.125-0.126, which moves the dry 0.5 share on full edges to 4.5-7.5%). It is
+    // mapped through that normal CDF (tanh approximation) to u ~ uniform, and a pixel is bare where
+    // u < dry * 0.127 * edge^3, so the bare share grows linearly with dry: on full edges
+    // 2.8 / 6.4 / 9.9 / 13.5% at dry 0.25 / 0.5 / 0.75 / 1 (same Python copy), at edge 0.5 0.8 / 1.6%
+    // at dry 0.5 / 1 (normal integral); not counted on screen. A bare pixel keeps 15% of the pigment, so the edge
+    // darkening still reads as a broken line. History (ToonApp checks 2026-11-24): a threshold on
+    // hDry of dry x (0.15 flat / 0.6 edge) passed the median and replaced every outline by a white
+    // rim at dry 1; dry x lerp(0.04, 0.35, edge) fixed dry 1 but sat in the far tail below dry ~0.7
+    // (dry 0.5 changed ~26 px of the frame).
     if (u_wc4.z > 0.0f) {
         const float hDry = ValueNoise(input.pos.xy / max(u_wc2.y * 0.5f, 0.5f) + 91.7f) * 0.5f + h * 0.5f;
-        const float threshold = saturate(u_wc4.z) * lerp(0.04f, 0.35f, edge);
-        const float bare = 1.0f - smoothstep(threshold - 0.03f, threshold + 0.03f, hDry);
+        const float z = (hDry - kDryHeightMean) / kDryHeightSd;
+        const float u = 0.5f + 0.5f * tanh(0.7978846f * (z + 0.044715f * z * z * z));
+        const float share = saturate(u_wc4.z) * kDryMaxBareShare * edge * edge * edge;
+        const float bare = 1.0f - smoothstep(share * 0.6f, share * 1.4f + 1e-5f, u);
         colour = lerp(colour, sheet, bare * 0.85f);
     }
     return float4(colour, 1.0f);

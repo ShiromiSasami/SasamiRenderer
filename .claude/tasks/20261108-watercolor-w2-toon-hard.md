@@ -126,3 +126,66 @@ source: "20261023-todo011.md の残り (段W1 は 2026-11-08 に完了)"
    - `render.watercolor 1 wobble=0 dry=0` が `render.watercolor 1` と imgdiff で一致する (分岐を飛ばすので変わらないはず)。
 3. ToonApp の「Toon Shading」タブの Watercolor チェックボックスと Shadow Tint はマウス操作が要るため、ユーザーに目で確かめてもらう (前回から未確認)。
 4. 結果を AGENTS.md の Watercolor W2 の「Fix 2026-11-24」の行に追記する (今は "NOT run")。
+
+## 動作確認の結果 (2026-11-24 2回目)
+
+結論は todo に戻す。手ぶれの修正は合格だが、手順 2 の「dry=0.5 でかすれが目で分かるか (分からなければ dry の曲線を見直す)」を満たさない。
+dry=0.5 で変わる画素は約 26 px (0.003%) で、目では分からない。dry=0.6 でも約 70 px しかなく、スライダーの下半分はほぼ効かない。
+
+- シナリオ: `python -I .claude/scenarios/20261108-watercolor-w2-toon-hard.py` は exit 0。6 項目すべて OK (dxc ps_6_0 -WX、WobbleOffset、振幅の頭打ち、旧値ノイズの削除、dry しきい値 lerp(0.04, 0.35, edge)、bare の顔料残し)。
+- ビルド: `Tools/Build/build-app.ps1 -App ToonApp -Configuration Release` は「OK ToonApp Release Build in 41.9 s」。
+- 撮影: run-wsl.ps1 -Headless -Pipe Verify.W2b、`app.ui hide`、カメラ target 0,1.5,-7.5 yaw 0 pitch 0.15。画像は Build/tmp/verify_w2b/ (1264x681)。
+  比較は `Tools/Debug/imgdiff.ps1` で、基準は `render.watercolor 1` (w_on.png)。
+  | 条件 | changed | changed>8 | maxAbs | 判定 |
+  |------|---------|-----------|--------|------|
+  | wobble=0 dry=0 (w_w1, w_plain) | 0% | 0% | 0 | 合格 (一致) |
+  | wobble=4 (w_wobble4) | 39.0% | 3.19% | 145 | 合格 (下記) |
+  | wobble=16 wobblescale=8 (w_wob16) | 33.5% | 2.37% | 142 | 合格 (下記) |
+  | dry=0.5 (w_dry05) | 0.003% | 0.002% | 182 | 不合格 (効果が見えない) |
+  | dry=0.6 (w_dry06) | 0.010% | 0.008% | 191 | 平坦部の白点はなし。かすれもごくわずか |
+  | dry=1 (w_dry1) | 0.145% | 0.130% | 199 | おおむね合格 (下記) |
+- 手ぶれ (合格): 4 倍に拡大した地平線 x≈40〜280 (crop_wob4_horizon.png) と、2 倍の画面下端 (crop_wob4_bottom.png) はなめらかにうねり、前回の縦 5 px の段差とブロック状の段差は見えなかった。
+  wobble=16 wobblescale=8 (crop_wob16.png) は細かく波打つが、エッジの二重や鏡像は見えなかった。
+- dry=1 (crop_dry1_cube.png、4 倍): 輪郭の暗い線は残り、白いふちには置き換わっていない。線の外側に白い点が点々と付く程度で、平坦部には出ていない。
+- 手順 3 (ToonApp の Watercolor チェックボックスと Shadow Tint) はマウス操作が要るので確かめていない。ユーザーに見てもらう。
+- 手順 4: AGENTS.md の「Fix 2026-11-24」の行に今回の結果を追記した。
+- 起動した ToonApp は pipe に終了コマンドがない (`app.quit` は unknown command) ため、Stop-Process で止めた。
+
+次にやること: dry の曲線を見直す。dry=0.5 でエッジのかすれが目で分かり、dry=1 で今くらい (輪郭の暗化が残る) になるようにする。
+例えば、しきい値に dry の平方根を使うか、lerp の下限と上限を上げる案がある (どちらも未検証)。直したら同じ条件で dry=0.5 / 0.6 / 1 を撮り直す。
+手ぶれと W1 一致はこの回で合格したので、撮り直さなくてよい。
+
+## 修正 (2026-11-24 自動実行 2回目)
+
+dry の曲線を `Shaders/Effects/PostProcess/Watercolor_PS.hlsl` だけで直した。手ぶれと P1 は触っていない。
+
+- 原因: hDry (細かい紙のノイズと紙の高さの平均) は平均 0.500、標準偏差 0.127 のほぼ正規分布になる。shader と同じ計算を Python で再現し、1264x681・紙のセル 3 px で測った。
+  前の規則はしきい値 dry × lerp(0.04, 0.35, edge) を hDry と比べていた。dry=0.5 の完全エッジではしきい値が 0.175 になり、平均から 2.6σ 下なので 0.24% しか抜けない。抜ける割合がしきい値に対して指数的に減るため、スライダーの下半分が効かなかった。
+- 新しい規則: hDry をこの正規分布の CDF (tanh 近似) で一様な u に変え、u < dry × 0.127 × edge³ の画素を抜く。抜ける割合は dry に比例する。
+  抜けた画素が顔料を 15% 残す点 (`bare * 0.85`) は前と同じ。
+- 抜ける割合 (hDry を正規分布と置いた数値積分。画面では数えていない):
+  | edge | dry 0.25 | dry 0.5 | dry 0.75 | dry 1 |
+  |------|----------|---------|----------|-------|
+  | 1    | 3.2%     | 6.3%    | 9.5%     | 12.7% |
+  | 0.75 | 1.4%     | 2.7%    | 4.0%     | 5.4%  |
+  | 0.5  | 0.4%     | 0.8%    | 1.2%     | 1.6%  |
+  画像の再現計算 (前の規則も同じ方法) では、完全エッジで 2.8 / 6.4 / 9.9 / 13.5%。前の規則は dry=0.5 で 0.24%、dry=1 で 12.7% (edge 0.75 で 3.4%、edge 0.5 で 0.46%) だった。
+- edge² にすると edge 0.5 で約 2.8% 抜け、中くらいのエッジ (平坦部に近い所) に白点が出るおそれがあるので edge³ にした。dry=1 は前の規則に近く、中くらいのエッジだけやや多い。
+- 紙のセル幅 (paper=) で hDry の標準偏差が変わる。同じ Python 再現で測ると、セル 0.5 / 1 / 2 / 3 / 4〜12 px で 0.118 / 0.114 / 0.135 / 0.126 / 0.125〜0.126 だった。完全エッジ・dry 0.5 で抜ける割合は 4.5〜7.5% の幅で動く (数値積分)。0.127 は固定のままにし、shader のコメントに書いた。
+- 平均・標準偏差・抜ける割合の上限を名前付きの定数 (kDryHeightMean / kDryHeightSd / kDryMaxBareShare) に分けた。上限が標準偏差と同じ 0.127 なのはたまたまで、意味は別。
+- シナリオの検査を新しい式に合わせた。完全エッジで抜ける割合が dry とともに増え、dry=0.5 で 3% 以上、dry=1 で 20% 以下になることも数値積分で確かめる (結果は 3.2 / 6.3 / 9.5 / 12.7%)。
+- 確認: シナリオは exit 0 (dxc ps_6_0 -WX を含む 9 項目 OK)。ToonApp の実行と撮影はしていない。
+- AGENTS.md の Watercolor W2 に「Dry curve 2026-11-24」の段落を足した。
+
+## 動作確認
+
+1. シナリオ: `python -I .claude/scenarios/20261108-watercolor-w2-toon-hard.py` が終了コード 0 で終わる (dxc でのコンパイル、手ぶれ・ドライブラシの式、dry に対する抜ける割合の増え方を確かめる)。
+2. ToonApp Release をビルドし (`Tools/Build/build-app.ps1 -App ToonApp -Configuration Release`、シェーダーは実行時に再コンパイルされる)、前回と同じ条件で撮影する
+   (run-wsl.ps1 -Headless、`app.ui hide`、カメラ target 0,1.5,-7.5 yaw 0 pitch 0.15)。`render.watercolor 1` を基準に imgdiff で比べる。
+   - `render.watercolor 1 dry=0.5`: エッジにかすれが目で分かる。changed は dry=1 のおよそ半分 (前回の dry=1 が 0.145% なので 0.05〜0.1% 程度の見込み)。
+   - `render.watercolor 1 dry=0.6`: 平坦部 (空・床) に白い点がほぼない。
+   - `render.watercolor 1 dry=1`: 輪郭の暗化が残り、ところどころ途切れる程度。白いふちには置き換わらない。
+   - dry=0.25 / 0.5 / 0.75 / 1 の changed が dry にほぼ比例して増える。
+   - `render.watercolor 1 wobble=0 dry=0` が `render.watercolor 1` と一致する (分岐を飛ばすので変わらないはず)。
+3. ToonApp の「Toon Shading」タブの Watercolor チェックボックスと Shadow Tint はマウス操作が要るため、ユーザーに目で確かめてもらう (前回から未確認)。
+4. 結果を AGENTS.md の Watercolor W2 の「Dry curve 2026-11-24」の段落に追記する (今は "NOT run")。
