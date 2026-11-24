@@ -7,6 +7,8 @@ Checks without launching anything (code reading):
 With --launch (needs the Release_Vulkan exes; build them first with build-app.ps1):
   3. Starts CrowdApp and PBRApp headless with -VulkanValidation, waits, closes them with close-app.ps1,
      and checks the validation log contains neither VUID. The other VUIDs are printed, not judged.
+     The exe.log line "[Vulkan] instance layers:" must name VK_LAYER_KHRONOS_validation with
+     validationDll=1, so an empty validation log means the layer ran and reported nothing.
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -66,6 +68,19 @@ def process_ids(exe):
     return [p for p in q.stdout.split() if p.isdigit()]
 
 
+def check_layer_line(app, applog):
+    """An empty validation log proves nothing unless the layer loaded: VulkanGraphicsDeviceSetup.cpp writes
+    "[Vulkan] instance layers: ... validationDll=0|1 messenger=0" after vkCreateInstance."""
+    with open(applog, encoding="utf-8", errors="replace") as f:
+        lines = [l.strip() for l in f if "[Vulkan] instance layers:" in l]
+    line = lines[-1] if lines else ""
+    print(f"-- {app} {line or 'no [Vulkan] instance layers line'}")
+    # The name must be in the found list right after "layers:", not only after missing=.
+    report(f"{app}: validation layer loaded (instance layers line)",
+           "instance layers: VK_LAYER_KHRONOS_validation" in line and "validationDll=1" in line,
+           line or "line missing")
+
+
 def launch(app):
     exe = os.path.join(REPO, "Build", "bin", "x64", "Release", "Vulkan", f"{app}.exe")
     if not os.path.exists(exe):
@@ -92,8 +107,10 @@ def launch(app):
     report(f"{app}: closed through WM_CLOSE (not forced)", c.returncode == 0 and "method=wm_close" in c.stdout,
            f"exit={c.returncode}")
     report(f"{app}: no process left", not process_ids(exe))
-    report(f"{app}: app log written by this run",
-           os.path.exists(applog) and os.path.getmtime(applog) >= start, applog)
+    fresh = os.path.exists(applog) and os.path.getmtime(applog) >= start
+    report(f"{app}: app log written by this run", fresh, applog)
+    if fresh:
+        check_layer_line(app, applog)
     if not os.path.exists(vlog):
         report(f"{app}: validation log written", False, vlog)
         return

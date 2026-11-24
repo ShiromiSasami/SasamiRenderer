@@ -12,7 +12,9 @@ With --launch (needs the Release_Vulkan exes; build them first with build-app.ps
      taskkill without /F refuses windowless-looking processes), checks they exited through WM_CLOSE and
      left no process, and that the app log has no "upload failed" / "staging buffer failed" line.
      The validation log file must exist (run-wsl.ps1 deletes it before the start); when it is not
-     empty the summary must print total= (VUIDs are not judged here).
+     empty the summary must print total= (VUIDs are not judged here). The exe.log line
+     "[Vulkan] instance layers:" must name VK_LAYER_KHRONOS_validation with validationDll=1, since an
+     empty validation log alone cannot tell a silent layer from one that never loaded.
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -75,6 +77,19 @@ def check_code():
     report("WriteNativeSkyCubeSet called from dummy and environment sets", calls == 2, f"calls={calls}")
 
 
+def check_layer_line(app, applog):
+    """An empty validation log proves nothing unless the layer loaded: VulkanGraphicsDeviceSetup.cpp writes
+    "[Vulkan] instance layers: <names|none>[ missing=...] validationDll=0|1 messenger=0" after vkCreateInstance."""
+    with open(applog, encoding="utf-8", errors="replace") as f:
+        lines = [l.strip() for l in f if "[Vulkan] instance layers:" in l]
+    line = lines[-1] if lines else ""
+    print(f"-- {app} {line or 'no [Vulkan] instance layers line'}")
+    # The name must be in the found list right after "layers:", not only after missing=.
+    report(f"{app}: validation layer loaded (instance layers line)",
+           "instance layers: VK_LAYER_KHRONOS_validation" in line and "validationDll=1" in line,
+           line or "line missing")
+
+
 def launch(app):
     exe = os.path.join(REPO, "Build", "bin", "x64", "Release", "Vulkan", f"{app}.exe")
     if not os.path.exists(exe):
@@ -103,6 +118,7 @@ def launch(app):
         with open(applog, encoding="utf-8", errors="replace") as f:
             bad = [l.strip() for l in f if "upload failed" in l or "staging buffer failed" in l]
         report(f"{app}: no upload failure lines", not bad, "; ".join(bad[:5]))
+        check_layer_line(app, applog)
     # Since 2026-11-24 PBRApp/CrowdApp report no VUID, so an empty log is the normal result.
     report(f"{app}: validation log written", os.path.exists(vlog), vlog)
     if os.path.exists(vlog) and os.path.getsize(vlog) > 0:

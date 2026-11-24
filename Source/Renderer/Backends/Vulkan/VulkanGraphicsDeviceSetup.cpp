@@ -16,10 +16,62 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace SasamiEngine::Render
 {
+    namespace
+    {
+        // The app enables no layer itself: run-wsl.ps1 -VulkanValidation asks the loader through
+        // VK_INSTANCE_LAYERS, and the layer writes its own file. Its file stays 0 bytes both when
+        // nothing was reported and when the layer never loaded, so this line tells the two apart:
+        // the requested layers the loader knows, the ones it does not, and whether the validation
+        // DLL is mapped into the process after vkCreateInstance (the proof that it loaded).
+        // messenger is always 0: no VK_EXT_debug_utils messenger is created.
+        void LogInstanceLayers()
+        {
+            std::string requested;
+            char buffer[1024] = {};
+            const DWORD length = ::GetEnvironmentVariableA("VK_INSTANCE_LAYERS", buffer, sizeof(buffer));
+            if (length > 0 && length < sizeof(buffer)) {
+                requested.assign(buffer, length);
+            }
+
+            uint32_t layerCount = 0;
+            vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
+            std::vector<VkLayerProperties> available(layerCount);
+            if (layerCount > 0) {
+                vkEnumerateInstanceLayerProperties(&layerCount, available.data());
+                available.resize(layerCount);
+            }
+
+            std::string enabled;
+            std::string missing;
+            size_t begin = 0;
+            while (begin <= requested.size()) {
+                const size_t end = std::min(requested.find(';', begin), requested.size());
+                const std::string name = requested.substr(begin, end - begin);
+                if (!name.empty()) {
+                    const bool known = std::any_of(available.begin(), available.end(),
+                        [&name](const VkLayerProperties& layer) { return name == layer.layerName; });
+                    std::string& list = known ? enabled : missing;
+                    list += list.empty() ? name : "," + name;
+                }
+                begin = end + 1;
+            }
+
+            const bool validationDll = ::GetModuleHandleW(L"VkLayer_khronos_validation.dll") != nullptr;
+            std::string line = "[Vulkan] instance layers: " + (enabled.empty() ? std::string("none") : enabled);
+            if (!missing.empty()) {
+                line += " missing=" + missing;
+            }
+            line += validationDll ? " validationDll=1" : " validationDll=0";
+            line += " messenger=0\n";
+            DebugLog(line.c_str());
+        }
+    }
+
     bool VulkanGraphicsDevice::CreateInstance()
     {
         VkApplicationInfo appInfo{};
@@ -46,6 +98,7 @@ namespace SasamiEngine::Render
             DebugLog("VulkanGraphicsDevice::CreateInstance: vkCreateInstance failed.\n");
             return false;
         }
+        LogInstanceLayers();
         return true;
     }
 

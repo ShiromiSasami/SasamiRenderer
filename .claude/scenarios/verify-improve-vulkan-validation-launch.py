@@ -10,7 +10,9 @@ With --launch (needs Build/bin/x64/Release/Vulkan/CrowdApp.exe and the Vulkan SD
      without /F refuses a hidden window), checks no process is left and the log file exists
      (run-wsl.ps1 deletes it before the start, so only the layer can have created it); a non-empty
      log must also give a summary with total=. Since 2026-11-24 CrowdApp writes no message, so this
-     no longer proves that messages reach the file.
+     no longer proves that messages reach the file; the exe.log line "[Vulkan] instance layers:" must
+     name VK_LAYER_KHRONOS_validation with validationDll=1 instead.
+  5. Starts CrowdApp again without -VulkanValidation: the line must read "layers: none" with validationDll=0.
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -79,35 +81,65 @@ def check_summary(tmp):
     report("summary counts per VUID", code == 0 and lines == expected, f"expected={expected} actual={lines} err={err.strip()}")
 
 
-def check_launch(tmp):
+def check_layer_line(tag, applog, start, validation):
+    """VulkanGraphicsDeviceSetup.cpp writes "[Vulkan] instance layers: <names|none> ... validationDll=0|1
+    messenger=0" after vkCreateInstance; it tells a layer that loaded and stayed silent from one that never
+    loaded, which an empty validation log cannot."""
+    fresh = os.path.exists(applog) and os.path.getmtime(applog) >= start
+    report(f"{tag}: app log written by this run", fresh, applog)
+    if not fresh:
+        return
+    with open(applog, encoding="utf-8", errors="replace") as f:
+        lines = [l.strip() for l in f if "[Vulkan] instance layers:" in l]
+    line = lines[-1] if lines else ""
+    print(f"-- {tag} {line or 'no [Vulkan] instance layers line'}")
+    if validation:
+        # The name must be in the found list right after "layers:", not only after missing=.
+        report(f"{tag}: validation layer loaded (instance layers line)",
+               "instance layers: VK_LAYER_KHRONOS_validation" in line and "validationDll=1" in line,
+               line or "line missing")
+    else:
+        report(f"{tag}: no layer without -VulkanValidation (layers: none)",
+               "instance layers: none" in line and "validationDll=0" in line, line or "line missing")
+
+
+def check_launch(tmp, validation=True):
+    tag = "launch" if validation else "launch without validation"
     exe = os.path.join(REPO, "Build", "bin", "x64", "Release", "Vulkan", "CrowdApp.exe")
     if not os.path.exists(exe):
-        report("launch: CrowdApp Release_Vulkan exe exists", False, exe)
+        report(f"{tag}: CrowdApp Release_Vulkan exe exists", False, exe)
         return
     log = os.path.join(REPO, "Build", "tmp", "vvl", "scenario_crowd.txt")
-    if os.path.exists(log):
+    if validation and os.path.exists(log):
         os.remove(log)  # run-wsl.ps1 deletes it too; kept so the check does not depend on that
-    code, out, err = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless",
-                        "-VulkanValidation", "-ValidationLog", log)
-    report("launch: run-wsl.ps1", code == 0 and "validation log:" in out, f"out={out.strip()} err={err.strip()}")
+    start = time.time()
+    args = [RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless"]
+    if validation:
+        args += ["-VulkanValidation", "-ValidationLog", log]
+    code, out, err = ps(*args)
+    report(f"{tag}: run-wsl.ps1", code == 0 and (not validation or "validation log:" in out),
+           f"out={out.strip()} err={err.strip()}")
     time.sleep(20)
     q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                         "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
                        capture_output=True, text=True)
     pids = [p for p in q.stdout.split() if p.isdigit()]
-    report("launch: app is running", len(pids) > 0, q.stdout.strip())
+    report(f"{tag}: app is running", len(pids) > 0, q.stdout.strip())
     code, out, err = ps(CLOSE_APP, "-ExePath", exe, "-TimeoutSec", "30", timeout=90)
     for line in out.strip().splitlines():
         print(f"-- {line.strip()}")
     if err.strip():
         print(f"-- close-app.ps1 stderr: {err.strip()}")
-    report("launch: closed through WM_CLOSE (not forced)", code == 0 and "method=wm_close" in out,
+    report(f"{tag}: closed through WM_CLOSE (not forced)", code == 0 and "method=wm_close" in out,
            f"exit={code} pids={pids}")
     q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                         "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
                        capture_output=True, text=True)
     left = [p for p in q.stdout.split() if p.isdigit()]
-    report("launch: no process left", not left, f"left={left}")
+    report(f"{tag}: no process left", not left, f"left={left}")
+    check_layer_line(tag, exe + ".log", start, validation)
+    if not validation:
+        return
     size = os.path.getsize(log) if os.path.exists(log) else -1
     # Since 2026-11-24 CrowdApp reports no VUID, so a 0-byte log is the normal result.
     report("launch: validation log written", size >= 0, f"path={log} size={size}")
@@ -132,6 +164,7 @@ def main():
         check_summary(tmp)
         if args.launch:
             check_launch(tmp)
+            check_launch(tmp, validation=False)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("PASS" if failures == 0 else f"FAIL ({failures})")
