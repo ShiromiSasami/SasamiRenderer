@@ -344,13 +344,15 @@ namespace SasamiEngine::Render
         binding.binding = 0;
         binding.stride = kSkinnedVertexStride;
         binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-        // Locations/offsets match the main skinned mesh pipeline
-        // (VulkanGraphicsDeviceSkinnedMesh.cpp); colour (24) and UV (40) are left unconsumed.
+        // Offsets match the main skinned mesh pipeline (VulkanGraphicsDeviceSkinnedMesh.cpp); colour (24)
+        // and UV (40) are left unconsumed. Locations follow NativeAoPrepassSkinned.hlsl's VSInput, which DXC
+        // numbers in declaration order (no vk::location): JOINTS_0 is 2 and WEIGHTS_0 is 3 here, not the
+        // main pipeline's 4/5 (that left 2/3 unfed: VUID-VkGraphicsPipelineCreateInfo-Input-07904).
         const VkVertexInputAttributeDescription attributes[] = {
             MakeNativeMeshAttribute(0, VK_FORMAT_R32G32B32_SFLOAT, 0),      // POSITION
             MakeNativeMeshAttribute(1, VK_FORMAT_R32G32B32_SFLOAT, 12),     // NORMAL
-            MakeNativeMeshAttribute(4, VK_FORMAT_R8G8B8A8_UINT, 48),        // JOINTS_0
-            MakeNativeMeshAttribute(5, VK_FORMAT_R32G32B32A32_SFLOAT, 52),  // WEIGHTS_0
+            MakeNativeMeshAttribute(2, VK_FORMAT_R8G8B8A8_UINT, 48),        // JOINTS_0
+            MakeNativeMeshAttribute(3, VK_FORMAT_R32G32B32A32_SFLOAT, 52),  // WEIGHTS_0
         };
 
         VkPipelineVertexInputStateCreateInfo vertexInput{};

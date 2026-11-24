@@ -7,8 +7,10 @@ Checks without launching anything:
 With --launch (needs Build/bin/x64/Release/Vulkan/CrowdApp.exe and the Vulkan SDK layer):
   4. Starts CrowdApp Release_Vulkan headless with -VulkanValidation, waits, closes it with
      Tools/Debug/close-app.ps1 (WM_CLOSE to the hidden window, so the layer flushes its file; taskkill
-     without /F refuses a hidden window), checks no process is left, the log is not empty and the
-     summary prints total=.
+     without /F refuses a hidden window), checks no process is left and the log file exists
+     (run-wsl.ps1 deletes it before the start, so only the layer can have created it); a non-empty
+     log must also give a summary with total=. Since 2026-11-24 CrowdApp writes no message, so this
+     no longer proves that messages reach the file.
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -83,6 +85,8 @@ def check_launch(tmp):
         report("launch: CrowdApp Release_Vulkan exe exists", False, exe)
         return
     log = os.path.join(REPO, "Build", "tmp", "vvl", "scenario_crowd.txt")
+    if os.path.exists(log):
+        os.remove(log)  # run-wsl.ps1 deletes it too; kept so the check does not depend on that
     code, out, err = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless",
                         "-VulkanValidation", "-ValidationLog", log)
     report("launch: run-wsl.ps1", code == 0 and "validation log:" in out, f"out={out.strip()} err={err.strip()}")
@@ -105,7 +109,10 @@ def check_launch(tmp):
     left = [p for p in q.stdout.split() if p.isdigit()]
     report("launch: no process left", not left, f"left={left}")
     size = os.path.getsize(log) if os.path.exists(log) else -1
-    report("launch: validation log written", size > 0, f"path={log} size={size}")
+    # Since 2026-11-24 CrowdApp reports no VUID, so a 0-byte log is the normal result.
+    report("launch: validation log written", size >= 0, f"path={log} size={size}")
+    if size == 0:
+        print(f"-- validation log is empty ({log})")
     if size > 0:
         code, out, err = ps(SUMMARY, "-Path", log)
         print(f"-- validation summary exit={code}:")

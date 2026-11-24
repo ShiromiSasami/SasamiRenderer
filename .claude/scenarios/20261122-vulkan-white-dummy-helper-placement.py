@@ -11,7 +11,8 @@ With --launch (needs the Release_Vulkan exes; build them first with build-app.ps
      -VulkanValidation, waits, closes them with Tools/Debug/close-app.ps1 (WM_CLOSE to the hidden window;
      taskkill without /F refuses windowless-looking processes), checks they exited through WM_CLOSE and
      left no process, and that the app log has no "upload failed" / "staging buffer failed" line.
-     The validation summary must print total= (pre-existing VUIDs are not judged here).
+     The validation log file must exist (run-wsl.ps1 deletes it before the start); when it is not
+     empty the summary must print total= (VUIDs are not judged here).
 Exit code 0 when every step is OK.
 """
 import argparse
@@ -80,6 +81,8 @@ def launch(app):
         report(f"{app}: Release_Vulkan exe exists", False, exe)
         return
     vlog = os.path.join(REPO, "Build", "tmp", "vvl", f"scenario_white_dummy_{app}.txt")
+    if os.path.exists(vlog):
+        os.remove(vlog)  # run-wsl.ps1 deletes it too; kept so the check does not depend on that
     applog = exe + ".log"
     start = time.time()
     r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", RUN_WSL,
@@ -100,6 +103,8 @@ def launch(app):
         with open(applog, encoding="utf-8", errors="replace") as f:
             bad = [l.strip() for l in f if "upload failed" in l or "staging buffer failed" in l]
         report(f"{app}: no upload failure lines", not bad, "; ".join(bad[:5]))
+    # Since 2026-11-24 PBRApp/CrowdApp report no VUID, so an empty log is the normal result.
+    report(f"{app}: validation log written", os.path.exists(vlog), vlog)
     if os.path.exists(vlog) and os.path.getsize(vlog) > 0:
         r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SUMMARY,
                             "-Path", vlog], capture_output=True, text=True)
@@ -109,9 +114,8 @@ def launch(app):
             print(f"-- {app} vvl-summary stderr: {r.stderr.strip()}")
         report(f"{app}: validation summary has total=", r.returncode == 0 and "total=" in r.stdout,
                f"exit={r.returncode}")
-    else:
-        size = os.path.getsize(vlog) if os.path.exists(vlog) else -1
-        report(f"{app}: validation log written", False, f"path={vlog} size={size}")
+    elif os.path.exists(vlog):
+        print(f"-- {app} validation log is empty ({vlog})")
 
 
 def close_app(app, exe, pids):
