@@ -1,0 +1,123 @@
+"""Scenario for task verify-improve-vulkan-validation-launch.
+
+Checks without launching anything:
+  1. run-wsl.ps1 -PrintCommand -VulkanValidation puts the four VK_* variables and the log path into cmd.exe.
+  2. Without -VulkanValidation no VK_* variable is set.
+  3. vvl-summary.ps1 counts a synthetic log per severity and VUID.
+With --launch (needs Build/bin/x64/Release/Vulkan/CrowdApp.exe and the Vulkan SDK layer):
+  4. Starts CrowdApp Release_Vulkan headless with -VulkanValidation, waits, closes it with taskkill
+     (no /F, so the app exits through WM_CLOSE and the layer flushes its file), and checks the log is not empty.
+Exit code 0 when every step is OK.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RUN_WSL = os.path.join(REPO, "Tools", "Debug", "run-wsl.ps1")
+SUMMARY = os.path.join(REPO, "Tools", "Debug", "vvl-summary.ps1")
+failures = 0
+
+
+def report(name, ok, detail=""):
+    global failures
+    if not ok:
+        failures += 1
+    # The detail (expected / actual) is printed only for NG lines.
+    print(f"{'OK' if ok else 'NG'} {name}{(' : ' + detail) if detail and not ok else ''}")
+
+
+def ps(*args, timeout=60):
+    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", *args]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, r.stdout, r.stderr
+
+
+def check_print_command(tmp):
+    log = os.path.join(tmp, "dir with space", "vvl.txt")
+    code, out, err = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless",
+                        "-VulkanValidation", "-ValidationLog", log, "-PrintCommand")
+    report("print command exit code", code == 0, f"code={code} err={err.strip()}")
+    expected = [
+        "set VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation&&",
+        f'set "VK_KHRONOS_VALIDATION_LOG_FILENAME={os.path.abspath(log)}"&&',
+        "set VK_KHRONOS_VALIDATION_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG&&",
+        "set VK_KHRONOS_VALIDATION_REPORT_FLAGS=error,warn&&",
+        "set SASAMI_HEADLESS=1&&",
+        r"Build\bin\x64\Release\Vulkan\CrowdApp.exe",
+    ]
+    for e in expected:
+        report(f"command contains {e}", e.lower() in out.lower(), f"actual={out.strip()}")
+    report("print command does not create the log dir", not os.path.exists(os.path.dirname(log)))
+
+    code, out, _ = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-PrintCommand")
+    report("no VK_ variables without -VulkanValidation", code == 0 and "VK_" not in out, f"actual={out.strip()}")
+
+
+def check_summary(tmp):
+    log = os.path.join(tmp, "vvl_sample.txt")
+    with open(log, "w", encoding="utf-8") as f:
+        f.write(
+            "Validation Error: [ VUID-A-01 ] | MessageID = 0x1\nbody\nObjects: 1\n\n"
+            "Validation Error: [ VUID-A-01 ] | MessageID = 0x1\nbody\n\n"
+            "Validation Warning: [ BestPractices-X ] | MessageID = 0x2\nbody\n\n"
+            "Validation Error: [ VUID-B-02 ] Object 0: handle = 0x3 | MessageID = 0x3 | old one-line format\n"
+            "The Vulkan spec states: ... (https://example/#VUID-A-01)\n"
+        )
+    code, out, err = ps(SUMMARY, "-Path", log)
+    lines = [l.strip() for l in out.strip().splitlines()]
+    expected = ["2 Error VUID-A-01", "1 Error VUID-B-02", "1 Warning BestPractices-X", "total=4 ids=3"]
+    report("summary counts per VUID", code == 0 and lines == expected, f"expected={expected} actual={lines} err={err.strip()}")
+
+
+def check_launch(tmp):
+    exe = os.path.join(REPO, "Build", "bin", "x64", "Release", "Vulkan", "CrowdApp.exe")
+    if not os.path.exists(exe):
+        report("launch: CrowdApp Release_Vulkan exe exists", False, exe)
+        return
+    log = os.path.join(REPO, "Build", "tmp", "vvl", "scenario_crowd.txt")
+    code, out, err = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless",
+                        "-VulkanValidation", "-ValidationLog", log)
+    report("launch: run-wsl.ps1", code == 0 and "validation log:" in out, f"out={out.strip()} err={err.strip()}")
+    time.sleep(20)
+    q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                        "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
+                       capture_output=True, text=True)
+    pids = [p for p in q.stdout.split() if p.isdigit()]
+    report("launch: app is running", len(pids) > 0, q.stdout.strip())
+    for pid in pids:
+        subprocess.run(["taskkill", "/PID", pid], capture_output=True)
+    for _ in range(30):
+        q = subprocess.run(["tasklist", "/FI", "IMAGENAME eq CrowdApp.exe"], capture_output=True, text=True)
+        if "CrowdApp.exe" not in q.stdout:
+            break
+        time.sleep(1)
+    size = os.path.getsize(log) if os.path.exists(log) else -1
+    report("launch: validation log written", size > 0, f"path={log} size={size}")
+    if size > 0:
+        _, out, _ = ps(SUMMARY, "-Path", log)
+        print(out.strip())
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--launch", action="store_true", help="also start CrowdApp Release_Vulkan with the layer")
+    args = ap.parse_args()
+    tmp = tempfile.mkdtemp(prefix="vvl_scenario_")
+    try:
+        check_print_command(tmp)
+        check_summary(tmp)
+        if args.launch:
+            check_launch(tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("PASS" if failures == 0 else f"FAIL ({failures})")
+    return 0 if failures == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
