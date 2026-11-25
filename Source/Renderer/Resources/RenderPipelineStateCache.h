@@ -193,6 +193,7 @@ namespace SasamiEngine::Render
         inline PipelineState& GetBloomUpsamplePipelineState() { return m_bloomUpsamplePipelineState; }
         inline PipelineState& GetLightShaftPipelineState() { return m_lightShaftPipelineState; }
         inline PipelineState& GetLensFlarePipelineState() { return m_lensFlarePipelineState; }
+        inline PipelineState& GetAutoExposureMeterPipelineState() { return m_autoExposureMeterPipelineState; }
         inline PipelineState& GetLensFlareRayTracedPipelineState() { return m_lensFlareRayTracedPipelineState; }
         inline PipelineState& GetFxaaHdr10PipelineState() { return m_fxaaHdr10PipelineState; }
         inline PipelineState& GetLightShaftHdr10PipelineState() { return m_lightShaftHdr10PipelineState; }
@@ -372,6 +373,7 @@ namespace SasamiEngine::Render
         PipelineState m_fxaaHdr10PipelineState;
         PipelineState m_lightShaftHdr10PipelineState;
         PipelineState m_lensFlareHdr10PipelineState;
+        PipelineState m_autoExposureMeterPipelineState;
         PipelineState m_lensFlareRayTracedHdr10PipelineState;
         RootSignature m_rootSignature;
         RootSignature m_deferredLightingRootSignature;

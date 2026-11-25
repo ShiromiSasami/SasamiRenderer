@@ -1336,6 +1336,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 再検証できるよう残してあります。詳細は TODO.md。
 
 #### yaw/pitch の有効範囲
+| `render.exposure auto [on\|off\|status] [key= comp= min= max= speed=]` | 自動露出 (既定 off、DX12 のみ)。SceneColor の対数平均輝度を GPU で測り、key x 2^comp / 平均輝度 へ指数的に寄せる。カメラの Details の Exposure 欄からも操作できる |
 
 `Math::DirectionFromYawPitch`（`x = sin(yaw)cos(pitch)` / `y = -sin(pitch)` / `z = cos(yaw)cos(pitch)`）が
 単射なのは **pitch ∈ [-90°, +90°]** の範囲だけです。これを超えると `cos(pitch)` の符号が反転して x,z が反転するため、

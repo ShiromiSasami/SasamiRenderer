@@ -300,6 +300,17 @@ namespace SasamiEngine::Render
         // R8G8B8A8_UNORM), matching whichever format the swap chain is actually running -- see
         // m_hdrOutputActive / Renderer::ResizeViewport.
         cmdList->SetPipelineState(m_hdrOutputActive ? m_pipelineStateCache.GetToneMapHdr10PipelineState()
+        // Auto exposure: read this back-buffer slot's meter from FRAME_SLOTS frames ago (BeginFrame
+        // waited for its fence), then meter the current SceneColor into the same slot. Like bloom it
+        // only reads SceneColor in PIXEL_SHADER_RESOURCE and changes PSO / viewport / RTV, set below.
+        if (m_settings.autoExposure) {
+            m_autoExposure.ReadAndAdapt(backIndex, m_settings.autoExposureSettings);
+            if (frame && m_autoExposure.IsReady()) {
+                m_autoExposure.Record(*cmdList, m_renderTargetPool.GetSceneColorSrv(), m_pipelineStateCache,
+                                      m_frameCoordinator, *frame, backIndex);
+            }
+        }
+
                                                      : m_pipelineStateCache.GetToneMapPipelineState());
         cmdList->RSSetViewports(1, &m_viewport);
         cmdList->RSSetScissorRects(1, &m_scissorRect);
@@ -334,7 +345,7 @@ namespace SasamiEngine::Render
             // z: HDR10 paper-white nits (RenderSettings::hdrPaperWhiteNits). Both ignored by
             // ToneMap_PS.hlsl's SDR path, which is unchanged.
             const float toneMapParams[4] = {
-                m_settings.exposure,
+                GetEffectiveExposure(),
                 m_hdrOutputActive ? 1.0f : 0.0f,
                 m_settings.hdrPaperWhiteNits,
                 bloomActive ? m_settings.bloomIntensity : 0.0f  // w: bloom lerp weight

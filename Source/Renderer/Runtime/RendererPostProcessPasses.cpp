@@ -59,6 +59,11 @@ namespace SasamiEngine::Render
         // rather than being laid over an already-resolved image.
         static std::shared_ptr<LightShaftRenderPass> s_lightShaftPass = std::make_shared<LightShaftRenderPass>();
         static bool s_lightShaftPassRegistered = false;
+        // Auto exposure's meter is size independent (fixed tile grid); also built only once used.
+        if (m_settings.autoExposure) {
+            m_autoExposure.EnsureResources(*m_device);
+        }
+
         if (!s_lightShaftPassRegistered) {
             m_passRegistry.AddPassAfter("PostProcess", s_lightShaftPass);
             s_lightShaftPassRegistered = true;

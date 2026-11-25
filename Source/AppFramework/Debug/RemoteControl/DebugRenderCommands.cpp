@@ -653,7 +653,7 @@ namespace SasamiEngine::App::Debug
                 return "OK gbufferView=" + GBufferViewLabel(app.GetGBufferDebugViewIndex());
             });
 
-        registry.Register("render.exposure", "<f> - set tone-map exposure (no argument: report current)",
+        registry.Register("render.exposure", "<f> | auto [on|off|status] [key= comp= min= max= speed=] - set tone-map exposure (no argument: report current); auto meters SceneColor on the GPU",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {
                     return "OK exposure=" + FormatFloat(app.GetExposure());
@@ -871,6 +871,72 @@ namespace SasamiEngine::App::Debug
             "march = per-pixel ray march (VF-1a)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!app.IsRendererReady()) {
+                if (!args.empty() && args[0] == "auto") {
+                    Renderer& renderer = app.GetRenderer();
+                    const auto report = [&renderer, &app]() {
+                        const AutoExposure& ae = renderer.GetAutoExposure();
+                        const AutoExposureSettings& s = renderer.GetAutoExposureSettings();
+                        return std::string("OK auto=") + (renderer.GetAutoExposureEnabled() ? "1" : "0") +
+                               " exposure=" + FormatFloat(renderer.GetEffectiveExposure()) +
+                               " manual=" + FormatFloat(app.GetExposure()) +
+                               " target=" + FormatFloat(ae.GetTargetExposure()) +
+                               " avgLum=" + FormatFloat(ae.GetAverageLuminance()) +
+                               " samples=" + FormatFloat(ae.GetSampleCount()) +
+                               " reads=" + std::to_string(ae.GetReadCount()) +
+                               " ready=" + (ae.IsReady() ? "1" : "0") +
+                               " key=" + FormatFloat(s.key) + " comp=" + FormatFloat(s.compensationEv) +
+                               " min=" + FormatFloat(s.minExposure) + " max=" + FormatFloat(s.maxExposure) +
+                               " speed=" + FormatFloat(s.speed);
+                    };
+                    const std::string usage =
+                        "ERR usage: render.exposure auto [on|off|status] [key= comp= min= max= speed=]";
+                    std::vector<std::string> keyArgs;
+                    std::optional<bool> enable;
+                    for (size_t i = 1; i < args.size(); ++i) {
+                        if (args[i] == "status") {
+                            continue;
+                        }
+                        if (const auto onOff = ParseOnOff(args[i])) {
+                            enable = *onOff;
+                            continue;
+                        }
+                        keyArgs.push_back(args[i]);
+                    }
+                    std::map<std::string, std::string> kv;
+                    if (!ParseKeyValues(keyArgs, { "key", "comp", "min", "max", "speed" }, kv)) {
+                        return usage;
+                    }
+                    AutoExposureSettings s = renderer.GetAutoExposureSettings();
+                    for (const auto& [key, text] : kv) {
+                        const auto value = ParseFloat(text);
+                        if (!value) {
+                            return usage;
+                        }
+                        if (key == "key") {
+                            if (*value <= 0.0f) { return "ERR key must be > 0"; }
+                            s.key = *value;
+                        } else if (key == "comp") {
+                            s.compensationEv = *value;
+                        } else if (key == "min") {
+                            if (*value <= 0.0f) { return "ERR min must be > 0"; }
+                            s.minExposure = *value;
+                        } else if (key == "max") {
+                            if (*value <= 0.0f) { return "ERR max must be > 0"; }
+                            s.maxExposure = *value;
+                        } else if (key == "speed") {
+                            if (*value < 0.0f) { return "ERR speed must be >= 0"; }
+                            s.speed = *value;
+                        }
+                    }
+                    if (s.minExposure > s.maxExposure) {
+                        return "ERR min must be <= max";
+                    }
+                    renderer.SetAutoExposureSettings(s);
+                    if (enable) {
+                        renderer.SetAutoExposureEnabled(*enable);
+                    }
+                    return report();
+                }
                     return "ERR renderer not ready";
                 }
                 Renderer& renderer = app.GetRenderer();

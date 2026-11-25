@@ -343,6 +343,7 @@ namespace SasamiEngine::Render
         ComPtr<ID3DBlob> bloomUpsamplePS;
         ComPtr<ID3DBlob> lensFlarePS;
         ComPtr<ID3DBlob> lensFlareRtVS;
+        ComPtr<ID3DBlob> autoExposureMeterPS;
         ComPtr<ID3DBlob> lensFlareRtPS;
         ComPtr<ID3DBlob> transparentBackfaceDistancePS;
         ComPtr<ID3DBlob> transparentOitPS;
@@ -462,6 +463,7 @@ namespace SasamiEngine::Render
             { L"Effects/PostProcess/LensFlareRayTraced_VS.hlsl", "VSMain", vertexProfile.c_str(), &lensFlareRtVS },
             { L"Effects/PostProcess/LensFlareRayTraced_PS.hlsl", "PSMain", pixelProfile.c_str(), &lensFlareRtPS },
             { L"Effects/RayMarch/RayMarch_VS.hlsl", "VSMain", vertexProfile.c_str(), &rayMarchVS },
+            { L"Effects/PostProcess/AutoExposureMeter_PS.hlsl", "PSMain", pixelProfile.c_str(), &autoExposureMeterPS },
             { L"Effects/RayMarch/RayMarch_PS.hlsl", "PSMain", pixelProfile.c_str(), &rayMarchPS },
             { L"Raster/Transparency/TransparentBackfaceDistance_PS.hlsl", "PSMain", pixelProfile.c_str(), &transparentBackfaceDistancePS },
             { L"Raster/Transparency/TransparentOIT_PS.hlsl", "PSMain", pixelProfile.c_str(), &transparentOitPS },
@@ -983,6 +985,13 @@ namespace SasamiEngine::Render
         psoFxaa.InputLayout = { nullptr, 0 };
         psoFxaa.VS = { ssaoVS->GetBufferPointer(), ssaoVS->GetBufferSize() };
         psoFxaa.PS = { fxaaPS->GetBufferPointer(), fxaaPS->GetBufferSize() };
+        // Auto exposure meter (AutoExposure): writes (sum log L, count) per tile into a small
+        // R32G32_FLOAT grid that the CPU reads back. No blending.
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoAutoExposureMeter = psoToneMap;
+        psoAutoExposureMeter.PS = { autoExposureMeterPS->GetBufferPointer(), autoExposureMeterPS->GetBufferSize() };
+        psoAutoExposureMeter.RTVFormats[0] = DXGI_FORMAT_R32G32_FLOAT;
+        if (!createPipelineState("AutoExposureMeter", psoAutoExposureMeter, m_autoExposureMeterPipelineState)) { return false; }
+
         psoFxaa.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
         psoFxaa.DepthStencilState.DepthEnable = FALSE;
         psoFxaa.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;

@@ -223,6 +223,7 @@
     <ClInclude Include="Source\Renderer\Backends\Vulkan\VulkanShadowMap.h" />
     <ClInclude Include="Source\Renderer\Backends\Vulkan\VulkanAmbientOcclusion.h" />
     <ClInclude Include="Source\Renderer\Backends\Vulkan\VulkanAmbientOcclusionInternal.h" />
+    <ClInclude Include="Source\Renderer\Config\AutoExposureSettings.h" />
     <ClInclude Include="Source\Renderer\Backends\DirectX12\Dx12ConversionUtils.h" />
     <ClInclude Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceUtils.h" />
     <ClInclude Include="Source\Renderer\Backends\Vulkan\VulkanRayTracingUtils.h" />
@@ -286,6 +287,7 @@
     <ClInclude Include="Source\Renderer\Passes\Debug\DebugProbeGridRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Debug\DebugVisualizationSystem.h" />
     <ClInclude Include="Source\Renderer\Passes\Fluid\FluidSurfaceRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h" />
     <ClInclude Include="Source\Renderer\Passes\Fluid\OceanSurfaceRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Fluid\OceanSurfaceHeightField.h" />
     <ClInclude Include="Source\Renderer\Passes\Fluid\FoamSpriteRenderPass.h" />
@@ -536,6 +538,7 @@
     <ClCompile Include="Source\Renderer\Fluid\FluidHeightfieldSim.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\SmokeVolumeSim.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp" />
     <ClCompile Include="Source\Renderer\Particles\ParticleSystem.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Sky\ProceduralSkyRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\RayMarch\RayMarchRenderPass.cpp" />
@@ -1335,6 +1338,14 @@
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    <CustomBuild Include="Shaders\Effects\PostProcess\AutoExposureMeter_PS.hlsl">
+      <FileType>Document</FileType>
+      <Message>DXC %(Filename)%(Extension)</Message>
+      <Command>if not exist "$(OutDir)Shaders\Effects\PostProcess" mkdir "$(OutDir)Shaders\Effects\PostProcess"
+"$(DxcExecutable)" -E PSMain -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Effects\PostProcess\AutoExposureMeter_PS.PSMain.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
+      <Outputs>$(OutDir)Shaders\Effects\PostProcess\AutoExposureMeter_PS.PSMain.ps_$(RendererShaderModel).cso</Outputs>
+      <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
+    </CustomBuild>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>

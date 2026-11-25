@@ -2,6 +2,7 @@
 #include "Renderer/Structures/RendererEnums.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/Config/SwrtAoDenoiseSettings.h"
+#include "Renderer/Config/AutoExposureSettings.h"
 #include <cstdint>
 
 namespace SasamiEngine::Render
@@ -164,3 +165,7 @@ namespace SasamiEngine::Render
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
 namespace SasamiEngine { using namespace Render; }
+        // Auto exposure (AutoExposure): while on, the metered exposure replaces `exposure` once the
+        // first meter readback arrived. Off by default, so the image is unchanged.
+        bool     autoExposure                                       = false;
+        AutoExposureSettings autoExposureSettings{};

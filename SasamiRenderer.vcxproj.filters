@@ -355,6 +355,9 @@
     <ClInclude Include="Source\Renderer\Frame\RendererFrameCoordinator.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Config\AutoExposureSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\Renderer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1421,6 +1424,9 @@
     <None Include="Shaders\Compute\Voxel\SurfaceVoxelize_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
+    <CustomBuild Include="Shaders\Effects\PostProcess\AutoExposureMeter_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
     <None Include="Shaders\Compute\Crowd\CrowdUpdate_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
@@ -2065,6 +2071,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\SimGridSolidMask.h">
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\SimGridSolidMaskSelfTest.h">
@@ -2474,3 +2483,6 @@
     </ClCompile>
   </ItemGroup>
 </Project>
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>

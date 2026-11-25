@@ -14,6 +14,7 @@
 #include "Renderer/Frame/RendererFrameCoordinator.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Passes/PostProcess/BloomRenderer.h"
+#include "Renderer/Passes/PostProcess/AutoExposure.h"
 #include "Renderer/Passes/Core/RenderPassConstants.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
@@ -631,6 +632,25 @@ namespace SasamiEngine::Render
         void SetGIIntensity(float v)  { m_probeGrid.SetGiIntensity(v); }
         float GetGIEmaAlpha()   const { return m_probeGrid.GetEmaAlpha(); }
         void SetGIEmaAlpha(float a)   { m_probeGrid.SetEmaAlpha(a); }
+        // Auto exposure (AutoExposure, DX12 raster tone map path). Turning it on restarts the
+        // adaptation, so the first meter read jumps straight to its target.
+        bool GetAutoExposureEnabled() const { return m_settings.autoExposure; }
+        void SetAutoExposureEnabled(bool enabled)
+        {
+            if (enabled && !m_settings.autoExposure) {
+                m_autoExposure.Reset();
+            }
+            m_settings.autoExposure = enabled;
+        }
+        const AutoExposureSettings& GetAutoExposureSettings() const { return m_settings.autoExposureSettings; }
+        void SetAutoExposureSettings(const AutoExposureSettings& s) { m_settings.autoExposureSettings = s; }
+        const AutoExposure& GetAutoExposure() const { return m_autoExposure; }
+        // Exposure the tone map uses this frame: the adapted one while auto is on and metered.
+        float GetEffectiveExposure() const
+        {
+            return (m_settings.autoExposure && m_autoExposure.HasExposure()) ? m_autoExposure.GetExposure()
+                                                                             : m_settings.exposure;
+        }
         IrradianceProbeGrid& GetProbeGrid() { return m_probeGrid; }
 
         // GI bake control (works in all render modes including Raster)
@@ -1461,6 +1481,7 @@ namespace SasamiEngine::Render
     };
 }
 
+        AutoExposure m_autoExposure;
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
 namespace SasamiEngine { using namespace Render; }
