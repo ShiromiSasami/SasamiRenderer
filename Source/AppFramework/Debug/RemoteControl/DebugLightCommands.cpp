@@ -3,8 +3,10 @@
 #include "AppFramework/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "AppFramework/ApplicationCore.h"
 #include "AppFramework/Light/DirectionalLight.h"
+#include "AppFramework/Object/PointLight.h"
 #include "AppFramework/Debug/RemoteControl/DebugCommandArgs.h"
 
+#include <map>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -232,6 +234,165 @@ namespace SasamiEngine::App::Debug
                 const auto readBack = app.GetDirectionalLight();
                 return "OK cascadeExponent=" + FormatFloat(readBack.cascadeDistributionExponent)
                      + " cascadeBlend=" + FormatFloat(readBack.cascadeBlendFraction);
+            });
+
+        // Point lights for checking the cube shadow path from the pipe. There is no per-light shadow
+        // flag: LightSystem gives a cube shadow to the first kPointShadowSlots point lights in the
+        // proxy list (LightSystemShadow.cpp), which follows GetPointLightObjects() order, so `list`
+        // marks index < kPointShadowSlots as shadow=1.
+        registry.Register("light.point",
+            "add x y z [range= intensity= color=r,g,b] | list | set <i> [at=x,y,z range= intensity= color=r,g,b] | remove <i> | clear"
+            " - point lights (the first 4 cast cube shadows)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                constexpr size_t kPointShadowSlots = 4;
+                const std::vector<std::string> allowedKeys = { "at", "range", "intensity", "color" };
+
+                const auto describe = [](size_t index, const PointLight& light) -> std::string {
+                    const auto& p = light.Transform().position;
+                    const float* c = light.ColorData();
+                    return std::to_string(index) + " pos=" + FormatFloat(p.x) + "," + FormatFloat(p.y) + "," + FormatFloat(p.z)
+                         + " range=" + FormatFloat(light.Range())
+                         + " intensity=" + FormatFloat(light.Intensity())
+                         + " color=" + FormatFloat(c[0]) + "," + FormatFloat(c[1]) + "," + FormatFloat(c[2])
+                         + " shadow=" + std::string(index < kPointShadowSlots ? "1" : "0");
+                };
+                // Applies at= / range= / intensity= / color=; returns an error text or "". light == nullptr only validates.
+                const auto apply = [](PointLight* light, const std::map<std::string, std::string>& kv) -> std::string {
+                    float v3[3] = {};
+                    if (auto it = kv.find("at"); it != kv.end()) {
+                        if (!ParseFloat3(it->second, v3)) {
+                            return "ERR at= needs x,y,z";
+                        }
+                        if (light != nullptr) {
+                            auto& p = light->Transform().position;
+                            p.x = v3[0];
+                            p.y = v3[1];
+                            p.z = v3[2];
+                        }
+                    }
+                    if (auto it = kv.find("range"); it != kv.end()) {
+                        const std::optional<float> range = ParseFloat(it->second);
+                        if (!range || !(*range > 0.0f)) {
+                            return "ERR range= must be > 0";
+                        }
+                        if (light != nullptr) {
+                            light->SetRange(*range);
+                        }
+                    }
+                    if (auto it = kv.find("intensity"); it != kv.end()) {
+                        const std::optional<float> intensity = ParseFloat(it->second);
+                        if (!intensity || !(*intensity >= 0.0f)) {
+                            return "ERR intensity= must be >= 0";
+                        }
+                        if (light != nullptr) {
+                            light->SetIntensity(*intensity);
+                        }
+                    }
+                    if (auto it = kv.find("color"); it != kv.end()) {
+                        if (!ParseFloat3(it->second, v3) || v3[0] < 0.0f || v3[1] < 0.0f || v3[2] < 0.0f) {
+                            return "ERR color= needs r,g,b >= 0";
+                        }
+                        if (light != nullptr) {
+                            float* c = light->ColorData();
+                            c[0] = v3[0];
+                            c[1] = v3[1];
+                            c[2] = v3[2];
+                        }
+                    }
+                    return {};
+                };
+                const auto findIndex = [](const std::vector<PointLight*>& lights, const std::string& text) -> std::optional<size_t> {
+                    const std::optional<int> index = ParseInt(text);
+                    if (!index || *index < 0 || static_cast<size_t>(*index) >= lights.size()) {
+                        return std::nullopt;
+                    }
+                    return static_cast<size_t>(*index);
+                };
+
+                const std::string sub = args.empty() ? "list" : args[0];
+                if (sub == "list") {
+                    const std::vector<PointLight*> lights = app.GetPointLightObjects();
+                    std::string out = "OK count=" + std::to_string(lights.size());
+                    for (size_t i = 0; i < lights.size(); ++i) {
+                        out += " [" + describe(i, *lights[i]) + "]";
+                    }
+                    return out;
+                }
+                if (sub == "add") {
+                    if (args.size() < 4) {
+                        return "ERR usage: light.point add x y z [range= intensity= color=r,g,b]";
+                    }
+                    const std::optional<float> x = ParseFloat(args[1]);
+                    const std::optional<float> y = ParseFloat(args[2]);
+                    const std::optional<float> z = ParseFloat(args[3]);
+                    if (!x || !y || !z) {
+                        return "ERR x y z must be numbers";
+                    }
+                    std::map<std::string, std::string> kv;
+                    if (!ParseKeyValues(std::vector<std::string>(args.begin() + 4, args.end()), allowedKeys, kv)) {
+                        return "ERR unknown option (range= intensity= color=)";
+                    }
+                    kv["at"] = std::to_string(*x) + "," + std::to_string(*y) + "," + std::to_string(*z);
+                    // Validate first so a bad option does not leave a half-made light behind.
+                    if (std::string error = apply(nullptr, kv); !error.empty()) {
+                        return error;
+                    }
+                    PointLight* light = app.CreatePointLightObject();
+                    if (light == nullptr) {
+                        return "ERR CreatePointLightObject failed";
+                    }
+                    apply(light, kv);
+                    app.InvalidateRenderObjects();
+                    const std::vector<PointLight*> lights = app.GetPointLightObjects();
+                    for (size_t i = 0; i < lights.size(); ++i) {
+                        if (lights[i] == light) {
+                            return "OK " + describe(i, *light);
+                        }
+                    }
+                    return "ERR created light is not listed";
+                }
+                if (sub == "set") {
+                    const std::vector<PointLight*> lights = app.GetPointLightObjects();
+                    const std::optional<size_t> index = args.size() >= 2 ? findIndex(lights, args[1]) : std::nullopt;
+                    if (!index) {
+                        return "ERR usage: light.point set <i> [at=x,y,z range= intensity= color=r,g,b] (count="
+                             + std::to_string(lights.size()) + ")";
+                    }
+                    std::map<std::string, std::string> kv;
+                    if (!ParseKeyValues(std::vector<std::string>(args.begin() + 2, args.end()), allowedKeys, kv)) {
+                        return "ERR unknown option (at= range= intensity= color=)";
+                    }
+                    if (std::string error = apply(nullptr, kv); !error.empty()) {
+                        return error;
+                    }
+                    apply(lights[*index], kv);
+                    app.InvalidateRenderObjects();
+                    return "OK " + describe(*index, *lights[*index]);
+                }
+                if (sub == "remove") {
+                    const std::vector<PointLight*> lights = app.GetPointLightObjects();
+                    const std::optional<size_t> index = args.size() >= 2 ? findIndex(lights, args[1]) : std::nullopt;
+                    if (!index) {
+                        return "ERR usage: light.point remove <i> (count=" + std::to_string(lights.size()) + ")";
+                    }
+                    if (!app.DeleteObject(lights[*index])) {
+                        return "ERR DeleteObject failed";
+                    }
+                    app.InvalidateRenderObjects();
+                    return "OK removed=" + std::to_string(*index) + " count=" + std::to_string(app.GetPointLightObjects().size());
+                }
+                if (sub == "clear") {
+                    const std::vector<PointLight*> lights = app.GetPointLightObjects();
+                    size_t removed = 0;
+                    for (PointLight* light : lights) {
+                        if (app.DeleteObject(light)) {
+                            ++removed;
+                        }
+                    }
+                    app.InvalidateRenderObjects();
+                    return "OK removed=" + std::to_string(removed) + " count=" + std::to_string(app.GetPointLightObjects().size());
+                }
+                return "ERR unknown subcommand '" + sub + "' (add | list | set | remove | clear)";
             });
     }
 }
