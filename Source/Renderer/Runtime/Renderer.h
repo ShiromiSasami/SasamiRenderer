@@ -582,6 +582,25 @@ namespace SasamiEngine::Render
         void SetSSRIntensity(float v) { m_settings.ssrIntensity = v; }
         float GetExposure() const { return m_settings.exposure; }
         void SetExposure(float v) { m_settings.exposure = v; }
+        // Auto exposure (AutoExposure, DX12 raster tone map path). Turning it on restarts the
+        // adaptation, so the first meter read jumps straight to its target.
+        bool GetAutoExposureEnabled() const { return m_settings.autoExposure; }
+        void SetAutoExposureEnabled(bool enabled)
+        {
+            if (enabled && !m_settings.autoExposure) {
+                m_autoExposure.Reset();
+            }
+            m_settings.autoExposure = enabled;
+        }
+        const AutoExposureSettings& GetAutoExposureSettings() const { return m_settings.autoExposureSettings; }
+        void SetAutoExposureSettings(const AutoExposureSettings& s) { m_settings.autoExposureSettings = s; }
+        const AutoExposure& GetAutoExposure() const { return m_autoExposure; }
+        // Exposure the tone map uses this frame: the adapted one while auto is on and metered.
+        float GetEffectiveExposure() const
+        {
+            return (m_settings.autoExposure && m_autoExposure.HasExposure()) ? m_autoExposure.GetExposure()
+                                                                             : m_settings.exposure;
+        }
         // HDR10 output toggle (DX12 raster path only). The swap chain format / colour space only
         // actually change on the next ResizeViewport call (see Renderer.cpp), not the instant this
         // is set -- see the comment there for why.
@@ -632,25 +651,6 @@ namespace SasamiEngine::Render
         void SetGIIntensity(float v)  { m_probeGrid.SetGiIntensity(v); }
         float GetGIEmaAlpha()   const { return m_probeGrid.GetEmaAlpha(); }
         void SetGIEmaAlpha(float a)   { m_probeGrid.SetEmaAlpha(a); }
-        // Auto exposure (AutoExposure, DX12 raster tone map path). Turning it on restarts the
-        // adaptation, so the first meter read jumps straight to its target.
-        bool GetAutoExposureEnabled() const { return m_settings.autoExposure; }
-        void SetAutoExposureEnabled(bool enabled)
-        {
-            if (enabled && !m_settings.autoExposure) {
-                m_autoExposure.Reset();
-            }
-            m_settings.autoExposure = enabled;
-        }
-        const AutoExposureSettings& GetAutoExposureSettings() const { return m_settings.autoExposureSettings; }
-        void SetAutoExposureSettings(const AutoExposureSettings& s) { m_settings.autoExposureSettings = s; }
-        const AutoExposure& GetAutoExposure() const { return m_autoExposure; }
-        // Exposure the tone map uses this frame: the adapted one while auto is on and metered.
-        float GetEffectiveExposure() const
-        {
-            return (m_settings.autoExposure && m_autoExposure.HasExposure()) ? m_autoExposure.GetExposure()
-                                                                             : m_settings.exposure;
-        }
         IrradianceProbeGrid& GetProbeGrid() { return m_probeGrid; }
 
         // GI bake control (works in all render modes including Raster)
@@ -1343,6 +1343,7 @@ namespace SasamiEngine::Render
 
         SrvDescriptorAllocator m_srvAllocator;
         BloomRenderer m_bloomRenderer;
+        AutoExposure m_autoExposure;
         ClusterGpuCulling m_clusterGpuCulling;
         ClusterInstanceBuffer m_clusterInstanceBuffer;
         ClusterMaterialTable m_clusterMaterialTable;
@@ -1481,7 +1482,6 @@ namespace SasamiEngine::Render
     };
 }
 
-        AutoExposure m_autoExposure;
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
 namespace SasamiEngine { using namespace Render; }

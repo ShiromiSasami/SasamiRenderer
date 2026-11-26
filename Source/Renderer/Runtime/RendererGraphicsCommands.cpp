@@ -296,10 +296,6 @@ namespace SasamiEngine::Render
                                                   m_settings.bloomRadius);
         }
 
-        // The HDR10 PSO only differs in RTVFormats[0] (DXGI_FORMAT_R10G10B10A2_UNORM instead of
-        // R8G8B8A8_UNORM), matching whichever format the swap chain is actually running -- see
-        // m_hdrOutputActive / Renderer::ResizeViewport.
-        cmdList->SetPipelineState(m_hdrOutputActive ? m_pipelineStateCache.GetToneMapHdr10PipelineState()
         // Auto exposure: read this back-buffer slot's meter from FRAME_SLOTS frames ago (BeginFrame
         // waited for its fence), then meter the current SceneColor into the same slot. Like bloom it
         // only reads SceneColor in PIXEL_SHADER_RESOURCE and changes PSO / viewport / RTV, set below.
@@ -311,6 +307,10 @@ namespace SasamiEngine::Render
             }
         }
 
+        // The HDR10 PSO only differs in RTVFormats[0] (DXGI_FORMAT_R10G10B10A2_UNORM instead of
+        // R8G8B8A8_UNORM), matching whichever format the swap chain is actually running -- see
+        // m_hdrOutputActive / Renderer::ResizeViewport.
+        cmdList->SetPipelineState(m_hdrOutputActive ? m_pipelineStateCache.GetToneMapHdr10PipelineState()
                                                      : m_pipelineStateCache.GetToneMapPipelineState());
         cmdList->RSSetViewports(1, &m_viewport);
         cmdList->RSSetScissorRects(1, &m_scissorRect);

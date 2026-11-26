@@ -1279,6 +1279,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `render.gbuffer <index\|name\|list>` | GBuffer デバッグ表示を切り替え。`list` で一覧 |
 | | 追加ビュー `16=ShadowCascadeIndex`: 各ピクセルが実際にサンプルしている CSM カスケードを色で表示（赤=0 / 緑=1 / 青=2 / 黄=3 / マゼンタ=範囲外）。カスケード選択の切り替わりが症状に関与しているかを計測するために追加 |
 | `render.exposure <f>` | トーンマップ露出 |
+| `render.exposure auto [on\|off\|status] [key= comp= min= max= speed=]` | 自動露出 (既定 off、DX12 のみ)。SceneColor の対数平均輝度を GPU で測り、key x 2^comp / 平均輝度 へ指数的に寄せる。カメラの Details の Exposure 欄からも操作できる |
 | `render.nearclip <f>` / `render.farclip <f>` | カメラのクリップ面 |
 | `render.shadowdistance <f>` | 平行光源のシャドウ距離 |
 | `render.ibl <f>` / `render.ao <index>` / `render.path <0\|1>` | IBL 強度 / AO モード / レンダーパス |
@@ -1336,7 +1337,6 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 再検証できるよう残してあります。詳細は TODO.md。
 
 #### yaw/pitch の有効範囲
-| `render.exposure auto [on\|off\|status] [key= comp= min= max= speed=]` | 自動露出 (既定 off、DX12 のみ)。SceneColor の対数平均輝度を GPU で測り、key x 2^comp / 平均輝度 へ指数的に寄せる。カメラの Details の Exposure 欄からも操作できる |
 
 `Math::DirectionFromYawPitch`（`x = sin(yaw)cos(pitch)` / `y = -sin(pitch)` / `z = cos(yaw)cos(pitch)`）が
 単射なのは **pitch ∈ [-90°, +90°]** の範囲だけです。これを超えると `cos(pitch)` の符号が反転して x,z が反転するため、

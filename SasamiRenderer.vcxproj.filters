@@ -1349,6 +1349,9 @@
     <CustomBuild Include="Shaders\Effects\PostProcess\ToneMap_PS.hlsl">
       <Filter>Shader Files\Effects\PostProcess</Filter>
     </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\AutoExposureMeter_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
     <CustomBuild Include="Shaders\Effects\PostProcess\BloomDownsample_PS.hlsl">
       <Filter>Shader Files\Effects\PostProcess</Filter>
     </CustomBuild>
@@ -1424,9 +1427,6 @@
     <None Include="Shaders\Compute\Voxel\SurfaceVoxelize_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
-    <CustomBuild Include="Shaders\Effects\PostProcess\AutoExposureMeter_PS.hlsl">
-      <Filter>Shader Files\Effects\PostProcess</Filter>
-    </CustomBuild>
     <None Include="Shaders\Compute\Crowd\CrowdUpdate_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
@@ -1930,6 +1930,9 @@
     <ClCompile Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\PostProcess\BloomRenderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2071,9 +2074,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\SimGridSolidMask.h">
-    <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\SimGridSolidMaskSelfTest.h">
@@ -2340,6 +2340,9 @@
     <ClInclude Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\PostProcess\BloomRenderer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2483,6 +2486,3 @@
     </ClCompile>
   </ItemGroup>
 </Project>
-    <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>

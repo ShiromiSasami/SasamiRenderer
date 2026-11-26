@@ -129,6 +129,10 @@ namespace SasamiEngine::Render
         float    hardwareRayTracingResolutionScale                  = 0.75f;
         bool     vsmBlurEnabled                                     = true;
         float    exposure                                           = 1.3f;    // tone map exposure multiplier (ToneMap_PS.hlsl, pre-ACES)
+        // Auto exposure (AutoExposure): while on, the metered exposure replaces `exposure` once the
+        // first meter readback arrived. Off by default, so the image is unchanged.
+        bool     autoExposure                                       = false;
+        AutoExposureSettings autoExposureSettings{};
         // HDR10 (PQ / Rec.2020) swap chain output, DX12 raster path only (ToneMap_PS.hlsl,
         // Dx12GraphicsDeviceInit.cpp). Off by default for two reasons: (1) a display that is not
         // in HDR mode -- or a capture/streaming tool reading the backbuffer as SDR -- shows PQ-encoded
@@ -165,7 +169,3 @@ namespace SasamiEngine::Render
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
 namespace SasamiEngine { using namespace Render; }
-        // Auto exposure (AutoExposure): while on, the metered exposure replaces `exposure` once the
-        // first meter readback arrived. Off by default, so the image is unchanged.
-        bool     autoExposure                                       = false;
-        AutoExposureSettings autoExposureSettings{};
