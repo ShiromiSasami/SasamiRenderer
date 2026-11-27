@@ -1,12 +1,12 @@
 ---
 title: XPBD ソルバ（粒子、距離制約、関節の角度制限、静的メッシュとの衝突）
-status: todo
+status: waiting
 agent: any
 model: 
 auto: false
 priority: 2
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-27
 source: 20261123-ragdoll-pbd-capsule-controller から分割 (2026-11-25)
 ---
 
@@ -30,3 +30,19 @@ source: 20261123-ragdoll-pbd-capsule-controller から分割 (2026-11-25)
 ## メモ
 
 - ラグドール（`20261125-ragdoll.md`）はこのソルバの上に作る。
+- 2026-11-27 自動実行: 着手前に止めた。コードは何も変えていない。置き場所の見当は `Source/AppFramework/Gameplay/`
+  （`TriangleBvh` と `CapsuleCharacterController` と同じ所）で、selftest は `RunCapsuleSelfTest` に倣い、
+  コマンドは `gameplay.capsule` と同じ `DebugAnimCommands.cpp` に `gameplay.xpbd` として足す。
+  確認は `.claude/scenarios/20261123-ragdoll-pbd-capsule-controller.py` と同じく、CrowdApp Release を起動して行う。
+
+## 判断してほしいこと
+
+### 関節の向きはどう持たせますか
+- [ ] 剛体で持たせる（Müller 2020。各ボーンが位置、向き、慣性を持つ。コーンとねじれの制限を直接書け、ラグドールにもそのまま使える。実装は多い）
+- [ ] 粒子 3 点で表す（Müller 2007 の延長。距離制約だけで形を保ち、角度制限は粒子の位置から近似する。実装は少ないが、ねじれの制限は粗くなる）
+- [ ] 今は進めない（ラグドールの要件が固まってから決める）
+
+### 1 回の作業でどこまで進めますか
+- [ ] 1〜5 をまとめて実装する
+- [ ] 先に 1、2、4、5 を作り（粒子、距離制約、衝突、selftest）、関節の角度制限 3 は別のタスクに分ける
+- [ ] 今は進めない
