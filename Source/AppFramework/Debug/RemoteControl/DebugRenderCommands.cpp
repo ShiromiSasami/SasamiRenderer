@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -571,6 +572,14 @@ namespace SasamiEngine::App::Debug
                 return app.GetRenderer().GetClusterStreamingFeedback().FormatReport() + " | " +
                        app.GetRenderer().GetClusterResidency().FormatReport() + " | " +
                        app.GetRenderer().GetClusterPagePool().FormatReport();
+            });
+
+        registry.Register("render.srvheap", "shader-visible SRV heap: slots allocated so far (never freed) and capacity",
+            [&app](const std::vector<std::string>&) -> std::string {
+                const SrvDescriptorAllocator& srv = app.GetRenderer().GetSrvAllocator();
+                char buffer[64] = {};
+                std::snprintf(buffer, sizeof(buffer), "OK used=%u capacity=%u", srv.GetUsedCount(), srv.GetCapacity());
+                return buffer;
             });
 
         registry.Register("render.pagestats", "virtual-geometry group pages (streaming unit): count, bytes, min/max/avg page size, section bytes",

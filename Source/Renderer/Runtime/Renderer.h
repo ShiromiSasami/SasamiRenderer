@@ -873,6 +873,8 @@ namespace SasamiEngine::Render
         void  SetFluidWaveSpeed(float v)     { m_fluidSim.SetWaveSpeed(v); }
         float GetFluidDamping()       const { return m_fluidSim.GetDamping(); }
         void  SetFluidDamping(float d)       { m_fluidSim.SetDamping(d); }
+        // Shader-visible SRV heap shared by the frame passes (bump allocator, never freed).
+        const SrvDescriptorAllocator& GetSrvAllocator() const { return m_srvAllocator; }
         bool  GetFluidSimEnabled()    const { return m_fluidSim.GetEnabled(); }
         void  SetFluidSimEnabled(bool e)     { m_fluidSim.SetEnabled(e); }
         void  InjectFluidSplash(float worldX, float worldZ, float radius = 0.5f, float strength = 1.0f)
