@@ -21,6 +21,20 @@ namespace SasamiEngine::Render
 {
     namespace
     {
+        // BC4/BC5 hold linear data only, so only BC1/BC3/BC7 get an sRGB view.
+        DXGI_FORMAT ToDxgiBlockFormat(RhiFormat format, TextureColorSpace colorSpace)
+        {
+            const bool srgb = colorSpace == TextureColorSpace::Srgb;
+            switch (format) {
+            case RhiFormat::BC1UNorm: return srgb ? DXGI_FORMAT_BC1_UNORM_SRGB : DXGI_FORMAT_BC1_UNORM;
+            case RhiFormat::BC3UNorm: return srgb ? DXGI_FORMAT_BC3_UNORM_SRGB : DXGI_FORMAT_BC3_UNORM;
+            case RhiFormat::BC7UNorm: return srgb ? DXGI_FORMAT_BC7_UNORM_SRGB : DXGI_FORMAT_BC7_UNORM;
+            case RhiFormat::BC4UNorm: return DXGI_FORMAT_BC4_UNORM;
+            case RhiFormat::BC5UNorm: return DXGI_FORMAT_BC5_UNORM;
+            default: return DXGI_FORMAT_UNKNOWN;
+            }
+        }
+
         uint64_t ComputeMeshGeometryHash(const Mesh& mesh)
         {
             uint64_t hash = 0ull;
@@ -227,6 +241,61 @@ namespace SasamiEngine::Render
             return nullptr;
         }
 
+        // A DDS loaded as BC keeps its stored blocks and mips (CpuTexturePathCache): upload them
+        // as is instead of the decoded RGBA8 + rebuilt chain. Falls through to RGBA8 on failure.
+        const DXGI_FORMAT blockFormat = ToDxgiBlockFormat(src.blockFormat, colorSpace);
+        if (blockFormat != DXGI_FORMAT_UNKNOWN && !src.blockMips.empty()) {
+            std::vector<D3D12_SUBRESOURCE_DATA> subresources(src.blockMips.size());
+            bool inBounds = true;
+            for (size_t mip = 0; mip < src.blockMips.size(); ++mip) {
+                const CpuTextureBlockMip& level = src.blockMips[mip];
+                inBounds = inBounds && level.offset + level.byteSize <= src.blocks.size();
+                subresources[mip].pData = src.blocks.data() + level.offset;
+                subresources[mip].RowPitch = level.rowPitch;
+                subresources[mip].SlicePitch = static_cast<LONG_PTR>(level.byteSize);
+            }
+            Resource texture;
+            Resource upload;
+            CpuDescriptorHandle cpu{};
+            GpuDescriptorHandle gpu{};
+            if (inBounds &&
+                ResourceUploadUtility::CreateTexture2DFromSubresources(*m_device, cmdList,
+                                                                       src.blockMips[0].width,
+                                                                       src.blockMips[0].height,
+                                                                       subresources, texture, upload,
+                                                                       blockFormat) &&
+                m_srvAllocFn(1, cpu, gpu)) {
+                const UINT mipCount = static_cast<UINT>(src.blockMips.size());
+                D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+                srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                srvDesc.Format                  = blockFormat;
+                srvDesc.ViewDimension           = D3D12_SRV_DIMENSION_TEXTURE2D;
+                srvDesc.Texture2D.MipLevels     = mipCount;
+                m_device->CreateShaderResourceView(texture, &srvDesc, cpu);
+
+                auto texObj = std::make_unique<Texture>();
+                texObj->resource     = texture;
+                texObj->srv          = gpu;
+                texObj->desc.width   = src.blockMips[0].width;
+                texObj->desc.height  = src.blockMips[0].height;
+                texObj->desc.mips    = mipCount;
+                texObj->desc.format  = blockFormat;
+
+                uploads.push_back(upload);
+                m_sceneTextures.push_back(std::move(texObj));
+                ++m_blockTextureUploads;
+                ++m_blockTextureUploadsByFormat[static_cast<int>(blockFormat)];
+                if (m_blockTextureUploads == 1 || m_blockTextureUploads % 100 == 0) {
+                    char message[160];
+                    sprintf_s(message, "[SceneTexture] BC upload #%u fmt=%d %ux%u mips=%u\n",
+                              m_blockTextureUploads, static_cast<int>(blockFormat),
+                              src.blockMips[0].width, src.blockMips[0].height, mipCount);
+                    DebugLog(message);
+                }
+                return m_sceneTextures.back().get();
+            }
+        }
+
         // Base colour is uploaded as R8G8B8A8_UNORM_SRGB and hardware-decoded by the sampler
         // (OpaqueGBuffer_PS.hlsl), so its mip chain must be averaged in linear space and
         // re-encoded to sRGB to match what the hardware would produce; linear maps (normal,
@@ -355,6 +424,18 @@ namespace SasamiEngine::Render
         const std::string perfMessage = "[Perf] SceneSubmitter: texture upload batch: " +
                                         std::to_string(textureCount) + " textures, 1 submit\n";
         DebugLog(perfMessage.c_str());
+
+        // Running BC totals per DXGI format after each batch that added any, so the last such
+        // line of a run tells which formats (e.g. BC5 UNORM 83 vs SNORM 84) were created.
+        if (m_blockTextureUploads != m_blockTextureUploadsLogged) {
+            m_blockTextureUploadsLogged = m_blockTextureUploads;
+            std::string totals = "[SceneTexture] BC upload totals n=" + std::to_string(m_blockTextureUploads);
+            for (const auto& [format, count] : m_blockTextureUploadsByFormat) {
+                totals += " fmt" + std::to_string(format) + "=" + std::to_string(count);
+            }
+            totals += "\n";
+            DebugLog(totals.c_str());
+        }
 
         batch.open = false;
     }

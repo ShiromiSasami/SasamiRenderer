@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -208,6 +209,9 @@ namespace SasamiEngine::Render
         std::vector<uint64_t>                       m_residentSkinnedMeshIds;
         std::vector<std::unique_ptr<Texture>>       m_sceneTextures;
         std::unordered_map<uint64_t, Texture*>      m_textureCache;
+        uint32_t                                    m_blockTextureUploads = 0; // BC uploads since start, for the log
+        uint32_t                                    m_blockTextureUploadsLogged = 0; // value at the last totals line
+        std::map<int, uint32_t>                     m_blockTextureUploadsByFormat; // DXGI_FORMAT -> BC uploads
     };
 }
 
