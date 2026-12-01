@@ -36,7 +36,7 @@ source: verify-improve-render-pass-list-command の実装レビュー (2026-12-0
 
 ### 海と煙の順序
 組み直しで順序は変わらない。ただし起動時から、煙は海より前にある。
-- CinemaApp (海を描く唯一のアプリ) の起動直後と、`seq remove Shadow` / `add Shadow` 後の `render.passes list` は同じだった: `...,Skybox,FluidBackdropCopy,FluidSurface,Particles,SmokeVolume,ParticleVolume,OceanSurface,FoamThickness,FoamSprites,UnderwaterBackdropCopy,Underwater,AerialPerspective,VolumetricFog,...`。
+- CinemaApp (海を描く唯一のアプリ) の起動直後と、`seq remove Skybox` / `add Skybox` 後の `render.passes list` は同じだった: `...,Skybox,FluidBackdropCopy,FluidSurface,Particles,SmokeVolume,ParticleVolume,OceanSurface,FoamThickness,FoamSprites,UnderwaterBackdropCopy,Underwater,AerialPerspective,VolumetricFog,...`。
 - WaveApp / FluidApp は起動時に海のパスが無く (OceanSurface を入れるのは `SetOceanSurfaceMesh`、呼ぶのは `Sample/CinemaApp/CinemaApp.cpp:686` だけ)、組み直し前後の一覧は同じだった。
 - `EnsureSmokeVolumePassInserted` のコメントは「水の後に置いて、水の上の煙を重ねる」(`RendererPassSequence.cpp:454-457`) だが、海の系統 (OceanSurface 以降) に対しては前に来る。今は海と煙を両方出すアプリが無いので見た目には出ない。別タスク `20261202-smoke-before-ocean-order.md` に記録した。
 
@@ -47,7 +47,9 @@ source: verify-improve-render-pass-list-command の実装レビュー (2026-12-0
 
 ## 動作確認
 
-- `python -I .claude/scenarios/render-pass-rebuild-order-backends.py` が終了コード 0 で終わり、最後に `PASS` が出る (約 1 分。古い exe なら `--build` を付ける)。
-  - 手順 1: WaveApp / FluidApp / CinemaApp の Release で、組み直し前後の `render.passes list` が同じ。
-  - 手順 2: PBRApp の DX11 / Vulkan / OpenGL で `render.passes seq` が空でない。
-  - 手順 3: PBRApp Debug で Skybox の remove / add を 5 回続けても応答し、未知の [D3D12] id が無い。
+- `python -I .claude/scenarios/render-pass-rebuild-order-backends.py` が終了コード 0 で終わり、最後に `PASS` が出る (約 75 秒。古い exe なら `--build` を付ける)。
+  - 手順 1: WaveApp / FluidApp / CinemaApp の Release で、起動時に期待するパス (CinemaApp は OceanSurface / FoamSprites / Underwater / SmokeVolume) があり、`seq remove Skybox` / `add Skybox` の前後で `render.passes list` が同じ。
+  - 手順 2: PBRApp の DX11 / Vulkan / OpenGL で `render.passes seq` が空でなく、Skybox の remove / add で元に戻る。
+  - 手順 3: PBRApp Debug で Skybox の remove / add を 5 回続けても応答してシーケンスが元に戻り、exe.log に `D3D12 debug layer enabled.` と `[Exit]` があり、既知 id の sev=2 以外の [D3D12] 行が無い。
+  - どのアプリも close-app.ps1 の WM_CLOSE で閉じる (`closed through WM_CLOSE` が OK)。
+- 共通部品 `sasami_lib.py` に `settled_reply` (一覧が変わらなくなるまで待つ) と `d3d12_lines` / `KNOWN_D3D12_IDS` を足し、`20260826-todo184.py`・`verify-improve-render-pass-list-command.py`・`20261201-vg-nonmesh-raster.py` もそれを使うようにした。3 本とも流して PASS (todo184 は 1 回目に画像比較が NG で、続けた 2 回は PASS。一覧の待ちとは別の箇所)。

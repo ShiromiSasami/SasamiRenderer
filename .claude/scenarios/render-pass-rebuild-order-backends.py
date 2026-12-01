@@ -8,7 +8,7 @@
    gives back the same sequence.
 3. PBRApp Debug (D3D12 debug layer): `render.passes seq remove Skybox` / `add Skybox` 5 times in a row with no frame
    wait in between (SetRenderPassSequence does not WaitForGPU), the app still answers, and the [D3D12] lines of the
-   run have only the known harmless ids (1328/745/820/821/527).
+   run have only the known harmless ids at sev=2 (1328/745/820/821/527); the log has the debug-layer line and [Exit].
 
 Usage: python -I .claude/scenarios/render-pass-rebuild-order-backends.py [--build] [--skip-order] [--skip-backends]
        [--skip-debug] [App ...]
@@ -17,7 +17,6 @@ Usage: python -I .claude/scenarios/render-pass-rebuild-order-backends.py [--buil
 Prints one OK / NG line per check; exit code 0 when all pass.
 """
 import os
-import re
 import sys
 import time
 
@@ -28,7 +27,9 @@ ORDER_APPS = ["WaveApp", "FluidApp", "CinemaApp"]
 BACKENDS = ["Release_DX11", "Release_Vulkan", "Release_OpenGL"]
 WATER = ["OceanSurface", "FoamSprites", "Underwater"]
 OVER_WATER = ["Particles", "SmokeVolume", "ParticleVolume"]
-KNOWN_D3D12_IDS = {"1328", "745", "820", "821", "527"}
+# Tags each app must have at startup, so the water / smoke comparison is not between two empty sets.
+EXPECTED_TAGS = {"WaveApp": ["FluidSurface", "SmokeVolume"], "FluidApp": ["FluidSurface", "SmokeVolume"],
+                 "CinemaApp": ["OceanSurface", "FoamSprites", "Underwater", "SmokeVolume"]}
 
 rep = lib.Reporter()
 check = rep.report
@@ -39,19 +40,6 @@ def build(app, config):
     check("%s %s build exit code 0" % (app, config), r.returncode == 0, "exit %d" % r.returncode)
     check("%s %s build log has no errors" % (app, config), log_exists and not errors,
           errors[0] if errors else "log missing")
-
-
-def settled_list(send):
-    """`render.passes list` once it has not changed for 3 s (passes arrive from boot tasks)."""
-    last, stable_since, deadline = "", time.time(), time.time() + 60
-    while time.time() < deadline:
-        reply = send("render.passes list")
-        if reply != last:
-            last, stable_since = reply, time.time()
-        elif time.time() - stable_since >= 3.0:
-            return last, True
-        time.sleep(0.5)
-    return last, False
 
 
 def water_relation(tags):
@@ -68,7 +56,8 @@ def water_relation(tags):
 
 def remove_add(app, send, seq0):
     seq = lib.field(seq0, "seq").split(",")
-    target = next((p for p in seq if p and p != "OpaqueGBuffer"), "")
+    # Skybox as the task names it; else the first pass that may be removed (OpaqueGBuffer may not).
+    target = "Skybox" if "Skybox" in seq else next((p for p in seq if p and p != "OpaqueGBuffer"), "")
     check(app + " seq has a removable pass", bool(target), seq0)
     if not target:
         return None
@@ -82,26 +71,31 @@ def remove_add(app, send, seq0):
 
 def with_app(app, config, body):
     pipe_name = "SasamiPassRebuild_%s_%s_%d" % (app, config, os.getpid())
-    pids = lib.launch(app, config, pipe_name)
     pipe = None
     try:
+        lib.launch(app, config, pipe_name)
         pipe = lib.Pipe(pipe_name, 30)
         ready, last = lib.wait_ready(pipe, "render.passes", 60)
         check("%s %s render.passes answers OK" % (app, config), ready, last[:200])
         if ready:
             body(lambda cmd: lib.send_retry(pipe, cmd))
+    except Exception as e:  # noqa: BLE001 - one app / backend failing is an NG line, the others still run
+        check("%s %s ran" % (app, config), False, "%s: %s" % (type(e).__name__, e))
     finally:
         if pipe:
             pipe.close()
-        lib.close(pids)
+        # Checked close: a forced close could cut the Debug exe.log (read below) short.
+        lib.close_exe_checked(rep, "%s %s" % (app, config), lib.exe_path(app, config))
 
 
 def check_order(app):
     def body(send):
-        list0, settled = settled_list(send)
+        list0, settled = lib.settled_reply(send, "render.passes list")
         check(app + " pass list settles", settled, list0[:200])
         print("-- start   " + list0)
         tags0 = lib.field(list0, "tags").split(",")
+        for tag in EXPECTED_TAGS.get(app, []):
+            check(app + " list has " + tag, tag in tags0, list0[:300])
         print("-- water relation at start: %s" % water_relation(tags0))
         if not remove_add(app, send, send("render.passes seq")):
             return
@@ -128,19 +122,24 @@ def check_backend(config):
 
 def check_debug_layer():
     def body(send):
+        seq0 = send("render.passes seq")
+        check("Debug seq has Skybox", "Skybox" in lib.field(seq0, "seq").split(","), seq0)
         for i in range(5):
             removed = send("render.passes seq remove Skybox")
             added = send("render.passes seq add Skybox")
             check("Debug round %d remove / add Skybox -> OK" % i, removed.startswith("OK") and added.startswith("OK"),
                   removed + " / " + added)
         time.sleep(2.0)
-        alive = send("render.passes list")
-        check("Debug app answers after the rebuilds", alive.startswith("OK"), alive[:200])
+        seq1 = send("render.passes seq")
+        check("Debug app answers after the rebuilds, seq back to the start",
+              seq1.startswith("OK") and lib.field(seq1, "seq") == lib.field(seq0, "seq"), seq1[:300])
     with_app("PBRApp", "Debug", body)
-    lines = [l for l in lib.log_since(lib.exe_log_path("PBRApp", "Debug"), 0).splitlines() if l.startswith("[D3D12] id=")]
-    ids = sorted({re.match(r"\[D3D12\] id=(-?\d+)", l).group(1) for l in lines})
+    applog = lib.exe_log_path("PBRApp", "Debug")
+    text = lib.log_since(applog, 0)
+    check("Debug exe.log has 'D3D12 debug layer enabled.'", "D3D12 debug layer enabled." in text, applog)
+    check("Debug exe.log has an [Exit] line (left through the main loop)", "[Exit]" in text, applog)
+    lines, ids, unknown = lib.d3d12_lines(text)
     print("-- [D3D12] lines this run: %d ids=%s" % (len(lines), ids))
-    unknown = [l for l in lines if re.match(r"\[D3D12\] id=(-?\d+)", l).group(1) not in KNOWN_D3D12_IDS]
     check("Debug no unknown [D3D12] debug-layer ids", not unknown, unknown[0][:300] if unknown else "")
 
 
