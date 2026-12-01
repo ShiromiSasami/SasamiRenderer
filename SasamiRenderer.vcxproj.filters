@@ -292,6 +292,15 @@
     <ClInclude Include="Source\Renderer\Clouds\TileableNoise.h">
       <Filter>Header Files\Clouds</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\VoxelCloudField.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\VoxelCloudMarcher.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\VoxelCloudSelfTest.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Clouds\CloudNoiseBaker.h">
       <Filter>Header Files\Clouds</Filter>
     </ClInclude>
@@ -346,6 +355,9 @@
     <ClInclude Include="Source\Renderer\Resources\ShaderCompilationService.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Config\AutoExposureSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Config\RenderSettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -353,9 +365,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Frame\RendererFrameCoordinator.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Renderer\Config\AutoExposureSettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\Renderer.h">
@@ -454,7 +463,7 @@
     <ClInclude Include="Source\Renderer\Structures\Mesh.h">
       <Filter>Header Files\Struct</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Math\Float3.h">
+    <ClInclude Include="Source\Common\Math\Float3.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Scene\Material.h">
@@ -484,7 +493,19 @@
     <ClInclude Include="Source\Renderer\Scene\RenderCameraProxy.h">
       <Filter>Header Files\Struct\Proxy</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Tools\DebugLogSystem.h">
+    <ClInclude Include="Source\NativeTools\Logging\LogSinks.inl">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Tools\DebugLogSystem.h">
+      <Filter>Header Files\Tool</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Geometry\MeshCutDetail.h">
+      <Filter>Header Files\Tool</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Geometry\MeshStrokeCutter.h">
+      <Filter>Header Files\Tool</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Geometry\MeshPlaneSlicer.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Utilities\RendererMathUtility.h">
@@ -502,28 +523,31 @@
     <ClInclude Include="Source\Renderer\Utilities\HashUtility.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Math\MathUtil.h">
+    <ClInclude Include="Source\Common\Math\MathUtil.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Profiling\Profiler.h">
+    <ClInclude Include="Source\Common\Profiling\Profiler.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Jobs\JobTypes.h">
+    <ClInclude Include="Source\Common\Profiling\CpuZoneRecorder.h">
+      <Filter>Header Files\Tool</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Jobs\JobTypes.h">
       <Filter>Header Files\Jobs</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Jobs\JobCounter.h">
+    <ClInclude Include="Source\Common\Jobs\JobCounter.h">
       <Filter>Header Files\Jobs</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Jobs\WorkStealingDeque.h">
+    <ClInclude Include="Source\Common\Jobs\WorkStealingDeque.h">
       <Filter>Header Files\Jobs</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Jobs\JobWorker.h">
+    <ClInclude Include="Source\Common\Jobs\JobWorker.h">
       <Filter>Header Files\Jobs</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Jobs\JobSystem.h">
+    <ClInclude Include="Source\Common\Jobs\JobSystem.h">
       <Filter>Header Files\Jobs</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Jobs\ParallelFor.h">
+    <ClInclude Include="Source\Common\Jobs\ParallelFor.h">
       <Filter>Header Files\Jobs</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Geometry\GBufferRenderPass.h">
@@ -577,6 +601,9 @@
     <ClInclude Include="Source\Renderer\Passes\Lighting\VolumetricFogRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Sky\AerialPerspectiveRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\RayTracing\SwrtAoDenoiser.h">
       <Filter>Source Files\RayTrace</Filter>
     </ClInclude>
@@ -596,6 +623,9 @@
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Fluid\FluidSurfaceRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Fluid\FluidDebugParticlesRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Fluid\OceanSurfaceRenderPass.h">
@@ -655,6 +685,15 @@
     <ClInclude Include="Source\Renderer\Fluid\FluidHeightfieldSim.h">
       <Filter>Source Files\Fluid</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Fluid\WaterFogSheet.h">
+      <Filter>Source Files\Fluid</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Fluid\VoxelWindFieldBinding.h">
+      <Filter>Source Files\Fluid</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Fluid\DynamicWindSources.h">
+      <Filter>Source Files\Fluid</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Particles\ParticleSystem.h">
       <Filter>Source Files\Particles</Filter>
     </ClInclude>
@@ -685,13 +724,13 @@
     <ClInclude Include="Source\Renderer\Scene\DeferredUploadSink.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Boot\BootStatus.h">
+    <ClInclude Include="Source\Common\Boot\BootStatus.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Boot\InitTaskScheduler.h">
+    <ClInclude Include="Source\Common\Boot\InitTaskScheduler.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Boot\MainThreadTaskPump.h">
+    <ClInclude Include="Source\Common\Boot\MainThreadTaskPump.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\RendererReadyState.h">
@@ -739,7 +778,13 @@
     <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterFrameUpdate.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterHzb.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterGpuCulling.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterVertexRaster.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterInstanceBuffer.h">
@@ -834,10 +879,10 @@
     <ClCompile Include="Source\Renderer\Resources\ShaderCompilationServiceDxc.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Boot\InitTaskScheduler.cpp">
+    <ClCompile Include="Source\Common\Boot\InitTaskScheduler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Boot\MainThreadTaskPump.cpp">
+    <ClCompile Include="Source\Common\Boot\MainThreadTaskPump.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Resources\ShaderBlobCache.cpp">
@@ -885,6 +930,15 @@
     <ClCompile Include="Source\Renderer\Clouds\TileableNoise.cpp">
       <Filter>Source Files\Clouds</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\VoxelCloudField.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\VoxelCloudMarcher.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\VoxelCloudSelfTest.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Clouds\CloudNoiseBaker.cpp">
       <Filter>Source Files\Clouds</Filter>
     </ClCompile>
@@ -893,6 +947,9 @@
     </ClCompile>
     <ClCompile Include="Source\Renderer\Backends\DirectX11\Dx11GraphicsDeviceResource.cpp">
       <Filter>Source Files\Backends\DirectX11</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\RHI\GraphicsRuntime.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Backends\DirectX12\Dx12GraphicsDevice.cpp">
       <Filter>Source Files\Backends\DirectX12</Filter>
@@ -927,7 +984,7 @@
     <ClCompile Include="Source\Renderer\Scene\AtmosphereSkyGenerator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Renderer\Scene\BrightStarCatalog.cpp">
+    <ClCompile Include="Source\Common\Graphics\BrightStarCatalog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Scene\SkyCubemapGenerator.cpp">
@@ -966,7 +1023,7 @@
     <ClCompile Include="Source\Renderer\Passes\PostProcess\PostProcessRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Tools\DebugLogSystem.cpp">
+    <ClCompile Include="Source\Common\Tools\DebugLogSystem.cpp">
       <Filter>Source Files\Tools</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Utilities\ResourceUploadUtility.cpp">
@@ -976,6 +1033,12 @@
       <Filter>Source Files\Tools</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Utilities\AdHocShaderCompileUtility.cpp">
+      <Filter>Source Files\Tools</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Geometry\MeshStrokeCutter.cpp">
+      <Filter>Source Files\Tools</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Geometry\MeshPlaneSlicer.cpp">
       <Filter>Source Files\Tools</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Utilities\RendererMathUtility.cpp">
@@ -1017,6 +1080,9 @@
     <ClCompile Include="Source\Renderer\Passes\Lighting\VolumetricFogRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Sky\AerialPerspectiveRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\RayTracing\SwrtAoDenoiser.cpp">
       <Filter>Source Files\RayTrace</Filter>
     </ClCompile>
@@ -1039,6 +1105,9 @@
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Fluid\FluidSurfaceRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Fluid\FluidDebugParticlesRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Fluid\OceanSurfaceRenderPass.cpp">
@@ -1086,6 +1155,12 @@
     <ClCompile Include="Source\Renderer\Fluid\FluidHeightfieldSim.cpp">
       <Filter>Source Files\Fluid</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Fluid\WaterFogSheet.cpp">
+      <Filter>Source Files\Fluid</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Common\Simulation\DynamicWindSources.cpp">
+      <Filter>Source Files\Fluid</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Particles\ParticleSystem.cpp">
       <Filter>Source Files\Particles</Filter>
     </ClCompile>
@@ -1101,13 +1176,16 @@
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheSsr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Profiling\Profiler.cpp">
+    <ClCompile Include="Source\Common\Profiling\Profiler.cpp">
       <Filter>Source Files\Tools</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Jobs\JobWorker.cpp">
+    <ClCompile Include="Source\Common\Profiling\CpuZoneRecorder.cpp">
+      <Filter>Source Files\Tools</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Common\Jobs\JobWorker.cpp">
       <Filter>Source Files\Jobs</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Jobs\JobSystem.cpp">
+    <ClCompile Include="Source\Common\Jobs\JobSystem.cpp">
       <Filter>Source Files\Jobs</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\RayTracing\DxrRayTracerSetup.cpp">
@@ -1179,7 +1257,13 @@
     <ClCompile Include="Source\Renderer\VirtualGeometry\ClusterFrameUpdate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualGeometry\ClusterHzb.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\VirtualGeometry\ClusterGpuCulling.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\VirtualGeometry\ClusterVertexRaster.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\VirtualGeometry\ClusterInstanceBuffer.cpp">
@@ -1237,6 +1321,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Runtime\RendererGIBakeStep.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Runtime\RendererSurfaceCache.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Runtime\RendererNativeFrame.cpp">
@@ -1379,6 +1466,9 @@
     <None Include="Shaders\Raster\Geometry\MeshShader\MeshShaderShadow_MS.hlsl">
       <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
     </None>
+    <None Include="Shaders\Raster\Geometry\MeshShader\ClusterOcclusion.hlsli">
+      <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
+    </None>
     <None Include="Shaders\Raster\Geometry\MeshShader\ClusterSelect_CS.hlsl">
       <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
     </None>
@@ -1406,13 +1496,22 @@
     <None Include="Shaders\Compute\Voxel\SdfReadback_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="Shaders\Compute\Voxel\SdfSphereTrace_CS.hlsl">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="Shaders\Compute\Voxel\WindParticleStep_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="Shaders\Compute\Voxel\WindGustNoise.hlsli">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="Shaders\Compute\Voxel\WindGustParams.hlsli">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="Shaders\Compute\Voxel\WindFieldSampling.hlsli">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="Shaders\Compute\Fluid\VoxelWindSampling.hlsli">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="Shaders\Compute\ParticleCharacter\MolecularBodyStep_CS.hlsl">
@@ -1433,7 +1532,13 @@
     <None Include="Shaders\Compute\Crowd\CrowdCull_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="Shaders\Compute\Culling\ClusterHzb_CS.hlsl">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="Shaders\Compute\Culling\HzbDownsample_CS.hlsl">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="Shaders\RayTracing\SurfaceCache\SurfaceCacheSunShadow_CS.hlsl">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="Shaders\Compute\Shadow\VirtualShadowPages_CS.hlsl">
@@ -1451,10 +1556,19 @@
     <None Include="Shaders\Compute\Fluid\FluidHeightfield_CS.hlsl">
       <Filter>Shader Files\Fluid</Filter>
     </None>
+    <None Include="Shaders\Compute\Fluid\WaterFogSheet_CS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
     <None Include="Shaders\Fluid\FluidSurface_VS.hlsl">
       <Filter>Shader Files\Fluid</Filter>
     </None>
     <None Include="Shaders\Fluid\FluidSurface_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\FluidDebugParticles_VS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\FluidDebugParticles_PS.hlsl">
       <Filter>Shader Files\Fluid</Filter>
     </None>
     <None Include="Shaders\Fluid\OceanSurface_VS.hlsl">
@@ -1503,6 +1617,9 @@
       <Filter>Shader Files\Raster\Geometry\Tessellation</Filter>
     </None>
     <None Include="Shaders\Raster\Geometry\Tessellation\Tessellation_Debug_PS.hlsl">
+      <Filter>Shader Files\Raster\Geometry\Tessellation</Filter>
+    </None>
+    <None Include="Shaders\Raster\Geometry\Tessellation\Tessellation_Debug_GBuffer_PS.hlsl">
       <Filter>Shader Files\Raster\Geometry\Tessellation</Filter>
     </None>
     <None Include="Shaders\Raster\Lighting\Shadow\ShadowAlphaMask_PS.hlsl">
@@ -1603,10 +1720,10 @@
     <ClCompile Include="Source\Renderer\Fluid\GpuBufferReadbackRing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Math\SymmetricEigen3.cpp">
+    <ClCompile Include="Source\Common\Math\SymmetricEigen3.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Foundation\Math\ViewProjectionSelfTest.cpp">
+    <ClCompile Include="Source\Common\Math\ViewProjectionSelfTest.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Fluid\PbfIsoSurfaceSelfTest.cpp">
@@ -1630,7 +1747,34 @@
     <ClCompile Include="Source\Renderer\Culling\HzbPyramid.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Libraries\xatlas\xatlas.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Lightmap\LightmapUnwrap.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Lightmap\LightmapTexelBake.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Lightmap\LightmapSelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\SurfaceCache\MeshCards.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\SurfaceCache\SurfaceCacheSelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\SurfaceCache\SurfaceCacheScene.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\SurfaceCache\GpuSurfaceCacheSunLighter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Culling\HzbSelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Voxel\GpuSdfSphereTracer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\GpuSdfTextureReadback.cpp">
@@ -1726,6 +1870,9 @@
     <ClCompile Include="Source\Renderer\ParticleCharacter\SurfaceSampleSet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\ParticleCharacter\ParticleColliders.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\ParticleCharacter\MolecularBody.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1786,7 +1933,10 @@
     <ClCompile Include="Source\Renderer\Voxel\WindEmitterSet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Renderer\Voxel\StaggeredVelocityGrid.cpp">
+    <ClCompile Include="Source\Renderer\Voxel\WindFireReach.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Common\Simulation\StaggeredVelocityGrid.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\PressureProjector.cpp">
@@ -1843,6 +1993,9 @@
     <ClCompile Include="Source\Renderer\Crowd\CrowdSelfTest.cpp">
       <Filter>Source Files</Filter>
     <ClCompile Include="Source\Renderer\Animation\ClipSampler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Animation\BvhLoader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Animation\PoseModelSpace.cpp">
@@ -1930,6 +2083,9 @@
     <ClCompile Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\WatercolorRenderPass.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1980,13 +2136,16 @@
     <ClInclude Include="Source\Renderer\Fluid\GpuBufferReadbackRing.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Math\SymmetricEigen3.h">
+    <ClInclude Include="Source\Common\Math\SymmetricEigen3.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Math\ViewProjection.h">
+    <ClInclude Include="Source\Common\Math\Pcg32.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Foundation\Math\ViewProjectionSelfTest.h">
+    <ClInclude Include="Source\Common\Math\ViewProjection.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Math\ViewProjectionSelfTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\IsoSurfaceMesh.h">
@@ -2028,7 +2187,34 @@
     <ClInclude Include="Source\Renderer\Culling\HzbPyramid.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Libraries\xatlas\xatlas.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Lightmap\LightmapUnwrap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Lightmap\LightmapTexelBake.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Lightmap\LightmapSelfTest.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\SurfaceCache\MeshCards.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\SurfaceCache\SurfaceCacheSelfTest.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\SurfaceCache\SurfaceCacheScene.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\SurfaceCache\GpuSurfaceCacheSunLighter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Culling\HzbSelfTest.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Voxel\GpuSdfSphereTracer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\GpuSdfTextureReadback.h">
@@ -2038,6 +2224,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\GpuWindFieldBuffers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Voxel\WindGustParamsGpu.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\GpuWindParticleStream.h">
@@ -2127,6 +2316,9 @@
     <ClInclude Include="Source\Renderer\ParticleCharacter\SurfaceSampleSet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\ParticleCharacter\ParticleColliders.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\ParticleCharacter\MolecularBody.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2187,7 +2379,13 @@
     <ClInclude Include="Source\Renderer\Voxel\WindEmitterSet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Voxel\WindFireReach.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\WindVelocityField.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Voxel\DynamicWindAugmentedField.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Voxel\StaggeredVelocityGrid.h">
@@ -2253,6 +2451,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Animation\ClipSampler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Animation\BvhLoader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Animation\PoseModelSpace.h">
@@ -2338,6 +2539,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\WatercolorRenderPass.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h">
@@ -2482,6 +2686,116 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Renderer\Runtime\RendererPassSequence.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Common\Effects\StylizedSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Simulation\MolecularForce.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Meshes\Mesh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Meshes\Vertex.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Meshes\SkinnedVertex.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Materials\SurfaceMaterial.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Materials\SurfaceMaterialFactory.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Simulation\StaggeredVelocityGrid.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Common\Graphics\AutoExposureSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\GpuPassTiming.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\GIBakeStatus.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\GraphicsRuntime.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\RayTracingLimits.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\RendererEnums.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\RenderFeature.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\RenderSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\SsaoStabilitySettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\SwrtAoDenoiseSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Common\Graphics\AtmosphereSkySettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\BrightStarCatalog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\FluidSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\GeneratedIblData.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\RenderCameraProxy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Graphics\WaterAndAtmosphereSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Simulation\DynamicWindSources.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Common\Simulation\VoxelGridDesc.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Common\Ocean\CoastalWindField.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="Source\Common\Ocean\CoastalWindField.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClInclude Include="Source\Common\Ocean\GerstnerWaveSet.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="Source\Common\Ocean\GerstnerWaveSet.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClInclude Include="Source\Common\Ocean\OceanSurfaceMesh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="Source\Common\Ocean\OceanSurfaceMesh.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClInclude Include="Source\Common\Ocean\WindWaveSpectrum.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="Source\Common\Ocean\WindWaveSpectrum.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

@@ -1,41 +1,16 @@
 #include "Renderer/ParticleCharacter/SurfaceSampleSet.h"
 
+#include "Common/Math/Pcg32.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     namespace
     {
-        // PCG32 XSH RR (O'Neill 2014), seeded with pcg32_srandom_r(initstate, initseq).
-        class Pcg32
-        {
-        public:
-            Pcg32(uint64_t initState, uint64_t initSeq)
-            {
-                m_state = 0;
-                m_inc = (initSeq << 1) | 1ULL;
-                Next();
-                m_state += initState;
-                Next();
-            }
-
-            uint32_t Next()
-            {
-                const uint64_t old = m_state;
-                m_state = old * 6364136223846793005ULL + m_inc;
-                const uint32_t xorShifted = static_cast<uint32_t>(((old >> 18u) ^ old) >> 27u);
-                const uint32_t rot = static_cast<uint32_t>(old >> 59u);
-                return (xorShifted >> rot) | (xorShifted << ((~rot + 1u) & 31u));
-            }
-
-            float NextFloat() { return static_cast<float>(Next() >> 8) * (1.0f / 16777216.0f); }
-
-        private:
-            uint64_t m_state = 0;
-            uint64_t m_inc = 1;
-        };
+        using Common::Math::Pcg32;
 
         struct SurfaceTriangle
         {
