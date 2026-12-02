@@ -388,14 +388,15 @@ Sample/PerfLabApp から サンプルアプリ への依存は、決まりで許
 Work Hub のセグメント定義を、プロジェクト側の設定 `.claude/review-map.json` で直した。リポジトリのコードは変えていない。
 
 - 原因: Claude の割り当て (Work Hub の `data/review/SasamiRenderer-0aaaa2c7/notes.json` の `assign`) が 600 クラスにしか付いていない。残りの 667 クラスは、フォルダ名から作られた仮のセグメント (seg.application / seg.common / seg.renderer / seg.sample-<app> など、`allowed` が空) に入っていた。さらに、Source/Application/Diagnostics の性能ケース、WindTapGesture、VoxelCloudState、Source/Common/Ocean の 4 クラスが「サンプルアプリ」に割り当てられていた。
-- 直し方: `.claude/review-map.json` の `pins` で、上の 667 クラスと誤って割り当てられた 13 クラスを、フォルダの前方一致でセグメントに固定した。Sample/ はサンプルアプリ、Source/Application/{Debug,Editor,Tools} はエディタ・デバッグツール、それ以外の Source/Application はアプリケーションフレームワークに入れた。Source/Common/Ocean と Simulation は GPU/CPU シミュレーションに入れた。ほかのフォルダは、Claude の割り当ての多数派に合わせた (Common/Graphics・Meshes などはレンダラー中核、その他の Common は基盤ユーティリティ、Renderer/Passes・RenderGraph は RenderGraph、Runtime・Frame はランタイム、RHI・Backends は RHI、Voxel・Fluid・Crowd・Clouds・ParticleCharacter はシミュレーション、残りの Renderer はレンダラー中核)。
+- 直し方: `.claude/review-map.json` の `pins` で、上の 667 クラスと誤って割り当てられた 13 クラスに Sample/ の全クラスを足した計 717 クラスを、フォルダの前方一致でセグメントに固定した。Sample/ はサンプルアプリ、Source/Application/{Debug,Editor,Tools} はエディタ・デバッグツール、それ以外の Source/Application はアプリケーションフレームワークに入れた。Source/Common/Ocean と Simulation は GPU/CPU シミュレーションに入れた。ほかのフォルダは、Claude の割り当ての多数派に合わせた (Common/Graphics・Meshes などはレンダラー中核、その他の Common は基盤ユーティリティ、Renderer/Passes・RenderGraph は RenderGraph、Runtime・Frame はランタイム、RHI・Backends は RHI、Voxel・Fluid・Crowd・Clouds・ParticleCharacter はシミュレーション、残りの Renderer はレンダラー中核)。
 - 同じファイルの `segments` には、Work Hub が付けた 10 個のセグメント定義を写した。work-hub の `codemap/graph.py:389-391` は、pin の先が config に無いと `allowed: []` の仮セグメントを config として作る。`codemap/annotate.py:235-237` では config が Claude の定義に勝つので、写さないとすべての依存が違反になる。
-- pins はクラスの id で固定している。新しく足したクラスや改名したクラスは、Claude の割り当てが付くまで仮のセグメントに戻る。
+- Sample/ は Claude の割り当てが付いているクラスも pin した。notes.json が無いまま「構造を読む」を流しても、同じアプリの中のクラスがサンプルアプリと seg.sample-<app> に分かれないようにするため。
+- pins はクラスの id で固定している。新しく足したクラスや改名したクラスは、Claude の割り当てが付くまで仮のセグメントに戻る。Work Hub の pins はファイルパスの完全一致だけを見る (`codemap/annotate.py:207-212`)。フォルダの前方一致でセグメントを決めるには Work Hub 側の変更が要るので、ここでは手を付けていない。
 - `notes.json` の `assign` は直していない。注釈の A パス (`codemap/annotate.py:847`) で丸ごと書き換わるので、pins のほうが残る。
 
 ### 指摘ごとの結果 (更新)
 
-9 件とも直した。シナリオで、保存済みの graph.json と notes.json に review-map.json を載せて出し直すと、9 件の id は出ない。
+9 件とも直した。シナリオで、保存済みの graph.json と notes.json に review-map.json を載せて出し直した。9 件の指摘に載っていた依存線 47 本は、どれも同じセグメント内か、許可された組になる。
 
 Source/ と Sample/ のセグメント違反は全体で 40 件から 4 件に減った。残った 4 件は今回の範囲の外で、元から出ていた指摘である。
 - render-core→render-runtime、render-core→render-sim、render-graph→render-runtime: Claude の割り当て同士の違反で、そのまま残る。
