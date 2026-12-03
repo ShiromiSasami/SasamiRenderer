@@ -671,6 +671,9 @@ namespace SasamiEngine::Renderer
                 giDesc.dirLightColor[0]  = dirLight.color[0];
                 giDesc.dirLightColor[1]  = dirLight.color[1];
                 giDesc.dirLightColor[2]  = dirLight.color[2];
+                // Same punctual lights as GlobalIlluminationSystem's bake; null would drop them.
+                giDesc.pointLights       = &m_lightSystem->GetPointLights();
+                giDesc.spotLights        = &m_lightSystem->GetSpotLights();
                 m_lightSystem->GetSkyAmbientFlatColor(giDesc.ambientColor);
                 giDesc.ambientIntensity  = 1.0f;
                 giDesc.skyRadianceScale  = settings.giSkyRadianceScale;

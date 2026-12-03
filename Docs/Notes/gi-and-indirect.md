@@ -86,6 +86,16 @@
   Sponza corridor (0,3,3 yaw 1.2, sun 40/57, max 1024): manual 3.5 -> 73, mean sRGB luma 12.8 -> 137 (courtyard
   clips); comp=1 doubles the target. Scenario `.claude/scenarios/20261102-todo228.py`. DX12 only; split views share
   one meter (adapts once per recorded view). The 64 default max caps this corridor at 64.
+- Punctual lights in the GI probe bake (2026-12-04, task 20260825-todo188, PBRApp Release run): probe-ray hits evaluate
+  every point / spot light (`ShadePBRAtHit` in GI_ProbeTracing.hlsli, `TraceAnyHit` shadow ray, same falloff as SWRT
+  reflection; buffers t6 / t7 filled by `IrradianceProbeGrid::FillLightDataBuffer`, up to kMaxPointLights / kMaxSpotLights).
+  Both bake callers pass the lights: `GlobalIlluminationSystem::StepBake` and, since this task, the SWRT first auto-bake in
+  `SWRTExecutor.cpp` (it used to pass none). Sponza corridor (camera -9,2,0 yaw 1.5708), point light -6,1.2,0 range 20
+  intensity 40: `render.gbuffer IndirectIrradiance` mean luma 83.2 -> 139.4 after the rebake, back to 83.2 when cleared.
+  Scenario `.claude/scenarios/gi-bake-punctual-lights.py`. Not run: Debug, the SWRT auto-bake path itself (only built),
+  spot lights. Not checked: whether the probe cache hash covers the lights (cache vs bake settings: task
+  20261204-gi-probe-cache-bake-settings). Not fixed: the light buffer is one
+  upload buffer rewritten every UpdateProbes call (the CB is ringed), task 20261204-gi-probe-light-buffer-ring.
 - IBL policy (2026-11-01, user): IBL is basically NOT used (`render.ibl` stays 0). Do not "fix" dark shading by turning IBL on;
   fix the light setup instead. PBRApp.scene had the sun at pitch 89 deg (straight down), which left every wall at NdotL ~ 0 and
   black without IBL; it is now yaw 135 / pitch 45 deg (Build/keep/pbr_scene_sun45_noibl.png). PBRApp.scene is CRLF.
