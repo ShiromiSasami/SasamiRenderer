@@ -36,6 +36,7 @@
 #include "Renderer/Config/BackendFeatureSupport.h"
 #include "Renderer/Config/RayTracingStats.h"
 #include "Renderer/GI/ReflectionProbeSettings.h"
+#include "Renderer/Particles/FireworkSystem.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 #include "Renderer/Structures/RendererEnums.h"
@@ -376,6 +377,10 @@ namespace SasamiEngine::Application::Runtime
         bool HasOceanSurfaceMesh() const;
         bool IsOceanSurfaceInGraph() const;
         bool UpdateFoamSprites(const Common::Meshes::Vertex* vertices, size_t count, uint32_t liveGrains);
+        // Fireworks (FireworkSystem): stepped every OnUpdate; their stars are drawn as sprites and their
+        // representative lights are appended to the scene's point lights each frame (scene lights first).
+        FireworkSystem& Fireworks() { return m_fireworks; }
+        const FireworkSystem& Fireworks() const { return m_fireworks; }
         Common::Graphics::FoamThicknessSettings GetFoamThicknessComposite() const;
         void SetFoamThicknessComposite(const Common::Graphics::FoamThicknessSettings& settings);
         Common::Graphics::OceanSurfaceShading GetOceanSurfaceShading() const;
@@ -521,6 +526,7 @@ namespace SasamiEngine::Application::Runtime
         void SyncModelsToRenderer(RenderEngine& renderer);
         void SyncSkinnedModelsToRenderer(RenderEngine& renderer);
         void SyncLightObjectsToRenderer(RenderEngine& renderer) const;
+        void TickFireworks(float deltaTime);
         void RegisterObjectInEcs(SObject* object);
         void UnregisterObjectInEcs(SObject* object);
         void OnInit();
@@ -564,6 +570,10 @@ namespace SasamiEngine::Application::Runtime
         // finished scene. nullopt = nothing to apply.
         std::optional<std::vector<ReflectionProbeSettings>> m_pendingSceneProbes;
         void ApplyPendingSceneProbes();
+        FireworkSystem m_fireworks;
+        std::vector<Common::Meshes::Vertex> m_fireworkVertices;
+        uint32_t m_fireworkLiveSprites = 0;        // sprites the renderer drew last; 0 once cleared
+        uint32_t m_fireworkCapacityTried = 0;      // sprite capacity last asked of the renderer
 		};
 }
 namespace SasamiEngine::Application { using namespace Runtime; }

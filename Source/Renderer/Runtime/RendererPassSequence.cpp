@@ -57,6 +57,7 @@ namespace SasamiEngine::Renderer::Runtime
         EnsureSmokeVolumePassInserted();
         EnsureParticleVolumePassInserted();
         EnsureParticlePassInserted();
+        EnsureFireworkSpritePassInserted();
         EnsureVolumetricCloudPassInserted();
         EnsureMeshShaderPassInserted();
         EnsureCrowdPassInserted();
@@ -536,6 +537,21 @@ namespace SasamiEngine::Renderer::Runtime
         if (AddPassAfter("Skybox", m_passes.particleRenderPass).IsValid()) return;
         if (AddPassAfter("Lighting", m_passes.particleRenderPass).IsValid()) return;
         AddPass(m_passes.particleRenderPass);
+    }
+
+    void RenderEngine::EnsureFireworkSpritePassInserted()
+    {
+        if (!m_passes.fireworkSpriteRenderPass ||
+            !m_passes.fireworkSpriteRenderPass->HasCapacity() ||
+            HasRenderPass("FireworkSprites")) {
+            return;
+        }
+        // Emissive and additive, so the order among the other Scene-phase translucent passes does not matter;
+        // next to the GPU particles, else after the sky, before PostProcess either way.
+        if (AddPassAfter("Particles", m_passes.fireworkSpriteRenderPass).IsValid()) return;
+        if (AddPassAfter("Skybox", m_passes.fireworkSpriteRenderPass).IsValid()) return;
+        if (AddPassAfter("Lighting", m_passes.fireworkSpriteRenderPass).IsValid()) return;
+        DebugLog("Renderer::EnsureFireworkSpritePassInserted: no Particles / Skybox / Lighting pass; the fireworks are not drawn.\n");
     }
 
     void RenderEngine::ReinsertParticles()

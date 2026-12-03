@@ -119,6 +119,8 @@
     <None Include="Shaders\Fluid\FluidSurface_VS.hlsl" />
     <None Include="Shaders\Fluid\FluidSurface_PS.hlsl" />
     <None Include="Shaders\Fluid\FluidDebugParticles_VS.hlsl" />
+    <None Include="Shaders\Particles\FireworkSprite_VS.hlsl" />
+    <None Include="Shaders\Particles\FireworkSprite_PS.hlsl" />
     <None Include="Shaders\Fluid\FluidDebugParticles_PS.hlsl" />
     <None Include="Shaders\Fluid\OceanSurface_VS.hlsl" />
     <None Include="Shaders\Fluid\OceanSurface_PS.hlsl" />
@@ -272,6 +274,7 @@
     <ClInclude Include="Source\Renderer\Fluid\SmokeVolumeSim.h" />
     <ClInclude Include="Source\Renderer\Fluid\DynamicWindSources.h" />
     <ClInclude Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.h" />
+    <ClInclude Include="Source\Renderer\Particles\FireworkSystem.h" />
     <ClInclude Include="Source\Renderer\Particles\ParticleSystem.h" />
     <ClInclude Include="Source\Renderer\Config\RayTracingStats.h" />
     <ClInclude Include="Source\Renderer\Scene\SceneSubmitter.h" />
@@ -329,6 +332,7 @@
     <ClInclude Include="Source\Renderer\Passes\Fluid\SmokeVolumeRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Fluid\ParticleVolumeRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Fluid\ParticleVolumeTemporal.h" />
+    <ClInclude Include="Source\Renderer\Passes\Particles\FireworkSpriteRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Particles\ParticleRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\MeshShaderRenderPass.h" />
     <ClInclude Include="Source\Renderer\Culling\Frustum.h" />
@@ -592,6 +596,7 @@
     <ClCompile Include="Source\Renderer\Passes\Fluid\SmokeVolumeRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Fluid\ParticleVolumeRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Fluid\ParticleVolumeTemporal.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\Particles\FireworkSpriteRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Particles\ParticleRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Geometry\MeshShaderRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\GI\IrradianceProbeGrid.cpp" />
@@ -609,6 +614,7 @@
     <ClCompile Include="Source\Renderer\Fluid\SmokeVolumeSim.cpp" />
     <ClCompile Include="Source\Common\Simulation\DynamicWindSources.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.cpp" />
+    <ClCompile Include="Source\Renderer\Particles\FireworkSystem.cpp" />
     <ClCompile Include="Source\Renderer\Particles\ParticleSystem.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Sky\ProceduralSkyRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\RayMarch\RayMarchRenderPass.cpp" />

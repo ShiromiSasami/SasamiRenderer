@@ -966,6 +966,7 @@ namespace SasamiEngine::Application::Runtime
         if (m_tools) {
             m_tools->AfterGameUpdate(*this, deltaTime);
         }
+        TickFireworks(deltaTime);
         UpdateMainCameraProxy();
     }
 

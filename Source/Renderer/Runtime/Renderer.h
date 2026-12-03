@@ -815,6 +815,12 @@ namespace SasamiEngine::Renderer::Runtime
         bool UpdateFoamSprites(const Vertex* vertices, size_t vertexCount, uint32_t liveGrains);
         void ClearFoamSprites();
         bool IsFoamSpritesInGraph() const { return HasRenderPass("FoamSprites"); }
+        // --- Firework star sprites (FireworkSpriteRenderPass, fed from FireworkSystem) ---
+        // SetFireworkSpriteCapacity waits for the GPU, (re)creates buffers and inserts the pass.
+        // UpdateFireworkSprites takes capacity * 4 vertices and draws the first liveStars quads.
+        bool SetFireworkSpriteCapacity(uint32_t starCapacity);
+        uint32_t GetFireworkSpriteCapacity() const;
+        bool UpdateFireworkSprites(const Vertex* vertices, size_t vertexCount, uint32_t liveStars);
         // Akinci 2013 thickness composite for foam grains (FoamThicknessRenderPass + FoamSprite_PS). Off by default.
         void SetFoamThicknessComposite(const FoamThicknessSettings& settings);
         FoamThicknessSettings GetFoamThicknessComposite() const;
@@ -1330,6 +1336,7 @@ namespace SasamiEngine::Renderer::Runtime
         bool EnsureOceanSurfacePass();
         void EnsureOceanSurfacePassInserted();
         void EnsureFoamSpritePassInserted();
+        void EnsureFireworkSpritePassInserted();
         bool EnsureUnderwaterPasses();
         void EnsureUnderwaterPassesInserted();
 

@@ -8,6 +8,7 @@
 #include "Application/Object/PointLight.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 
+#include <cmath>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -428,6 +429,149 @@ namespace SasamiEngine::Application::Debug
                     return "OK removed=" + std::to_string(removed) + " count=" + std::to_string(app.GetPointLightObjects().size());
                 }
                 return "ERR unknown subcommand '" + sub + "' (add | list | set | remove | clear)";
+            });
+
+        // Fireworks (FireworkSystem, owned by ApplicationCore). Their representative lights are appended after the
+        // scene's point lights each frame, so `light.point` indices are unchanged; `fireworks lights` lists them.
+        // For the GI probes to follow them, keep the probes updating: `render.gibake continuous on`.
+        registry.Register("fireworks",
+            "[status] | launch x y z [height= color=r,g,b] | auto <interval|off> [at=x,y,z spread= height=]"
+            " | set [stars= speed= life= drag= gravity= lights= intensity= range= size= gain= maxstars=] | lights | clear | selftest",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                FireworkSystem& fw = app.Fireworks();
+                const std::string sub = args.empty() ? "status" : ToLower(args[0]);
+                // ParseFloat accepts "nan" / "inf"; none of these values may be one.
+                const auto parseFinite = [](const std::string& text) {
+                    const std::optional<float> v = ParseFloat(text);
+                    return v && std::isfinite(*v) ? v : std::nullopt;
+                };
+                const auto status = [&fw]() {
+                    const FireworkSystem::Stats s = fw.GetStats();
+                    const FireworkSystem::Settings& set = fw.GetSettings();
+                    return "OK shells=" + std::to_string(s.shells) + " stars=" + std::to_string(s.stars)
+                         + " lights=" + std::to_string(s.lights) + " lightIntensity=" + FormatFloat(s.lightIntensity)
+                         + " starBrightness=" + FormatFloat(s.starBrightness) + " auto=" + FormatFloat(fw.AutoInterval())
+                         + " starCount=" + std::to_string(set.starCount) + " speed=" + FormatFloat(set.starSpeed)
+                         + " life=" + FormatFloat(set.starLife) + " drag=" + FormatFloat(set.drag)
+                         + " gravity=" + FormatFloat(set.gravity) + " lightsPerShell=" + std::to_string(set.lightsPerShell)
+                         + " intensity=" + FormatFloat(set.shellIntensity) + " range=" + FormatFloat(set.lightRange)
+                         + " size=" + FormatFloat(set.spriteSize) + " gain=" + FormatFloat(set.spriteGain)
+                         + " maxStars=" + std::to_string(set.maxStars);
+                };
+                if (sub == "status") {
+                    return status();
+                }
+                if (sub == "launch") {
+                    if (args.size() < 4) {
+                        return "ERR usage: fireworks launch x y z [height= color=r,g,b]";
+                    }
+                    const std::optional<float> x = parseFinite(args[1]);
+                    const std::optional<float> y = parseFinite(args[2]);
+                    const std::optional<float> z = parseFinite(args[3]);
+                    std::map<std::string, std::string> kv;
+                    if (!x || !y || !z || !ParseKeyValues(std::vector<std::string>(args.begin() + 4, args.end()), { "height", "color" }, kv)) {
+                        return "ERR usage: fireworks launch x y z [height= color=r,g,b]";
+                    }
+                    float height = 15.0f;
+                    float color[3] = { 1.0f, 0.75f, 0.45f };
+                    if (auto it = kv.find("height"); it != kv.end()) {
+                        const std::optional<float> h = parseFinite(it->second);
+                        if (!h || *h < 0.0f) {
+                            return "ERR height= must be >= 0";
+                        }
+                        height = *h;
+                    }
+                    if (auto it = kv.find("color"); it != kv.end() &&
+                        (!ParseFloat3(it->second, color) || color[0] < 0.0f || color[1] < 0.0f || color[2] < 0.0f)) {
+                        return "ERR color= needs r,g,b >= 0";
+                    }
+                    const float origin[3] = { *x, *y, *z };
+                    fw.Launch(origin, height, color);
+                    return status();
+                }
+                if (sub == "auto") {
+                    if (args.size() < 2) {
+                        return "ERR usage: fireworks auto <interval|off> [at=x,y,z spread= height=]";
+                    }
+                    const std::optional<float> interval = ToLower(args[1]) == "off" ? std::optional<float>(0.0f) : parseFinite(args[1]);
+                    std::map<std::string, std::string> kv;
+                    if (!interval || *interval < 0.0f ||
+                        !ParseKeyValues(std::vector<std::string>(args.begin() + 2, args.end()), { "at", "spread", "height" }, kv)) {
+                        return "ERR usage: fireworks auto <interval|off> [at=x,y,z spread= height=]";
+                    }
+                    float at[3] = { 0.0f, 0.0f, 0.0f };
+                    float spread = 5.0f;
+                    float height = 15.0f;
+                    if (auto it = kv.find("at"); it != kv.end() && !ParseFloat3(it->second, at)) {
+                        return "ERR at= needs x,y,z";
+                    }
+                    const std::pair<const char*, float*> options[] = { { "spread", &spread }, { "height", &height } };
+                    for (const auto& [key, target] : options) {
+                        if (auto it = kv.find(key); it != kv.end()) {
+                            const std::optional<float> v = parseFinite(it->second);
+                            if (!v || *v < 0.0f) {
+                                return std::string("ERR ") + key + "= must be >= 0";
+                            }
+                            *target = *v;
+                        }
+                    }
+                    fw.SetAuto(*interval, at, spread, height);
+                    return status();
+                }
+                if (sub == "set") {
+                    std::map<std::string, std::string> kv;
+                    const std::vector<std::string> keys = { "stars", "speed", "life", "drag", "gravity", "lights", "intensity",
+                                                            "range", "size", "gain", "maxstars" };
+                    if (!ParseKeyValues(std::vector<std::string>(args.begin() + 1, args.end()), keys, kv)) {
+                        return "ERR unknown option (stars= speed= life= drag= gravity= lights= intensity= range= size= gain= maxstars=)";
+                    }
+                    // Validate everything first so a bad value leaves the settings as they were.
+                    FireworkSystem::Settings next = fw.GetSettings();
+                    for (const auto& [key, text] : kv) {
+                        if (key == "stars" || key == "lights" || key == "maxstars") {
+                            const uint32_t maxValue = key == "lights" ? 8u : 65536u;
+                            const std::optional<uint32_t> v = ParseUintInRange(text, 1u, maxValue);
+                            if (!v) {
+                                return "ERR " + key + "= must be 1.." + std::to_string(maxValue);
+                            }
+                            (key == "stars" ? next.starCount : key == "lights" ? next.lightsPerShell : next.maxStars) = *v;
+                            continue;
+                        }
+                        const std::optional<float> v = parseFinite(text);
+                        const bool positive = key == "life" || key == "range" || key == "size";
+                        if (!v || *v < 0.0f || (positive && *v <= 0.0f)) {
+                            return "ERR " + key + "= must be " + (positive ? "> 0" : ">= 0");
+                        }
+                        float& field = key == "speed" ? next.starSpeed : key == "life" ? next.starLife : key == "drag" ? next.drag
+                                     : key == "gravity" ? next.gravity : key == "intensity" ? next.shellIntensity
+                                     : key == "range" ? next.lightRange : key == "size" ? next.spriteSize : next.spriteGain;
+                        field = *v;
+                    }
+                    fw.GetSettings() = next;
+                    return status();
+                }
+                if (sub == "lights") {
+                    std::vector<RenderPointLight> lights;
+                    fw.AppendLights(lights);
+                    std::string out = "OK count=" + std::to_string(lights.size());
+                    for (size_t i = 0; i < lights.size(); ++i) {
+                        const RenderPointLight& l = lights[i];
+                        out += " [" + std::to_string(i) + " pos=" + FormatFloat(l.pos[0]) + "," + FormatFloat(l.pos[1]) + ","
+                             + FormatFloat(l.pos[2]) + " range=" + FormatFloat(l.range) + " intensity=" + FormatFloat(l.intensity)
+                             + " color=" + FormatFloat(l.color[0]) + "," + FormatFloat(l.color[1]) + "," + FormatFloat(l.color[2]) + "]";
+                    }
+                    return out;
+                }
+                if (sub == "clear") {
+                    fw.Clear();
+                    return status();
+                }
+                if (sub == "selftest") {
+                    std::string report;
+                    const bool ok = FireworkSystem::SelfTest(report);
+                    return std::string(ok ? "OK " : "ERR ") + report;
+                }
+                return "ERR unknown subcommand '" + sub + "' (status | launch | auto | set | lights | clear | selftest)";
             });
     }
 }

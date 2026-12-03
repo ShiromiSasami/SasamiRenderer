@@ -579,6 +579,7 @@ namespace SasamiEngine::Renderer::Runtime
         m_crowdSystem.Shutdown();
         if (m_passes.oceanSurfaceRenderPass && m_device) m_passes.oceanSurfaceRenderPass->ReleaseMesh(*m_device);
         if (m_passes.foamSpriteRenderPass && m_device) m_passes.foamSpriteRenderPass->Release(*m_device);
+        if (m_passes.fireworkSpriteRenderPass && m_device) m_passes.fireworkSpriteRenderPass->Release(*m_device);
         if (m_passes.particleVolumeRenderPass) m_passes.particleVolumeRenderPass->Shutdown();
 
         m_frameCoordinator.Shutdown(m_lightSystem);
@@ -1118,6 +1119,38 @@ namespace SasamiEngine::Renderer::Runtime
             return false;
         }
         return m_passes.foamSpriteRenderPass->Update(*m_device, vertices, vertexCount, liveGrains, m_renderCallCounter);
+    }
+
+    bool RenderEngine::SetFireworkSpriteCapacity(uint32_t starCapacity)
+    {
+        if (!m_device) {
+            return false;
+        }
+        if (!m_passes.fireworkSpriteRenderPass) {
+            m_passes.fireworkSpriteRenderPass = std::make_shared<FireworkSpriteRenderPass>();
+        }
+        if (!m_passes.fireworkSpriteRenderPass->Initialize(*m_device)) {
+            return false;
+        }
+        WaitForGPU();
+        if (!m_passes.fireworkSpriteRenderPass->SetCapacity(*m_device, starCapacity)) {
+            return false;
+        }
+        EnsureFireworkSpritePassInserted();
+        return true;
+    }
+
+    uint32_t RenderEngine::GetFireworkSpriteCapacity() const
+    {
+        return m_passes.fireworkSpriteRenderPass ? m_passes.fireworkSpriteRenderPass->Capacity() : 0u;
+    }
+
+    bool RenderEngine::UpdateFireworkSprites(const Vertex* vertices, size_t vertexCount, uint32_t liveStars)
+    {
+        if (!m_device || !m_passes.fireworkSpriteRenderPass) {
+            return false;
+        }
+        return m_passes.fireworkSpriteRenderPass->Update(*m_device, vertices, vertexCount, liveStars, m_renderCallCounter);
     }
 
     void RenderEngine::ClearFoamSprites()

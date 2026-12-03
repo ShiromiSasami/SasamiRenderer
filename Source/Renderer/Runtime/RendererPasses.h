@@ -37,6 +37,7 @@
 #include "Renderer/Passes/Fluid/FluidBackdropCopyRenderPass.h"
 #include "Renderer/Passes/Fluid/SmokeVolumeRenderPass.h"
 #include "Renderer/Passes/Particles/ParticleRenderPass.h"
+#include "Renderer/Passes/Particles/FireworkSpriteRenderPass.h"
 #include "Renderer/Passes/Geometry/CrowdRenderPass.h"
 #include "Renderer/Passes/Geometry/WireframeOverlayRenderPass.h"
 #include "Renderer/Passes/Geometry/DeferredDecalRenderPass.h"

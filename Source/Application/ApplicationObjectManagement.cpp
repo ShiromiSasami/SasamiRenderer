@@ -4,6 +4,7 @@
 #include "ApplicationCore.h"
 #include <windows.h>
 #include <algorithm>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -319,9 +320,34 @@ namespace SasamiEngine::Application::Runtime
             spotLights.push_back(spot->BuildRenderLightProxy());
         }
 
+        m_fireworks.AppendLights(pointLights);
         renderer.GetPointLights() = std::move(pointLights);
         renderer.GetSpotLights() = std::move(spotLights);
     }
 
+    void ApplicationCore::TickFireworks(float deltaTime)
+    {
+        if (!m_renderer || (!m_fireworks.HasLiveShells() && m_fireworks.AutoInterval() <= 0.0f && m_fireworkLiveSprites == 0)) {
+            return;
+        }
+        m_fireworks.Update(deltaTime);
+        // Sprite buffers follow maxStars. A failed resize is not retried every frame (it waits for the GPU);
+        // the lights keep working without the sprites.
+        const uint32_t capacity = m_fireworks.GetSettings().maxStars;
+        if (capacity != m_fireworkCapacityTried) {
+            m_fireworkCapacityTried = capacity;
+            if (!m_renderer->SetFireworkSpriteCapacity(capacity)) {
+                DebugLog(("[Fireworks] sprite capacity " + std::to_string(capacity) +
+                          " could not be set; stars are not drawn.\n").c_str());
+            }
+        }
+        if (m_renderer->GetFireworkSpriteCapacity() != capacity) {
+            return;
+        }
+        const uint32_t live = m_fireworks.BuildSpriteVertices(m_fireworkVertices, capacity);
+        if (m_renderer->UpdateFireworkSprites(m_fireworkVertices.data(), m_fireworkVertices.size(), live)) {
+            m_fireworkLiveSprites = live;
+        }
+    }
 
 } // namespace SasamiEngine::Application

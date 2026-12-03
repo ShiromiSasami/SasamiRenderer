@@ -1755,17 +1755,30 @@ namespace SasamiEngine::Application::Debug
         // Bake progress has to be readable directly. Judging "the bake finished" by two identical
         // screenshots is wrong: a bake that is not progressing at all produces identical frames too,
         // which is exactly how an earlier measurement mistook a stalled grid for a converged one.
-        registry.Register("render.gibake", "[start] - GI bake progress (no argument: report; 'start': reset and rebake)",
+        // 'continuous on' keeps the probes re-baking (EMA-blended with what they hold) so moving lights such as
+        // fireworks show up in GI; a finished bake stops, so turning it on also requests a bake. In this mode a
+        // pass restarts as soon as it completes, so baked= / probes= cycle instead of staying at N/N.
+        registry.Register("render.gibake", "[start | continuous on|off] - GI bake progress (no argument: report; "
+            "'start': reset and rebake; 'continuous on': keep re-baking so the probes follow moving lights)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 if (!args.empty()) {
-                    if (ToLower(args[0]) != "start") {
-                        return "ERR usage: render.gibake [start]";
+                    const std::string sub = ToLower(args[0]);
+                    if (sub == "start" && args.size() == 1) {
+                        renderer.ResetAndRebakeGI();
+                    } else if (sub == "continuous" && args.size() == 2 && ParseOnOff(ToLower(args[1]))) {
+                        const bool enabled = *ParseOnOff(ToLower(args[1]));
+                        app.SetGIContinuousMode(enabled);
+                        if (enabled && !renderer.IsGIBaking()) {
+                            renderer.RequestGIBake();
+                        }
+                    } else {
+                        return "ERR usage: render.gibake [start | continuous on|off]";
                     }
-                    renderer.ResetAndRebakeGI();
                 }
                 const RenderEngine::GIBakeStatus status = renderer.GetGIBakeStatus();
                 return std::string("OK baked=") + (renderer.IsGIBaked() ? "1" : "0")
+                     + " continuous=" + (renderer.GetGIContinuousMode() ? "1" : "0")
                      + " progress=" + FormatFloat(status.progress)
                      + " probes=" + std::to_string(status.completedProbes)
                      + "/" + std::to_string(status.totalProbes)

@@ -652,6 +652,9 @@
     <ClInclude Include="Source\Renderer\Passes\Fluid\UnderwaterRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Particles\FireworkSpriteRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Particles\ParticleRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
@@ -705,6 +708,9 @@
     </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\DynamicWindSources.h">
       <Filter>Source Files\Fluid</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Particles\FireworkSystem.h">
+      <Filter>Source Files\Particles</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Particles\ParticleSystem.h">
       <Filter>Source Files\Particles</Filter>
@@ -1152,6 +1158,9 @@
     <ClCompile Include="Source\Renderer\Passes\Fluid\UnderwaterRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Particles\FireworkSpriteRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Particles\ParticleRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
@@ -1193,6 +1202,9 @@
     </ClCompile>
     <ClCompile Include="Source\Common\Simulation\DynamicWindSources.cpp">
       <Filter>Source Files\Fluid</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Particles\FireworkSystem.cpp">
+      <Filter>Source Files\Particles</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Particles\ParticleSystem.cpp">
       <Filter>Source Files\Particles</Filter>
