@@ -1084,6 +1084,10 @@ namespace SasamiEngine::Renderer::Runtime
             m_settings.SetPunctualLightFalloff(v);
             m_lightSystem.SetPunctualLightFalloff(m_settings.punctualLightFalloff);
         }
+        // Debug-only (`render.localshadowslots`, not saved): how spot / point shadow slots are chosen.
+        LightSystem::LocalShadowSlotMode GetLocalShadowSlotMode() const { return m_lightSystem.GetLocalShadowSlotMode(); }
+        void SetLocalShadowSlotMode(LightSystem::LocalShadowSlotMode mode) { m_lightSystem.SetLocalShadowSlotMode(mode); }
+        int GetPointShadowSlot(size_t lightIndex) const { return m_lightSystem.GetPointShadowSlot(lightIndex); }
         DirectionalLightSettings GetDirectionalLightSettings() const;
         void SetDirectionalLightSettings(const DirectionalLightSettings& settings);
         float GetShadowDistance() const { return m_lightSystem.GetShadowDistance(); }

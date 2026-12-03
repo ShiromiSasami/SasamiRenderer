@@ -1,6 +1,6 @@
 """Scenario for the light.point debug command and the point-light cube shadow path (task 20260917-todo083).
 
-Launches PBRApp Release (headless, private debug pipe) through Source/NativeTools/Debug/run-wsl.ps1, hides the UI and checks:
+Launches PBRApp Release (headless, private debug pipe) through Source/NativeTools/Debug/run-wsl.ps1, hides the UI, switches `render.localshadowslots order` (shadow slots by list order) and checks:
   - `light.point clear` empties the list, invalid input (range=0, intensity=-1, color with a negative, a bad index,
     an unknown option) returns ERR and adds nothing,
   - add / set / list / remove replies (index < 4 -> shadow=1, index 4 -> shadow=0),
@@ -67,7 +67,9 @@ def main():
         # Every successful change re-submits the whole scene. Until task 20261126-srv-heap-exhausted-resubmit each
         # re-submit leaked SRV descriptors and ~16 changes exhausted the heap; that is fixed (its scenario runs 100
         # changes), the 8 changes here are just what the checks need.
-        for cmd in ["camera.setTarget -9 2 0", "camera.setYawPitch 1.5708 0.05"]:
+        # The checks below rely on list order deciding the cube shadow slots; the default picks them by
+        # importance since task 20260825-todo189 (covered by local-shadow-slots.py).
+        for cmd in ["render.localshadowslots order", "camera.setTarget -9 2 0", "camera.setYawPitch 1.5708 0.05"]:
             r = send(cmd)
             report(cmd, r.startswith("OK"), f"got: {r}")
 

@@ -1,7 +1,9 @@
 #include "Application/Debug/RemoteControl/DebugLightCommands.h"
 
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
+#include "Application/Internal/RendererAccess.h"
 #include "Application/ApplicationCore.h"
+#include "Renderer/Runtime/Renderer.h"
 #include "Application/Light/DirectionalLight.h"
 #include "Application/Object/PointLight.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
@@ -269,24 +271,25 @@ namespace SasamiEngine::Application::Debug
             });
 
         // Point lights for checking the cube shadow path from the pipe. There is no per-light shadow
-        // flag: LightSystem gives a cube shadow to the first kPointShadowSlots point lights in the
-        // proxy list (LightSystemShadow.cpp), which follows GetPointLightObjects() order, so `list`
-        // marks index < kPointShadowSlots as shadow=1.
+        // flag: LightSystem gives the cube shadow slots to the lights it picks each frame
+        // (`render.localshadowslots`, LightSystemShadow.cpp). The proxy list follows
+        // GetPointLightObjects() order, so `shadow=` is the renderer's slot for that index: in
+        // importance mode that is the last rendered frame's choice, looked up by index, so after an
+        // add / remove it describes the old list until the next frame is rendered.
         registry.Register("light.point",
             "add x y z [range= intensity= color=r,g,b] | list | set <i> [at=x,y,z range= intensity= color=r,g,b] | remove <i> | clear"
-            " - point lights (the first 4 cast cube shadows)",
+            " - point lights (shadow= as of the last frame, see render.localshadowslots)",
             [&app](const std::vector<std::string>& args) -> std::string {
-                constexpr size_t kPointShadowSlots = 4;
                 const std::vector<std::string> allowedKeys = { "at", "range", "intensity", "color" };
 
-                const auto describe = [](size_t index, const PointLight& light) -> std::string {
+                const auto describe = [&app](size_t index, const PointLight& light) -> std::string {
                     const auto& p = light.Transform().position;
                     const float* c = light.ColorData();
                     return std::to_string(index) + " pos=" + FormatFloat(p.x) + "," + FormatFloat(p.y) + "," + FormatFloat(p.z)
                          + " range=" + FormatFloat(light.Range())
                          + " intensity=" + FormatFloat(light.Intensity())
                          + " color=" + FormatFloat(c[0]) + "," + FormatFloat(c[1]) + "," + FormatFloat(c[2])
-                         + " shadow=" + std::string(index < kPointShadowSlots ? "1" : "0");
+                         + " shadow=" + std::string(Internal::RendererAccess::Get(app).GetPointShadowSlot(index) >= 0 ? "1" : "0");
                 };
                 // Applies at= / range= / intensity= / color=; returns an error text or "". light == nullptr only validates.
                 const auto apply = [](PointLight* light, const std::map<std::string, std::string>& kv) -> std::string {

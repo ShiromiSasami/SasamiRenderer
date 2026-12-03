@@ -389,6 +389,17 @@ namespace SasamiEngine::Renderer::Scene
         std::vector<SpotLight>& GetSpotLights() { return m_spotLights; }
         const std::vector<SpotLight>& GetSpotLights() const { return m_spotLights; }
 
+        // Which spot / point lights get the kMaxSpotShadows / kMaxPointShadows shadow slots
+        // (`render.localshadowslots`). ByImportance: lights in the camera frustum ranked by
+        // brightness x screen coverage (SelectLocalShadowLights in LightSystemShadow.cpp).
+        // InOrder: the first lights of the list, the behaviour before task 20260825-todo189.
+        enum class LocalShadowSlotMode : uint8_t { ByImportance, InOrder };
+        LocalShadowSlotMode GetLocalShadowSlotMode() const { return m_localShadowSlotMode; }
+        void SetLocalShadowSlotMode(LocalShadowSlotMode mode) { m_localShadowSlotMode = mode; }
+        // Shadow slot of point light i (-1 = no shadow). InOrder answers from the index; ByImportance
+        // answers from the last UpdateFrameLighting, so a light added since then reads -1.
+        int GetPointShadowSlot(size_t lightIndex) const;
+
         // Sky ambient (see RenderSettings::skyAmbientIntensity). Colours are the hemisphere
         // fallback used only when the environment has no diffuse SH.
         // specular: also the environment-specular fallback (SA-2; LightCB lightCounts[3] bit 4).
@@ -534,6 +545,14 @@ namespace SasamiEngine::Renderer::Scene
 
         std::vector<PointLight> m_pointLights = { PointLight{} };
         std::vector<SpotLight> m_spotLights;
+
+        LocalShadowSlotMode m_localShadowSlotMode = LocalShadowSlotMode::ByImportance;
+        // This frame's local shadows, set by UpdateFrameLighting: slot -> light index, and
+        // light index -> slot (-1 = no shadow).
+        std::vector<uint32_t> m_spotShadowLights;
+        std::vector<uint32_t> m_pointShadowLights;
+        std::vector<int> m_spotShadowSlotOfLight;
+        std::vector<int> m_pointShadowSlotOfLight;
     };
 }
 

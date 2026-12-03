@@ -14,8 +14,10 @@
 
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Scene/ShadowMapManager.h"
+#include "Renderer/Culling/Frustum.h"
 #include "Renderer/Profiling/GpuTimestampProfiler.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -81,6 +83,88 @@ namespace SasamiEngine::Renderer::Scene
         // the graph's read state globally made the count worse for exactly that reason.
         constexpr D3D12_RESOURCE_STATES kShadowReadState =
             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+        // Chooses which local lights get the fixed spot / point shadow slots (task 20260825-todo189).
+        //
+        // Survey (engine manuals, checked 2026-12-04): Godot's positional shadow atlas is split into
+        // quadrants of subdivided cells; the full-size cell is for a light covering the screen and
+        // smaller cells go to lights farther away and smaller on screen, moving down a size when a
+        // quadrant fills (docs.godotengine.org, "3D lights and shadows"). Unity HDRP renders shadow
+        // maps into a fixed atlas, caps them with "Max Shadows on Screen" and can rescale maps that
+        // do not fit (HDRP manual, "Shadows in HDRP"). Both hand a fixed budget to the lights that
+        // matter on screen. Taking the first N lights in list order here instead let an off-screen
+        // or zero-intensity light hold a slot while a light in view went unshadowed and shone
+        // through walls and floors.
+        //
+        // Chosen for this renderer's size (a handful to tens of local lights, slots fixed in
+        // LightCBData.h): reject lights with no brightness or whose influence sphere is outside the
+        // camera frustum, then rank by brightness x coverage, coverage = range^2 / distance^2 (the
+        // sphere's apparent size, 1 with the camera inside it). A sort over tens of lights costs
+        // nothing next to one shadow pass. Not done yet: a shadow atlas with per-light resolution
+        // (so the slot count stops being a hard limit), refresh-rate control for static lights and
+        // tiled / clustered light culling for shading; see the follow-up tasks of todo189.
+        template <typename Light>
+        void SelectLocalShadowLights(const std::vector<Light>& lights,
+                                     size_t slotCount,
+                                     bool inOrder,
+                                     const float cameraPos[3],
+                                     const float cameraPV[16],
+                                     std::vector<uint32_t>& outSlotLights,
+                                     std::vector<int>& outLightSlots)
+        {
+            outSlotLights.clear();
+            outLightSlots.assign(lights.size(), -1);
+            if (inOrder) {
+                for (size_t i = 0; i < lights.size() && i < slotCount; ++i) {
+                    outSlotLights.push_back(static_cast<uint32_t>(i));
+                }
+            } else {
+                const Culling::FrustumPlanes frustum = Culling::ExtractFrustumPlanes(cameraPV);
+                std::vector<std::pair<float, uint32_t>> ranked;
+                ranked.reserve(lights.size());
+                for (size_t i = 0; i < lights.size(); ++i) {
+                    const Light& light = lights[i];
+                    const float brightness =
+                        light.intensity * (std::max)(light.color[0], (std::max)(light.color[1], light.color[2]));
+                    // Written as !(x > 0) so a NaN brightness or range is rejected too.
+                    if (!(brightness > 0.0f) || !(light.range > 0.0f)) {
+                        continue;
+                    }
+                    const float boundsMin[3] = { light.pos[0] - light.range, light.pos[1] - light.range, light.pos[2] - light.range };
+                    const float boundsMax[3] = { light.pos[0] + light.range, light.pos[1] + light.range, light.pos[2] + light.range };
+                    if (!Culling::IsAabbVisible(frustum, boundsMin, boundsMax)) {
+                        continue;
+                    }
+                    const float offset[3] = { light.pos[0] - cameraPos[0], light.pos[1] - cameraPos[1], light.pos[2] - cameraPos[2] };
+                    const float distanceSq = Dot3(offset, offset);
+                    const float rangeSq = light.range * light.range;
+                    const float coverage = (distanceSq > rangeSq) ? rangeSq / distanceSq : 1.0f;
+                    const float score = brightness * coverage;
+                    // inf x 0 gives NaN, which would break the strict weak ordering of the sort.
+                    if (score != score) {
+                        continue;
+                    }
+                    ranked.emplace_back(score, static_cast<uint32_t>(i));
+                }
+                // Stable so equal scores keep list order and the choice does not flicker.
+                std::stable_sort(ranked.begin(), ranked.end(),
+                                 [](const auto& a, const auto& b) { return a.first > b.first; });
+                for (size_t slot = 0; slot < ranked.size() && slot < slotCount; ++slot) {
+                    outSlotLights.push_back(ranked[slot].second);
+                }
+            }
+            for (size_t slot = 0; slot < outSlotLights.size(); ++slot) {
+                outLightSlots[outSlotLights[slot]] = static_cast<int>(slot);
+            }
+        }
+    }
+
+    int LightSystem::GetPointShadowSlot(size_t lightIndex) const
+    {
+        if (m_localShadowSlotMode == LocalShadowSlotMode::InOrder) {
+            return (lightIndex < LightCBLayout::kMaxPointShadows) ? static_cast<int>(lightIndex) : -1;
+        }
+        return (lightIndex < m_pointShadowSlotOfLight.size()) ? m_pointShadowSlotOfLight[lightIndex] : -1;
     }
 
     void LightSystem::BuildShadowPassContext(ShadowPassContext& outContext,
@@ -432,6 +516,13 @@ namespace SasamiEngine::Renderer::Scene
         // --- ステップ3: ライトバッファ容量を確保・拡張 ---
         EnsureLightBuffers(frame, m_pointLights.size(), m_spotLights.size());
 
+        // Shadow slots for this frame; ExecuteLocalLightShadowPasses renders the same choice.
+        const bool shadowSlotsInOrder = (m_localShadowSlotMode == LocalShadowSlotMode::InOrder);
+        SelectLocalShadowLights(m_pointLights, LightCBLayout::kMaxPointShadows, shadowSlotsInOrder,
+                                cameraPos, cameraPV, m_pointShadowLights, m_pointShadowSlotOfLight);
+        SelectLocalShadowLights(m_spotLights, LightCBLayout::kMaxSpotShadows, shadowSlotsInOrder,
+                                cameraPos, cameraPV, m_spotShadowLights, m_spotShadowSlotOfLight);
+
         size_t pointCount = m_pointLights.size();
         size_t spotCount  = m_spotLights.size();
 
@@ -451,9 +542,8 @@ namespace SasamiEngine::Renderer::Scene
                 pointDst[i].colorIntensity[2] = pl.color[2];
                 pointDst[i].colorIntensity[3] = pl.intensity; // w = 強度
 
-                // シャドウ枠（先頭 kMaxPointShadows 個）に収まるライトだけに shadowIndex を割り当てる。
-                // 割り当ては配列順で決まるため、CB のシャドウ VP 書き込み側（ステップ6）とも自動的に一致する。
-                const int shadowIndex = (i < LightCBLayout::kMaxPointShadows) ? static_cast<int>(i) : -1;
+                // シャドウ枠は SelectLocalShadowLights が選んだライトだけに割り当てる（ステップ6の VP と同じ表）。
+                const int shadowIndex = m_pointShadowSlotOfLight[i];
                 pointDst[i].params[0] = static_cast<float>(shadowIndex); // x: shadowIndex（負値 = 影なし）
                 pointDst[i].params[1] = 0.0f;
                 pointDst[i].params[2] = 0.0f;
@@ -497,9 +587,8 @@ namespace SasamiEngine::Renderer::Scene
                 spotDst[i].colorIntensity[1] = sl.color[1];
                 spotDst[i].colorIntensity[2] = sl.color[2];
                 spotDst[i].colorIntensity[3] = sl.intensity;
-                // シャドウ枠（先頭 kMaxSpotShadows 個）に収まるライトだけに shadowIndex を割り当てる。
-                // 割り当ては配列順で決まるため、CB のシャドウ VP 書き込み側（ステップ6）とも自動的に一致する。
-                const int shadowIndex = (i < LightCBLayout::kMaxSpotShadows) ? static_cast<int>(i) : -1;
+                // シャドウ枠は SelectLocalShadowLights が選んだライトだけに割り当てる（ステップ6の VP と同じ表）。
+                const int shadowIndex = m_spotShadowSlotOfLight[i];
 
                 spotDst[i].params[0] = cosOuter;         // x = コーン外角コサイン
                 spotDst[i].params[1] = static_cast<float>(shadowIndex); // y: shadowIndex（負値 = 影なし）
@@ -613,13 +702,13 @@ namespace SasamiEngine::Renderer::Scene
             }
         }
 
-        // --- スポットライト（先頭 kMaxSpotShadows 個）のシャドウ VP を計算して書き込む ---
-        // shadowIndex の割り当てはステップ5の spotDst[i].params[1] と同じ規則（配列順に 0, 1, 2, ...）。
+        // --- シャドウ枠を得たスポットライトのシャドウ VP を計算して書き込む ---
+        // 添字は m_spotShadowLights のスロット番号で、ステップ5の spotDst[i].params[1] と一致する。
         std::memset(cb.spotLightVP, 0, sizeof(cb.spotLightVP));
         {
-            const size_t spotShadowLightCount = (std::min)(m_spotLights.size(), LightCBLayout::kMaxSpotShadows);
+            const size_t spotShadowLightCount = m_spotShadowLights.size();
             for (size_t shadowIndex = 0; shadowIndex < spotShadowLightCount; ++shadowIndex) {
-                const auto& sl = m_spotLights[shadowIndex];
+                const auto& sl = m_spotLights[m_spotShadowLights[shadowIndex]];
                 const float spotPos[3] = { sl.pos[0], sl.pos[1], sl.pos[2] };
                 Math::BuildSpotLightViewProjection(sl.yaw, sl.pitch, spotPos,
                                                    sl.outerAngle, 0.1f, sl.range,
@@ -631,13 +720,13 @@ namespace SasamiEngine::Renderer::Scene
             cb.spotShadowParams[3] = static_cast<float>(m_shadowMapManager.GetSpotShadowMapSize());
         }
 
-        // --- ポイントライト（先頭 kMaxPointShadows 個）のキューブシャドウ VP(6面)を計算して書き込む ---
-        // shadowIndex の割り当てはステップ3の pointDst[i].params[0] と同じ規則（配列順に 0, 1, 2, ...）。
+        // --- シャドウ枠を得たポイントライトのキューブシャドウ VP(6面)を計算して書き込む ---
+        // 添字は m_pointShadowLights のスロット番号で、ステップ4の pointDst[i].params[0] と一致する。
         std::memset(cb.pointLightVP, 0, sizeof(cb.pointLightVP));
         {
-            const size_t pointShadowLightCount = (std::min)(m_pointLights.size(), LightCBLayout::kMaxPointShadows);
+            const size_t pointShadowLightCount = m_pointShadowLights.size();
             for (size_t shadowIndex = 0; shadowIndex < pointShadowLightCount; ++shadowIndex) {
-                const auto& pl = m_pointLights[shadowIndex];
+                const auto& pl = m_pointLights[m_pointShadowLights[shadowIndex]];
                 const float pointPos[3] = { pl.pos[0], pl.pos[1], pl.pos[2] };
                 for (uint32_t face = 0; face < ShadowMapManager::kPointShadowFaceCount; ++face) {
                     Math::BuildCubeFaceViewProjection(pointPos, face, 0.1f, pl.range, cb.pointLightVP[shadowIndex][face]);
@@ -1217,11 +1306,11 @@ namespace SasamiEngine::Renderer::Scene
                 : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         };
 
-        // --- ステップ7: スポットライト（先頭 kMaxSpotShadows 個）のシャドウパス ---
-        // shadowIndex は配列順の 0, 1, 2, ... で、ステップ5/6の割り当てと一致する。
-        if (!m_spotLights.empty() && m_shadowMapManager.EnsureSpotShadowResources())
+        // --- ステップ7: シャドウ枠を得たスポットライトのシャドウパス ---
+        // shadowIndex は UpdateFrameLighting が選んだ m_spotShadowLights のスロット番号。
+        if (!m_spotShadowLights.empty() && m_shadowMapManager.EnsureSpotShadowResources())
         {
-            const size_t spotShadowLightCount = (std::min)(m_spotLights.size(), LightCBLayout::kMaxSpotShadows);
+            const size_t spotShadowLightCount = m_spotShadowLights.size();
 
             auto spotBarrier = CD3DX12_RESOURCE_BARRIER::Transition(m_shadowMapManager.GetSpotShadowMap().Get(),
                 kShadowReadState,
@@ -1247,7 +1336,12 @@ namespace SasamiEngine::Renderer::Scene
                 : pipelineStateCache.GetShadowD16PipelineState());
 
             for (size_t shadowIndex = 0; shadowIndex < spotShadowLightCount; ++shadowIndex) {
-                const auto& sl = m_spotLights[shadowIndex];
+                // The list can change between UpdateFrameLighting and here only by a bug, but an
+                // out-of-range index would read freed memory; skip rather than trust it.
+                if (m_spotShadowLights[shadowIndex] >= m_spotLights.size()) {
+                    continue;
+                }
+                const auto& sl = m_spotLights[m_spotShadowLights[shadowIndex]];
                 const float spotPos[3] = { sl.pos[0], sl.pos[1], sl.pos[2] };
                 ShadowPassContext spotContext{};
                 Math::BuildSpotLightViewProjection(sl.yaw, sl.pitch, spotPos,
@@ -1272,11 +1366,11 @@ namespace SasamiEngine::Renderer::Scene
             cmdList->ResourceBarrier(1, &spotBarrier);
         }
 
-        // --- ステップ8: ポイントライト（先頭 kMaxPointShadows 個）のキューブシャドウパス(6面) ---
-        // shadowIndex は配列順の 0, 1, 2, ... で、ステップ3/6の割り当てと一致する。
-        if (!m_pointLights.empty() && m_shadowMapManager.EnsurePointShadowResources())
+        // --- ステップ8: シャドウ枠を得たポイントライトのキューブシャドウパス(6面) ---
+        // shadowIndex は UpdateFrameLighting が選んだ m_pointShadowLights のスロット番号。
+        if (!m_pointShadowLights.empty() && m_shadowMapManager.EnsurePointShadowResources())
         {
-            const size_t pointShadowLightCount = (std::min)(m_pointLights.size(), LightCBLayout::kMaxPointShadows);
+            const size_t pointShadowLightCount = m_pointShadowLights.size();
 
             auto pointBarrierToWrite = CD3DX12_RESOURCE_BARRIER::Transition(m_shadowMapManager.GetPointShadowMap().Get(),
                 kShadowReadState,
@@ -1302,7 +1396,10 @@ namespace SasamiEngine::Renderer::Scene
                 : pipelineStateCache.GetShadowD16PipelineState());
 
             for (size_t shadowIndex = 0; shadowIndex < pointShadowLightCount; ++shadowIndex) {
-                const auto& pl = m_pointLights[shadowIndex];
+                if (m_pointShadowLights[shadowIndex] >= m_pointLights.size()) {
+                    continue;
+                }
+                const auto& pl = m_pointLights[m_pointShadowLights[shadowIndex]];
                 const float pointPos[3] = { pl.pos[0], pl.pos[1], pl.pos[2] };
 
                 for (uint32_t face = 0; face < ShadowMapManager::kPointShadowFaceCount; ++face) {

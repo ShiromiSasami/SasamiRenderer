@@ -1699,6 +1699,26 @@ namespace SasamiEngine::Application::Debug
                 return std::string("OK lightFalloff=") + falloffName(renderer.GetPunctualLightFalloff());
             });
 
+        // Task 20260825-todo189: A/B for the spot / point shadow slot choice (LightSystemShadow.cpp
+        // SelectLocalShadowLights). order = the first lights of the list, as before the task.
+        registry.Register("render.localshadowslots", "[importance|order] - which spot/point lights get the shadow slots (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                using Mode = Renderer::LightSystem::LocalShadowSlotMode;
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                const auto report = [&renderer]() {
+                    return std::string("OK localShadowSlots=")
+                         + (renderer.GetLocalShadowSlotMode() == Mode::InOrder ? "order" : "importance");
+                };
+                if (args.empty()) {
+                    return report();
+                }
+                const std::string name = ToLower(args[0]);
+                if (name == "importance")  { renderer.SetLocalShadowSlotMode(Mode::ByImportance); }
+                else if (name == "order")  { renderer.SetLocalShadowSlotMode(Mode::InOrder); }
+                else { return "ERR mode must be importance|order"; }
+                return report();
+            });
+
         // GI / SSR / SWRT / HWRT are one exclusive choice (task 20260903-todo113, GI by default).
         // A reflection method drops the probe diffuse (IBL / sky ambient take over); hwrt is the
         // whole-pipeline DXR path (same as render.path 1). none = everything off, for A/Bs.
