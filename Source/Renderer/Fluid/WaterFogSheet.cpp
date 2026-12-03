@@ -48,7 +48,7 @@ namespace SasamiEngine::Renderer
         m_cbMapped = nullptr;
     }
 
-    void WaterFogSheet::SetSettings(const Settings& settings)
+    void WaterFogSheet::SetSettings(const Common::Graphics::WaterFogSettings& settings)
     {
         m_settings = settings;
         m_settings.density = (std::max)(settings.density, 0.0f);

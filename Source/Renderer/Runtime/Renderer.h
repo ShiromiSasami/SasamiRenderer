@@ -906,8 +906,8 @@ namespace SasamiEngine::Renderer::Runtime
         uint32_t GetFluidCountZ() const { return m_fluidSim.GetCountZ(); }
         // FG-1 water fog sheet: 2D fog over the heightfield, driven by the same wind as the current. Its
         // extinction is added to the VolumetricFog medium, so the fog pass must be enabled to see it.
-        const WaterFogSheet::Settings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
-        void  SetWaterFogSettings(const WaterFogSheet::Settings& s) { m_waterFogSheet.SetSettings(s); }
+        const Common::Graphics::WaterFogSettings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
+        void  SetWaterFogSettings(const Common::Graphics::WaterFogSettings& s) { m_waterFogSheet.SetSettings(s); }
         WaterFogSheet::Stats GetWaterFogStats() const { return m_waterFogSheet.GetStats(); }
         const std::string& GetWaterFogError() const { return m_waterFogSheet.GetLastError(); }
         // Wind sources added at run time (FluidApp taps, fluid.wind). Advanced and handed to the smoke

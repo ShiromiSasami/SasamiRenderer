@@ -1,0 +1,74 @@
+"""今のソースからレビュー地図のグラフをメモリ上で組み直し、依存線の向き先とセグメントを確かめる。
+
+Work Hub (D:/AI/work-hub) の codemap で、保存済みの facts.json を下敷きに、中身が変わったファイルだけ解析し直して
+graph.build と annotate.apply を通す (「構造を読む」の静的な段と同じ)。Work Hub のデータは書き換えない。
+流し方: python .claude/scenarios/review-map-rebuilt-edges.py
+期待: 全行 OK、終了コード 0。
+1. WaterFogSheet と RenderEngine から WindTapGesture::Settings への線が無い (20261202-settings。WaterFogSheet の
+   using Settings 別名を、Work Hub が同じ短い名前の WindTapGesture::Settings に解決していた)
+2. WaterFogSheet が WaterFogSettings を持つ線 (own) がある
+3. render-sim から app-framework への依存違反が出ない
+"""
+import hashlib
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HUB = Path("D:/AI/work-hub")
+DATA = HUB / "data/review/SasamiRenderer-0aaaa2c7"
+# C++ の解析に要る tree_sitter_cpp は Work Hub の venv にだけある
+# (起動し直した子でも無ければ、もう一度起動せずに止める)
+if importlib.util.find_spec("tree_sitter_cpp") is None:
+    if os.environ.get("SASAMI_REVIEW_MAP_REEXEC"):
+        sys.exit("NG tree_sitter_cpp が Work Hub の venv にも無い")
+    env = {**os.environ, "SASAMI_REVIEW_MAP_REEXEC": "1"}
+    sys.exit(subprocess.run([str(HUB / ".venv/Scripts/python.exe"), os.path.abspath(__file__)], env=env).returncode)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sasami_lib as lib  # noqa: E402
+sys.path.insert(0, str(HUB))
+from codemap import FACTS_VERSION, annotate, graph as cgraph, mapconf, pipeline, scan  # noqa: E402
+
+rep = lib.Reporter()
+check = rep.report
+
+cfg = mapconf.load(lib.REPO)
+kind = scan.detect(lib.REPO)
+files, truncated = scan.walk(lib.REPO, kind, cfg)
+cache = json.loads((DATA / "facts.json").read_text(encoding="utf-8"))
+facts, reparsed = {}, 0
+for f in files:
+    rel = f["rel"]
+    data = (Path(lib.REPO) / rel).read_bytes()
+    old = cache.get(rel)
+    # pipeline.static_pass と同じく、解析に失敗した分は使い回さない
+    if (old and old.get("v") == FACTS_VERSION and not old.get("facts", {}).get("error")
+            and old.get("sha1") == hashlib.sha1(data).hexdigest()):
+        facts[rel] = old["facts"]
+    else:
+        facts[rel] = pipeline._parse(f["lang"], rel, data, cfg)
+        reparsed += 1
+failed = [rel for rel, fx in facts.items() if fx.get("error")]
+check(f"0 {len(files)} ファイル中 {reparsed} を解析し直して失敗が無く、走査が打ち切られていない",
+      not failed and not truncated, failed[:5] + (["max_files で打ち切り"] if truncated else []))
+
+g = cgraph.build(lib.REPO, kind, facts, cfg)
+g.pop("funcs", None)
+g = annotate.apply(g, json.loads((DATA / "notes.json").read_text(encoding="utf-8")), cfg)
+
+WFS = "cpp:SasamiEngine::Renderer::WaterFogSheet"
+ENGINE = "cpp:SasamiEngine::Renderer::Runtime::RenderEngine"
+TAP = "cpp:SasamiEngine::Application::Input::WindTapGesture::Settings"
+bad = [f"{e['kind']} {e['src']}" for e in g["edges"] if e["dst"] == TAP and e["src"] in (WFS, ENGINE)]
+check("1 WaterFogSheet / RenderEngine から WindTapGesture::Settings への線が無い", not bad, bad)
+own = [e for e in g["edges"] if e["src"] == WFS and e["kind"] == "own"
+       and e["dst"] == "cpp:SasamiEngine::Common::Graphics::WaterFogSettings"]
+check("2 WaterFogSheet -> WaterFogSettings (own) がある", bool(own), "線が無い")
+segv = [f["id"] for f in g["findings"] if f["id"] == "f.segv.seg.render-sim|seg.app-framework"]
+check("3 render-sim -> app-framework の依存違反が無い", not segv, segv)
+
+print("残りのセグメント違反:", sorted(f["id"] for f in g["findings"] if f["id"].startswith("f.segv.")))
+sys.exit(rep.finish())

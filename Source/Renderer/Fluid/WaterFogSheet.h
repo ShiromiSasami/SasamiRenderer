@@ -38,8 +38,6 @@ namespace SasamiEngine::Renderer
     class WaterFogSheet
     {
     public:
-        using Settings = Common::Graphics::WaterFogSettings;
-
         struct Stats
         {
             uint32_t countX = 0u;
@@ -91,8 +89,8 @@ namespace SasamiEngine::Renderer
         WaterFogSheet(const WaterFogSheet&) = delete;
         WaterFogSheet& operator=(const WaterFogSheet&) = delete;
 
-        const Settings& GetSettings() const { return m_settings; }
-        void SetSettings(const Settings& settings);
+        const Common::Graphics::WaterFogSettings& GetSettings() const { return m_settings; }
+        void SetSettings(const Common::Graphics::WaterFogSettings& settings);
         Stats GetStats() const;
         const std::string& GetLastError() const { return m_lastError; }
 
@@ -122,7 +120,7 @@ namespace SasamiEngine::Renderer
         bool AllocateBuffers(IRHIDevice& device, uint32_t countX, uint32_t countZ);
         void ComputeGrid(const FluidHeightfieldSim& water, uint32_t& countX, uint32_t& countZ, float& cell) const;
 
-        Settings    m_settings;
+        Common::Graphics::WaterFogSettings m_settings;
         std::string m_lastError;
         bool        m_pipelineTried = false;
 
