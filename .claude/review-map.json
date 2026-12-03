@@ -847,5 +847,32 @@
   "cpp:dx::linalg::VectorRefImpl": "seg.dxc",
   "cpp:dx::linalg::details::IsUnsigned": "seg.dxc",
   "cpp:vk::khr::CooperativeMatrix": "seg.dxc"
- }
+ },
+ "ignore_findings": [
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::BrickGridCase|cpp:SasamiEngine::Sample::PerfLab::MemcpyCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::BrickGridCase|cpp:SasamiEngine::Sample::PerfLab::MeshCodecCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::BrickGridCase|cpp:SasamiEngine::Sample::PerfLab::MeshLoadCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::BrickGridCase|cpp:SasamiEngine::Sample::PerfLab::MeshQuantizeCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::BrickGridCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::CrowdCase|cpp:SasamiEngine::Sample::PerfLab::MemcpyCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::CrowdCase|cpp:SasamiEngine::Sample::PerfLab::MeshCodecCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::CrowdCase|cpp:SasamiEngine::Sample::PerfLab::MeshLoadCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::CrowdCase|cpp:SasamiEngine::Sample::PerfLab::MeshQuantizeCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::CrowdCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::GBufferDrawCase|cpp:SasamiEngine::Sample::PerfLab::MemcpyCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::GBufferDrawCase|cpp:SasamiEngine::Sample::PerfLab::MeshCodecCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::GBufferDrawCase|cpp:SasamiEngine::Sample::PerfLab::MeshLoadCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::GBufferDrawCase|cpp:SasamiEngine::Sample::PerfLab::MeshQuantizeCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::GBufferDrawCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::StreamCase|cpp:SasamiEngine::Sample::PerfLab::MemcpyCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::StreamCase|cpp:SasamiEngine::Sample::PerfLab::MeshCodecCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::StreamCase|cpp:SasamiEngine::Sample::PerfLab::MeshLoadCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::StreamCase|cpp:SasamiEngine::Sample::PerfLab::MeshQuantizeCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::StreamCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MemcpyCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MeshCodecCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MeshLoadCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MeshQuantizeCase",
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase"
+ ]
 }

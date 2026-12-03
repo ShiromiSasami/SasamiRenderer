@@ -8,6 +8,8 @@ graph.build と annotate.apply を通す (「構造を読む」の静的な段�
    using Settings 別名を、Work Hub が同じ短い名前の WindTapGesture::Settings に解決していた)
 2. WaterFogSheet が WaterFogSettings を持つ線 (own) がある
 3. render-sim から app-framework への依存違反が出ない
+4. IPerfCase の実装 10 クラスの責務重複 25 件 (20261202-brickgridcase) が ignore_findings にあり、指摘に出ない
+5. その 10 クラスが今もあり、最初の基底が IPerfCase (クラスが消えたり基底が変わったら無視を見直す)
 """
 import hashlib
 import importlib.util
@@ -69,6 +71,20 @@ own = [e for e in g["edges"] if e["src"] == WFS and e["kind"] == "own"
 check("2 WaterFogSheet -> WaterFogSettings (own) がある", bool(own), "線が無い")
 segv = [f["id"] for f in g["findings"] if f["id"] == "f.segv.seg.render-sim|seg.app-framework"]
 check("3 render-sim -> app-framework の依存違反が無い", not segv, segv)
+
+# 4-5: IPerfCase の実装同士は override の名前がそろうので責務重複の誤検知になる (20261202-brickgridcase)
+DIAG = [f"cpp:SasamiEngine::Application::Diagnostics::{c}"
+        for c in ("BrickGridCase", "CrowdCase", "GBufferDrawCase", "StreamCase", "TextureUploadCase")]
+PERF = [f"cpp:SasamiEngine::Sample::PerfLab::{c}"
+        for c in ("MemcpyCase", "MeshCodecCase", "MeshLoadCase", "MeshQuantizeCase", "VertexCacheCase")]
+expected = [f"f.dup.{a}|{b}" for a in DIAG for b in PERF]
+ignored = set(cfg.get("ignore_findings") or [])
+bad = [i for i in expected if i not in ignored] + [f["id"] for f in g["findings"] if f["id"] in expected]
+check(f"4 IPerfCase 実装の責務重複 {len(expected)} 件が ignore_findings にあり、指摘に出ない", not bad, bad[:3])
+nodes = {n["id"]: n for n in g["nodes"]}
+stale = [f"{n}: {nodes[n]['bases'] if n in nodes else '無い'}" for n in DIAG + PERF
+         if n not in nodes or nodes[n]["bases"][:1] != ["IPerfCase"]]
+check("5 その 10 クラスがどれも残っていて、最初の基底が IPerfCase", not stale, stale[:3])
 
 print("残りのセグメント違反:", sorted(f["id"] for f in g["findings"] if f["id"].startswith("f.segv.")))
 sys.exit(rep.finish())
