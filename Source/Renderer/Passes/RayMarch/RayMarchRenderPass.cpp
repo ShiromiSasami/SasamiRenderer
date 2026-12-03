@@ -1,9 +1,10 @@
 #include "Renderer/Passes/RayMarch/RayMarchRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Math/ViewProjection.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void RayMarchRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -39,8 +40,8 @@ namespace SasamiEngine::Render
         auto*                     enc = inputs.execution.commandEncoder;
         RenderPipelineStateCache& psc = *inputs.execution.pipelineStateCache;
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(psc.GetRayMarchRootSignature()));
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(psc.GetRayMarchPipelineState()));
+        enc->SetGraphicsPipelineLayout(psc.GetRayMarchLayout());
+        enc->SetGraphicsPipeline(psc.GetRayMarchPipeline());
 
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(inputs.execution.scissorRect), 1);
@@ -62,8 +63,10 @@ namespace SasamiEngine::Render
             light.color[0],        light.color[1],          light.color[2],      m_cloudCover,
             inputs.execution.viewport->Width, inputs.execution.viewport->Height, 0.0f, m_cloudDensity,
         };
-        const float tanHalfFovY = inputs.camera.tanHalfFovY;
-        const float tanHalfFovX = tanHalfFovY * inputs.camera.aspectRatio;
+        // Symmetric frustum: RayMarch_PS has no off-centre terms (proj[8] / proj[9]).
+        float tanHalfFovX = 0.0f;
+        float tanHalfFovY = 0.0f;
+        Math::PerspectiveTanHalfFov(inputs.camera.proj, tanHalfFovX, tanHalfFovY);
         const float explicitCameraBasisEnabled =
             (inputs.camera.mode == RenderCameraMode::RayMarch) ? 1.0f : 0.0f;
         const float extra0[4] = { m_debugMode, tanHalfFovX, tanHalfFovY, explicitCameraBasisEnabled };

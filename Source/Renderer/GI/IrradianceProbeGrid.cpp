@@ -1,8 +1,8 @@
 #define NOMINMAX
 #include "Renderer/GI/IrradianceProbeGrid.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
@@ -22,7 +22,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -310,9 +310,14 @@ namespace SasamiEngine::Render
         ID3D12Device* dev = device.GetDevice();
         if (!dev) return false;
 
-        // float4[9] per probe
-        const UINT64 bufSize = static_cast<UINT64>(totalProbes) * 9u * sizeof(float) * 4u;
+        // float4[kElementsPerProbe] per probe: SH block, then the visibility block
+        const UINT64 bufSize = static_cast<UINT64>(totalProbes) * kElementsPerProbe * sizeof(float) * 4u;
 
+        // Frames in flight may still read (lighting) or write (bake) the old buffer; destroying it
+        // under them hung the device on a render.giprobes resize (DEVICE_HUNG, 2026-11-07).
+        if (m_probeBuffer.IsValid() || m_probeBufferHandle.IsValid()) {
+            device.WaitForGPU();
+        }
         m_probeBuffer.Reset();
         if (m_probeBufferHandle.IsValid()) {
             device.DestroyRhiResource(m_probeBufferHandle);
@@ -391,7 +396,7 @@ namespace SasamiEngine::Render
             srvDesc.Format                  = DXGI_FORMAT_UNKNOWN;
             srvDesc.ViewDimension           = D3D12_SRV_DIMENSION_BUFFER;
             srvDesc.Buffer.FirstElement     = 0;
-            srvDesc.Buffer.NumElements      = totalProbes * 9u;
+            srvDesc.Buffer.NumElements      = totalProbes * kElementsPerProbe;
             srvDesc.Buffer.StructureByteStride = sizeof(float) * 4u;
             dev->CreateShaderResourceView(probeBuffer->Get(), &srvDesc, srvCpu);
         }
@@ -403,7 +408,7 @@ namespace SasamiEngine::Render
         uavDesc.Format              = DXGI_FORMAT_UNKNOWN;
         uavDesc.ViewDimension       = D3D12_UAV_DIMENSION_BUFFER;
         uavDesc.Buffer.FirstElement = 0;
-        uavDesc.Buffer.NumElements  = totalProbes * 9u;
+        uavDesc.Buffer.NumElements  = totalProbes * kElementsPerProbe;
         uavDesc.Buffer.StructureByteStride = sizeof(float) * 4u;
         dev->CreateUnorderedAccessView(probeBuffer->Get(), nullptr, &uavDesc, uavCpu);
 
@@ -575,6 +580,7 @@ namespace SasamiEngine::Render
         out.probeCountY    = m_countY;
         out.probeCountZ    = m_countZ;
         out.probeTotalCount = m_countX * m_countY * m_countZ;
+        out.probeBackfaceThreshold = m_backfaceThreshold;
     }
 
     // =========================================================================
@@ -628,6 +634,12 @@ namespace SasamiEngine::Render
             ? std::min(static_cast<uint32_t>(desc.spotLights->size()), kMaxSpotLights) : 0u;
         out.punctualLightFalloff = desc.punctualLightFalloff;
         out.bounceGain = desc.bounceGain;
+        // A zeroed buffer (fresh allocation) holds no moments either, so it resets too; the
+        // shader starts every texel at the clamp distance then.
+        out.visibilityReset = (desc.resetVisibility || !m_everBaked) ? 1u : 0u;
+        out.visibilityMinAlpha = desc.blendWithHistory ? m_emaAlpha : 0.0f;
+        out.probeBackfaceThreshold = m_backfaceThreshold;
+        out.skyRadianceScale = desc.skyRadianceScale;
     }
 
     // =========================================================================
@@ -819,7 +831,7 @@ namespace SasamiEngine::Render
     uint64_t IrradianceProbeGrid::GetProbeDataSizeBytes() const
     {
         return static_cast<uint64_t>(GetTotalProbeCount()) *
-               9u *
+               kElementsPerProbe *
                sizeof(float) * 4u;
     }
 
@@ -951,4 +963,4 @@ namespace SasamiEngine::Render
         return m_initialized ? AllocateProbeBuffer(device) : true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

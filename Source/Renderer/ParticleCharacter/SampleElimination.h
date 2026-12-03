@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     struct SampleEliminationStats
     {
@@ -33,4 +33,4 @@ namespace SasamiEngine::Render::ParticleCharacter
                                float& outMean, float& outMin);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

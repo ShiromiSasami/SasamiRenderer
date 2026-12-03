@@ -1,7 +1,7 @@
 #include "Renderer/Voxel/GpuSolidVoxelizer.h"
 
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -9,11 +9,11 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
-        using namespace GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kThreadsPerGroup = 64;
         constexpr uint32_t kMaxGroupsX = 65535;

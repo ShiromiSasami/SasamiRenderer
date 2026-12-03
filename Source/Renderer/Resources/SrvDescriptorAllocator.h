@@ -2,7 +2,7 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     class SrvDescriptorAllocator
     {
@@ -16,6 +16,10 @@ namespace SasamiEngine::Render
         DescriptorHeap*       GetHeap()       { return &m_heap; }
         const DescriptorHeap* GetHeap() const { return &m_heap; }
 
+        // Slots handed out so far (never freed) and the heap size; `render.srvheap` prints them.
+        UINT GetUsedCount() const { return m_next; }
+        UINT GetCapacity() const { return m_capacity; }
+
     private:
         IRHIDevice*    m_device   = nullptr;
         DescriptorHeap m_heap;
@@ -26,4 +30,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Resources; }

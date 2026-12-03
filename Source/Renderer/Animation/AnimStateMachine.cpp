@@ -9,7 +9,7 @@
 // Animation state machine after UE "Anim State Machine" and Unity Mecanim. Crossfade evaluates both
 // states and lerps; Inertialization switches at once and decays the pose discontinuity
 // (Bollo, "Inertialization: High-Performance Animation Transitions in Gears of War", GDC 2018).
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

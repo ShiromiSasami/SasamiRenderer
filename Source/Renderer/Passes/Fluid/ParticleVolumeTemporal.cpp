@@ -2,8 +2,8 @@
 #include "Renderer/Passes/Fluid/ParticleVolumeTemporal.h"
 
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -268,7 +268,7 @@ namespace SasamiEngine::Render
                                           | RhiBufferUsageFlags::Structured;
         auto create = [&](uint64_t stride) {
             return m_device->CreateRhiBuffer(
-                Voxel::GpuVoxelBuffers::MakeBufferDesc(pixels * stride, static_cast<uint32_t>(stride), usage,
+                RHI::RhiBufferHelpers::MakeBufferDesc(pixels * stride, static_cast<uint32_t>(stride), usage,
                                                        RhiMemoryUsage::GpuOnly, RhiResourceState::UnorderedAccess),
                 nullptr);
         };
@@ -399,4 +399,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

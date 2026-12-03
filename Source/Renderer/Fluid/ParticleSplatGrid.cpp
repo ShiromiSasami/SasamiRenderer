@@ -1,11 +1,11 @@
 #include "Renderer/Fluid/ParticleSplatGrid.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {
@@ -144,7 +144,7 @@ namespace SasamiEngine::Render::Fluid
 
         const uint32_t depth = m_desc.dims[2];
         const uint32_t numSlabs = (depth + SLAB_DEPTH - 1) / SLAB_DEPTH;
-        Foundation::ParallelFor(numSlabs, [&](uint32_t s)
+        Common::JobSystem::ParallelFor(numSlabs, [&](uint32_t s)
         {
             const uint32_t zBegin = s * SLAB_DEPTH;
             const uint32_t zEnd = (std::min)(zBegin + SLAB_DEPTH, depth);
@@ -233,7 +233,7 @@ namespace SasamiEngine::Render::Fluid
 
         const uint32_t depth = m_desc.dims[2];
         const uint32_t numSlabs = (depth + SLAB_DEPTH - 1) / SLAB_DEPTH;
-        Foundation::ParallelFor(numSlabs, [&](uint32_t s)
+        Common::JobSystem::ParallelFor(numSlabs, [&](uint32_t s)
         {
             const uint32_t zBegin = s * SLAB_DEPTH;
             const uint32_t zEnd = (std::min)(zBegin + SLAB_DEPTH, depth);

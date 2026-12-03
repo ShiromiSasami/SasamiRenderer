@@ -3,7 +3,7 @@
 #include "Renderer/Scene/SceneSubmitter.h"
 #include "Renderer/Structures/RendererEnums.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // The seven float4 "extra" slots of the per-draw CameraCB that carry a DrawItem's
     // SurfaceMaterial to the pixel shader (see OpaqueGBuffer_PS.hlsl u_material*).
@@ -21,4 +21,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

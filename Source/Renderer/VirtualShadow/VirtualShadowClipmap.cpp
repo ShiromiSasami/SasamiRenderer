@@ -1,14 +1,14 @@
 #include "Renderer/VirtualShadow/VirtualShadowClipmap.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Math/ViewProjection.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Math/ViewProjection.h"
 #include "Renderer/VirtualShadow/VirtualShadowLevelMath.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     namespace
     {
@@ -91,17 +91,17 @@ namespace SasamiEngine::Render::VirtualShadow
         m_footprintScaleSq = footprintScale * footprintScale;
         m_halfInvDepthRange = 0.5f / settings.depthRange;
         std::memcpy(m_forward, lightForward, sizeof(m_forward));
-        Foundation::Math::Normalize(m_forward);
+        Common::Math::Normalize(m_forward);
         float referenceUp[3] = { 0.0f, 1.0f, 0.0f };
         if (std::fabs(m_forward[1]) > 0.99f) {
             referenceUp[1] = 0.0f;
             referenceUp[2] = 1.0f;
         }
         // Left-handed basis (right = up x forward), like every other view in the engine.
-        Foundation::Math::Cross(referenceUp, m_forward, m_right);
-        Foundation::Math::Normalize(m_right);
-        Foundation::Math::Cross(m_forward, m_right, m_up);
-        Foundation::Math::Normalize(m_up);
+        Common::Math::Cross(referenceUp, m_forward, m_right);
+        Common::Math::Normalize(m_right);
+        Common::Math::Cross(m_forward, m_right, m_up);
+        Common::Math::Normalize(m_up);
 
         const float camRight = Dot(cameraPos, m_right);
         const float camUp = Dot(cameraPos, m_up);
@@ -129,8 +129,8 @@ namespace SasamiEngine::Render::VirtualShadow
             }
             float view[16] = {};
             float proj[16] = {};
-            Foundation::Math::BuildLookToView(eye, m_right, m_up, m_forward, view);
-            Foundation::Math::BuildOrthoReverseZ(-level.radius, level.radius, -level.radius, level.radius,
+            Common::Math::BuildLookToView(eye, m_right, m_up, m_forward, view);
+            Common::Math::BuildOrthoReverseZ(-level.radius, level.radius, -level.radius, level.radius,
                                                  0.0f, 2.0f * settings.depthRange, proj);
             MultiplyRowMajor(view, proj, level.viewProjection);
             InvertMatrix4(level.viewProjection, level.invViewProjection);

@@ -3,7 +3,7 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 
-#include "Foundation/Jobs/JobCounter.h"
+#include "Common/Jobs/JobCounter.h"
 
 #include <atomic>
 #include <cstdint>
@@ -13,7 +13,7 @@
 // Forward-declare NRD Integration to avoid pulling NRI/NRD headers into every TU.
 namespace nrd { struct Integration; }
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     //
     // GpuSoftwareRayTracer
@@ -90,6 +90,10 @@ namespace SasamiEngine::Render
 
             bool     denoiserEnabled = true;
             float    temporalAlpha = 0.1f;
+            // ReSTIR only: reproject the shaded colour onto last frame's history
+            // (CS_ReflectionTemporal). motionAlpha replaces temporalAlpha while cameraChanged.
+            bool     restirColorTemporal = true;
+            float    motionAlpha = 0.25f;
             uint32_t atrousIterations = 3u;
             float    atrousPhiDepth = 0.35f;
         };
@@ -216,7 +220,7 @@ namespace SasamiEngine::Render
                                      Resource& outTexture,
                                      RayTracingRuntimeStats& outStats);
 
-        // Populates the internal ReSTIR frame data used by RenderShadowReSTIR.
+        // Populates the internal ReSTIR reflection frame data (no callers at present).
         // scratchTexture must be in UAV state on entry and is left in UAV state.
         bool PrepareReSTIRFrame(const ReflectionTextureDesc& desc,
                                 IRHIDevice& device,
@@ -230,9 +234,11 @@ namespace SasamiEngine::Render
                                            Resource& outTexture,
                                            RayTracingRuntimeStats& outStats);
 
-        // Dispatches ReSTIR shadow compute shader (SWRT_Shadow_ReSTIR_CS).
-        // Requires RenderReflectionTexture (ReSTIR mode) to have run first this frame
-        // so that m_gBufferTexture is populated.
+        // Dispatches SWRT_Shadow_ReSTIR_CS: per pixel ReSTIR DI light pick + shadow ray for the
+        // raster deferred lighting. Reads desc.gbufferNormalTex (raster GBufferNormal, in
+        // NON_PIXEL_SHADER_RESOURCE state); writes (light index + 1, W * visibility) to outTexture.
+        // Independent of the SWRT reflection mode. Uses its own constant slot and descriptor pass
+        // so it can run in the same frame as AO and reflections. DX12 only.
         // outTexture must have UAV flag and be in UAV state on entry; left in UAV state on return.
         bool RenderShadowReSTIR(const ReflectionTextureDesc& desc,
                                 IRHIDevice& device,
@@ -554,9 +560,15 @@ namespace SasamiEngine::Render
         static constexpr UINT kGBufferSrvCount    = 4u;
         static constexpr UINT kReSTIRPassDescBase   = 23u;  // after legacy temporal slots 14-22
         static constexpr UINT kReSTIRPassDescStride = 7u;   // 4 SRV + 3 UAV per pass
-        static constexpr UINT kReSTIRPassCount      = 8u;   // Pass0-Pass5(NRD Pack) + Pass6/7(A-Trous ping/pong)
+        // Pass0-Pass5(NRD Pack) + Pass6/7(A-Trous ping/pong) + Pass8/9 (colour temporal: 6 SRV
+        // table in pass 8's 7 slots, 3 UAV table in pass 9's first 3) + Pass10 (ReSTIR raster
+        // lighting, RenderShadowReSTIR).
+        static constexpr UINT kReSTIRPassCount      = 11u;
+        static constexpr int  kReSTIRColorTemporalSrvPass = 8;
+        static constexpr int  kReSTIRColorTemporalUavPass = 9;
+        static constexpr UINT kReSTIRShadowPass     = 10u;
         static constexpr UINT kReSTIRFrameSlots     = 2u;   // double-buffer to avoid WaitForGPU
-        static constexpr UINT kTotalDescriptors     = kReSTIRPassDescBase + kReSTIRFrameSlots * kReSTIRPassCount * kReSTIRPassDescStride; // 23+112=135
+        static constexpr UINT kTotalDescriptors     = kReSTIRPassDescBase + kReSTIRFrameSlots * kReSTIRPassCount * kReSTIRPassDescStride; // 23+154=177
 
         // ---- Legacy Compute PSOs ----
         ComPtr<ID3D12RootSignature> m_rootSignature;
@@ -579,6 +591,10 @@ namespace SasamiEngine::Render
         uint32_t m_reflHistoryWidth  = 0;
         uint32_t m_reflHistoryHeight = 0;
         bool     m_reflHistoryPingA  = true;   // true = A is write side this frame
+        // Which path last wrote the history above (Legacy and ReSTIR share it); a switch, or
+        // None after a frame that skipped it, discards it so nobody blends a foreign or stale image.
+        enum class ReflectionHistoryOwner : uint8_t { None, Legacy, ReSTIR };
+        ReflectionHistoryOwner m_reflHistoryOwner = ReflectionHistoryOwner::None;
         // Descriptor slots 14-22 (ReSTIR range is unused in Legacy mode):
         //   14 = SRV current-frame reflection (t0)
         //   15 = SRV history read side        (t1)
@@ -627,18 +643,21 @@ namespace SasamiEngine::Render
         static constexpr uint32_t kMaxPointLights = 512u;
         static constexpr uint32_t kMaxSpotLights  = 256u;
 
-        // ---- ReSTIR constants buffer (7 ÁE256 bytes, persistently mapped) ----
-        // Slot 0: base constants (passes 1-5)
+        // ---- ReSTIR constants buffer (8 x kReSTIRCbufSlotSize bytes, persistently mapped) ----
+        // Slot 0: base constants (passes 1-5); the Legacy temporal pass reuses it for its b1
         // Slots 1-5: A-Trous variants (stepWidth=1,2,4,8,16)
-        // Slot 6: shadow ReSTIR constants
+        // Slot 6: shadow ReSTIR constants (RenderShadowReSTIR only)
+        // Slot 7: ReSTIR colour temporal reprojection (b1, ReflectionTemporalReprojectionConstants)
         Resource m_restirConstantsBuffer;
         uint8_t* m_restirConstantsMapped = nullptr;
-        static constexpr uint32_t kReSTIRCbufSlotCount = 7u;
+        static constexpr uint32_t kReSTIRCbufSlotCount = 8u;
+        static constexpr uint32_t kReSTIRColorTemporalCbufSlot = 7u;
 
         // ---- ReSTIR frame state ----
         uint32_t m_restirWidth       = 0;
         uint32_t m_restirHeight      = 0;
         uint32_t m_restirFrameIndex  = 0;
+        uint32_t m_restirShadowFrameIndex = 0;  // RNG seed + descriptor frame slot of RenderShadowReSTIR
         bool     m_restirPipelineReady = false;
         bool     m_nrdReady            = false;
         float    m_prevVP[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
@@ -654,6 +673,10 @@ namespace SasamiEngine::Render
         bool CreatePipelines(IRHIDevice& device);
         bool CreateReSTIRPipelines(IRHIDevice& device);
         bool AllocateReSTIRBuffers(IRHIDevice& device, uint32_t w, uint32_t h);
+        // (Re)allocates the m_reflHistory* textures at w x h. outFirstFrame is true when the
+        // history holds nothing usable (new size, or written by the other SWRT mode).
+        bool EnsureReflectionHistory(IRHIDevice& device, uint32_t w, uint32_t h,
+                                     bool fromReSTIR, bool& outFirstFrame);
         bool UploadBvhBuffers(IRHIDevice& device);
         bool AllocateNrdBuffers(IRHIDevice& device, uint32_t w, uint32_t h);
         bool InitializeNrdIntegration(IRHIDevice& device, uint32_t w, uint32_t h);
@@ -670,6 +693,10 @@ namespace SasamiEngine::Render
                                            AmbientOcclusionFrameConstants& out) const;
         void FillReSTIRConstants(const ReflectionTextureDesc& desc,
                                   float stepWidth, ReSTIRFrameConstants& out) const;
+        // Copies desc's point / spot lights into m_lightDataMapped (capped at kMaxPointLights /
+        // kMaxSpotLights, same order as the raster light buffers) and returns the counts.
+        void UploadReSTIRLights(const ReflectionTextureDesc& desc,
+                                uint32_t& outPointCount, uint32_t& outSpotCount);
         void SetScratchTexSRV(ID3D12Device* dev, Resource& tex,
                                DXGI_FORMAT fmt, UINT slot);
         void SetScratchTexUAV(ID3D12Device* dev, Resource& tex,
@@ -681,8 +708,8 @@ namespace SasamiEngine::Render
                                             RayTracingRuntimeStats& outStats);
     };
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

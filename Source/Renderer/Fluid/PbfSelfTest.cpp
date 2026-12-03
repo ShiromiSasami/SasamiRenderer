@@ -10,7 +10,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {

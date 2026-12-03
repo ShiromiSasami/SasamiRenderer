@@ -5,6 +5,7 @@
 // frame-graph code.
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Passes/PostProcess/BloomRenderer.h"
+#include "Renderer/Passes/Geometry/DeferredDecalRenderPass.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -19,9 +20,9 @@
 #undef max
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    void Renderer::EnsureFrameCameraConstantBuffers(RendererFrameCoordinator::FrameContext& frame)
+    void RenderEngine::EnsureFrameCameraConstantBuffers(RendererFrameCoordinator::FrameContext& frame)
     {
         const size_t drawItemCount = m_sceneSubmitter.GetDrawItems().size();
         const size_t skinnedDrawItemCount = m_sceneSubmitter.GetSkinnedDrawItems().size();
@@ -57,9 +58,11 @@ namespace SasamiEngine::Render
         const size_t cameraCbBloomSlots = 2u * static_cast<size_t>(BloomRenderer::MAX_MIPS);
         // AutoExposure pushes one CB for its meter draw; reserved always, like bloom.
         const size_t cameraCbAutoExposureSlots = 1u;
+        // DeferredDecalRenderPass pushes one CB per decal; its cap is reserved always, like bloom.
+        const size_t cameraCbDecalSlots = DeferredDecalRenderPass::kMaxDecals;
         // Every view recorded this frame pushes its own set (V3-2b-1); PushCameraCB only appends.
         const size_t cameraCbRequired = (cameraCbDrawSlots + cameraCbExtraSlots + cameraCbBloomSlots +
-                                         cameraCbAutoExposureSlots)
+                                         cameraCbAutoExposureSlots + cameraCbDecalSlots)
                                       * static_cast<size_t>((std::max)(1u, m_frameViewCount));
         const UINT cameraCbRequiredClamped = static_cast<UINT>(
             (std::min)(cameraCbRequired, static_cast<size_t>((std::numeric_limits<UINT>::max)())));

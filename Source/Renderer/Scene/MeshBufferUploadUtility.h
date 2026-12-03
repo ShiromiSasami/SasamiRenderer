@@ -8,7 +8,7 @@
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/Scene/DeferredUploadSink.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // Shared GPU vertex/index buffer upload+bind logic for MeshBuffer and SkinnedMeshBuffer.
     // VertexT is the only axis of variation (Vertex vs SkinnedVertex); GPUItemT is each
@@ -31,11 +31,72 @@ namespace SasamiEngine::Render
             items.clear();
         }
 
+        // One GpuOnly buffer still to be filled, see FillGpuOnlyBuffers.
+        struct GpuOnlyFill
+        {
+            RhiBufferHandle buffer{};
+            const void* data = nullptr;
+            uint64_t sizeInBytes = 0;
+        };
+
+        // Fills GpuOnly buffers (created without data, resting in Common) through CpuToGpu staging buffers of
+        // at most kStagingChunk bytes (or one buffer's size when larger): one command list and one GPU wait per
+        // chunk. CreateRhiBuffer with data does a list + wait per buffer, which is ~3400 waits for Bistro.
+        // The copies rely on the implicit COMMON -> COPY_DEST promotion of buffers and their decay back to
+        // COMMON at the end of the submit, so no barriers are recorded.
+        inline bool FillGpuOnlyBuffers(GraphicsDevice& device, const std::vector<GpuOnlyFill>& fills)
+        {
+            constexpr uint64_t kStagingChunk = 64ull << 20;
+            size_t first = 0;
+            while (first < fills.size()) {
+                uint64_t chunkBytes = 0;
+                size_t end = first;
+                while (end < fills.size() &&
+                       (end == first || chunkBytes + fills[end].sizeInBytes <= kStagingChunk)) {
+                    chunkBytes += fills[end].sizeInBytes;
+                    ++end;
+                }
+                RhiBufferDesc stagingDesc{};
+                stagingDesc.sizeInBytes = chunkBytes;
+                stagingDesc.usage = RhiBufferUsageFlags::None;
+                stagingDesc.memoryUsage = RhiMemoryUsage::CpuToGpu;
+                stagingDesc.initialState = RhiResourceState::Common;
+                const RhiBufferHandle staging = device.CreateRhiBuffer(stagingDesc, nullptr);
+                if (!staging.IsValid()) {
+                    return false;
+                }
+                std::unique_ptr<IRhiCommandEncoder> encoder = device.CreateCommandEncoder(RhiQueueType::Graphics);
+                bool ok = encoder != nullptr;
+                uint64_t offset = 0;
+                for (size_t i = first; ok && i < end; ++i) {
+                    ok = device.UpdateRhiBuffer(staging, offset, fills[i].data, fills[i].sizeInBytes);
+                    RhiBufferCopyDesc copy{};
+                    copy.source = staging;
+                    copy.destination = fills[i].buffer;
+                    copy.sourceOffsetInBytes = offset;
+                    copy.sizeInBytes = fills[i].sizeInBytes;
+                    encoder->CopyBuffer(copy);
+                    offset += fills[i].sizeInBytes;
+                }
+                ok = ok && device.SubmitCommandEncoder(*encoder, RhiQueueType::Graphics) && device.WaitForRhiIdle();
+                device.DestroyRhiResource(staging);
+                if (!ok) {
+                    return false;
+                }
+                first = end;
+            }
+            return true;
+        }
+
+        // memory: heap of the vertex and index buffers. cpuWritableVertices (same length as meshes, may be null):
+        // meshes whose entry is non-zero get a CpuToGpu vertex buffer whatever `memory` is, so in-place vertex
+        // writes (UpdateRhiBuffer) keep working on them.
         template<typename VertexT, typename MeshT, typename GPUItemT>
         bool Upload(GraphicsDevice& device, const std::vector<MeshT>& meshes,
                     GraphicsDevice*& deviceMember, std::vector<GPUItemT>& items,
                     const DeferredUploadSink* sink = nullptr,
-                    RhiMemoryUsage memory = RhiMemoryUsage::CpuToGpu)
+                    RhiMemoryUsage memory = RhiMemoryUsage::CpuToGpu,
+                    const std::vector<uint8_t>* cpuWritableVertices = nullptr)
         {
             // The previous upload may still be executing when a sink deferred its
             // retirement instead of blocking, and the buffers it wrote are also still
@@ -53,18 +114,33 @@ namespace SasamiEngine::Render
             }
 
             if (device.GetCapabilities().supportsRhiResourceCreation) {
-                for (const auto& m : meshes) {
+                // GpuOnly buffers are created empty and filled in batches at the end.
+                std::vector<GpuOnlyFill> gpuOnlyFills;
+                auto createBuffer = [&](const RhiBufferDesc& desc, const void* data) {
+                    if (desc.memoryUsage != RhiMemoryUsage::GpuOnly) {
+                        return device.CreateRhiBuffer(desc, data);
+                    }
+                    const RhiBufferHandle buffer = device.CreateRhiBuffer(desc, nullptr);
+                    if (buffer.IsValid()) {
+                        gpuOnlyFills.push_back({ buffer, data, desc.sizeInBytes });
+                    }
+                    return buffer;
+                };
+                for (size_t meshIndex = 0; meshIndex < meshes.size(); ++meshIndex) {
+                    const auto& m = meshes[meshIndex];
                     GPUItemT item{};
 
                     if (!m.vertices.empty()) {
                         const uint64_t vbBytes = static_cast<uint64_t>(sizeof(VertexT)) * m.vertices.size();
+                        const bool cpuWritable = cpuWritableVertices && meshIndex < cpuWritableVertices->size() &&
+                                                 (*cpuWritableVertices)[meshIndex] != 0;
                         RhiBufferDesc vbDesc{};
                         vbDesc.sizeInBytes = vbBytes;
                         vbDesc.strideInBytes = sizeof(VertexT);
                         vbDesc.usage = RhiBufferUsageFlags::Vertex;
-                        vbDesc.memoryUsage = memory;
+                        vbDesc.memoryUsage = cpuWritable ? RhiMemoryUsage::CpuToGpu : memory;
                         vbDesc.initialState = RhiResourceState::Common;
-                        item.rhiVb = device.CreateRhiBuffer(vbDesc, m.vertices.data());
+                        item.rhiVb = createBuffer(vbDesc, m.vertices.data());
                         if (!item.rhiVb.IsValid()) {
                             Release(deviceMember, items);
                             return false;
@@ -82,7 +158,7 @@ namespace SasamiEngine::Render
                         ibDesc.usage = RhiBufferUsageFlags::Index;
                         ibDesc.memoryUsage = memory;
                         ibDesc.initialState = RhiResourceState::Common;
-                        item.rhiIb = device.CreateRhiBuffer(ibDesc, m.indices.data());
+                        item.rhiIb = createBuffer(ibDesc, m.indices.data());
                         if (!item.rhiIb.IsValid()) {
                             if (item.rhiVb.IsValid()) {
                                 device.DestroyRhiResource(item.rhiVb);
@@ -96,6 +172,10 @@ namespace SasamiEngine::Render
                     }
 
                     items.push_back(std::move(item));
+                }
+                if (!FillGpuOnlyBuffers(device, gpuOnlyFills)) {
+                    Release(deviceMember, items);
+                    return false;
                 }
                 return !items.empty();
             }
@@ -260,4 +340,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

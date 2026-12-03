@@ -5,6 +5,8 @@
 // Medium: sigma_t(h) = density * exp(-falloff * max(h - baseHeight, 0)) * noise, albedo = sigma_s / sigma_t.
 
 #include "Shared/Common/LightCB.hlsli"
+#include "Shared/Common/PunctualLightFalloff.hlsli"
+#include "Raster/Lighting/PBR/PBR_LightTypes.hlsli"
 
 cbuffer FogCB : register(b0)
 {
@@ -13,12 +15,33 @@ cbuffer FogCB : register(b0)
     float4 g_fogAmbient;  // rgb ambient in-scatter radiance, w shadows on (1) / off (0)
     float4 g_fogView;     // x target width, y height (froxel grid in the inject pass, screen in the apply pass),
                           // z mode (0 per-pixel march, 1 froxel), w noise amount
-    float4 g_fogExtra;    // x scene time (s), yzw reserved
+    float4 g_fogExtra;    // x scene time (s), y point/spot light scale (VF-2, 0 = off),
+                          // z water fog sheet on (FG-1, 1/0; b2, t6, t7 are bound only then), w reserved
+    // VF-1c temporal reprojection (inject pass only):
+    row_major float4x4 g_fogPrevPV;  // previous frame's camera view-projection
+    float4 g_fogPrevCamera;          // xyz previous camera position, w history weight of the new sample (0 = temporal off)
+    float4 g_fogTemporal;            // x depth jitter of this frame in [0,1), y history valid (1/0), zw reserved
 };
 
 Texture2D<float>         g_sceneDepth : register(t0);
 Texture2DArray<float>    g_shadowMap  : register(t1);
 SamplerComparisonState   g_shadowCmp  : register(s1);
+// VF-2: the frame's point / spot lights (same buffers as DeferredLighting t6/t7), counts in u_lightCounts.xy.
+StructuredBuffer<PointLight> g_fogPointLights : register(t4);
+StructuredBuffer<SpotLight>  g_fogSpotLights  : register(t5);
+
+// FG-1 water fog sheet (WaterFogSheet): 2D density on a grid over the water heightfield, and the
+// heightfield itself (FluidHeightfieldSim, (height above the rest surface, velocity) per node).
+cbuffer WaterFogShadeCB : register(b2)
+{
+    float4 g_sheetGrid;    // xy origin (x, z), z 1 / cell
+    uint4  g_sheetCount;   // xy node count
+    float4 g_waterGrid;    // xy origin (x, z), z 1 / cell, w rest surface y
+    uint4  g_waterCount;   // xy node count, z heights bound (1/0)
+    float4 g_sheetParams;  // x extinction per unit density (1/m), y 1 / scale height, z max height above the surface
+};
+StructuredBuffer<float4> g_sheetState  : register(t6);   // (d, ux, uz, 0)
+StructuredBuffer<float2> g_waterHeight : register(t7);
 
 // Froxel grid (VF-1b). Slices are distributed exponentially in distance along the view ray
 // (Wronski 2014), edge k at FROXEL_NEAR * (maxDistance / FROXEL_NEAR)^(k / FROXEL_SLICES), k >= 1;
@@ -64,6 +87,71 @@ float FogValueNoise(float3 p)
                      lerp(FogHash(i + float3(0, 1, 1)), FogHash(i + float3(1, 1, 1)), u.x), u.y), u.z);
 }
 
+// Bilinear tap of a node grid; returns false outside it. `cell` is the continuous node position.
+bool FogGridBilinear(float2 cell, uint2 count, out int2 i, out float2 f)
+{
+    i = (int2)floor(cell);
+    f = cell - (float2)i;
+    return all(cell >= 0.0f) && all(cell <= float2(count) - 1.0f);
+}
+
+// FG-1: extinction of the water fog sheet at p. density * d(x, z) * exp(-(y - h) / H) above the
+// water surface h (rest height + wave height), 0 below it and outside the sheet; the last two
+// cells toward the grid edge fade out so the sheet has no hard border.
+float WaterFogSheetExtinction(float3 p)
+{
+    if (p.y > g_waterGrid.w + g_sheetParams.z + 1.0f) return 0.0f;   // waves stay well under 1 m
+    int2 i;
+    float2 f;
+    const float2 sheetCell = (p.xz - g_sheetGrid.xy) * g_sheetGrid.z;
+    if (!FogGridBilinear(sheetCell, g_sheetCount.xy, i, f)) return 0.0f;
+    const uint2 i1 = min(uint2(i) + 1u, g_sheetCount.xy - 1u);
+    const uint w = g_sheetCount.x;
+    const float d = lerp(lerp(g_sheetState[i.y * w + i.x].x, g_sheetState[i.y * w + i1.x].x, f.x),
+                         lerp(g_sheetState[i1.y * w + i.x].x, g_sheetState[i1.y * w + i1.x].x, f.x), f.y);
+    if (d <= 1e-6f) return 0.0f;
+    const float2 edge = min(sheetCell, float2(g_sheetCount.xy) - 1.0f - sheetCell);
+    const float edgeFade = saturate(min(edge.x, edge.y) * 0.5f);
+
+    float h = g_waterGrid.w;
+    int2 j;
+    float2 g;
+    if (g_waterCount.z != 0 && FogGridBilinear((p.xz - g_waterGrid.xy) * g_waterGrid.z, g_waterCount.xy, j, g))
+    {
+        const uint2 j1 = min(uint2(j) + 1u, g_waterCount.xy - 1u);
+        const uint ww = g_waterCount.x;
+        h += lerp(lerp(g_waterHeight[j.y * ww + j.x].x, g_waterHeight[j.y * ww + j1.x].x, g.x),
+                  lerp(g_waterHeight[j1.y * ww + j.x].x, g_waterHeight[j1.y * ww + j1.x].x, g.x), g.y);
+    }
+    const float above = p.y - h;
+    if (above < 0.0f || above > g_sheetParams.z) return 0.0f;
+    return g_sheetParams.x * d * edgeFade * exp(-above * g_sheetParams.y);
+}
+
+float SafeRayInverse(float v)
+{
+    return 1.0f / ((abs(v) < 1e-8f) ? ((v < 0.0f) ? -1e-8f : 1e-8f) : v);
+}
+
+// Ray interval [t0, t1] (clamped to [0, tMax]) inside the box that can hold the water fog sheet:
+// the sheet grid in xz, rest surface - 1 m .. + max height + 1 m in y (the same wave margin as
+// WaterFogSheetExtinction). Returns false when the ray misses it.
+bool WaterFogSheetRayInterval(float3 o, float3 dir, float tMax, out float t0, out float t1)
+{
+    const float3 boxMin = float3(g_sheetGrid.x, g_waterGrid.w - 1.0f, g_sheetGrid.y);
+    const float3 boxMax = float3(g_sheetGrid.x + float(g_sheetCount.x - 1u) / g_sheetGrid.z,
+                                 g_waterGrid.w + g_sheetParams.z + 1.0f,
+                                 g_sheetGrid.y + float(g_sheetCount.y - 1u) / g_sheetGrid.z);
+    const float3 inv = float3(SafeRayInverse(dir.x), SafeRayInverse(dir.y), SafeRayInverse(dir.z));
+    const float3 ta = (boxMin - o) * inv;
+    const float3 tb = (boxMax - o) * inv;
+    const float3 tNear = min(ta, tb);
+    const float3 tFar = max(ta, tb);
+    t0 = max(max(max(tNear.x, tNear.y), tNear.z), 0.0f);
+    t1 = min(min(min(tFar.x, tFar.y), tFar.z), tMax);
+    return t1 > t0;
+}
+
 float FogExtinction(float3 p)
 {
     float above = max(p.y - g_fogMedium.z, 0.0f);
@@ -75,6 +163,12 @@ float FogExtinction(float3 p)
         float n = FogValueNoise(q) * 0.65f + FogValueNoise(q * 2.7f) * 0.35f;
         sigma *= lerp(1.0f, saturate(n * 2.0f - 0.3f) * 1.6f, g_fogView.w);
     }
+#if !FOG_SHEET_OUTSIDE_EXTINCTION
+    if (g_fogExtra.z > 0.5f)
+    {
+        sigma += WaterFogSheetExtinction(p);
+    }
+#endif
     return sigma;
 }
 
@@ -100,12 +194,54 @@ float FogShadow(float3 p)
     return g_shadowMap.SampleCmpLevelZero(g_shadowCmp, float3(suv, cascade), sc.z + u_shadowCascadeTexelSize[cascade].z);
 }
 
+// VF-2: in-scatter from point and spot lights, the same falloff and cone as the surface lighting
+// (PBR_DirectLighting.hlsli) times the HG phase (UE / Frostbite volumetric fog light injection,
+// Hillaire 2015). Unshadowed: the point/spot shadow maps are not bound to this pass.
+float3 FogPunctualInScatter(float3 p, float3 dir)
+{
+    float3 sum = 0.0f;
+    const uint falloffMode = (uint)u_debugParams.z;
+    const int pointCount = (int)u_lightCounts.x;
+    for (int i = 0; i < pointCount; ++i)
+    {
+        const PointLight pl = g_fogPointLights[i];
+        const float3 toL = pl.posRange.xyz - p;
+        const float dist = length(toL);
+        if (dist < pl.posRange.w && dist > 1e-4f && pl.colorIntensity.w > 0.0f)
+        {
+            const float atten = PunctualLightFalloff(dist, pl.posRange.w, falloffMode);
+            sum += pl.colorIntensity.rgb * (pl.colorIntensity.w * atten * FogPhaseHG(dot(dir, toL / dist), g_fogShape.x));
+        }
+    }
+    const int spotCount = (int)u_lightCounts.y;
+    for (int j = 0; j < spotCount; ++j)
+    {
+        const SpotLight sl = g_fogSpotLights[j];
+        const float3 toL = sl.posRange.xyz - p;
+        const float dist = length(toL);
+        if (dist < sl.posRange.w && dist > 1e-4f && sl.colorIntensity.w > 0.0f)
+        {
+            const float3 L = toL / dist;
+            const float cosTheta = dot(-L, normalize(sl.dirCosInner.xyz));
+            const float spot = smoothstep(sl.params.x, sl.dirCosInner.w, cosTheta);
+            const float atten = PunctualLightFalloff(dist, sl.posRange.w, falloffMode);
+            sum += sl.colorIntensity.rgb * (sl.colorIntensity.w * atten * spot * FogPhaseHG(dot(dir, L), g_fogShape.x));
+        }
+    }
+    return sum * g_fogExtra.y;
+}
+
 // In-scattered radiance per unit sigma_s at p for a view ray `dir`.
 float3 FogInScatter(float3 p, float3 dir)
 {
     float3 toSun = -normalize(u_dirDir.xyz);
     float3 sunRadiance = u_dirColor.rgb * u_dirDir.w * g_fogShape.w;
-    return sunRadiance * (FogShadow(p) * FogPhaseHG(dot(dir, toSun), g_fogShape.x)) + g_fogAmbient.rgb;
+    float3 inScatter = sunRadiance * (FogShadow(p) * FogPhaseHG(dot(dir, toSun), g_fogShape.x)) + g_fogAmbient.rgb;
+    if (g_fogExtra.y > 0.0f)
+    {
+        inScatter += FogPunctualInScatter(p, dir);
+    }
+    return inScatter;
 }
 
 // One Hillaire 2015 step: integrates S = L * sigma_s over ds analytically.

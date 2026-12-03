@@ -5,12 +5,12 @@
 #include "Renderer/VirtualShadow/VirtualShadowPageMarker.h"
 #include "Renderer/VirtualShadow/VirtualShadowPageTable.h"
 #include "Renderer/VirtualShadow/VirtualShadowSyntheticView.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 
 #include <iomanip>
 #include <sstream>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     namespace
     {
@@ -36,21 +36,21 @@ namespace SasamiEngine::Render::VirtualShadow
             input.invViewProjection = view.invViewProjection;
             input.cameraPos = view.cameraPos;
 
-            const auto cpuStart = Foundation::ScopedPerfTimer::Now();
+            const auto cpuStart = Common::Performance::ScopedPerfTimer::Now();
             VirtualShadowPageTable cpu;
             cpu.Reset(settings.LevelCount(), settings.PoolPageCount());
             const PageMarkingStats cpuStats = MarkVisiblePages(input, clipmap, cpu);
             cpu.Allocate();
-            const double cpuMs = Foundation::MillisecondsSince(cpuStart);
+            const double cpuMs = Common::Performance::MillisecondsSince(cpuStart);
 
-            const auto gpuStart = Foundation::ScopedPerfTimer::Now();
+            const auto gpuStart = Common::Performance::ScopedPerfTimer::Now();
             GpuPageBuildResult gpu;
             std::string error;
             if (!builder.BuildAndReadback(input, clipmap, gpu, error)) {
                 result.text = std::string(name) + ":ERR " + error;
                 return result;
             }
-            const double gpuMs = Foundation::MillisecondsSince(gpuStart);
+            const double gpuMs = Common::Performance::MillisecondsSince(gpuStart);
 
             // The allocator is integer logic: the CPU allocation of the GPU's own flags must equal
             // the GPU table exactly, whatever the marking did.

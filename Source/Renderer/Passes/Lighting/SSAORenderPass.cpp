@@ -1,8 +1,8 @@
 #include "Renderer/Passes/Lighting/SSAORenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void SSAORenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

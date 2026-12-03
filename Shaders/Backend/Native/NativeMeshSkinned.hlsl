@@ -27,7 +27,7 @@ ConstantBuffer<MeshPushConstants> g_mesh : register(b0);
 // space1 registers pass through unshifted, so b0/space1 lands at Vulkan set=1, binding=0.
 struct BoneMatrices
 {
-    row_major float4x4 boneMatrices[128];
+    row_major float4x4 boneMatrices[256];   // = Skeleton::kMaxBones
 };
 ConstantBuffer<BoneMatrices> g_bones : register(b0, space1);
 

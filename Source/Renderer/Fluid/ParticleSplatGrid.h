@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     // Dense scalar field built by splatting particles, the first half of particle surfacing
     // (Zhu & Bridson 2005, "Animating Sand as a Fluid", sec. 6). Each particle adds
@@ -68,4 +68,4 @@ namespace SasamiEngine::Render::Fluid
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

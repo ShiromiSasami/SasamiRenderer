@@ -17,11 +17,11 @@
 #include <cstring>
 #include <limits>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Scene/LightCBData.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 #include "d3dx12.h"
 
 namespace
@@ -48,10 +48,10 @@ namespace
         float params[4];         // x: コーン外角のコサイン値, yzw: 未使用
     };
 
-    using SasamiEngine::Foundation::Math::Clamp01;
+    using SasamiEngine::Common::Math::Clamp01;
 }
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // =========================================================================
     // Initialize

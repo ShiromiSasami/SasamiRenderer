@@ -31,6 +31,11 @@ float4 PSMain(PSInput input) : SV_Target0
     {
         irr = float3(0.8f, 0.8f, 0.8f);
     }
+    // Probes switched off by the classification (inside geometry) draw magenta.
+    else if (GI_ProbeClassWeight(g_probeSHData[input.probeIdx * GI_SH_COEFFICIENT_COUNT].w, g_probeBackfaceThreshold) < 1.0f)
+    {
+        irr = float3(1.0f, 0.0f, 1.0f);
+    }
 
     // Gamma-correct for perceptual display clarity (sRGB approx).
     irr = pow(max(irr, 0.0f), 1.0f / 2.2f);

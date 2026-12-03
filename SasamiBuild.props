@@ -4,7 +4,7 @@
        /MP: cl.exe compiles the .cpp files of one project in parallel. msbuild /m alone only runs
        whole projects in parallel, so SasamiRenderer.lib (~300 files) used to compile one file at
        a time. SasamiMpCount limits the processes (0 or empty = all logical cores), e.g.
-       msbuild ... /p:SasamiMpCount=8 or Tools/Build/build-app.ps1 -CompileJobs 8. -->
+       msbuild ... /p:SasamiMpCount=8 or Source/NativeTools/Build/build-app.ps1 -CompileJobs 8. -->
   <PropertyGroup Label="SasamiBuild">
     <SasamiMpCount Condition="'$(SasamiMpCount)' == ''">0</SasamiMpCount>
   </PropertyGroup>
@@ -16,4 +16,30 @@
       <AdditionalOptions Condition="'$(SasamiExtraCl)' != ''">$(SasamiExtraCl) %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemDefinitionGroup>
+  <Target Name="CheckSasamiSampleDependencies" BeforeTargets="PrepareForBuild"
+          Condition="Exists('$(MSBuildThisFileDirectory)Sample\$(MSBuildProjectName)')">
+    <ItemGroup>
+      <_ForbiddenSampleProjectReference Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'SasamiRenderer'" />
+      <_SiblingSampleProject Include="@(ProjectReference)"
+                             Condition="'%(ProjectReference.Filename)' != '$(MSBuildProjectName)' and Exists('$(MSBuildThisFileDirectory)Sample\%(ProjectReference.Filename)')" />
+      <_SampleSources Include="@(ClCompile);@(ClInclude)" />
+      <_SiblingSampleSource Include="@(_SampleSources)"
+                            Condition="$([System.String]::Copy('%(_SampleSources.FullPath)').StartsWith('$(MSBuildThisFileDirectory)Sample\', System.StringComparison.OrdinalIgnoreCase)) and !$([System.String]::Copy('%(_SampleSources.FullPath)').StartsWith('$(MSBuildThisFileDirectory)Sample\$(MSBuildProjectName)\', System.StringComparison.OrdinalIgnoreCase))" />
+    </ItemGroup>
+    <Error Condition="'@(_ForbiddenSampleProjectReference)' != ''" Code="SASAMI001"
+           Text="Sample projects must reference Application instead of SasamiRenderer." />
+    <Error Condition="'@(_SiblingSampleProject)' != '' or '@(_SiblingSampleSource)' != ''" Code="SASAMI001"
+           Text="Sample projects must not reference another sample project or its source files. @(_SiblingSampleProject) @(_SiblingSampleSource)" />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)Source\NativeTools\Build\check-layer-dependencies.ps1&quot; -Layer Sample -SampleApp &quot;$(MSBuildProjectName)&quot;" />
+  </Target>
+  <Target Name="CheckSasamiRendererDependencies" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'SasamiRenderer'">
+    <ItemGroup>
+      <_ForbiddenRendererProjectReference Include="@(ProjectReference)"
+                                          Condition="Exists('$(MSBuildThisFileDirectory)Sample\%(ProjectReference.Filename)')" />
+    </ItemGroup>
+    <Error Condition="'@(_ForbiddenRendererProjectReference)' != ''" Code="SASAMI001"
+           Text="SasamiRenderer must not reference a Sample project." />
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)Source\NativeTools\Build\check-layer-dependencies.ps1&quot; -Layer Renderer" />
+  </Target>
 </Project>

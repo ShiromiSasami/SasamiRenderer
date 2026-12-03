@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Several point sources feeding one WindDrivenParticles system (whose own continuous emitter is
     // left at rate 0). Each source emits `rate` particles per second inside a sphere of `radius`

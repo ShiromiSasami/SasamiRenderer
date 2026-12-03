@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     // GPU counterpart of StepCrowdRange (CrowdSimulation.h); Shaders/Compute/Crowd/CrowdUpdate_CS.hlsl,
     // one thread per agent. The agent state stays resident on the GPU between Step calls, which is
@@ -63,4 +63,4 @@ namespace SasamiEngine::Render::Crowd
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

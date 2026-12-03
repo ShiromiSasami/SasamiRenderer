@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     class ParticleSplatGrid;
     struct SplatGridDesc;
@@ -52,4 +52,4 @@ namespace SasamiEngine::Render::Fluid
     uint32_t CountOpenEdges(const IsoSurfaceMesh& mesh);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

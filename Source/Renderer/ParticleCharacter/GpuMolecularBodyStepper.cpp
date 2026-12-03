@@ -1,18 +1,18 @@
 #include "Renderer/ParticleCharacter/GpuMolecularBodyStepper.h"
 
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     namespace
     {
-        using namespace Voxel::GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kGroupSize = 64;
         constexpr uint32_t kBindingCount = 9;   // + t4-t7 wind field (2b-3a-2), dummies here

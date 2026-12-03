@@ -1,10 +1,10 @@
 #include "Renderer/Crowd/CrowdSimulation.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 
 #include <algorithm>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     void StepCrowdRange(CrowdStore& store, const CrowdSimParams& params, uint32_t begin, uint32_t end)
     {
@@ -70,7 +70,7 @@ namespace SasamiEngine::Render::Crowd
             StepCrowdRange(store, params, 0, count);
         } else if (backend == CrowdUpdateBackend::CpuParallel) {
             const uint32_t chunkCount = (count + CROWD_UPDATE_CHUNK - 1u) / CROWD_UPDATE_CHUNK;
-            Foundation::ParallelFor(chunkCount, [&](uint32_t chunk) {
+            Common::JobSystem::ParallelFor(chunkCount, [&](uint32_t chunk) {
                 const uint32_t begin = chunk * CROWD_UPDATE_CHUNK;
                 const uint32_t end = (std::min)(begin + CROWD_UPDATE_CHUNK, count);
                 StepCrowdRange(store, params, begin, end);

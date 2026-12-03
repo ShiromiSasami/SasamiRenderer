@@ -9,7 +9,7 @@
 
 #include <cstddef>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     // One generic vertex attribute pinned to a location before linking. The native mesh path
     // addresses attributes by index (glVertexAttribPointer(0..5, ...)), so a program sharing that
@@ -31,4 +31,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

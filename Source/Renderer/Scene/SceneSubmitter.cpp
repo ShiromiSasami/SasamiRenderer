@@ -5,9 +5,9 @@
 #include <cstring>
 #include <limits>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Scene/SkinnedMeshBuffer.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
@@ -17,7 +17,7 @@
 #include "Renderer/Utilities/HashUtility.h"
 #include "Renderer/Structures/Skeleton.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     namespace
     {
@@ -32,6 +32,20 @@ namespace SasamiEngine::Render
             case RhiFormat::BC4UNorm: return DXGI_FORMAT_BC4_UNORM;
             case RhiFormat::BC5UNorm: return DXGI_FORMAT_BC5_UNORM;
             default: return DXGI_FORMAT_UNKNOWN;
+            }
+        }
+
+        // RhiFormat twin of ToDxgiBlockFormat for the IRhiDevice upload path.
+        RhiFormat ToRhiBlockFormat(RhiFormat format, TextureColorSpace colorSpace)
+        {
+            const bool srgb = colorSpace == TextureColorSpace::Srgb;
+            switch (format) {
+            case RhiFormat::BC1UNorm: return srgb ? RhiFormat::BC1UNormSrgb : RhiFormat::BC1UNorm;
+            case RhiFormat::BC3UNorm: return srgb ? RhiFormat::BC3UNormSrgb : RhiFormat::BC3UNorm;
+            case RhiFormat::BC7UNorm: return srgb ? RhiFormat::BC7UNormSrgb : RhiFormat::BC7UNorm;
+            case RhiFormat::BC4UNorm: return RhiFormat::BC4UNorm;
+            case RhiFormat::BC5UNorm: return RhiFormat::BC5UNorm;
+            default: return RhiFormat::Unknown;
             }
         }
 
@@ -182,15 +196,51 @@ namespace SasamiEngine::Render
             m_device->GetCapabilities().supportsRhiDescriptorCreation) {
             // The resource itself carries the colour space: a typed texture cannot be viewed
             // through another format, so asking for sRGB at view creation alone would not decode.
-            const RhiFormat rhiTextureFormat = (colorSpace == TextureColorSpace::Srgb)
+            RhiFormat rhiTextureFormat = (colorSpace == TextureColorSpace::Srgb)
                 ? RhiFormat::R8G8B8A8UNormSrgb
                 : RhiFormat::R8G8B8A8UNorm;
+            uint32_t textureWidth = src.width;
+            uint32_t textureHeight = src.height;
+            uint32_t mipCount = 1;
+            DXGI_FORMAT descFormat = textureFormat;
 
-            RhiTextureHandle rhiTexture = m_device->CreateRhiTexture2DFromRgba8(src.width,
-                                                                                src.height,
-                                                                                src.pixels.data(),
-                                                                                src.width * 4u,
-                                                                                rhiTextureFormat);
+            // A DDS loaded as BC keeps its stored blocks and mips (CpuTexturePathCache): upload
+            // them as is, like the DX12 batched path below. Falls back to RGBA8 on failure.
+            RhiTextureHandle rhiTexture{};
+            const RhiFormat rhiBlockFormat = ToRhiBlockFormat(src.blockFormat, colorSpace);
+            if (rhiBlockFormat != RhiFormat::Unknown && !src.blockMips.empty()) {
+                std::vector<const void*> mipData(src.blockMips.size());
+                std::vector<uint32_t> rowPitches(src.blockMips.size());
+                bool inBounds = true;
+                for (size_t mip = 0; mip < src.blockMips.size(); ++mip) {
+                    const CpuTextureBlockMip& level = src.blockMips[mip];
+                    inBounds = inBounds && level.offset + level.byteSize <= src.blocks.size();
+                    mipData[mip] = src.blocks.data() + level.offset;
+                    rowPitches[mip] = level.rowPitch;
+                }
+                if (inBounds) {
+                    rhiTexture = m_device->CreateRhiTexture2DFromData(src.blockMips[0].width,
+                                                                      src.blockMips[0].height,
+                                                                      static_cast<uint32_t>(src.blockMips.size()),
+                                                                      mipData.data(),
+                                                                      rowPitches.data(),
+                                                                      rhiBlockFormat);
+                }
+                if (rhiTexture.IsValid()) {
+                    rhiTextureFormat = rhiBlockFormat;
+                    textureWidth = src.blockMips[0].width;
+                    textureHeight = src.blockMips[0].height;
+                    mipCount = static_cast<uint32_t>(src.blockMips.size());
+                    descFormat = ToDxgiBlockFormat(src.blockFormat, colorSpace);
+                }
+            }
+            if (!rhiTexture.IsValid()) {
+                rhiTexture = m_device->CreateRhiTexture2DFromRgba8(src.width,
+                                                                   src.height,
+                                                                   src.pixels.data(),
+                                                                   src.width * 4u,
+                                                                   rhiTextureFormat);
+            }
             if (rhiTexture.IsValid()) {
                 RhiCpuDescriptorHandle rhiCpu{};
                 GpuDescriptorHandle gpu{};
@@ -212,24 +262,27 @@ namespace SasamiEngine::Render
                     RhiTextureViewDesc srvDesc{};
                     srvDesc.format = rhiTextureFormat;
                     srvDesc.dimension = RhiTextureViewDimension::Texture2D;
-                    // The RHI texture creation API cannot yet accept mip levels, so this
-                    // path remains single-mip. DX12 always uses the batched upload path.
-                    srvDesc.mipLevelCount = 1;
+                    // RGBA8 stays single-mip here (no chain is built on this path); BC keeps
+                    // the DDS chain. DX12 always uses the batched upload path.
+                    srvDesc.mipLevelCount = mipCount;
                     srvDesc.arrayLayerCount = 1;
                     if (m_device->CreateRhiShaderResourceView(rhiTexture, srvDesc, rhiCpu)) {
                         auto texObj = std::make_unique<Texture>();
                         texObj->rhiTexture   = rhiTexture;
                         texObj->srv          = gpu;
-                        texObj->desc.width   = src.width;
-                        texObj->desc.height  = src.height;
-                        texObj->desc.mips    = 1;
+                        texObj->desc.width   = textureWidth;
+                        texObj->desc.height  = textureHeight;
+                        texObj->desc.mips    = mipCount;
                         // Matches what was actually created above. Until 2026-09-09 this path was
                         // pinned to UNORM because RhiFormat had no sRGB enumerator, which left the
                         // non-D3D12 backends sampling base colour without the decode and made
                         // their images noticeably washed out.
-                        texObj->desc.format  = textureFormat;
+                        texObj->desc.format  = descFormat;
 
                         m_sceneTextures.push_back(std::move(texObj));
+                        if (descFormat != textureFormat) {
+                            LogBlockTextureUpload(descFormat, textureWidth, textureHeight, mipCount);
+                        }
                         return m_sceneTextures.back().get();
                     }
                 }
@@ -283,15 +336,7 @@ namespace SasamiEngine::Render
 
                 uploads.push_back(upload);
                 m_sceneTextures.push_back(std::move(texObj));
-                ++m_blockTextureUploads;
-                ++m_blockTextureUploadsByFormat[static_cast<int>(blockFormat)];
-                if (m_blockTextureUploads == 1 || m_blockTextureUploads % 100 == 0) {
-                    char message[160];
-                    sprintf_s(message, "[SceneTexture] BC upload #%u fmt=%d %ux%u mips=%u\n",
-                              m_blockTextureUploads, static_cast<int>(blockFormat),
-                              src.blockMips[0].width, src.blockMips[0].height, mipCount);
-                    DebugLog(message);
-                }
+                LogBlockTextureUpload(blockFormat, src.blockMips[0].width, src.blockMips[0].height, mipCount);
                 return m_sceneTextures.back().get();
             }
         }
@@ -425,19 +470,35 @@ namespace SasamiEngine::Render
                                         std::to_string(textureCount) + " textures, 1 submit\n";
         DebugLog(perfMessage.c_str());
 
-        // Running BC totals per DXGI format after each batch that added any, so the last such
-        // line of a run tells which formats (e.g. BC5 UNORM 83 vs SNORM 84) were created.
-        if (m_blockTextureUploads != m_blockTextureUploadsLogged) {
-            m_blockTextureUploadsLogged = m_blockTextureUploads;
-            std::string totals = "[SceneTexture] BC upload totals n=" + std::to_string(m_blockTextureUploads);
-            for (const auto& [format, count] : m_blockTextureUploadsByFormat) {
-                totals += " fmt" + std::to_string(format) + "=" + std::to_string(count);
-            }
-            totals += "\n";
-            DebugLog(totals.c_str());
-        }
-
         batch.open = false;
+    }
+
+    void SceneSubmitter::LogBlockTextureUpload(DXGI_FORMAT format, uint32_t width, uint32_t height, uint32_t mipCount)
+    {
+        ++m_blockTextureUploads;
+        ++m_blockTextureUploadsByFormat[static_cast<int>(format)];
+        if (m_blockTextureUploads == 1 || m_blockTextureUploads % 100 == 0) {
+            char message[160];
+            sprintf_s(message, "[SceneTexture] BC upload #%u fmt=%d %ux%u mips=%u\n",
+                      m_blockTextureUploads, static_cast<int>(format), width, height, mipCount);
+            DebugLog(message);
+        }
+    }
+
+    void SceneSubmitter::LogBlockTextureTotals()
+    {
+        // Running BC totals per DXGI format after each submission that added any, so the last
+        // such line of a run tells which formats (e.g. BC5 UNORM 83 vs SNORM 84) were created.
+        if (m_blockTextureUploads == m_blockTextureUploadsLogged) {
+            return;
+        }
+        m_blockTextureUploadsLogged = m_blockTextureUploads;
+        std::string totals = "[SceneTexture] BC upload totals n=" + std::to_string(m_blockTextureUploads);
+        for (const auto& [format, count] : m_blockTextureUploadsByFormat) {
+            totals += " fmt" + std::to_string(format) + "=" + std::to_string(count);
+        }
+        totals += "\n";
+        DebugLog(totals.c_str());
     }
 
     void SceneSubmitter::SetBuildOutlineNormals(bool enabled)
@@ -636,8 +697,10 @@ namespace SasamiEngine::Render
 
         const size_t texturesUploaded = textureUploadBatch.uploads.size();
         FlushTextureUploadBatch(textureUploadBatch);
+        LogBlockTextureTotals();
 
-        m_meshBuffer->Upload(*m_device, m_meshes, m_deferredUploadSink ? &m_deferredUploadSink : nullptr);
+        // Dynamic-vertex meshes keep a CpuToGpu vertex buffer for UpdateStaticMeshVertices.
+        m_meshBuffer->Upload(*m_device, m_meshes, m_deferredUploadSink ? &m_deferredUploadSink : nullptr, &m_meshDynamic);
         if (m_buildOutlineNormals) {
             m_meshBuffer->UploadOutlineNormals(*m_device, m_meshes);
         }
@@ -745,12 +808,30 @@ namespace SasamiEngine::Render
         m_clusterDagGpuBuffer.Upload(*m_device);
         // Pages are derived from the same CPU arrays: the streaming unit for the residency pool.
         m_clusterPageStore.Build(m_clusterDagGpuBuffer);
+        // Nothing else reads the CPU vertex-id / triangle arrays; keeping them would hold a second copy of
+        // every page body in RAM, whichever backing the pages use.
+        m_clusterDagGpuBuffer.ReleaseCpuClusterGeometry();
+        if (m_clusterPageBacking == ClusterPageBacking::Disk) {
+            m_clusterPageStore.MoveToFile(m_clusterDagCacheDirectory);
+        }
         return m_clusterDagGpuBuffer;
     }
 
+    bool SceneSubmitter::SetClusterPageBacking(ClusterPageBacking backing)
+    {
+        m_clusterPageBacking = backing;
+        if (!m_clusterPageStore.IsBuilt()) {
+            return true;
+        }
+        if (backing == ClusterPageBacking::Ram) {
+            m_clusterPageStore.MoveToRam();
+            return true;
+        }
+        return m_clusterPageStore.MoveToFile(m_clusterDagCacheDirectory);
+    }
+
     void SceneSubmitter::SubmitSkinnedRenderProxies(std::vector<SkinnedRenderProxy>&& proxies,
-                                                    RendererFrameCoordinator* frameCoord,
-                                                    RendererFrameCoordinator::FrameContext* frame)
+                                                    FrameConstantRing* frameConstants)
     {
         if (!m_device || !m_skinnedMeshBuffer) return;
         if (proxies.empty()) {
@@ -759,8 +840,8 @@ namespace SasamiEngine::Render
         }
 
         // Ensure enough bone CB slots for this frame's skinned objects (DX12 CB-upload path only)
-        if (frameCoord && frame) {
-            frameCoord->EnsureBoneBuffers(*frame, static_cast<UINT>(proxies.size()));
+        if (frameConstants) {
+            frameConstants->EnsureBoneBuffers(static_cast<UINT>(proxies.size()));
         }
 
         // Skinning happens on the GPU (bone CB), so the vertex/index data is
@@ -802,11 +883,16 @@ namespace SasamiEngine::Render
 
             // Evaluate bone matrices, then either upload to the DX12 per-frame CB
             // or stash the raw array for a native backend to bind directly.
-            if (proxy.animController && proxy.animController->HasSkeleton()) {
-                float boneMatrices[Skeleton::kMaxBones * 16];
-                proxy.animController->GetBoneMatrices(boneMatrices);
-                if (frameCoord && frame) {
-                    item.boneMatricesCbGpu = frameCoord->PushBoneCB(*frame, boneMatrices);
+            // proxy.boneMatrices (an external pose such as Anim::CharacterAnimator) wins over the controller.
+            float controllerBones[Skeleton::kMaxBones * 16];
+            const float* boneMatrices = proxy.boneMatrices;
+            if (!boneMatrices && proxy.animController && proxy.animController->HasSkeleton()) {
+                proxy.animController->GetBoneMatrices(controllerBones);
+                boneMatrices = controllerBones;
+            }
+            if (boneMatrices) {
+                if (frameConstants) {
+                    item.boneMatricesCbGpu = frameConstants->PushBoneCB(boneMatrices);
                 } else {
                     item.boneMatricesNative.assign(boneMatrices, boneMatrices + Skeleton::kMaxBones * 16);
                 }
@@ -816,6 +902,7 @@ namespace SasamiEngine::Render
         }
 
         FlushTextureUploadBatch(textureUploadBatch);
+        LogBlockTextureTotals();
 
         if (meshSetChanged) {
             // Replacing a live buffer set: wait for in-flight frames that may

@@ -1,6 +1,6 @@
 ---
 title: [レビュー] 依存違反: サンプルアプリ (PBRApp・WaveApp・PerfLabApp を含む) から出る依存 (9 件)
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: true
@@ -406,3 +406,18 @@ Source/ と Sample/ のセグメント違反は全体で 40 件から 4 件に�
 
 1. `python .claude/scenarios/review-map-segment-pins.py` を流す。期待: 4 行とも OK、終了コード 0。Work Hub の本体 `D:/AI/work-hub` と、保存済みのレビューデータ `data/review/SasamiRenderer-0aaaa2c7/` を読む。
 2. Work Hub のレビュー地図で「構造を読む」をやり直す (画面の操作なのでシナリオにしていない)。期待: 指摘の一覧に「サンプルアプリ から Application / Common / Renderer / Sample/CinemaApp / Sample/PerfLabApp / Sample/WaveApp」「Sample/PBRApp から アプリケーションフレームワーク」「Sample/WaveApp・Sample/PerfLabApp から サンプルアプリ」が出ない。CrowdCase と CoastalWindField はアプリケーションフレームワークと GPU/CPU シミュレーションに入っている。
+
+## 動作確認の結果 (2026-12-03)
+
+- `python .claude/scenarios/review-map-segment-pins.py`: 終了コード 0、PASS (約 0.4 秒)。2 回流して同じ結果だった。
+  - OK 1 pins の先がすべて review-map.json の segments にある
+  - OK 2 9 件の依存線 47 本が許可された組になる
+  - OK 3 Source/Application と Common/Ocean がサンプルアプリに無い
+  - OK 4 heuristic のクラスが残らない
+  - OK 5 CrowdCase はアプリケーションフレームワーク、CoastalWindField はシミュレーション (今回シナリオに足した。手順 2 の後半をコマンドで判定するため)
+  - 残りのセグメント違反は render-core→render-runtime、render-core→render-sim、render-graph→render-runtime、render-sim→app-framework の 4 件で、本文の記載と一致した。
+- ビルド: `git diff --stat 4c0a1c2~1 HEAD -- Source Sample` が空で、このタスクのコミット (4c0a1c2、85fdbd0) はコードを変えていない。4c0a1c2 で消えた RendererGIBakeStep.cpp は f9ce4cb で戻っている。ビルドは流していない。
+
+### ユーザーに確かめてほしいこと
+
+- Work Hub のレビュー地図で「構造を読む」をやり直し、指摘の一覧に「サンプルアプリ から Application / Common / Renderer / Sample/CinemaApp / Sample/PerfLabApp / Sample/WaveApp」「Sample/PBRApp から アプリケーションフレームワーク」「Sample/WaveApp・Sample/PerfLabApp から サンプルアプリ」が出ないこと。シナリオは保存済みの graph.json / notes.json に設定を当てて出し直したもので、画面の再解析そのものは確かめていない。

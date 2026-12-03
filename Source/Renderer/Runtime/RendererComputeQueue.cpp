@@ -19,9 +19,9 @@
 #undef max
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    bool Renderer::WaitForComputeFrameFence(UINT frameIndex)
+    bool RenderEngine::WaitForComputeFrameFence(UINT frameIndex)
     {
         if (!m_crossQueueFence || !m_computeFrameFenceEvent || frameIndex >= m_computeFrameFenceValues.size()) {
             return false;
@@ -44,7 +44,7 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    void Renderer::SubmitFrameComputeCommands(CommandList* computeCmdList, UINT computeSlot)
+    void RenderEngine::SubmitFrameComputeCommands(CommandList* computeCmdList, UINT computeSlot)
     {
         // Submit compute CL (SWRT work) on the compute queue. Any mid-frame
         // cross-queue join for this frame (RenderGraph::Execute's Signal/Wait pair)

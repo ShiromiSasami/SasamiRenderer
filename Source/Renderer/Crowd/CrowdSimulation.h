@@ -2,12 +2,12 @@
 
 #include "Renderer/Crowd/CrowdStore.h"
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     enum class CrowdUpdateBackend
     {
         CpuSerial,    // single-threaded reference
-        CpuParallel,  // chunked Foundation::ParallelFor; bit-identical to CpuSerial
+        CpuParallel,  // chunked Common::JobSystem::ParallelFor; bit-identical to CpuSerial
         Gpu           // GpuCrowdUpdater (compute); DX12 only for now
     };
 
@@ -28,4 +28,4 @@ namespace SasamiEngine::Render::Crowd
     void StepCrowdCpu(CrowdStore& store, const CrowdSimParams& params, CrowdUpdateBackend backend);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

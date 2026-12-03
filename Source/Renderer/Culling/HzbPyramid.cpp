@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render::Culling
+namespace SasamiEngine::Renderer::Culling
 {
     void HzbPyramid::Build(const float* depth, uint32_t width, uint32_t height)
     {

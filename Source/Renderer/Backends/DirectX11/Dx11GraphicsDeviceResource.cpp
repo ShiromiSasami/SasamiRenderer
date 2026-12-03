@@ -4,14 +4,14 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <cstring>
 #include <utility>
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     namespace
     {
@@ -22,6 +22,7 @@ namespace SasamiEngine::Render
             case RhiFormat::R8G8B8A8UNorm: return DXGI_FORMAT_R8G8B8A8_UNORM;
             case RhiFormat::R8G8B8A8UNormSrgb: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
             case RhiFormat::B8G8R8A8UNorm: return DXGI_FORMAT_B8G8R8A8_UNORM;
+            case RhiFormat::R10G10B10A2UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
             case RhiFormat::R16G16B16A16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
             case RhiFormat::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
             case RhiFormat::R32G32Float: return DXGI_FORMAT_R32G32_FLOAT;
@@ -34,6 +35,14 @@ namespace SasamiEngine::Render
             case RhiFormat::D16UNorm: return DXGI_FORMAT_D16_UNORM;
             case RhiFormat::D32Float: return DXGI_FORMAT_D32_FLOAT;
             case RhiFormat::D24UNormS8UInt: return DXGI_FORMAT_D24_UNORM_S8_UINT;
+            case RhiFormat::BC1UNorm: return DXGI_FORMAT_BC1_UNORM;
+            case RhiFormat::BC1UNormSrgb: return DXGI_FORMAT_BC1_UNORM_SRGB;
+            case RhiFormat::BC3UNorm: return DXGI_FORMAT_BC3_UNORM;
+            case RhiFormat::BC3UNormSrgb: return DXGI_FORMAT_BC3_UNORM_SRGB;
+            case RhiFormat::BC4UNorm: return DXGI_FORMAT_BC4_UNORM;
+            case RhiFormat::BC5UNorm: return DXGI_FORMAT_BC5_UNORM;
+            case RhiFormat::BC7UNorm: return DXGI_FORMAT_BC7_UNORM;
+            case RhiFormat::BC7UNormSrgb: return DXGI_FORMAT_BC7_UNORM_SRGB;
             default: return DXGI_FORMAT_UNKNOWN;
             }
         }
@@ -164,6 +173,53 @@ namespace SasamiEngine::Render
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
         if (FAILED(m_device->CreateTexture2D(&textureDesc, &initData, texture.GetAddressOf()))) {
             DebugLog("Dx11GraphicsDevice::CreateRhiTexture2DFromRgba8: CreateTexture2D failed.\n");
+            return {};
+        }
+
+        Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+        if (FAILED(texture.As(&resource))) {
+            return {};
+        }
+
+        const uint64_t id = m_nextRhiResourceHandle++;
+        m_rhiResources.emplace(id, resource);
+        return RhiTextureHandle{ id };
+    }
+
+    RhiTextureHandle Dx11GraphicsDevice::CreateRhiTexture2DFromData(uint32_t width,
+                                                                    uint32_t height,
+                                                                    uint32_t mipLevels,
+                                                                    const void* const* mipData,
+                                                                    const uint32_t* rowPitchBytes,
+                                                                    RhiFormat format)
+    {
+        uint32_t rows[16] = {};
+        if (!m_device ||
+            !RhiCheckTexture2DMipData(width, height, mipLevels, mipData, rowPitchBytes, format, rows)) {
+            DebugLog("Dx11GraphicsDevice::CreateRhiTexture2DFromData: invalid arguments or unsupported format.\n");
+            return {};
+        }
+
+        D3D11_TEXTURE2D_DESC textureDesc{};
+        textureDesc.Width = width;
+        textureDesc.Height = height;
+        textureDesc.MipLevels = mipLevels;
+        textureDesc.ArraySize = 1;
+        textureDesc.Format = ToDx11Format(format);
+        textureDesc.SampleDesc.Count = 1;
+        textureDesc.Usage = D3D11_USAGE_DEFAULT;
+        textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+        D3D11_SUBRESOURCE_DATA initData[16]{};
+        for (uint32_t mip = 0; mip < mipLevels; ++mip) {
+            initData[mip].pSysMem = mipData[mip];
+            initData[mip].SysMemPitch = rowPitchBytes[mip];
+            initData[mip].SysMemSlicePitch = rowPitchBytes[mip] * rows[mip];
+        }
+
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        if (FAILED(m_device->CreateTexture2D(&textureDesc, initData, texture.GetAddressOf()))) {
+            DebugLog("Dx11GraphicsDevice::CreateRhiTexture2DFromData: CreateTexture2D failed.\n");
             return {};
         }
 
@@ -495,7 +551,14 @@ namespace SasamiEngine::Render
             samplerDesc.AddressU = source.clamp ? D3D11_TEXTURE_ADDRESS_CLAMP : D3D11_TEXTURE_ADDRESS_WRAP;
             samplerDesc.AddressV = samplerDesc.AddressU;
             samplerDesc.AddressW = samplerDesc.AddressU;
-            samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+            if (source.comparison) {
+                samplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+                samplerDesc.ComparisonFunc = ToDx11CompareOp(source.compareOp);
+            } else if (source.linearFilter && source.maxAnisotropy > 1) {
+                samplerDesc.Filter = D3D11_FILTER_ANISOTROPIC;
+                samplerDesc.MaxAnisotropy = (std::min)(source.maxAnisotropy, 16u);
+            }
+            samplerDesc.MaxLOD = source.maxLod;
             RhiPipelineLayoutState::StaticSampler sampler{};
             sampler.visibility = source.visibility;
             sampler.shaderRegister = source.shaderRegister;
@@ -610,7 +673,7 @@ namespace SasamiEngine::Render
         }
 
         D3D11_BLEND_DESC blend{};
-        blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        blend.RenderTarget[0].RenderTargetWriteMask = desc.blend.colorWriteEnabled ? D3D11_COLOR_WRITE_ENABLE_ALL : 0;
         if (desc.blend.alphaBlendEnabled) {
             blend.RenderTarget[0].BlendEnable = TRUE;
             blend.RenderTarget[0].SrcBlend = desc.blend.premultipliedAlpha ? D3D11_BLEND_ONE : D3D11_BLEND_SRC_ALPHA;
@@ -619,10 +682,19 @@ namespace SasamiEngine::Render
             blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
             blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
             blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+            if (desc.blend.alphaMode == RhiBlendAlphaMode::KeepDest) {
+                blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+                blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+            } else if (desc.blend.alphaMode == RhiBlendAlphaMode::Over) {
+                blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+            }
+            if (desc.blend.transmittance) {
+                blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+                blend.RenderTarget[0].DestBlend = D3D11_BLEND_SRC_ALPHA;
+            }
             if (desc.blend.additive) {
                 blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
                 blend.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
-                blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
             }
         }
         if (FAILED(m_device->CreateBlendState(&blend, pipeline.blendState.GetAddressOf()))) {
@@ -872,6 +944,6 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX11
 
 #endif

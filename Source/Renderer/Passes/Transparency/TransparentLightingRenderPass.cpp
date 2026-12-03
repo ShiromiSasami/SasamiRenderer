@@ -1,8 +1,8 @@
 #include "Renderer/Passes/Transparency/TransparentLightingRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void TransparentLightingRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -20,7 +20,9 @@ namespace SasamiEngine::Render
         builder.Write("TransparentOitRevealage");
         builder.UseColorTarget("TransparentOitAccum");
         builder.UseColorTarget("TransparentOitRevealage");
-        builder.UseDepthTarget("SceneDepth");
+        // Depth-tested without writes (both OIT PSOs use DepthWriteMask ZERO) while the
+        // shader samples SceneDepth, so bind the read-only DSV.
+        builder.UseReadOnlyDepthTarget("SceneDepth");
         builder.DependsOnPrevious();
     }
 
@@ -75,7 +77,7 @@ namespace SasamiEngine::Render
             return;
         }
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
 
@@ -104,7 +106,7 @@ namespace SasamiEngine::Render
         }
 
         if (drawSkinnedCallback) {
-            enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetSkinnedRootSignature()));
+            enc->SetGraphicsPipelineLayout(pipelineStateCache.GetSkinnedRootLayout());
             enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetSkinnedTransparentOitPipelineState()));
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
             enc->SetGraphicsDescriptorTable(1,  { shadowSrv.ptr });

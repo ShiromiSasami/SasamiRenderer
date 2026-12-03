@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'SasamiRenderer'">
+    <ClCompile Update="Source\Common\Jobs\**\*.cpp" FeatureLibrary="Common.JobSystem" />
+    <ClCompile Update="Source\Common\Math\**\*.cpp" FeatureLibrary="Common.Math" />
+    <ClCompile Update="Source\Common\Profiling\**\*.cpp" FeatureLibrary="Common.Profiler" />
+    <ClCompile Update="Source\Common\Boot\**\*.cpp" FeatureLibrary="Common.Boot" />
+    <ClCompile Update="Source\Common\Tools\DebugLogSystem.cpp" FeatureLibrary="Common.Logging" />
+    <ClCompile Update="Source\Common\Graphics\**\*.cpp" FeatureLibrary="Common.Graphics" />
+    <ClCompile Update="Source\Common\Simulation\**\*.cpp" FeatureLibrary="Common.Simulation" />
+    <ClCompile Update="Source\Common\Ocean\**\*.cpp" FeatureLibrary="Common.Ocean" />
+    <ClCompile Update="Source\Renderer\Runtime\**\*.cpp" FeatureLibrary="Renderer.Runtime" />
+    <ClCompile Update="Source\Renderer\RHI\**\*.cpp" FeatureLibrary="Renderer.RHI" />
+    <ClCompile Update="Source\Renderer\Config\**\*.cpp" FeatureLibrary="Renderer.Config" />
+    <ClCompile Update="Source\Renderer\Resources\**\*.cpp" FeatureLibrary="Renderer.Resources" />
+    <ClCompile Update="Source\Renderer\Scene\**\*.cpp" FeatureLibrary="Renderer.Scene" />
+    <ClCompile Update="Source\Renderer\RenderGraph\**\*.cpp" FeatureLibrary="Renderer.Graph" />
+    <ClCompile Update="Source\Renderer\Frame\**\*.cpp" FeatureLibrary="Renderer.Frame" />
+    <ClCompile Update="Source\Renderer\Capture\**\*.cpp" FeatureLibrary="Renderer.Capture" />
+    <ClCompile Update="Source\Renderer\Diagnostics\**\*.cpp" FeatureLibrary="Renderer.Diagnostics" />
+    <ClCompile Update="Source\Renderer\Particles\**\*.cpp" FeatureLibrary="Renderer.Particles" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'AppFramework'">
+    <ClCompile Update="Source\Application\Application*.cpp" FeatureLibrary="Application.Runtime" />
+    <ClCompile Update="Source\Application\Boot\StartupCoordinator.cpp" FeatureLibrary="Application.Boot" />
+    <ClCompile Update="Source\Application\Loader\**\*.cpp" FeatureLibrary="Application.Loader" />
+    <ClCompile Update="Source\Application\Crowd\**\*.cpp" FeatureLibrary="Application.Crowd" />
+    <ClCompile Update="Source\Application\Diagnostics\**\*.cpp" FeatureLibrary="Application.Diagnostics" />
+    <ClCompile Update="Source\Application\Editor\**\*.cpp" FeatureLibrary="Application.Editor" />
+    <ClCompile Update="Source\Application\Input\**\*.cpp" FeatureLibrary="Application.Input" />
+    <ClCompile Update="Source\Application\Viewport\**\*.cpp" FeatureLibrary="Application.Viewport" />
+    <ClCompile Update="Source\Application\Placement\**\*.cpp" FeatureLibrary="Application.Placement" />
+    <ClCompile Update="Source\Application\Config\**\*.cpp" FeatureLibrary="Application.Config" />
+  </ItemGroup>
+
+  <Target Name="CollectSasamiFeatureLibraryInputs">
+    <ItemGroup>
+      <_SasamiFeatureSource Include="@(ClCompile)" Condition="'%(ClCompile.FeatureLibrary)' != '' and '%(ClCompile.ExcludedFromBuild)' != 'true'" />
+      <_SasamiFeatureObject Include="@(_SasamiFeatureSource->'%(Filename).obj')" Condition="'%(_SasamiFeatureSource.ObjectFileName)' == ''" />
+      <_SasamiFeatureObject Include="@(_SasamiFeatureSource->'%(ObjectFileName)%(Filename).obj')" Condition="HasTrailingSlash('%(_SasamiFeatureSource.ObjectFileName)')" />
+      <_SasamiFeatureObject Include="@(_SasamiFeatureSource->'%(ObjectFileName)')" Condition="'%(_SasamiFeatureSource.ObjectFileName)' != '' and !HasTrailingSlash('%(_SasamiFeatureSource.ObjectFileName)')" />
+      <_SasamiFeatureObject Update="@(_SasamiFeatureObject)">
+        <Archive>$(OutDir)Features\%(_SasamiFeatureObject.FeatureLibrary).lib</Archive>
+        <Manifest>$(IntDir)%(_SasamiFeatureObject.FeatureLibrary).objects</Manifest>
+      </_SasamiFeatureObject>
+      <_SasamiFeatureArchive Include="@(_SasamiFeatureObject->Metadata('Archive')->Distinct()->ClearMetadata())" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The manifest also invalidates a library when an object is removed from its source list. -->
+  <Target Name="WriteSasamiFeatureLibraryManifests" DependsOnTargets="CollectSasamiFeatureLibraryInputs"
+          Condition="'@(_SasamiFeatureObject)' != ''">
+    <WriteLinesToFile File="%(_SasamiFeatureObject.Manifest)" Lines="@(_SasamiFeatureObject)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target Name="BuildSasamiFeatureLibraries"
+          DependsOnTargets="CollectSasamiFeatureLibraryInputs;WriteSasamiFeatureLibraryManifests"
+          Inputs="@(_SasamiFeatureObject);%(_SasamiFeatureObject.Manifest)"
+          Outputs="%(_SasamiFeatureObject.Archive)"
+          Condition="'@(_SasamiFeatureObject)' != ''">
+    <MakeDir Directories="$(OutDir)Features" />
+    <LIB Sources="@(_SasamiFeatureObject)" OutputFile="%(_SasamiFeatureObject.Archive)"
+         ToolExe="$(LIBToolExe)" ToolPath="$(LIBToolPath)" SuppressStartupBanner="true"
+         TrackFileAccess="false" MinimalRebuildFromTracking="false" />
+  </Target>
+
+  <Target Name="UseSasamiFeatureLibraries" BeforeTargets="Lib" DependsOnTargets="CollectSasamiFeatureLibraryInputs;WriteSasamiFeatureLibraryManifests;BuildSasamiFeatureLibraries">
+    <ItemGroup>
+      <Lib Remove="@(_SasamiFeatureObject)" />
+      <Lib Include="@(_SasamiFeatureArchive)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CleanSasamiFeatureLibraries" BeforeTargets="Clean" DependsOnTargets="CollectSasamiFeatureLibraryInputs">
+    <Delete Files="@(_SasamiFeatureArchive);@(_SasamiFeatureObject->Metadata('Manifest')->Distinct())" />
+  </Target>
+</Project>

@@ -11,12 +11,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\RayMarchApp\RayMarchApp.h">
+    <ClInclude Include="Sample\RayMarchApp\RayMarchApp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\RayMarchApp\RayMarchApp.cpp">
+    <ClCompile Include="Sample\RayMarchApp\RayMarchApp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

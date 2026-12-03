@@ -14,7 +14,9 @@
 #include <windows.h>
 #include <GL/gl.h>
 
-namespace SasamiEngine::Render
+#include <vector>
+
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
 #ifndef GL_ARRAY_BUFFER
     constexpr GLenum GL_ARRAY_BUFFER = 0x8892;
@@ -39,6 +41,15 @@ namespace SasamiEngine::Render
 #endif
 #ifndef GL_HALF_FLOAT
     constexpr GLenum GL_HALF_FLOAT = 0x140B;
+#endif
+#ifndef GL_TEXTURE_COMPARE_MODE
+    constexpr GLenum GL_TEXTURE_COMPARE_MODE = 0x884C;
+#endif
+#ifndef GL_TEXTURE_COMPARE_FUNC
+    constexpr GLenum GL_TEXTURE_COMPARE_FUNC = 0x884D;
+#endif
+#ifndef GL_COMPARE_REF_TO_TEXTURE
+    constexpr GLint GL_COMPARE_REF_TO_TEXTURE = 0x884E;
 #endif
 #ifndef GL_RGBA16F
     constexpr GLint GL_RGBA16F = 0x881A;
@@ -187,6 +198,37 @@ namespace SasamiEngine::Render
 #ifndef GL_ZERO_TO_ONE
     constexpr GLenum GL_ZERO_TO_ONE = 0x935F;
 #endif
+#ifndef GL_TEXTURE_BASE_LEVEL
+    constexpr GLenum GL_TEXTURE_BASE_LEVEL = 0x813C;
+#endif
+#ifndef GL_TEXTURE_MAX_LEVEL
+    constexpr GLenum GL_TEXTURE_MAX_LEVEL = 0x813D;
+#endif
+    // Block-compressed formats (EXT_texture_compression_s3tc, EXT_texture_sRGB, GL 3.0 RGTC, GL 4.2 BPTC).
+#ifndef GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
+    constexpr GLenum GL_COMPRESSED_RGBA_S3TC_DXT1_EXT = 0x83F1;
+#endif
+#ifndef GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
+    constexpr GLenum GL_COMPRESSED_RGBA_S3TC_DXT5_EXT = 0x83F3;
+#endif
+#ifndef GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT
+    constexpr GLenum GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT = 0x8C4D;
+#endif
+#ifndef GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT
+    constexpr GLenum GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT = 0x8C4F;
+#endif
+#ifndef GL_COMPRESSED_RED_RGTC1
+    constexpr GLenum GL_COMPRESSED_RED_RGTC1 = 0x8DBB;
+#endif
+#ifndef GL_COMPRESSED_RG_RGTC2
+    constexpr GLenum GL_COMPRESSED_RG_RGTC2 = 0x8DBD;
+#endif
+#ifndef GL_COMPRESSED_RGBA_BPTC_UNORM
+    constexpr GLenum GL_COMPRESSED_RGBA_BPTC_UNORM = 0x8E8C;
+#endif
+#ifndef GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM
+    constexpr GLenum GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM = 0x8E8D;
+#endif
 
     using GlGenBuffersFn = void (APIENTRY*)(GLsizei, GLuint*);
     using GlBindBufferFn = void (APIENTRY*)(GLenum, GLuint);
@@ -241,6 +283,8 @@ namespace SasamiEngine::Render
     using GlClipControlFn = void (APIENTRY*)(GLenum, GLenum);
     using GlTexImage3DFn = void (APIENTRY*)(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum,
                                             const void*);
+    using GlCompressedTexImage2DFn = void (APIENTRY*)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei,
+                                                      const void*);
 
     // Resolved per call rather than cached: wglGetProcAddress is tied to the current context, and
     // the backend makes contexts current on demand.
@@ -250,6 +294,44 @@ namespace SasamiEngine::Render
     {
         return reinterpret_cast<Fn>(wglGetProcAddress(name));
     }
+
+    // Every mat4 uniform upload goes through here (do not call glUniformMatrix4fv directly).
+    // Engine matrices are row vectors in row-major float[16] (p' = p * M, Common/Math/ViewProjection.h).
+    // transpose stays GL_FALSE on purpose: GL reads the same 16 floats column-major, i.e. as M^T,
+    // so GLSL `M * v` computes what HLSL `mul(v, M)` does. Passing GL_TRUE would break every shader.
+    // `count` matrices are read back to back (bone palettes).
+    inline void UploadRowMajorMatrix4(GlUniformMatrix4fvFn uniformMatrix4fv, GLint location, GLsizei count,
+                                      const float* rowMajorMatrices)
+    {
+        uniformMatrix4fv(location, count, GL_FALSE, rowMajorMatrices);
+    }
+
+    // Bone palettes for the GLSL 1.20 skinning shaders (`uniform vec4 u_boneRows[3 * kMaxBones]`).
+    // A mat4[256] palette alone is 1024 vec4 registers, the whole NVIDIA vertex uniform budget,
+    // so those programs failed to link (C6020). Bone matrices are affine (last column 0,0,0,1),
+    // so only the three rows of M^T that are not (0,0,0,1) are sent: row c = column c of the
+    // row-major M = (m[c], m[4+c], m[8+c], m[12+c]). The shader takes dot(row c, p) for p * M.
+    inline void UploadBoneRows(GlUniform4fvFn uniform4fv, GLint location, GLsizei boneCount,
+                               const float* rowMajorMatrices)
+    {
+        if (location < 0 || boneCount <= 0 || rowMajorMatrices == nullptr) {
+            return;
+        }
+        thread_local std::vector<float> rows;
+        rows.resize(static_cast<size_t>(boneCount) * 12u);
+        for (GLsizei bone = 0; bone < boneCount; ++bone) {
+            const float* m   = rowMajorMatrices + static_cast<size_t>(bone) * 16u;
+            float*       out = rows.data() + static_cast<size_t>(bone) * 12u;
+            for (int c = 0; c < 3; ++c) {
+                out[c * 4 + 0] = m[c];
+                out[c * 4 + 1] = m[4 + c];
+                out[c * 4 + 2] = m[8 + c];
+                out[c * 4 + 3] = m[12 + c];
+            }
+        }
+        uniform4fv(location, boneCount * 3, rows.data());
+    }
+
     // RhiFormat and friends translated to GL enums. Shared for the same reason as the entry
     // points above: the resource file cannot create a texture without them.
     inline GLint ToGlInternalFormat(RhiFormat format)
@@ -272,6 +354,21 @@ namespace SasamiEngine::Render
         case RhiFormat::R8G8B8A8UNorm:
         case RhiFormat::B8G8R8A8UNorm:
         default: return GL_RGBA8;
+        }
+    }
+    // 0 for formats that are not block compressed.
+    inline GLenum ToGlCompressedFormat(RhiFormat format)
+    {
+        switch (format) {
+        case RhiFormat::BC1UNorm: return GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
+        case RhiFormat::BC1UNormSrgb: return GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT;
+        case RhiFormat::BC3UNorm: return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+        case RhiFormat::BC3UNormSrgb: return GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT;
+        case RhiFormat::BC4UNorm: return GL_COMPRESSED_RED_RGTC1;
+        case RhiFormat::BC5UNorm: return GL_COMPRESSED_RG_RGTC2;
+        case RhiFormat::BC7UNorm: return GL_COMPRESSED_RGBA_BPTC_UNORM;
+        case RhiFormat::BC7UNormSrgb: return GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM;
+        default: return 0;
         }
     }
     inline GLenum ToGlFormat(RhiFormat format)

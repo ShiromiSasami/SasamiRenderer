@@ -8,7 +8,7 @@
 // Ground-adaptive foot placement: probe the ground below each foot, lower the pelvis so the lowest
 // foot can reach, then solve each leg with two-bone IK (UE "Leg IK"/"Foot Placement", Unity
 // "Foot IK"; pelvis-drop approach described by Rune Skovbo Johansen's "Locomotion System").
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // World-space vertical probe at (x, z). Returns false when there is no ground there.
     using GroundProbe = std::function<bool(float x, float z, float& outHeight, Vec3& outNormal)>;
@@ -63,4 +63,4 @@ namespace SasamiEngine::Render::Anim
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

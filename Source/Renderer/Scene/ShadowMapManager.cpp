@@ -12,11 +12,11 @@
 
 #include <cmath>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     namespace
     {

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <sstream>
 
-namespace SasamiEngine::Render::Toon
+namespace SasamiEngine::Renderer::Toon
 {
     namespace
     {

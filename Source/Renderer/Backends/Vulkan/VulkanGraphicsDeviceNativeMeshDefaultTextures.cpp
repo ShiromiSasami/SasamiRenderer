@@ -5,11 +5,11 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     // Called from EnsureNativeMeshResources right after the render pass.
     bool VulkanGraphicsDevice::CreateNativeMeshDefaultTextures()
@@ -70,5 +70,5 @@ namespace SasamiEngine::Render
 
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

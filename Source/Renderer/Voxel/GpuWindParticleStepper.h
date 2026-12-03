@@ -4,17 +4,20 @@
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
 #include "Renderer/Voxel/GpuWindFieldBuffers.h"
 #include "Renderer/Voxel/WindDrivenParticles.h"
+#include "Renderer/Voxel/WindGustParamsGpu.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Common::Simulation { class StaggeredVelocityGrid; }
+
+namespace SasamiEngine::Renderer::Voxel
 {
     class SignedDistanceGrid;
-    class StaggeredVelocityGrid;
+    using Common::Simulation::StaggeredVelocityGrid;
 
-    // The HLSL StepParams of WindParticleStep_CS.hlsl (80 bytes).
+    // The HLSL StepParams of WindParticleStep_CS.hlsl (128 bytes).
     struct WindParticleStepParamsGpu
     {
         float origin[3];
@@ -33,12 +36,18 @@ namespace SasamiEngine::Render::Voxel
         float wallFriction;
         uint32_t flutter;
         uint32_t particleCount;
+        // 6c-7: 1 = add the gust noise (WindGustNoise.hlsli, SdfWindField with laminar = false) to the
+        // projected wind inside the grid, like GustedWindField. Copied from SdfWindSettings.
+        uint32_t useGusts;
+        WindGustParamsGpu gust;
+        uint32_t gustPad[3];
     };
-    static_assert(sizeof(WindParticleStepParamsGpu) == 80, "WindParticleStepParamsGpu must match the HLSL StepParams layout");
+    static_assert(sizeof(WindParticleStepParamsGpu) == 128, "WindParticleStepParamsGpu must match the HLSL StepParams layout");
 
     // GPU twin of StepWindParticle (Shaders/Compute/Voxel/WindParticleStep_CS.hlsl): one thread per
     // particle, reading the SDF and the staggered (MAC) velocity of a ProjectedWindField from
-    // structured float buffers. Only the steady projected field is supported (no gusts yet, 6c-7).
+    // structured float buffers. Gusts (turb > 0) are evaluated in the shader from SdfWindSettings
+    // (6c-7); run-time wind sources (DynamicWindSources, W-4) are not seen.
     //
     // 6c-1 validation path: Run submits, waits for the GPU and reads the particles back. The shader
     // is DXIL, so only the DX12 backend is supported for now and Initialize fails elsewhere.
@@ -58,11 +67,14 @@ namespace SasamiEngine::Render::Voxel
 
         // Steps every particle `steps` times with the same params (one dispatch per step, UAV barrier
         // in between), then reads them back into `states`.
+        // `gusts` (null = none) is frozen at its time for all steps.
         bool Run(std::vector<WindParticleState>& states, const WindParticleStepParams& params, uint32_t steps,
-                 std::string& outError);
+                 std::string& outError, const SdfWindSettings* gusts = nullptr);
 
-        // StepParams for the uploaded field (origin, dims, voxel size) plus `params`.
-        WindParticleStepParamsGpu MakeGpuParams(const WindParticleStepParams& params, uint32_t particleCount) const;
+        // StepParams for the uploaded field (origin, dims, voxel size) plus `params`; `gusts` non-null
+        // with turbulence != 0 turns the gust noise on (its time included).
+        WindParticleStepParamsGpu MakeGpuParams(const WindParticleStepParams& params, uint32_t particleCount,
+                                                const SdfWindSettings* gusts = nullptr) const;
 
         // 6c-2: records one step into a caller's encoder (no submit, no wait) through inline root
         // descriptors: root 0-3 the field buffers, root 4 the StepParams at `paramsAddress` (an

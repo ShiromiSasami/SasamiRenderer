@@ -47,26 +47,22 @@
     <None Include="Libraries\packages.config" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\PBRApp\RenderingApp.h" />
-    <ClInclude Include="Samples\PBRApp\RenderingAppProbeGrid.h" />
-    <ClInclude Include="Samples\PBRApp\RenderingAppSessionFiles.h" />
+    <ClInclude Include="Sample\PBRApp\RenderingApp.h" />
+    <ClInclude Include="Sample\PBRApp\RenderingAppProbeGrid.h" />
+    <ClInclude Include="Sample\PBRApp\RenderingAppSessionFiles.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\PBRApp\RenderingApp.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppGiProbeCache.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppInput.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppProbeGrid.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppScene.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppSessionState.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppSettingsFile.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppUI.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppUILighting.cpp" />
-    <ClCompile Include="Samples\PBRApp\RenderingAppUIRendering.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingApp.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppGiProbeCache.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppInput.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppProbeGrid.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppScene.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppSessionState.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppSettingsFile.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppUI.cpp" />
+    <ClCompile Include="Sample\PBRApp\RenderingAppUIRendering.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="SasamiRenderer.vcxproj">
-      <Project>{3D92F90C-6C3D-4A78-B8F5-8E564888CAFC}</Project>
-    </ProjectReference>
     <ProjectReference Include="AppFramework.vcxproj">
       <Project>{DDE97C49-FE02-47E4-BB5A-78D07807FA31}</Project>
     </ProjectReference>
@@ -213,7 +209,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
@@ -222,7 +218,7 @@
       <!-- ufbx parses deeply nested FBX node graphs and needs more than the 1 MB
            default on JobSystem worker threads (CreateThread inherits this reserve). -->
       <StackReserveSize>16777216</StackReserveSize>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -237,7 +233,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -247,7 +243,7 @@
       <!-- ufbx parses deeply nested FBX node graphs and needs more than the 1 MB
            default on JobSystem worker threads (CreateThread inherits this reserve). -->
       <StackReserveSize>16777216</StackReserveSize>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -264,7 +260,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -273,7 +269,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -290,7 +286,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PBRApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -299,7 +295,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>

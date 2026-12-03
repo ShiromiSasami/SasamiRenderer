@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {

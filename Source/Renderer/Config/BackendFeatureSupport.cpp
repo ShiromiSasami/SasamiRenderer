@@ -1,11 +1,11 @@
 #include "Renderer/Config/BackendFeatureSupport.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <iterator>
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Config
 {
     namespace
     {

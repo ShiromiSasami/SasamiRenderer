@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Graphics/GeneratedIblData.h"
+
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #include <cstdint>
@@ -7,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     //
     // IblSystem
@@ -24,14 +26,7 @@ namespace SasamiEngine::Render
                                                              CpuDescriptorHandle& outCpu,
                                                              GpuDescriptorHandle& outGpu)>;
 
-        struct GeneratedIblData
-        {
-            std::vector<std::vector<float>> irradianceFaces;
-            std::vector<std::vector<float>> prefilterSubresources;
-            std::vector<float> brdfLutPixels;
-            float diffuseShCoefficients[9][3] = {};
-            UINT prefilterMipLevels = 0;
-        };
+        using GeneratedIblData = Common::Graphics::GeneratedIblData;
 
         // Pure-CPU IBL generation from equirect pixels (no device access) -- callable
         // from a JobSystem worker so the multi-second generation never blocks a frame.
@@ -64,6 +59,11 @@ namespace SasamiEngine::Render
                                     UINT equirectWidth,
                                     UINT equirectHeight);
 
+        // Moves out the upload heaps of the last upload (irradiance, prefilter, BRDF LUT), plus the
+        // textures and uploads of a failed generated upload. They must stay alive until the command
+        // list the copies were recorded into has run on the GPU.
+        void TakeTransientUploads(std::vector<Resource>& out);
+
         // State queries (forwarded through Skybox shims to callers)
         bool IsUploaded() const { return m_iblUploaded; }
         bool HasUploadAttempted() const { return m_iblUploadAttempted; }
@@ -94,6 +94,9 @@ namespace SasamiEngine::Render
     private:
         bool UploadGeneratedIblTextures(CommandList* cmdList, const GeneratedIblData& data);
         bool UploadFallbackIblTextures(CommandList* cmdList);
+        // Before Reset() after a failed generated upload: copies already recorded into cmdList still
+        // read the uploads and write the textures, so they go to m_retiredResources.
+        void RetireRecordedUploadResources();
         void PublishIblSrvs(DXGI_FORMAT cubeFormat, DXGI_FORMAT brdfFormat, UINT prefilterMipLevels);
         void ApplyIblMetadata(bool enabled, float prefilterMaxMip,
                                bool shValid, const float (*diffuseSh)[3]);
@@ -127,6 +130,9 @@ namespace SasamiEngine::Render
         bool  m_diffuseShValid     = false;
         float m_diffuseSh[9][3]    = {};
 
+        // Handed out by the next TakeTransientUploads (see RetireRecordedUploadResources).
+        std::vector<Resource> m_retiredResources;
+
         // Worker-generated data waiting for its GPU upload (see AdoptPregeneratedIblData).
         std::unique_ptr<GeneratedIblData> m_pregenerated;
 
@@ -141,4 +147,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

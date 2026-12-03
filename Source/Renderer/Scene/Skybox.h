@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     class Skybox
     {
@@ -62,6 +62,14 @@ namespace SasamiEngine::Render
         // True when this frame's sky and IBL come from the atmosphere.
         bool RecordAtmosphereSky(CommandList* cmdList);
         AtmosphereSkyStats GetAtmosphereSkyStats() const;
+        // AP-1: camera of the aerial perspective volume built by the next RecordAtmosphereSky, and its result.
+        void SetAerialPerspectiveCamera(const AerialPerspectiveCamera& camera) { m_atmosphereGenerator.SetAerialCamera(camera); }
+        // True when this frame's RecordAtmosphereSky built the volume (atmosphere on and the camera enabled).
+        bool IsAerialPerspectiveReady() const
+        {
+            return m_atmosphereSettings.enabled && m_atmosphereGenerator.IsReady() && m_atmosphereGenerator.IsAerialVolumeReady();
+        }
+        GpuDescriptorHandle GetAerialPerspectiveSrv() const { return m_atmosphereGenerator.GetAerialVolumeSrv(); }
         // Stage TD-3e: real stars for the per-pixel field (BuildBrightStarGrid output), bound at t17 of the skybox
         // draw while AtmosphereSkySettings::starCatalog is on. Replacing it is not synchronised with the GPU:
         // the caller (Renderer::SetSkyStarCatalog) waits first. Empty data removes it.
@@ -71,6 +79,10 @@ namespace SasamiEngine::Render
 
         void EnsureSkyboxTextureUploaded(CommandList* cmdList);
         void EnsureIblTexturesUploaded(CommandList* cmdList);
+        // Moves out the staging resources the two calls above recorded copies from (sky cube, GPU
+        // generator equirect, IBL). They must stay alive until that command list has run on the GPU;
+        // the caller retires them behind a queue fence (Renderer::RetireFrameEnvironmentUploads).
+        void TakeTransientUploads(std::vector<Resource>& out);
 
         void Render(IRhiCommandEncoder* enc,
                     RenderPipelineStateCache& pipelineStateCache,
@@ -141,6 +153,15 @@ namespace SasamiEngine::Render
 
         bool InitializeGeometry();
         bool EnsureHdrEnvironmentLoaded();
+        // The loaded equirect: the HDR source itself when it came straight from SetHdrEquirectData
+        // (no second ~96 MB copy of a 4K map), else the converted copy in m_hdrEquirectPixels.
+        const std::vector<float>& HdrEquirectPixels() const
+        {
+            return m_hdrEquirectSharesSource ? m_sourceHdrRgb : m_hdrEquirectPixels;
+        }
+        // Called before a setter replaces m_sourceHdrRgb: hands the source to m_hdrEquirectPixels so
+        // the loaded equirect stays consistent with m_hdrEquirectWidth/Height until the next refresh.
+        void DetachHdrEquirectFromSource();
         void ResetSkyboxResources();
         void ResetIblResources();
         bool UploadHdrSkyboxTexture(CommandList* cmdList);
@@ -149,7 +170,7 @@ namespace SasamiEngine::Render
         void PublishSkyboxSrv(DXGI_FORMAT format);
 
         // Shared by EnsureNativeEnvironmentCubemap for both the full-resolution and the low-resolution
-        // ambient cube: converts the already-loaded HDR equirect (m_hdrEquirectPixels) to faceSize^2
+        // ambient cube: converts the already-loaded HDR equirect (HdrEquirectPixels()) to faceSize^2
         // faces, packs them to half float, uploads a TextureCube through the RHI and publishes an SRV
         // into outCubemapSrv. Only the face size differs between the two callers, so the float->half
         // conversion, size validation and SRV creation live here once instead of twice.
@@ -192,7 +213,9 @@ namespace SasamiEngine::Render
         bool m_hdrEquirectTried = false;
         UINT m_hdrEquirectWidth = 0;
         UINT m_hdrEquirectHeight = 0;
+        // Filled only for LDR input (converted to linear float) or after DetachHdrEquirectFromSource.
         std::vector<float> m_hdrEquirectPixels;
+        bool m_hdrEquirectSharesSource = false;
 
         RhiTextureHandle m_nativeEnvCubemap{};
         bool m_nativeEnvCubemapTried = false;
@@ -218,4 +241,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

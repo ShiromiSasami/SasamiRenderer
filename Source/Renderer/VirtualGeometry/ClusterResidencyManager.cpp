@@ -4,7 +4,7 @@
 #include <bit>
 #include <cstdio>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

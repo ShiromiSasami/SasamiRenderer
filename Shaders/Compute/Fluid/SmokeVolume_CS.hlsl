@@ -77,6 +77,25 @@ cbuffer SmokeUpdateCB : register(b0)
     float    reserved1;
 };
 
+// Run-time wind sources (Render::DynamicWindSources, SmokeVolumeSim::LocalWindCBData). The array
+// size must match DynamicWindSources::MAX_SOURCES. velocity.xyz already carries the source envelope.
+struct LocalWindSource
+{
+    float4 positionRadius;
+    float4 velocity;
+};
+cbuffer LocalWindCB : register(b1)
+{
+    uint            g_localWindCount;
+    float           g_localWindResponse;
+    float2          g_localWindPad;
+    LocalWindSource g_localWinds[8];
+    // Offset 272: projected voxel wind (Render::VoxelWindGridGpu), dims.w = 0 = off.
+    float4          g_voxelWindGrid;
+    uint4           g_voxelWindDims;
+    float4          g_voxelWindParams;
+};
+
 StructuredBuffer<float4>   g_stateIn     : register(t0); // xyz = velocity, w = density
 StructuredBuffer<float2>   g_pressureIn  : register(t1); // x = divergence, y = pressure
 StructuredBuffer<uint>     g_solidMask   : register(t2); // 1 bit per cell, always bound (>= 1 word)
@@ -84,6 +103,12 @@ RWStructuredBuffer<float4> g_stateOut    : register(u0);
 RWStructuredBuffer<float2> g_pressureOut : register(u1);
 StructuredBuffer<float>    g_temperatureIn  : register(t3); // advected scalar, read only by AdvectMain
 RWStructuredBuffer<float>  g_temperatureOut : register(u2); // written by AdvectMain and ClearMain
+// Projected voxel wind (voxel.wind.overlay), root SRVs 9-12. Read only while g_voxelWindDims.w != 0.
+StructuredBuffer<float>    g_sdf : register(t4);
+StructuredBuffer<float>    g_u   : register(t5);
+StructuredBuffer<float>    g_v   : register(t6);
+StructuredBuffer<float>    g_w   : register(t7);
+#include "Compute/Fluid/VoxelWindSampling.hlsli"
 
 uint CellIndex(uint3 c)
 {
@@ -322,9 +347,35 @@ void AdvectMain(uint3 id : SV_DispatchThreadID)
     // Ambient wind, as a force toward the target velocity rather than a replacement for it: a
     // replacement would erase the plume's own motion and the smoke would simply translate. The
     // force is scaled by dt so the result does not depend on frame rate.
-    if (windStrength > 0.0f) {
-        const float3 windVelocity = float3(windX, windY, windZ) * windStrength;
+    // The projected voxel wind is added to it (same relaxation); outside its grid only the ambient
+    // wind applies, and with neither the branch is skipped as before.
+    float3 voxelWind = float3(0.0f, 0.0f, 0.0f);
+    const bool hasVoxelWind = SampleVoxelWind(g_voxelWindGrid, g_voxelWindDims, g_voxelWindParams,
+        float3(originX, originY, originZ) + (float3)id * cellSize, voxelWind);
+    if (windStrength > 0.0f || hasVoxelWind) {
+        const float3 windVelocity = float3(windX, windY, windZ) * windStrength + voxelWind;
         outVelocity += (windVelocity - outVelocity) * saturate(dt * 1.5f);
+    }
+
+    // Local wind sources, the same relaxation toward a target velocity as the ambient wind (external
+    // force term of GPU Gems ch.38 / Stam 1999), weighted by (1 - r^2/R^2)^2 so it has no edge.
+    // Fully inside the branch, so with no sources the result is unchanged.
+    if (g_localWindCount > 0u) {
+        const float3 cellPos = float3(originX, originY, originZ) + (float3)id * cellSize;
+        float3 localVelocity = float3(0.0f, 0.0f, 0.0f);
+        float localWeight = 0.0f;
+        for (uint i = 0u; i < g_localWindCount; ++i) {
+            const float3 d = cellPos - g_localWinds[i].positionRadius.xyz;
+            const float r = g_localWinds[i].positionRadius.w;
+            const float q = dot(d, d) / (r * r);
+            const float k = q < 1.0f ? (1.0f - q) * (1.0f - q) : 0.0f;
+            localVelocity += k * g_localWinds[i].velocity.xyz;
+            localWeight += k;
+        }
+        if (localWeight > 0.0f) {
+            const float3 target = localVelocity / localWeight;
+            outVelocity += (target - outVelocity) * saturate(dt * g_localWindResponse * saturate(localWeight));
+        }
     }
 
     // --- Divergence guards. Observed on 2026-09-15: the plume spread far too fast, then the whole

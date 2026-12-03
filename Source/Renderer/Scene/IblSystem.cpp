@@ -7,13 +7,13 @@
 #include <cstring>
 #include <utility>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/RendererMathUtility.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     bool IblSystem::Initialize(IRHIDevice& device, const AllocateSrvRangeCallback& allocateSrvRange)
     {
@@ -56,7 +56,26 @@ namespace SasamiEngine::Render
     void IblSystem::Shutdown()
     {
         Reset();
+        m_retiredResources.clear();
         m_device = nullptr;
+    }
+
+    void IblSystem::RetireRecordedUploadResources()
+    {
+        // Copies of the compat Resources AddRef the ID3D12Resource, so DestroyRhiResource in Reset
+        // only drops the device's reference.
+        for (Resource* compat : { m_iblIrradianceCompat, m_iblPrefilterCompat, m_iblBrdfLutCompat }) {
+            if (compat && compat->IsValid()) {
+                m_retiredResources.push_back(*compat);
+            }
+        }
+        for (Resource* owned : { &m_iblIrradianceTexture, &m_iblPrefilterTexture, &m_iblBrdfLutTexture,
+                                 &m_iblIrradianceUpload, &m_iblPrefilterUpload, &m_iblBrdfLutUpload }) {
+            if (owned->IsValid()) {
+                m_retiredResources.push_back(std::move(*owned));
+                owned->Reset();
+            }
+        }
     }
 
     void IblSystem::Reset()
@@ -100,6 +119,20 @@ namespace SasamiEngine::Render
         m_pregenerated.reset();
     }
 
+    void IblSystem::TakeTransientUploads(std::vector<Resource>& out)
+    {
+        for (Resource* upload : { &m_iblIrradianceUpload, &m_iblPrefilterUpload, &m_iblBrdfLutUpload }) {
+            if (upload->IsValid()) {
+                out.push_back(std::move(*upload));
+                upload->Reset();
+            }
+        }
+        for (Resource& retired : m_retiredResources) {
+            out.push_back(std::move(retired));
+        }
+        m_retiredResources.clear();
+    }
+
     void IblSystem::AdoptPregeneratedIblData(GeneratedIblData&& data)
     {
         m_pregenerated = std::make_unique<GeneratedIblData>(std::move(data));
@@ -131,6 +164,7 @@ namespace SasamiEngine::Render
                 return;
             }
 
+            RetireRecordedUploadResources();
             Reset();
             m_iblUploadAttempted = true;
             DebugLog("Pregenerated IBL upload failed. Fallback IBL will be used.\n");
@@ -155,6 +189,7 @@ namespace SasamiEngine::Render
                 return;
             }
 
+            RetireRecordedUploadResources();
             Reset();
             m_iblUploadAttempted = true;
             DebugLog("Runtime equirect->IBL generation failed. Fallback IBL will be used.\n");
@@ -454,4 +489,4 @@ namespace SasamiEngine::Render
         }
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Scene

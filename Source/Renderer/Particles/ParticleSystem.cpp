@@ -1,8 +1,8 @@
 #define NOMINMAX
 #include "Renderer/Particles/ParticleSystem.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
@@ -22,7 +22,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Particles
 {
     namespace
     {
@@ -430,4 +430,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Particles

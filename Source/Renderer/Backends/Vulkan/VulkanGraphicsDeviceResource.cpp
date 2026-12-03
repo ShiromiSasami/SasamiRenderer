@@ -11,7 +11,7 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -37,8 +37,8 @@ namespace SasamiEngine::Render
         }
     }
 
-    // Shared by UploadRhiTextureLayers and CreateWhiteDummyImage: creates a single-mip,
-    // DEVICE_LOCAL image, fills it from layerPixels through a staging buffer and a one-time
+    // Shared by UploadRhiTextureLayers, CreateRhiTexture2DFromData and CreateWhiteDummyImage:
+    // creates a DEVICE_LOCAL image (mipLevels mips, 1 unless given), fills it from layerPixels through a staging buffer and a one-time
     // command buffer (waits for the queue) and leaves it in SHADER_READ_ONLY_OPTIMAL, readable
     // from the vertex, fragment and compute stages. Returns nullptr on success; on failure it
     // destroys what it created, resets image / memory to VK_NULL_HANDLE and returns which step
@@ -54,13 +54,31 @@ namespace SasamiEngine::Render
                                                           VkImageType imageType,
                                                           bool cubeCompatible,
                                                           VkImage& image,
-                                                          VkDeviceMemory& memory)
+                                                          VkDeviceMemory& memory,
+                                                          uint32_t mipLevels,
+                                                          const uint32_t* mipRowPitchBytes,
+                                                          const uint32_t* mipRows,
+                                                          uint32_t blockBytes)
     {
         image = VK_NULL_HANDLE;
         memory = VK_NULL_HANDLE;
-        const VkDeviceSize layerSize =
-            static_cast<VkDeviceSize>(rowPitchBytes) * static_cast<VkDeviceSize>(height) * depth;
-        const VkDeviceSize uploadSize = layerSize * static_cast<VkDeviceSize>(layerCount);
+        // Subresource s = mip * layerCount + layer, packed back to back in the staging buffer.
+        // pitch * rows of every subresource is a multiple of the texel / block size, so each
+        // offset meets vkCmdCopyBufferToImage's alignment rule.
+        const uint32_t subresourceCount = mipLevels * layerCount;
+        std::vector<VkDeviceSize> subresourceOffsets(subresourceCount);
+        std::vector<VkDeviceSize> subresourceSizes(subresourceCount);
+        VkDeviceSize uploadSize = 0;
+        for (uint32_t mip = 0; mip < mipLevels; ++mip) {
+            const uint32_t pitch = mipRowPitchBytes ? mipRowPitchBytes[mip] : rowPitchBytes;
+            const uint32_t rows = mipRows ? mipRows[mip] : height;
+            for (uint32_t layer = 0; layer < layerCount; ++layer) {
+                const uint32_t s = mip * layerCount + layer;
+                subresourceOffsets[s] = uploadSize;
+                subresourceSizes[s] = static_cast<VkDeviceSize>(pitch) * rows * depth;
+                uploadSize += subresourceSizes[s];
+            }
+        }
 
         auto destroyImage = [this, &image, &memory]() {
             if (memory != VK_NULL_HANDLE) vkFreeMemory(m_device, memory, nullptr);
@@ -75,7 +93,7 @@ namespace SasamiEngine::Render
         imageInfo.imageType = imageType;
         imageInfo.format = vkFormat;
         imageInfo.extent = { width, height, depth };
-        imageInfo.mipLevels = 1;
+        imageInfo.mipLevels = mipLevels;
         imageInfo.arrayLayers = layerCount;
         imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -148,10 +166,10 @@ namespace SasamiEngine::Render
             destroyImage();
             return " staging buffer failed.\n";
         }
-        for (uint32_t layer = 0; layer < layerCount; ++layer) {
-            std::memcpy(static_cast<uint8_t*>(mapped) + layer * layerSize,
-                       layerPixels[layer],
-                       static_cast<size_t>(layerSize));
+        for (uint32_t s = 0; s < subresourceCount; ++s) {
+            std::memcpy(static_cast<uint8_t*>(mapped) + subresourceOffsets[s],
+                       layerPixels[s],
+                       static_cast<size_t>(subresourceSizes[s]));
         }
         vkUnmapMemory(m_device, stagingMemory);
 
@@ -183,7 +201,7 @@ namespace SasamiEngine::Render
             toTransfer.image = image;
             toTransfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             toTransfer.subresourceRange.baseMipLevel = 0;
-            toTransfer.subresourceRange.levelCount = 1;
+            toTransfer.subresourceRange.levelCount = mipLevels;
             toTransfer.subresourceRange.baseArrayLayer = 0;
             toTransfer.subresourceRange.layerCount = layerCount;
             vkCmdPipelineBarrier(commandBuffer,
@@ -197,26 +215,39 @@ namespace SasamiEngine::Render
                                  1,
                                  &toTransfer);
 
-            // One region per layer: each face/layer has its own byte offset into the staging
+            // One region per (mip, layer): each has its own byte offset into the staging
             // buffer, so a single region covering all layers cannot express the copy.
-            std::vector<VkBufferImageCopy> copyRegions(layerCount);
-            for (uint32_t layer = 0; layer < layerCount; ++layer) {
-                VkBufferImageCopy& copyRegion = copyRegions[layer];
-                copyRegion.bufferOffset = layer * layerSize;
-                copyRegion.bufferRowLength = rowPitchBytes == width * bytesPerPixel ? 0u : rowPitchBytes / bytesPerPixel;
-                copyRegion.bufferImageHeight = 0;
-                copyRegion.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-                copyRegion.imageSubresource.mipLevel = 0;
-                copyRegion.imageSubresource.baseArrayLayer = layer;
-                copyRegion.imageSubresource.layerCount = 1;
-                copyRegion.imageOffset = { 0, 0, 0 };
-                copyRegion.imageExtent = { width, height, depth };
+            // bufferRowLength is in texels, also for BC (4 texels per block column).
+            std::vector<VkBufferImageCopy> copyRegions(subresourceCount);
+            for (uint32_t mip = 0; mip < mipLevels; ++mip) {
+                const uint32_t pitch = mipRowPitchBytes ? mipRowPitchBytes[mip] : rowPitchBytes;
+                const uint32_t mipWidth = std::max(1u, width >> mip);
+                const uint32_t mipHeight = std::max(1u, height >> mip);
+                uint32_t rowLength = 0;
+                if (blockBytes > 0) {
+                    rowLength = pitch == ((mipWidth + 3u) / 4u) * blockBytes ? 0u : (pitch / blockBytes) * 4u;
+                } else {
+                    rowLength = pitch == mipWidth * bytesPerPixel ? 0u : pitch / bytesPerPixel;
+                }
+                for (uint32_t layer = 0; layer < layerCount; ++layer) {
+                    const uint32_t s = mip * layerCount + layer;
+                    VkBufferImageCopy& copyRegion = copyRegions[s];
+                    copyRegion.bufferOffset = subresourceOffsets[s];
+                    copyRegion.bufferRowLength = rowLength;
+                    copyRegion.bufferImageHeight = 0;
+                    copyRegion.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                    copyRegion.imageSubresource.mipLevel = mip;
+                    copyRegion.imageSubresource.baseArrayLayer = layer;
+                    copyRegion.imageSubresource.layerCount = 1;
+                    copyRegion.imageOffset = { 0, 0, 0 };
+                    copyRegion.imageExtent = { mipWidth, mipHeight, depth };
+                }
             }
             vkCmdCopyBufferToImage(commandBuffer,
                                    stagingBuffer,
                                    image,
                                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                   layerCount,
+                                   subresourceCount,
                                    copyRegions.data());
 
             VkImageMemoryBarrier toShaderRead{};
@@ -230,7 +261,7 @@ namespace SasamiEngine::Render
             toShaderRead.image = image;
             toShaderRead.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             toShaderRead.subresourceRange.baseMipLevel = 0;
-            toShaderRead.subresourceRange.levelCount = 1;
+            toShaderRead.subresourceRange.levelCount = mipLevels;
             toShaderRead.subresourceRange.baseArrayLayer = 0;
             toShaderRead.subresourceRange.layerCount = layerCount;
             vkCmdPipelineBarrier(commandBuffer,
@@ -290,6 +321,38 @@ namespace SasamiEngine::Render
                                 ToVkFormat(format), UploadBytesPerPixel(format),
                                 volume ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D, cubeCompatible,
                                 texture.image, texture.memory) != nullptr) {
+            return {};
+        }
+
+        const uint64_t id = m_nextRhiResourceHandle++;
+        m_rhiResources.emplace(id, texture);
+        return RhiTextureHandle{ id };
+    }
+
+    // 2D texture with a full mip chain; BC formats keep their blocks (a row = one row of 4x4 blocks).
+    RhiTextureHandle VulkanGraphicsDevice::CreateRhiTexture2DFromData(uint32_t width,
+                                                                      uint32_t height,
+                                                                      uint32_t mipLevels,
+                                                                      const void* const* mipData,
+                                                                      const uint32_t* rowPitchBytes,
+                                                                      RhiFormat format)
+    {
+        uint32_t rows[16] = {};
+        if (!RhiCheckTexture2DMipData(width, height, mipLevels, mipData, rowPitchBytes, format, rows)) {
+            return {};
+        }
+        const VkFormat vkFormat = ToVkFormat(format);
+        if (vkFormat == VK_FORMAT_UNDEFINED) {
+            return {};
+        }
+
+        VulkanRhiResource texture{};
+        texture.extent = { width, height, 1u };
+        texture.format = format;
+        if (CreateUploadedImage(width, height, 1u, 1u, mipData, rowPitchBytes[0], vkFormat,
+                                UploadBytesPerPixel(format), VK_IMAGE_TYPE_2D, false,
+                                texture.image, texture.memory, mipLevels, rowPitchBytes, rows,
+                                RhiBcBlockBytes(format)) != nullptr) {
             return {};
         }
 
@@ -770,5 +833,5 @@ namespace SasamiEngine::Render
         m_rhiResources.erase(resourceIt);
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

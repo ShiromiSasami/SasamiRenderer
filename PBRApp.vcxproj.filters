@@ -11,45 +11,42 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\PBRApp\RenderingApp.h">
+    <ClInclude Include="Sample\PBRApp\RenderingApp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Samples\PBRApp\RenderingAppProbeGrid.h">
+    <ClInclude Include="Sample\PBRApp\RenderingAppProbeGrid.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Samples\PBRApp\RenderingAppSessionFiles.h">
+    <ClInclude Include="Sample\PBRApp\RenderingAppSessionFiles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\PBRApp\RenderingApp.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingApp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppGiProbeCache.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppGiProbeCache.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppInput.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppInput.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppProbeGrid.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppProbeGrid.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppScene.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppScene.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppSessionState.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppSessionState.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppSettingsFile.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppSettingsFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppUI.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppUI.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppUILighting.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Samples\PBRApp\RenderingAppUIRendering.cpp">
+    <ClCompile Include="Sample\PBRApp\RenderingAppUIRendering.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

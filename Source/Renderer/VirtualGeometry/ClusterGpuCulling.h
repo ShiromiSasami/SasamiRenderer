@@ -5,8 +5,21 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
+    class GpuTimestampProfiler;
+
+    // VG-a two-pass occlusion inputs (see CS_ClusterSelect / CS_ClusterOcclusionRetest).
+    struct ClusterOcclusionParams
+    {
+        bool enabled = false;                       // pass 1 sends HZB-occluded clusters to the candidate list
+        const float* hzbViewProjection = nullptr;   // row-major float[16] the HZB was built with
+        D3D12_GPU_VIRTUAL_ADDRESS hzbVA = 0;        // ClusterHzb pyramid
+        uint32_t hzbWidth = 0;
+        uint32_t hzbHeight = 0;
+        uint32_t hzbLevels = 0;                     // 0 = no valid HZB: nothing is occluded
+    };
+
     struct ClusterSelectParams
     {
         const float* viewProjection = nullptr;  // row-major float[16]
@@ -21,6 +34,13 @@ namespace SasamiEngine::Render
         D3D12_GPU_VIRTUAL_ADDRESS pageOffsetTableVA = 0;  // uint per group: page byte offset in the pool or 0xFFFFFFFF when not resident
         D3D12_GPU_VIRTUAL_ADDRESS pagePoolVA = 0;
         bool collectStats = false;  // opt in to the traversal counters (nodes/levels/examined); off by default so the steady-state path runs no extra atomics
+        ClusterOcclusionParams occlusion{};
+        // `render.gputime detail 1`: when set (and detail timing is on), RecordSelect brackets
+        // its reset copies, the select dispatch and the args dispatch + readback copies in
+        // detail scopes named "<detailTag>.Reset<detailSuffix>" etc. Not owned.
+        GpuTimestampProfiler* detailProfiler = nullptr;
+        const char* detailTag = "Cluster";
+        const char* detailSuffix = "";
     };
 
     struct ClusterFeedbackReadout
@@ -33,6 +53,12 @@ namespace SasamiEngine::Render
         uint32_t clustersExamined = 0;    // counter byte 20: cluster descs loaded from the page pool at leaves
         uint32_t requestedCount = 0;      // counter byte 24: appends the traversal attempted, before the capacity clamp
         uint32_t visibleCapacity = 0;     // entries the slot's visible list held when this view was recorded (CPU side)
+        // VG-a occlusion, valid when occlusionRecorded: clusters pass 1 deferred to the retest, occluded
+        // clusters drawn in pass 1 anyway because the candidate list was full, and candidates the retest drew.
+        bool occlusionRecorded = false;
+        uint32_t occlusionCandidates = 0;
+        uint32_t occlusionToVisible = 0;
+        uint32_t occlusionRecovered = 0;
         std::vector<uint32_t> wantedBits; // kWantedWordCount words (resized by ReadFeedback)
     };
 
@@ -70,6 +96,8 @@ namespace SasamiEngine::Render
         }
         static constexpr uint32_t kMaxGroups          = 1u << 20;   // bitset domain
         static constexpr uint32_t kWantedWordCount    = kMaxGroups / 32u;  // 128 KB per slot
+        // VG-a: pass-1 occlusion candidates per slot (2 MB of uint2); overflow is drawn in pass 1.
+        static constexpr uint32_t kOcclusionCandidateCapacity = 1u << 18;
 
         ~ClusterGpuCulling();
 
@@ -91,13 +119,25 @@ namespace SasamiEngine::Render
                           D3D12_GPU_VIRTUAL_ADDRESS clustersVA, D3D12_GPU_VIRTUAL_ADDRESS groupsVA,
                           D3D12_GPU_VIRTUAL_ADDRESS nodesVA, D3D12_GPU_VIRTUAL_ADDRESS instancesVA);
 
-        // After the indirect draw consumed the slot: transition visible/counter/args back to UNORDERED_ACCESS.
+        // VG-a pass 2, after the pass-1 draw and a new HZB: retests this slot's candidates against
+        // params.occlusion (the CURRENT frame's HZB and VP) into the slot's retest visible list and
+        // builds its args. Leaves the retest list/counter in NON_PIXEL_SHADER_RESOURCE and the args in
+        // INDIRECT_ARGUMENT. Returns false (nothing recorded) unless the last RecordSelect of this
+        // slot had occlusion enabled.
+        bool RecordOcclusionRetest(CommandList& cmdList, uint32_t frameIndex, uint32_t viewSlot,
+                                   const ClusterSelectParams& params, D3D12_GPU_VIRTUAL_ADDRESS instancesVA);
+
+        // After the indirect draw consumed the slot: transition visible/counter/args (and the retest
+        // buffers, if any) back to UNORDERED_ACCESS.
         void RecordRelease(CommandList& cmdList, uint32_t frameIndex, uint32_t viewSlot);
 
         D3D12_GPU_VIRTUAL_ADDRESS GetVisibleListVA(uint32_t frameIndex, uint32_t viewSlot) const;
         D3D12_GPU_VIRTUAL_ADDRESS GetCounterVA(uint32_t frameIndex, uint32_t viewSlot) const;
         ID3D12Resource* GetArgsResource(uint32_t frameIndex, uint32_t viewSlot) const;  // 12-byte DispatchMesh args at offset 0
         ID3D12CommandSignature* GetDispatchMeshCommandSignature() const;
+        D3D12_GPU_VIRTUAL_ADDRESS GetRetestVisibleListVA(uint32_t frameIndex, uint32_t viewSlot) const;
+        D3D12_GPU_VIRTUAL_ADDRESS GetRetestCounterVA(uint32_t frameIndex, uint32_t viewSlot) const;
+        ID3D12Resource* GetRetestArgsResource(uint32_t frameIndex, uint32_t viewSlot) const;
 
         // Maps the slot's readback buffer and copies out the counter and the wanted bitset. Only valid for a
         // (frameIndex, viewSlot) whose GPU work has completed — the renderer calls it at the start of the frame
@@ -135,6 +175,26 @@ namespace SasamiEngine::Render
             RhiBufferHandle readbackHandle{};
             Resource* readbackCompat = nullptr;
 
+            // VG-a occlusion buffers, created on the first RecordSelect with occlusion enabled.
+            // candidates/candidateCounter are written by pass 1, retest* by CS_ClusterOcclusionRetest.
+            RhiBufferHandle candidatesHandle{};
+            Resource* candidatesCompat = nullptr;
+            RhiBufferHandle candidateCounterHandle{};
+            Resource* candidateCounterCompat = nullptr;
+            D3D12_RESOURCE_STATES candidateCounterState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            RhiBufferHandle retestVisibleHandle{};
+            Resource* retestVisibleCompat = nullptr;
+            D3D12_RESOURCE_STATES retestVisibleState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            RhiBufferHandle retestCounterHandle{};
+            Resource* retestCounterCompat = nullptr;
+            D3D12_RESOURCE_STATES retestCounterState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            RhiBufferHandle retestArgsHandle{};
+            Resource* retestArgsCompat = nullptr;
+            D3D12_RESOURCE_STATES retestArgsState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            bool occlusionCreated = false;
+            bool occlusionPending = false;   // last RecordSelect deferred clusters; RecordOcclusionRetest not yet run
+            bool occlusionRecorded = false;  // the readback holds occlusion counts of the last recording
+
             bool created = false;         // resources exist (view 0 at Initialize, later views on first RecordSelect)
             bool recorded = false;
             uint32_t wantedBytes = 0;     // bytes of the wanted bitset reset/copied for the last RecordSelect
@@ -160,6 +220,7 @@ namespace SasamiEngine::Render
         bool CreateCommandSignature();
         bool CreateSlotResources(ViewSlotResources& slot);
         void ReleaseSlot(ViewSlotResources& slot);
+        bool CreateOcclusionResources(ViewSlotResources& slot);
 
         // Visible-list capacity management, all driven from the slot's own feedback.
         bool CreateVisibleBuffer(uint32_t capacity, RhiBufferHandle& outHandle, Resource*& outCompat) const;
@@ -181,8 +242,9 @@ namespace SasamiEngine::Render
         ComPtr<ID3D12RootSignature> m_rootSignature;
         ComPtr<ID3D12PipelineState> m_selectPso;
         ComPtr<ID3D12PipelineState> m_argsPso;
+        ComPtr<ID3D12PipelineState> m_retestPso;
         ComPtr<ID3D12CommandSignature> m_commandSignature;
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

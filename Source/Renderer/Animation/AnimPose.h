@@ -3,7 +3,7 @@
 
 #include <vector>
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // One parent-relative transform per skeleton bone, indexed like Skeleton (parent before child).
     using LocalPose = std::vector<Transform>;
@@ -20,4 +20,4 @@ namespace SasamiEngine::Render::Anim
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

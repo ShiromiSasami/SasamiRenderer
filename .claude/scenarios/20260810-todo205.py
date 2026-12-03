@@ -15,6 +15,9 @@ import shutil
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sasami_lib as lib  # noqa: E402
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 HEADER = os.path.join(REPO, "Source", "Renderer", "Fluid", "FluidHeightfieldSim.h")
 SOURCE = os.path.join(REPO, "Source", "Renderer", "Fluid", "FluidHeightfieldSim.cpp")
@@ -23,12 +26,8 @@ MAX_COURANT = 0.5
 MAX_SUBSTEPS = 16
 DAMPING_REFERENCE_RATE = 60.0
 
-results = []
-
-
-def report(name, ok, detail=""):
-    results.append(ok)
-    print(f"{'OK' if ok else 'NG'} {name}" + (f" ({detail})" if detail else ""))
+rep = lib.Reporter()
+report = rep.report
 
 
 def read(path):
@@ -157,11 +156,9 @@ def run_checks(tmp):
            f"50fps={kept[50]:.4f} 100fps={kept[100]:.4f} (old per-step: 0.78 / 0.61)")
 
     with open(os.path.join(tmp, "result.txt"), "w", encoding="utf-8") as f:
-        f.write("pass\n" if all(results) else "fail\n")
+        f.write("pass\n" if rep.ok else "fail\n")
 
-    ok = all(results)
-    print(("PASS" if ok else "FAIL") + f" {sum(results)}/{len(results)}")
-    return 0 if ok else 1
+    return rep.finish()
 
 
 if __name__ == "__main__":

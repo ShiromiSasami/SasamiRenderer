@@ -5,7 +5,7 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <vector>
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -934,5 +934,5 @@ namespace SasamiEngine::Render
     }
 
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

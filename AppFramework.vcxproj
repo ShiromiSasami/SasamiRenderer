@@ -47,210 +47,244 @@
     <None Include="Libraries\packages.config" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\AppFramework\ApplicationEntryPoint.h" />
-    <ClInclude Include="Source\AppFramework\ApplicationCore.h" />
-    <ClInclude Include="Source\AppFramework\ApplicationResourcePaths.h" />
-    <ClInclude Include="Source\AppFramework\IApplication.h" />
-    <ClInclude Include="Source\AppFramework\Light\DirectionalLight.h" />
-    <ClInclude Include="Source\AppFramework\Light\DefaultSunLight.h" />
-    <ClInclude Include="Source\AppFramework\Component\MeshComponent.h" />
-    <ClInclude Include="Source\AppFramework\Component\SkinnedMeshComponent.h" />
-    <ClInclude Include="Source\AppFramework\Component\CpuTextureLoader.h" />
-    <ClInclude Include="Source\AppFramework\Component\CpuTexturePathCache.h" />
-    <ClInclude Include="Source\AppFramework\Object\Camera.h" />
-    <ClInclude Include="Source\AppFramework\Object\PointLight.h" />
-    <ClInclude Include="Source\AppFramework\Object\SpotLight.h" />
-    <ClInclude Include="Source\AppFramework\ECS\EcsRegistry.h" />
-    <ClInclude Include="Source\AppFramework\Loader\AssetLoader.h" />
-    <ClInclude Include="Source\AppFramework\Placement\InstanceScatter.h" />
-    <ClInclude Include="Source\AppFramework\Placement\PlacementRandom.h" />
-    <ClInclude Include="Source\AppFramework\Placement\PlacementTransform.h" />
-    <ClInclude Include="Source\AppFramework\Placement\SplinePlacement.h" />
-    <ClInclude Include="Source\AppFramework\Loader\ModelLoader.h" />
-    <ClInclude Include="Source\AppFramework\Loader\ModelLoaderGlb.h" />
-    <ClInclude Include="Source\AppFramework\Loader\ModelLoaderEmbeddedImages.h" />
-    <ClInclude Include="Source\AppFramework\Loader\ModelLoaderGltfUtility.h" />
-    <ClInclude Include="Source\AppFramework\Object\SObject.h" />
-    <ClInclude Include="Source\AppFramework\Object\SkinnedModel.h" />
-    <ClInclude Include="Source\AppFramework\Object\StaticModel.h" />
-    <ClInclude Include="Source\AppFramework\Object\SampleFloorBox.h" />
-    <ClInclude Include="Source\AppFramework\Component\IComponent.h" />
-    <ClInclude Include="Source\AppFramework\Component\TransformComponent.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIButton.h" />
-    <ClInclude Include="Source\AppFramework\UI\UILayout.h" />
-    <ClInclude Include="Source\AppFramework\UI\UITab.h" />
-    <ClInclude Include="Source\AppFramework\UI\UITabBar.h" />
-    <ClInclude Include="Source\AppFramework\UI\UITabbedPanel.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIPanelRegistry.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIText.h" />
-    <ClInclude Include="Source\AppFramework\UI\UICommitPolicy.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIVolume.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIGate.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIEditBuffer.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIIntVolume.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIColor.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIVector3.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIAngle.h" />
-    <ClInclude Include="Source\AppFramework\UI\UIWindow.h" />
-    <ClInclude Include="Source\AppFramework\UI\ImGuiCoordinator.h" />
-    <ClInclude Include="Source\AppFramework\UI\Backend\IUIRenderBackend.h" />
-    <ClInclude Include="Source\AppFramework\UI\Backend\UIFrameOverlay.h" />
-    <ClInclude Include="Source\AppFramework\UI\Backend\UIRenderBackendDx12.h" />
-    <ClInclude Include="Source\AppFramework\UI\Backend\UIRenderBackendDx11.h" />
-    <ClInclude Include="Source\AppFramework\UI\Backend\UIRenderBackendOpenGL.h" />
-    <ClInclude Include="Source\AppFramework\UI\Backend\UIRenderBackendVulkan.h" />
-    <ClInclude Include="Source\AppFramework\Input\InputSystem.h" />
-    <ClInclude Include="Source\AppFramework\Input\CameraInputBinding.h" />
-    <ClInclude Include="Source\AppFramework\Config\IniStreamParser.h" />
-    <ClInclude Include="Source\AppFramework\Config\IniDocument.h" />
-    <ClInclude Include="Source\AppFramework\Config\IniWriter.h" />
-    <ClInclude Include="Source\Foundation\Math\Color.h" />
-    <ClInclude Include="Source\Foundation\Math\Rotation3.h" />
-    <ClInclude Include="Source\Foundation\Math\Vector3.h" />
-    <ClInclude Include="Source\Foundation\Math\MathUtil.h" />
-    <ClInclude Include="Source\Foundation\Jobs\JobSystem.h" />
-    <ClInclude Include="Source\Foundation\Boot\BootStatus.h" />
-    <ClInclude Include="Source\Foundation\Boot\InitTaskScheduler.h" />
-    <ClInclude Include="Source\Foundation\Boot\MainThreadTaskPump.h" />
-    <ClInclude Include="Source\AppFramework\Boot\StartupCoordinator.h" />
-    <ClInclude Include="Source\AppFramework\Loader\AsyncAssetLoadService.h" />
-    <ClInclude Include="Source\AppFramework\Loader\CrowdVatAssetLoader.h" />
-    <ClInclude Include="Source\AppFramework\Loader\ModelLoaderFbx.h" />
-    <ClInclude Include="Source\AppFramework\Loader\StaticMeshCache.h" />
-    <ClInclude Include="Source\AppFramework\Loader\DdsTextureLoader.h" />
+    <ClInclude Include="Source\Application\ApplicationEntryPoint.h" />
+    <ClInclude Include="Source\Application\RayMarchControls.h" />
+    <ClInclude Include="Source\Application\Internal\RendererAccess.h" />
+    <ClInclude Include="Source\Application\ApplicationCore.h" />
+    <ClInclude Include="Source\Application\ApplicationResourcePaths.h" />
+    <ClInclude Include="Source\Application\IApplication.h" />
+    <ClInclude Include="Source\Application\IAppTools.h" />
+    <ClInclude Include="Source\Application\Tools\AppTools.h" />
+    <ClInclude Include="Source\Application\Light\DirectionalLight.h" />
+    <ClInclude Include="Source\Application\Light\DefaultSunLight.h" />
+    <ClInclude Include="Source\Application\Component\MeshComponent.h" />
+    <ClInclude Include="Source\Application\Component\SkinnedMeshComponent.h" />
+    <ClInclude Include="Source\Application\Component\CpuTextureLoader.h" />
+    <ClInclude Include="Source\Application\Component\CpuTexturePathCache.h" />
+    <ClInclude Include="Source\Application\Object\Camera.h" />
+    <ClInclude Include="Source\Application\Object\PointLight.h" />
+    <ClInclude Include="Source\Application\Object\SpotLight.h" />
+    <ClInclude Include="Source\Application\ECS\EcsRegistry.h" />
+    <ClInclude Include="Source\Application\Loader\AssetLoader.h" />
+    <ClInclude Include="Source\Application\Placement\InstanceScatter.h" />
+    <ClInclude Include="Source\Application\Placement\PlacementRandom.h" />
+    <ClInclude Include="Source\Application\Placement\PlacementTransform.h" />
+    <ClInclude Include="Source\Application\Placement\SplinePlacement.h" />
+    <ClInclude Include="Source\Application\Loader\ModelLoader.h" />
+    <ClInclude Include="Source\Application\Loader\ModelLoaderGlb.h" />
+    <ClInclude Include="Source\Application\Loader\ModelLoaderEmbeddedImages.h" />
+    <ClInclude Include="Source\Application\Loader\ModelLoaderGltfUtility.h" />
+    <ClInclude Include="Source\Application\Object\SObject.h" />
+    <ClInclude Include="Source\Application\Object\SkinnedModel.h" />
+    <ClInclude Include="Source\Application\Object\StaticModel.h" />
+    <ClInclude Include="Source\Application\Editor\EditorStrokeCutTool.h" />
+    <ClInclude Include="Source\Application\Object\StaticModelSlicer.h" />
+    <ClInclude Include="Source\Application\Object\SampleFloorBox.h" />
+    <ClInclude Include="Source\Application\Component\IComponent.h" />
+    <ClInclude Include="Source\Application\Component\TransformComponent.h" />
+    <ClInclude Include="Source\Application\UI\UIButton.h" />
+    <ClInclude Include="Source\Application\UI\UILayout.h" />
+    <ClInclude Include="Source\Application\UI\UITab.h" />
+    <ClInclude Include="Source\Application\UI\UITabBar.h" />
+    <ClInclude Include="Source\Application\UI\UITabbedPanel.h" />
+    <ClInclude Include="Source\Application\UI\UIPanelRegistry.h" />
+    <ClInclude Include="Source\Application\UI\UIMaximizeState.h" />
+    <ClInclude Include="Source\Application\UI\UIMaximizedWindow.h" />
+    <ClInclude Include="Source\Application\UI\UIText.h" />
+    <ClInclude Include="Source\Application\UI\UICommitPolicy.h" />
+    <ClInclude Include="Source\Application\UI\UIVolume.h" />
+    <ClInclude Include="Source\Application\UI\UIParts.h" />
+    <ClInclude Include="Source\Application\UI\UIRemote.h" />
+    <ClInclude Include="Source\Application\UI\UIGate.h" />
+    <ClInclude Include="Source\Application\UI\UIEditBuffer.h" />
+    <ClInclude Include="Source\Application\UI\UIIntVolume.h" />
+    <ClInclude Include="Source\Application\UI\UIColor.h" />
+    <ClInclude Include="Source\Application\UI\UIVector3.h" />
+    <ClInclude Include="Source\Application\UI\UIAngle.h" />
+    <ClInclude Include="Source\Application\UI\UIWindow.h" />
+    <ClInclude Include="Source\Application\UI\ImGuiCoordinator.h" />
+    <ClInclude Include="Source\Application\UI\Backend\IUIRenderBackend.h" />
+    <ClInclude Include="Source\Application\UI\Backend\UIFrameOverlay.h" />
+    <ClInclude Include="Source\Application\UI\Backend\UIRenderBackendDx12.h" />
+    <ClInclude Include="Source\Application\UI\Backend\UIRenderBackendDx11.h" />
+    <ClInclude Include="Source\Application\UI\Backend\UIRenderBackendOpenGL.h" />
+    <ClInclude Include="Source\Application\UI\Backend\UIRenderBackendVulkan.h" />
+    <ClInclude Include="Source\Application\Input\InputSystem.h" />
+    <ClInclude Include="Source\Application\Input\CameraInputBinding.h" />
+    <ClInclude Include="Source\Application\Config\IniStreamParser.h" />
+    <ClInclude Include="Source\Application\Config\IniDocument.h" />
+    <ClInclude Include="Source\Application\Config\IniWriter.h" />
+    <ClInclude Include="Source\Common\Math\Color.h" />
+    <ClInclude Include="Source\Common\Math\Rotation3.h" />
+    <ClInclude Include="Source\Common\Math\Vector3.h" />
+    <ClInclude Include="Source\Common\Math\MathUtil.h" />
+    <ClInclude Include="Source\Common\Jobs\JobSystem.h" />
+    <ClInclude Include="Source\Common\Boot\BootStatus.h" />
+    <ClInclude Include="Source\Common\Boot\InitTaskScheduler.h" />
+    <ClInclude Include="Source\Common\Boot\MainThreadTaskPump.h" />
+    <ClInclude Include="Source\Application\Boot\StartupCoordinator.h" />
+    <ClInclude Include="Source\Application\Loader\AsyncAssetLoadService.h" />
+    <ClInclude Include="Source\Application\Loader\CrowdVatAssetLoader.h" />
+    <ClInclude Include="Source\Application\Loader\ModelLoaderFbx.h" />
+    <ClInclude Include="Source\Application\Loader\StaticMeshCache.h" />
+    <ClInclude Include="Source\Application\Loader\DdsTextureLoader.h" />
     <ClInclude Include="Libraries\ufbx\ufbx.h" />
     <ClInclude Include="Libraries\bcdec\bcdec.h" />
-    <ClInclude Include="Source\AppFramework\UI\BootProgressWindow.h" />
-    <ClInclude Include="Source\Foundation\Jobs\ParallelFor.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\IDebugTransport.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugNamedPipeTransport.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCommandQueue.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCommandRegistry.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugRemoteControlServer.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugAppCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCommandArgs.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCaptureCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugLightCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugRenderCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugSceneCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugVoxelCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCrowdCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugParticleCharacterCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugAnimCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugToonCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugFluidCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugSmokeMeshCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugCullingCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugReflectionProbeCommands.h" />
-    <ClInclude Include="Source\AppFramework\Gameplay\CharacterMovement.h" />
-    <ClInclude Include="Source\AppFramework\Gameplay\FollowCamera.h" />
-    <ClInclude Include="Source\AppFramework\Gameplay\CameraShake.h" />
-    <ClInclude Include="Source\AppFramework\Gameplay\GameplaySelfTest.h" />
-    <ClInclude Include="Source\AppFramework\Debug\VoxelOccupancyViewer.h" />
-    <ClInclude Include="Source\AppFramework\Debug\FrameRecorder.h" />
-    <ClInclude Include="Source\AppFramework\Debug\VoxelStreamOverlay.h" />
-    <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterModel.h" />
-    <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterOverlay.h" />
-    <ClInclude Include="Source\AppFramework\Debug\ParticleCharacterSceneMesh.h" />
-    <ClInclude Include="Source\AppFramework\Debug\ParticleSampleColors.h" />
-    <ClInclude Include="Source\AppFramework\Debug\SmokeSurfaceOverlay.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorSelection.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorTransformMath.h" />
-    <ClInclude Include="Source\AppFramework\Editor\SceneHierarchyPanel.h" />
-    <ClInclude Include="Source\AppFramework\Editor\ObjectInspectorPanel.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorWindows.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorMainMenu.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorViewMode.h" />
-    <ClInclude Include="Source\AppFramework\Editor\ContentAssetCatalog.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorModelSpawner.h" />
-    <ClInclude Include="Source\AppFramework\Editor\ContentBrowserPanel.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorPlaySession.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorMode.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorModeController.h" />
-    <ClInclude Include="Source\AppFramework\Viewport\EngineViewport.h" />
-    <ClInclude Include="Source\AppFramework\Viewport\ViewportManager.h" />
-    <ClInclude Include="Source\AppFramework\Viewport\ViewportPresenter.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorDockLayout.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorPlayToolbar.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorStartupSettings.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorUndoHistory.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorObjectRecipe.h" />
-    <ClInclude Include="Source\AppFramework\Editor\IEditorObjectLifecycle.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorSceneEditor.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorEditRecorder.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorGizmo.h" />
+    <ClInclude Include="Source\Application\UI\BootProgressWindow.h" />
+    <ClInclude Include="Source\Common\Jobs\ParallelFor.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\IDebugTransport.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugNamedPipeTransport.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCommandQueue.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCommandRegistry.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugRemoteControlServer.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugAppCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCommandArgs.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCaptureCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugLightCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugRenderCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSceneCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugVoxelCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugVoxelWindFluidCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCrowdCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugParticleCharacterCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugAnimCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugToonCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugFluidCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSmokeMeshCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCullingCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugLightmapCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSurfaceCacheCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugReflectionProbeCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.h" />
+    <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h" />
+    <ClInclude Include="Source\Application\Gameplay\FollowCamera.h" />
+    <ClInclude Include="Source\Application\Gameplay\CameraShake.h" />
+    <ClInclude Include="Source\Application\Gameplay\TriangleBvh.h" />
+    <ClInclude Include="Source\Application\Gameplay\CapsuleCharacterController.h" />
+    <ClInclude Include="Source\Application\Gameplay\XpbdSolver.h" />
+    <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h" />
+    <ClInclude Include="Source\Application\Debug\VoxelOccupancyViewer.h" />
+    <ClInclude Include="Source\Application\Debug\FrameRecorder.h" />
+    <ClInclude Include="Source\Application\Debug\VoxelStreamOverlay.h" />
+    <ClInclude Include="Source\Application\Debug\ParticleCharacterModel.h" />
+    <ClInclude Include="Source\Application\Debug\ParticleCharacterOverlay.h" />
+    <ClInclude Include="Source\Application\Debug\VoxelWindFluidLink.h" />
+    <ClInclude Include="Source\Application\Debug\DebugOverlays.h" />
+    <ClInclude Include="Source\Application\Debug\ParticleCharacterSceneMesh.h" />
+    <ClInclude Include="Source\Application\Debug\ParticleSampleColors.h" />
+    <ClInclude Include="Source\Application\Debug\SmokeSurfaceOverlay.h" />
+    <ClInclude Include="Source\Application\Editor\EditorSelection.h" />
+    <ClInclude Include="Source\Application\Editor\EditorTransformMath.h" />
+    <ClInclude Include="Source\Application\Editor\SceneHierarchyPanel.h" />
+    <ClInclude Include="Source\Application\Editor\ObjectInspectorPanel.h" />
+    <ClInclude Include="Source\Application\Editor\CameraLensDetails.h" />
+    <ClInclude Include="Source\Application\Editor\DirectionalLightDetails.h" />
+    <ClInclude Include="Source\Application\Editor\DirectionalLightGizmo.h" />
+    <ClInclude Include="Source\Application\Editor\EditorWindows.h" />
+    <ClInclude Include="Source\Application\Editor\EditorMainMenu.h" />
+    <ClInclude Include="Source\Application\Editor\EditorViewMode.h" />
+    <ClInclude Include="Source\Application\Editor\ContentAssetCatalog.h" />
+    <ClInclude Include="Source\Application\Editor\EditorModelSpawner.h" />
+    <ClInclude Include="Source\Application\Editor\ContentBrowserPanel.h" />
+    <ClInclude Include="Source\Application\Editor\EditorPlaySession.h" />
+    <ClInclude Include="Source\Application\EditorMode.h" />
+    <ClInclude Include="Source\Application\Editor\EditorModeController.h" />
+    <ClInclude Include="Source\Application\Viewport\EngineViewport.h" />
+    <ClInclude Include="Source\Application\Viewport\ViewportManager.h" />
+    <ClInclude Include="Source\Application\Viewport\ViewportPresenter.h" />
+    <ClInclude Include="Source\Application\Editor\EditorDockLayout.h" />
+    <ClInclude Include="Source\Application\Editor\EditorPlayToolbar.h" />
+    <ClInclude Include="Source\Application\Editor\EditorStartupSettings.h" />
+    <ClInclude Include="Source\Application\Editor\EditorUndoHistory.h" />
+    <ClInclude Include="Source\Application\Editor\EditorViewportIcons.h" />
+    <ClInclude Include="Source\Application\Editor\EditorObjectRecipe.h" />
+    <ClInclude Include="Source\Application\Editor\IEditorObjectLifecycle.h" />
+    <ClInclude Include="Source\Application\Editor\EditorSceneEditor.h" />
+    <ClInclude Include="Source\Application\Editor\EditorEditRecorder.h" />
+    <ClInclude Include="Source\Application\Editor\EditorGizmo.h" />
     <ClInclude Include="Libraries\ImGuizmo\ImGuizmo.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorSceneSnapshot.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorPicking.h" />
-    <ClInclude Include="Source\AppFramework\Editor\EditorSelectionOverlay.h" />
-    <ClInclude Include="Source\AppFramework\Debug\RemoteControl\DebugEditorCommands.h" />
-    <ClInclude Include="Source\AppFramework\Debug\WindFlowOverlay.h" />
-    <ClInclude Include="Source\AppFramework\Debug\WindOverlayProjection.h" />
-    <ClInclude Include="Source\AppFramework\Debug\IsoSurfaceOverlayDraw.h" />
-    <ClInclude Include="Source\AppFramework\Debug\IsoSurfaceSceneMeshes.h" />
-    <ClInclude Include="Source\AppFramework\Debug\WindEffectsOverlay.h" />
-    <ClInclude Include="Source\AppFramework\Debug\WindParticleGpuCheck.h" />
-    <ClInclude Include="Source\AppFramework\Debug\MolecularBodyGpuCheck.h" />
+    <ClInclude Include="Source\Application\Editor\EditorSceneSnapshot.h" />
+    <ClInclude Include="Source\Application\Editor\EditorPicking.h" />
+    <ClInclude Include="Source\Application\Editor\EditorSelectionOverlay.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugEditorCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugMeshSliceCommands.h" />
+    <ClInclude Include="Source\Application\Debug\WindFlowOverlay.h" />
+    <ClInclude Include="Source\Application\Debug\WindOverlayProjection.h" />
+    <ClInclude Include="Source\Application\Debug\MotionClipOverlay.h" />
+    <ClInclude Include="Source\Application\Debug\KimodoMotionGenerator.h" />
+    <ClInclude Include="Source\Application\Debug\IsoSurfaceOverlayDraw.h" />
+    <ClInclude Include="Source\Application\Debug\IsoSurfaceSceneMeshes.h" />
+    <ClInclude Include="Source\Application\Debug\WindEffectsOverlay.h" />
+    <ClInclude Include="Source\Application\Debug\WindEffectsGpuStep.h" />
+    <ClInclude Include="Source\Application\Debug\WindEffectsSplatRenderer.h" />
+    <ClInclude Include="Source\Application\Debug\WindParticleGpuCheck.h" />
+    <ClInclude Include="Source\Application\Debug\MolecularBodyGpuCheck.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Source\AppFramework\ApplicationCore.cpp" />
-    <ClCompile Include="Source\AppFramework\ApplicationResourcePaths.cpp" />
-    <ClCompile Include="Source\AppFramework\ApplicationCoreProperties.cpp" />
-    <ClCompile Include="Source\AppFramework\ApplicationCoreRenderPasses.cpp" />
-    <ClCompile Include="Source\AppFramework\ApplicationObjectManagement.cpp" />
-    <ClCompile Include="Source\AppFramework\ApplicationCoreScene.cpp" />
-    <ClCompile Include="Source\AppFramework\Component\MeshComponent.cpp" />
-    <ClCompile Include="Source\AppFramework\Component\SkinnedMeshComponent.cpp" />
-    <ClCompile Include="Source\AppFramework\Component\CpuTextureLoader.cpp" />
-    <ClCompile Include="Source\AppFramework\Component\CpuTexturePathCache.cpp" />
-    <ClCompile Include="Source\AppFramework\Boot\StartupCoordinator.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\AsyncAssetLoadService.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\CrowdVatAssetLoader.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoaderFbx.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\StaticMeshCache.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\DdsTextureLoader.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\BootProgressWindow.cpp" />
-    <ClCompile Include="Source\AppFramework\Object\Camera.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\AssetLoader.cpp" />
-    <ClCompile Include="Source\AppFramework\Placement\InstanceScatter.cpp" />
-    <ClCompile Include="Source\AppFramework\Placement\SplinePlacement.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoader.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoaderGlb.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoaderEmbeddedImages.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoaderGltfUtility.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoaderSkinned.cpp" />
-    <ClCompile Include="Source\AppFramework\Loader\ModelLoaderOBJ.cpp" />
-    <ClCompile Include="Source\AppFramework\Object\SObject.cpp" />
-    <ClCompile Include="Source\AppFramework\Object\SkinnedModel.cpp" />
-    <ClCompile Include="Source\AppFramework\Object\StaticModel.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIButton.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UILayout.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UITab.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UITabBar.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UITabbedPanel.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIPanelRegistry.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIText.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UICommitPolicy.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIVolume.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIGate.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIEditBuffer.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIIntVolume.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIColor.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIVector3.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIAngle.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\UIWindow.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\ImGuiCoordinator.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\Backend\UIFrameOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\Backend\UIRenderBackendFactory.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\Backend\UIRenderBackendDx12.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\Backend\UIRenderBackendDx11.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\Backend\UIRenderBackendOpenGL.cpp" />
-    <ClCompile Include="Source\AppFramework\UI\Backend\UIRenderBackendVulkan.cpp" />
-    <ClCompile Include="Source\AppFramework\Input\InputSystem.cpp" />
-    <ClCompile Include="Source\AppFramework\Input\CameraInputBinding.cpp" />
-    <ClCompile Include="Source\AppFramework\Config\IniStreamParser.cpp" />
-    <ClCompile Include="Source\AppFramework\Config\IniDocument.cpp" />
-    <ClCompile Include="Source\AppFramework\Config\IniWriter.cpp" />
+    <ClCompile Include="Source\Application\ApplicationCore.cpp" />
+    <ClCompile Include="Source\Application\ApplicationResourcePaths.cpp" />
+    <ClCompile Include="Source\Application\ApplicationCoreProperties.cpp" />
+    <ClCompile Include="Source\Application\ApplicationCoreRenderPasses.cpp" />
+    <ClCompile Include="Source\Application\ApplicationObjectManagement.cpp" />
+    <ClCompile Include="Source\Application\ApplicationCoreScene.cpp" />
+    <ClCompile Include="Source\Application\Component\MeshComponent.cpp" />
+    <ClCompile Include="Source\Application\Component\SkinnedMeshComponent.cpp" />
+    <ClCompile Include="Source\Application\Component\CpuTextureLoader.cpp" />
+    <ClCompile Include="Source\Application\Component\CpuTexturePathCache.cpp" />
+    <ClCompile Include="Source\Application\Boot\StartupCoordinator.cpp" />
+    <ClCompile Include="Source\Application\Loader\AsyncAssetLoadService.cpp" />
+    <ClCompile Include="Source\Application\Loader\CrowdVatAssetLoader.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoaderFbx.cpp" />
+    <ClCompile Include="Source\Application\Loader\StaticMeshCache.cpp" />
+    <ClCompile Include="Source\Application\Loader\DdsTextureLoader.cpp" />
+    <ClCompile Include="Source\Application\UI\BootProgressWindow.cpp" />
+    <ClCompile Include="Source\Application\Object\Camera.cpp" />
+    <ClCompile Include="Source\Application\Loader\AssetLoader.cpp" />
+    <ClCompile Include="Source\Application\Placement\InstanceScatter.cpp" />
+    <ClCompile Include="Source\Application\Placement\SplinePlacement.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoader.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoaderGlb.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoaderEmbeddedImages.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoaderGltfUtility.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoaderSkinned.cpp" />
+    <ClCompile Include="Source\Application\Loader\ModelLoaderOBJ.cpp" />
+    <ClCompile Include="Source\Application\Object\SObject.cpp" />
+    <ClCompile Include="Source\Application\Object\SkinnedModel.cpp" />
+    <ClCompile Include="Source\Application\Object\StaticModel.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorStrokeCutTool.cpp" />
+    <ClCompile Include="Source\Application\Object\StaticModelSlicer.cpp" />
+    <ClCompile Include="Source\Application\UI\UIButton.cpp" />
+    <ClCompile Include="Source\Application\UI\UILayout.cpp" />
+    <ClCompile Include="Source\Application\UI\UITab.cpp" />
+    <ClCompile Include="Source\Application\UI\UITabBar.cpp" />
+    <ClCompile Include="Source\Application\UI\UITabbedPanel.cpp" />
+    <ClCompile Include="Source\Application\UI\UIPanelRegistry.cpp" />
+    <ClCompile Include="Source\Application\UI\UIMaximizeState.cpp" />
+    <ClCompile Include="Source\Application\UI\UIMaximizedWindow.cpp" />
+    <ClCompile Include="Source\Application\UI\UIText.cpp" />
+    <ClCompile Include="Source\Application\UI\UICommitPolicy.cpp" />
+    <ClCompile Include="Source\Application\UI\UIVolume.cpp" />
+    <ClCompile Include="Source\Application\UI\UIParts.cpp" />
+    <ClCompile Include="Source\Application\UI\UIRemote.cpp" />
+    <ClCompile Include="Source\Application\UI\UIGate.cpp" />
+    <ClCompile Include="Source\Application\UI\UIEditBuffer.cpp" />
+    <ClCompile Include="Source\Application\UI\UIIntVolume.cpp" />
+    <ClCompile Include="Source\Application\UI\UIColor.cpp" />
+    <ClCompile Include="Source\Application\UI\UIVector3.cpp" />
+    <ClCompile Include="Source\Application\UI\UIAngle.cpp" />
+    <ClCompile Include="Source\Application\UI\UIWindow.cpp" />
+    <ClCompile Include="Source\Application\UI\ImGuiCoordinator.cpp" />
+    <ClCompile Include="Source\Application\UI\Backend\UIFrameOverlay.cpp" />
+    <ClCompile Include="Source\Application\UI\Backend\UIRenderBackendFactory.cpp" />
+    <ClCompile Include="Source\Application\UI\Backend\UIRenderBackendDx12.cpp" />
+    <ClCompile Include="Source\Application\UI\Backend\UIRenderBackendDx11.cpp" />
+    <ClCompile Include="Source\Application\UI\Backend\UIRenderBackendOpenGL.cpp" />
+    <ClCompile Include="Source\Application\UI\Backend\UIRenderBackendVulkan.cpp" />
+    <ClCompile Include="Source\Application\Input\InputSystem.cpp" />
+    <ClCompile Include="Source\Application\Input\CameraInputBinding.cpp" />
+    <ClCompile Include="Source\Application\Config\IniStreamParser.cpp" />
+    <ClCompile Include="Source\Application\Config\IniDocument.cpp" />
+    <ClCompile Include="Source\Application\Config\IniWriter.cpp" />
     <!-- ImGui core and backends -->
     <ClCompile Include="Libraries\imgui-master\imgui.cpp" />
     <ClCompile Include="Libraries\ufbx\ufbx.c">
@@ -289,69 +323,94 @@
       <SDLCheck>false</SDLCheck>
       <DisableSpecificWarnings>4996;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugNamedPipeTransport.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCommandQueue.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCommandRegistry.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugRemoteControlServer.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugAppCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCaptureCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugLightCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugRenderCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugSceneCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugVoxelCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCrowdCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugParticleCharacterCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugAnimCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugToonCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugFluidCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugSmokeMeshCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugCullingCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugReflectionProbeCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Gameplay\CharacterMovement.cpp" />
-    <ClCompile Include="Source\AppFramework\Gameplay\FollowCamera.cpp" />
-    <ClCompile Include="Source\AppFramework\Gameplay\CameraShake.cpp" />
-    <ClCompile Include="Source\AppFramework\Gameplay\GameplaySelfTest.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\VoxelOccupancyViewer.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\FrameRecorder.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\VoxelStreamOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterModel.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\ParticleCharacterSceneMesh.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\ParticleSampleColors.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\SmokeSurfaceOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorSelection.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorTransformMath.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\SceneHierarchyPanel.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\ObjectInspectorPanel.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorWindows.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorMainMenu.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorViewMode.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\ContentAssetCatalog.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorModelSpawner.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\ContentBrowserPanel.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorPlaySession.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorModeController.cpp" />
-    <ClCompile Include="Source\AppFramework\Viewport\ViewportManager.cpp" />
-    <ClCompile Include="Source\AppFramework\Viewport\ViewportPresenter.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorDockLayout.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorPlayToolbar.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorStartupSettings.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorUndoHistory.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorObjectRecipe.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorSceneEditor.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorEditRecorder.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorGizmo.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorSceneSnapshot.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorPicking.cpp" />
-    <ClCompile Include="Source\AppFramework\Editor\EditorSelectionOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\RemoteControl\DebugEditorCommands.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\WindFlowOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\WindOverlayProjection.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\IsoSurfaceOverlayDraw.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\IsoSurfaceSceneMeshes.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\WindEffectsOverlay.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\WindParticleGpuCheck.cpp" />
-    <ClCompile Include="Source\AppFramework\Debug\MolecularBodyGpuCheck.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugNamedPipeTransport.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugCommandQueue.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugCommandRegistry.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugRemoteControlServer.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugAppCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugCaptureCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugLightCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugRenderCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSceneCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugVoxelCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugVoxelWindFluidCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugCrowdCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugParticleCharacterCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugAnimCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugToonCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugFluidCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSmokeMeshCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugCullingCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugLightmapCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSurfaceCacheCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugReflectionProbeCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\CharacterMovement.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\FollowCamera.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\CameraShake.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\TriangleBvh.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\CapsuleCharacterController.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\XpbdSolver.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\GameplaySelfTest.cpp" />
+    <ClCompile Include="Source\Application\Debug\VoxelOccupancyViewer.cpp" />
+    <ClCompile Include="Source\Application\Debug\FrameRecorder.cpp" />
+    <ClCompile Include="Source\Application\Debug\VoxelStreamOverlay.cpp" />
+    <ClCompile Include="Source\Application\Debug\ParticleCharacterModel.cpp" />
+    <ClCompile Include="Source\Application\Debug\ParticleCharacterOverlay.cpp" />
+    <ClCompile Include="Source\Application\Debug\VoxelWindFluidLink.cpp" />
+    <ClCompile Include="Source\Application\Debug\DebugOverlays.cpp" />
+    <ClCompile Include="Source\Application\Tools\AppTools.cpp" />
+    <ClCompile Include="Source\Application\Debug\ParticleCharacterSceneMesh.cpp" />
+    <ClCompile Include="Source\Application\Debug\ParticleSampleColors.cpp" />
+    <ClCompile Include="Source\Application\Debug\SmokeSurfaceOverlay.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorSelection.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorTransformMath.cpp" />
+    <ClCompile Include="Source\Application\Editor\SceneHierarchyPanel.cpp" />
+    <ClCompile Include="Source\Application\Editor\ObjectInspectorPanel.cpp" />
+    <ClCompile Include="Source\Application\Editor\CameraLensDetails.cpp" />
+    <ClCompile Include="Source\Application\Editor\DirectionalLightDetails.cpp" />
+    <ClCompile Include="Source\Application\Editor\DirectionalLightGizmo.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorWindows.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorMainMenu.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorViewMode.cpp" />
+    <ClCompile Include="Source\Application\Editor\ContentAssetCatalog.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorModelSpawner.cpp" />
+    <ClCompile Include="Source\Application\Editor\ContentBrowserPanel.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorPlaySession.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorModeController.cpp" />
+    <ClCompile Include="Source\Application\Viewport\ViewportManager.cpp" />
+    <ClCompile Include="Source\Application\Viewport\ViewportPresenter.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorDockLayout.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorPlayToolbar.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorStartupSettings.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorUndoHistory.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorViewportIcons.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorObjectRecipe.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorSceneEditor.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorEditRecorder.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorGizmo.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorSceneSnapshot.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorPicking.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorSelectionOverlay.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugEditorCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugMeshSliceCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\WindFlowOverlay.cpp" />
+    <ClCompile Include="Source\Application\Debug\WindOverlayProjection.cpp" />
+    <ClCompile Include="Source\Application\Debug\MotionClipOverlay.cpp" />
+    <ClCompile Include="Source\Application\Debug\KimodoMotionGenerator.cpp" />
+    <ClCompile Include="Source\Application\Debug\IsoSurfaceOverlayDraw.cpp" />
+    <ClCompile Include="Source\Application\Debug\IsoSurfaceSceneMeshes.cpp" />
+    <ClCompile Include="Source\Application\Debug\WindEffectsOverlay.cpp" />
+    <ClCompile Include="Source\Application\Debug\WindEffectsGpuStep.cpp" />
+    <ClCompile Include="Source\Application\Debug\WindEffectsSplatRenderer.cpp" />
+    <ClCompile Include="Source\Application\Debug\WindParticleGpuCheck.cpp" />
+    <ClCompile Include="Source\Application\Debug\MolecularBodyGpuCheck.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="SasamiRenderer.vcxproj">
+      <Project>{3D92F90C-6C3D-4A78-B8F5-8E564888CAFC}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>15.0</VCProjectVersion>
@@ -493,12 +552,12 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>SASAMI_APPLICATION_INTERNAL;WIN32;_DEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
@@ -512,12 +571,12 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>SASAMI_APPLICATION_INTERNAL;_DEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -536,12 +595,12 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>SASAMI_APPLICATION_INTERNAL;WIN32;NDEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -560,12 +619,12 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>SASAMI_APPLICATION_INTERNAL;NDEBUG;_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -578,8 +637,53 @@
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Application\Crowd\CrowdControls.h" />
+    <ClCompile Include="Source\Application\Crowd\CrowdControls.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Source\Application\Diagnostics\BrickGridCase.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\BrickGridCase.h" />
+    <ClCompile Include="Source\Application\Diagnostics\CrowdCase.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\CrowdCase.h" />
+    <ClCompile Include="Source\Application\Diagnostics\GBufferDrawCase.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\GBufferDrawCase.h" />
+    <ClCompile Include="Source\Application\Diagnostics\GpuClockProbe.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\GpuClockProbe.h" />
+    <ClCompile Include="Source\Application\Diagnostics\RenderDocCapture.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\RenderDocCapture.h" />
+    <ClCompile Include="Source\Application\Diagnostics\MeshReorder.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\MeshReorder.h" />
+    <ClInclude Include="Source\Application\Diagnostics\PerfCase.h" />
+    <ClCompile Include="Source\Application\Diagnostics\PerfMeshSource.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\PerfMeshSource.h" />
+    <ClCompile Include="Source\Application\Diagnostics\RendererBenchmarks.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\RendererBenchmarks.h" />
+    <ClCompile Include="Source\Application\Diagnostics\StreamCase.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\StreamCase.h" />
+    <ClCompile Include="Source\Application\Diagnostics\TextureUploadCase.cpp" />
+    <ClInclude Include="Source\Application\Diagnostics\TextureUploadCase.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\FluidWindCommands.h" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\FluidWindCommands.cpp" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\SmokeLookCommand.h" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\SmokeLookCommand.cpp" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\VoxelCloudCommand.h" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\VoxelCloudCommand.cpp" />
+    <ClInclude Include="Source\Application\Debug\SmokeLookControls.h" />
+    <ClCompile Include="Source\Application\Debug\SmokeLookControls.cpp" />
+    <ClInclude Include="Source\Application\Input\WindTapGesture.h" />
+    <ClCompile Include="Source\Application\Input\WindTapGesture.cpp" />
+    <ClCompile Include="Source\Application\Debug\FluidDiagnostics.cpp" />
+    <ClInclude Include="Source\Application\Debug\FluidDiagnostics.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Source\Application\ApplicationFluidControls.cpp" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="SasamiPch.targets" />
+  <Import Project="SasamiFeatureLibraries.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" />
   </ImportGroup>

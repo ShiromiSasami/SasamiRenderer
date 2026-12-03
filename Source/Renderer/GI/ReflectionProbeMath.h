@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::ReflectionProbeMath
+namespace SasamiEngine::Renderer::ReflectionProbeMath
 {
     // CPU twins of the cube / box helpers the reflection probe uses on the GPU, so `render.probe selftest`
     // can check them without a capture.
@@ -18,7 +18,7 @@ namespace SasamiEngine::Render::ReflectionProbeMath
     // that face: screen x = texel x, screen top = texel row 0. Left-handed (right = up x forward).
     void CubeFaceBasis(uint32_t face, float outRight[3], float outUp[3], float outForward[3]);
 
-    // Camera proxy for capturing `face` from `position` (Foundation/Math/ViewProjection.h: BuildLookToView +
+    // Camera proxy for capturing `face` from `position` (Common/Math/ViewProjection.h: BuildLookToView +
     // BuildPerspectiveReverseZ(1, 1, nearClip, farClip)). tanHalfFovY = 1, aspectRatio = 1.
     RenderCameraProxy BuildFaceCameraProxy(uint32_t face, const float position[3], float nearClip, float farClip);
 
@@ -32,4 +32,4 @@ namespace SasamiEngine::Render::ReflectionProbeMath
     float BoxFadeWeight(const float worldPos[3], const float boxMin[3], const float boxMax[3], float fade);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

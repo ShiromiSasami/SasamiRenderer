@@ -23,13 +23,13 @@
 #undef max
 #endif
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RayTracing/DxrRayTracerUtility.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     using Microsoft::WRL::ComPtr;
 
@@ -285,4 +285,4 @@ namespace SasamiEngine::Render
     }
 
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

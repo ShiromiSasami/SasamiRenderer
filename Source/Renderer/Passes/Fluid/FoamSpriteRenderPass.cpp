@@ -1,8 +1,8 @@
 #define NOMINMAX
 #include "Renderer/Passes/Fluid/FoamSpriteRenderPass.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Scene/LightSystem.h"
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void FoamSpriteRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -145,7 +145,8 @@ namespace SasamiEngine::Render
         }
         // Zero-size quads at the origin; only the first liveGrains are drawn anyway.
         std::vector<Vertex> vertices(size_t(grainCapacity) * 4, Vertex{});
-        if (!m_ring.Create(device, vertices.data(), vertices.size(), kVertexSlots)) {
+        // gpuCopy: Renderer::Render records the staging copies (RecordVertexCopies) before the frame's draws.
+        if (!m_ring.Create(device, vertices.data(), vertices.size(), kVertexSlots, true)) {
             DebugLog("FoamSpriteRenderPass::SetCapacity: vertex ring creation failed.\n");
             return false;
         }

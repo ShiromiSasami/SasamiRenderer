@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Checks BuildSimGridSolidMask on synthetic cases: aligned same-resolution (bit-exact copy),
     // coarser and finer sim grids (against an independent brute-force overlap test), a disjoint
@@ -12,4 +12,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunSimGridSolidMaskSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

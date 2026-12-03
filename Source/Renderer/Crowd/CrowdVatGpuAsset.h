@@ -9,7 +9,7 @@
 
 #define CROWD_MAX_LODS 3
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     // One row of the clip table the crowd VS reads (StructuredBuffer<CrowdClipGpu>, t3).
     struct CrowdClipGpu
@@ -108,4 +108,4 @@ namespace SasamiEngine::Render::Crowd
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -5,10 +5,33 @@
 #include <algorithm>
 #include <cstring>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     bool AssembleStreamedVoxelWindow(const VoxelChunkStreamer& streamer, const int32_t centreChunk[3], uint32_t radius,
                                      StreamedVoxelWindow& outWindow, uint32_t& outMissing, std::string& outError)
+    {
+        outMissing = 0;
+        const VoxelChunkStreamerStats& stats = streamer.Stats();
+        const uint32_t chunkCount[3] = { stats.chunkCountX, stats.chunkCountY, stats.chunkCountZ };
+        uint32_t lo[3] = { 0, 0, 0 };
+        uint32_t hi[3] = { 0, 0, 0 };
+        for (int a = 0; a < 3; ++a)
+        {
+            if (chunkCount[a] == 0)
+            {
+                break;   // reported by the box version
+            }
+            const int64_t centre = std::clamp<int64_t>(centreChunk[a], 0, static_cast<int64_t>(chunkCount[a]) - 1);
+            lo[a] = static_cast<uint32_t>((std::max)(centre - static_cast<int64_t>(radius), int64_t{ 0 }));
+            hi[a] = static_cast<uint32_t>(
+                (std::min)(centre + static_cast<int64_t>(radius), static_cast<int64_t>(chunkCount[a]) - 1));
+        }
+        return AssembleStreamedVoxelWindowBox(streamer, lo, hi, outWindow, outMissing, outError);
+    }
+
+    bool AssembleStreamedVoxelWindowBox(const VoxelChunkStreamer& streamer, const uint32_t chunkLo[3],
+                                        const uint32_t chunkHi[3], StreamedVoxelWindow& outWindow, uint32_t& outMissing,
+                                        std::string& outError)
     {
         outMissing = 0;
         if (!streamer.IsRunning())
@@ -30,10 +53,13 @@ namespace SasamiEngine::Render::Voxel
                 outError = "streamer has no chunks";
                 return false;
             }
-            const int64_t centre = std::clamp<int64_t>(centreChunk[a], 0, static_cast<int64_t>(chunkCount[a]) - 1);
-            outWindow.chunkLo[a] = static_cast<uint32_t>((std::max)(centre - static_cast<int64_t>(radius), int64_t{ 0 }));
-            outWindow.chunkHi[a] = static_cast<uint32_t>(
-                (std::min)(centre + static_cast<int64_t>(radius), static_cast<int64_t>(chunkCount[a]) - 1));
+            if (chunkLo[a] > chunkHi[a] || chunkHi[a] >= chunkCount[a])
+            {
+                outError = "window box outside the chunk range";
+                return false;
+            }
+            outWindow.chunkLo[a] = chunkLo[a];
+            outWindow.chunkHi[a] = chunkHi[a];
         }
 
         const VoxelRegion lo = streamer.ChunkRegion(outWindow.chunkLo[0], outWindow.chunkLo[1], outWindow.chunkLo[2]);

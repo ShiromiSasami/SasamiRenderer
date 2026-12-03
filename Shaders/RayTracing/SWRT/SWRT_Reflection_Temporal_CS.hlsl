@@ -170,7 +170,9 @@ void CS_ReflectionTemporal(uint3 id : SV_DispatchThreadID)
         hist.a = 0.0f;
     }
 
-    if (cur.a <= 0.0f || hist.a <= 0.0f || !reprojected)
+    // g_alpha >= 1: the caller has no history yet (first frame, resize, mode switch). The
+    // freshly allocated history is uninitialised, so do not even blend with it.
+    if (g_alpha >= 1.0f || cur.a <= 0.0f || hist.a <= 0.0f || !reprojected)
     {
         // ReprojectToPreviousHistory writes its out-param unconditionally at entry
         // (before its own early-return checks), so on reprojection failure

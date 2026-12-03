@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class NibbleGrid;
     class OccupancyBitGrid;
@@ -53,4 +53,4 @@ namespace SasamiEngine::Render::Voxel
     bool BuildMaterialClassNibbles(const std::vector<OccupancyBitGrid>& classGrids, NibbleGrid& out);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

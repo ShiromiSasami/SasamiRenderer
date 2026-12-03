@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros. Same
 // guard as RendererFrameGraph.cpp, kept so this file stays safe if std::min/std::max are
@@ -21,7 +21,7 @@
 #undef max
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     namespace
     {
@@ -33,15 +33,15 @@ namespace SasamiEngine::Render
             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     }
 
-    bool Renderer::EnsureAndImportFrameTargets(UINT backIndex)
+    bool RenderEngine::EnsureAndImportFrameTargets(UINT backIndex)
     {
-        if (m_ssaoTemporalRenderPass) {
-            m_ssaoTemporalRenderPass->SetActive(false);   // re-enabled below once its targets are imported
+        if (m_passes.ssaoTemporalRenderPass) {
+            m_passes.ssaoTemporalRenderPass->SetActive(false);   // re-enabled below once its targets are imported
         }
         SetContactShadowMaskActive(false);
         TickVolumetricCloudNoise();
-        if (m_toonEdgeRenderPass) {
-            m_toonEdgeRenderPass->SetActive(m_settings.renderPathMode == RenderPathMode::Raster &&
+        if (m_passes.toonEdgeRenderPass) {
+            m_passes.toonEdgeRenderPass->SetActive(m_settings.renderPathMode == RenderPathMode::Raster &&
                 m_lightSystem.GetToonEdgeSettings().mode != LightSystem::ToonOutlineMode::Hull);
         }
         const auto* backBuffer = m_renderTargetPool.GetBackBufferResource(backIndex);
@@ -155,6 +155,8 @@ namespace SasamiEngine::Render
         sceneDepthDesc.transitionToFinalState = true;
         sceneDepthDesc.dsv = m_renderTargetPool.GetDepthDsv();
         sceneDepthDesc.hasDsv = true;
+        sceneDepthDesc.readOnlyDsv = m_renderTargetPool.GetDepthReadOnlyDsv();
+        sceneDepthDesc.hasReadOnlyDsv = sceneDepthDesc.readOnlyDsv.ptr != 0;
         sceneDepthDesc.clearDepthOnFirstUse = true;
         sceneDepthDesc.clearDepth = 0.0f; // Reverse-Z: far plane clears to 0.0, near plane is 1.0
         sceneDepthDesc.clearStencil = 0;
@@ -282,8 +284,8 @@ namespace SasamiEngine::Render
             } else {
                 m_ssaoTemporalHistoryValid = false;
             }
-            if (m_ssaoTemporalRenderPass) {
-                m_ssaoTemporalRenderPass->SetActive(m_ssaoTemporalActiveThisFrame);
+            if (m_passes.ssaoTemporalRenderPass) {
+                m_passes.ssaoTemporalRenderPass->SetActive(m_ssaoTemporalActiveThisFrame);
             }
 
             // Contact shadow mask + blur. Not cleared: the mask pass writes every pixel.

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     // Chunked shape matching (particle character stage 4b; Mueller, Heidelberger, Teschner & Gross 2005,
     // "Meshless Deformations Based on Shape Matching"). Capture() freezes a rest shape and splits the
@@ -20,7 +20,9 @@ namespace SasamiEngine::Render::ParticleCharacter
     public:
         static constexpr uint32_t MIN_CLUSTER_SIZE = 4;
 
-        void Capture(const float* restPositions, uint32_t count, float cellSize);
+        // include (count entries, may be null = every particle): only particles with include[i] != 0 join a
+        // cluster (stage 5d: just the part a hit broke off); the others stay unclustered.
+        void Capture(const float* restPositions, uint32_t count, float cellSize, const uint8_t* include = nullptr);
         void Clear();
         bool IsCaptured() const { return m_count > 0; }
 
@@ -52,4 +54,4 @@ namespace SasamiEngine::Render::ParticleCharacter
     void QuaternionToMatrix(const float q[4], float r[9]);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

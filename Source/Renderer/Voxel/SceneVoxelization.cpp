@@ -5,17 +5,17 @@
 #include "Renderer/Voxel/ParityLeakCount.h"
 #include "Renderer/Voxel/VoxelGridFit.h"
 #include "Renderer/Voxel/WorldTriangleGather.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 
 #include <bitset>
 #include <cstddef>
 #include <chrono>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
-        using Foundation::MillisecondsSince;
+        using Common::Performance::MillisecondsSince;
 
         // Run is main-thread only, so a plain counter is enough.
         uint64_t g_nextGeneration = 0;

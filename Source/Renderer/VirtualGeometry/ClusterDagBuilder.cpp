@@ -20,7 +20,7 @@
 #define CLUSTERLOD_IMPLEMENTATION
 #include "meshoptimizer/clusterlod.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

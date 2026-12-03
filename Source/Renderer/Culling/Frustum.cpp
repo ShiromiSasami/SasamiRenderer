@@ -38,7 +38,7 @@ namespace
     }
 }
 
-namespace SasamiEngine::Render::Culling
+namespace SasamiEngine::Renderer::Culling
 {
     FrustumPlanes ExtractFrustumPlanes(const float viewProj[16])
     {

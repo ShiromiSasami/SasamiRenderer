@@ -8,7 +8,7 @@
 #include <d3d11.h>
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     // The prepass consumes exactly the same already-resolved draw description the shadow pass
@@ -83,4 +83,4 @@ namespace SasamiEngine::Render
 #endif
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

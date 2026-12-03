@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

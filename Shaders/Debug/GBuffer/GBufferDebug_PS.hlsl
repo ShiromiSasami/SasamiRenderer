@@ -12,12 +12,16 @@ Texture2D ReflectionTex              : register(t11);
 // so t12 carries the spot shadow map here exactly as it does in DeferredLighting_PS.
 Texture2DArray SpotShadowMapTex      : register(t12);
 Texture2DArray<float2> ShadowVSMTex  : register(t13);
+// Root table 13 = GBuffer SpecularWorkflow (rgb = F0 / toon face lit factor, a = shading selector),
+// as in DeferredLighting_PS.
+Texture2D<float4> GBufferSpecularWorkflowTex : register(t15);
 Texture2DArray PointShadowMapTex     : register(t16);
 SamplerState LinearWrap             : register(s0);
 
 // s1: depth comparison sampler for shadow PCF (clamped, LESS_EQUAL). See MakeShadowComparisonSampler.
 SamplerComparisonState ShadowCmp : register(s1);
 #include "Raster/Lighting/PBR/PBR_Shadow.hlsli"
+#include "Raster/Lighting/PBR/PBR_BRDF.hlsli"
 
 struct PSInput
 {
@@ -86,7 +90,27 @@ float4 PSMain(PSInput input) : SV_TARGET
     // Not gated on NdotL: a backfacing pixel still belongs to a cascade, and the point of
     // this view is which cascade a pixel samples, independent of whether it is lit.
     if (debugMode == 16) return float4(ShadowCascadeDebugColor(ReconstructWorldPos(uv, depth)), 1.0);
+    // 22: the raw rgb of the SpecularWorkflow target (F0 for spec-gloss materials, the face-shadow
+    // lit factor in .r for toon faces, whatever the material carries otherwise).
+    // 23: the shading selector in .a as a flat colour per shading model.
+    if (debugMode == 22 || debugMode == 23) {
+        float4 specularWorkflow = GBufferSpecularWorkflowTex.Load(int3(pixel, 0));
+        if (debugMode == 22) return float4(saturate(specularWorkflow.rgb), 1.0);
+        float selector = specularWorkflow.a;
+        float3 modelColor = float3(0.5, 0.5, 0.5);                                // metal-rough
+        if (IsSpecularGlossinessWorkflow(selector)) modelColor = float3(0.0, 0.8, 0.9);  // spec-gloss
+        else if (IsToonFaceShading(selector)) modelColor = float3(1.0, 0.45, 0.7);       // toon face
+        else if (IsToonHairShading(selector)) modelColor = float3(0.3, 0.9, 0.3);        // toon hair
+        else if (IsToonShading(selector)) modelColor = float3(1.0, 0.6, 0.1);            // toon
+        return float4(modelColor * lerp(0.4, 1.0, NdotL), 1.0);
+    }
 
-    // SwrtReflectionComposite is written by the later reflection composite pass.
+    // 15 SwrtReflectionComposite: black here, the SWRT reflection composite pass adds its result on
+    // top afterwards. That pass runs only while SWRT reflection is on (u_reflectionParams.x = 1,
+    // Renderer.cpp policy.reflectionMode); otherwise the view would stay plain black, so show a dim
+    // purple-tinted albedo to make "SWRT reflection is off" visible.
+    if (debugMode == 15 && u_reflectionParams.x < 0.5) {
+        return float4(albedo * float3(0.25, 0.1, 0.3), 1.0);
+    }
     return float4(0.0, 0.0, 0.0, 1.0);
 }

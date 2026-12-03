@@ -7,14 +7,15 @@
 //
 // Probe data layout: float4[9] per probe  (L2 Spherical Harmonics)
 //   .rgb = irradiance SH coefficients
-//   .w   = directional hit-distance SH coefficient (visibility signal, baked
-//          in GI_ProbeUpdate_CS.hlsl). Bare-basis projection, NOT cosine-lobe
-//          convolved — must be reconstructed with GI_EvaluateProbeDistanceSH,
-//          never with GI_EvaluateProbeSH.
-// Total storage:     9 × 16 = 144 bytes per probe
+//   .w   = unused (0). Until 2026-11-08 it held an SH fit of the hit distance.
+// Then, after all probes' SH: GI_VIS_TEXELS float4 per probe, the octahedral
+// distance moments (GI_ProbeVisibility.hlsli).
+// Total storage:     (9 + 64) × 16 = 1168 bytes per probe
 //
 // Probe indexing:  linearIndex = x + y * countX + z * countX * countY
 // =============================================================================
+
+#include "RayTracing/GI/GI_ProbeVisibility.hlsli"
 
 #define GI_SH_COEFFICIENT_COUNT 9
 
@@ -32,6 +33,8 @@ cbuffer GIProbeGridCB : register(b2)
     uint   g_probeCountY;
     uint   g_probeCountZ;
     uint   g_probeTotalCount; // countX * countY * countZ
+    float  g_probeBackfaceThreshold; // GI_ProbeClassWeight (>= 1 = classification off)
+    float3 g_probeGridPad;
 }
 
 // Probe L2 SH data (read-only from PBR_PS; read-write from update CS via separate binding)
@@ -84,64 +87,34 @@ float3 GI_EvaluateProbeSH(uint probeIdx, float3 n)
     return max(irr, 0.0);
 }
 
-// Reconstruct the baked directional hit-distance field for a probe along `dir`.
-// Uses the bare (non-cosine-convolved) SH basis constants — the same ones used
-// by ProjectOntoSH at bake time. Do NOT reuse GI_EvaluateProbeSH's constants
-// here; those are pre-multiplied by Lambertian cosine-lobe convolution factors
-// and are only valid for reconstructing irradiance from radiance, not for a
-// plain scalar field like distance.
-float GI_EvaluateProbeDistanceSH(uint probeIdx, float3 dir)
+// Distance moments (E[d], E[d^2]) of probeIdx along dir (probe -> point), bilinear over the
+// probe's octahedral visibility map (GI_ProbeVisibility.hlsli).
+float2 GI_SampleProbeVisibilityMoments(uint probeIdx, float3 dir)
 {
-    uint base = probeIdx * GI_SH_COEFFICIENT_COUNT;
-    float x = dir.x, y = dir.y, z = dir.z;
-
-    float d =
-        g_probeSHData[base + 0].w * 0.282095 +
-        g_probeSHData[base + 1].w * (0.488603 * y) +
-        g_probeSHData[base + 2].w * (0.488603 * z) +
-        g_probeSHData[base + 3].w * (0.488603 * x) +
-        g_probeSHData[base + 4].w * (1.092548 * x * y) +
-        g_probeSHData[base + 5].w * (1.092548 * y * z) +
-        g_probeSHData[base + 6].w * (0.315392 * (3.0 * z * z - 1.0)) +
-        g_probeSHData[base + 7].w * (1.092548 * x * z) +
-        g_probeSHData[base + 8].w * (0.546274 * (x * x - y * y));
-
-    // An order-2 SH fit of a non-negative function can ring slightly negative
-    // near sharp occlusion edges — floor it to a small positive distance.
-    return max(d, 0.05);
+    uint texels[4];
+    float weights[4];
+    GI_VisBilinearTaps(dir, texels, weights);
+    float2 moments = 0.0;
+    [unroll]
+    for (uint i = 0; i < 4; ++i)
+    {
+        moments += g_probeSHData[GI_VisElementIndex(g_probeTotalCount, probeIdx, texels[i])].xy * weights[i];
+    }
+    return moments;
 }
 
-// Soft visibility weight for blending probeIdx (located at probePos) into the
-// shading point at worldPos with surface normal `normal`. Combines:
-//  - a distance-field occlusion test: if the probe's baked "how far can I see
-//    in this direction" estimate is clearly shorter than the actual distance
-//    to worldPos, something (floor/ceiling/wall) is probably between them.
-//  - a normal-based backface rejection: probes behind the shaded surface
-//    (facing away from it) contribute less, reducing bleed through thin slabs
-//    even when the distance estimate alone is ambiguous.
-float GI_ProbeVisibilityWeight(uint probeIdx, float3 probePos, float3 worldPos, float3 normal)
+// Weight of probeIdx (at probePos) for the shading point: DDGI wrap shading x Chebyshev
+// visibility of the biased point (GI_VisProbeWeight). Replaced the L2-SH distance field with a
+// narrow smoothstep (2026-11-08): the SH fit could not follow walls, and its iso-lines showed on
+// walls as hard-edged shadow arcs cut at every probe cell.
+float GI_ProbeVisibilityWeight(uint probeIdx, float3 probePos, float3 worldPos, float3 biasedPos, float3 normal)
 {
-    float3 toPoint = worldPos - probePos;
-    float  dist    = length(toPoint);
-    if (dist < 1e-4)
-        return 1.0;
-
-    float3 dir = toPoint / dist;
-
-    float estDist = GI_EvaluateProbeDistanceSH(probeIdx, dir);
-
-    // Soft-fade band sized as a fraction of the smallest probe cell dimension.
-    // This is a tolerance for SH-fit noise, NOT a cell-diagonal margin — too
-    // wide a band lets thin occluders (floor/ceiling slabs) go undetected.
-    float band = max(min(min(g_probeSpacing.x, g_probeSpacing.y), g_probeSpacing.z) * 0.25, 1e-3);
-    float visWeight = smoothstep(estDist + band, estDist - band, dist);
-
-    // Backface rejection: a probe "behind" the shading normal contributes less.
-    float normalWeight = saturate(dot(normal, -dir) + 0.5);
-
-    // No 1% floor: a fully-occluded probe must be able to contribute zero.
-    // Callers must handle the case where every probe's weight collapses to 0.
-    return visWeight * normalWeight;
+    const float3 toProbe = probePos - worldPos;
+    const float3 dirToProbe = toProbe * rsqrt(max(dot(toProbe, toProbe), 1e-12));
+    const float3 toBiased = biasedPos - probePos;
+    const float dist = length(toBiased);
+    const float3 dir = dist > 1e-4 ? toBiased / dist : -normal;
+    return GI_VisProbeWeight(normal, dirToProbe, GI_SampleProbeVisibilityMoments(probeIdx, dir), dist);
 }
 
 // Sample the probe grid at worldPos for the given surface normal, blending the
@@ -190,35 +163,23 @@ float3 GI_SampleProbeGrid(float3 worldPos, float3 normal)
     float3 accumIrr = (float3)0;
     float  accumW   = 0.0;
 
-    // Trilinear-only fallback accumulation (ignores visibility) used when the
-    // visibility-weighted sum collapses to ~0, e.g. outside the grid or when a
-    // point is fully occluded from all 8 surrounding probes.
-    float3 fallbackIrr = (float3)0;
-    float  fallbackW   = 0.0;
-
     [unroll]
     for (uint i = 0; i < 8; ++i)
     {
         uint probeIdx = GI_ProbeLinearIndex(coords[i]);
         float3 probePos = g_probeOrigin + float3(coords[i]) * g_probeSpacing;
 
-        float visW = GI_ProbeVisibilityWeight(probeIdx, probePos, biasedPos, normal);
-        float w = trilinearW[i] * visW;
+        // GI_VisProbeWeight never returns 0, so the sum stays positive (no trilinear fallback,
+        // whose switch-over was itself a visible edge).
+        float w = trilinearW[i] * GI_ProbeVisibilityWeight(probeIdx, probePos, worldPos, biasedPos, normal)
+                * GI_ProbeClassWeight(g_probeSHData[probeIdx * GI_SH_COEFFICIENT_COUNT].w, g_probeBackfaceThreshold);
 
         float3 irr = GI_EvaluateProbeSH(probeIdx, normal);
         accumIrr += irr * w;
         accumW   += w;
-
-        fallbackIrr += irr * trilinearW[i];
-        fallbackW   += trilinearW[i];
     }
 
-    // Guard against fully-black results when visibility weighting zeroes out
-    // every probe: fall back to plain trilinear blending in that case.
-    if (accumW < 1e-4)
-        return (fallbackIrr / max(fallbackW, 1e-3)) * g_giIntensity;
-
-    return (accumIrr / accumW) * g_giIntensity;
+    return (accumIrr / max(accumW, 1e-12)) * g_giIntensity;
 }
 
 #endif // GI_COMMON_HLSLI

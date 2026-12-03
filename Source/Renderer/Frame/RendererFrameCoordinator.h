@@ -1,13 +1,14 @@
 #pragma once
 
 #include "Renderer/RHI/GraphicsDevice.h"
+#include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Scene/LightSystem.h"
 
 #include <functional>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Frame
 {
     class RendererFrameCoordinator
     {
@@ -15,14 +16,7 @@ namespace SasamiEngine::Render
         struct FrameContext
         {
             CommandAllocator cmdAllocator;
-            Resource cameraCB;
-            uint8_t* cameraCBPtr = nullptr;
-            UINT cameraCbCapacity = 0;
-            UINT cameraCbCount = 0;
-            Resource boneCB;
-            uint8_t* boneCBPtr = nullptr;
-            UINT boneCbCapacity = 0; // number of skinned object slots
-            UINT boneCbCount = 0;
+            FrameConstantRing constants; // camera / bone CB rings, handed to render-core submitters
             LightSystem::FrameResources light;
             UINT64 fenceValue = 0;
         };
@@ -48,12 +42,18 @@ namespace SasamiEngine::Render
         FrameContext* GetFrameContext(UINT frameIndex);
         const FrameContext* GetFrameContext(UINT frameIndex) const;
 
-        void EnsureCameraBuffers(FrameContext& frame, UINT requiredCount);
-        D3D12_GPU_VIRTUAL_ADDRESS PushCameraCB(FrameContext& frame, const float mvp[16], const float world[16]);
+        // Forward to frame.constants (FrameConstantRing) for callers that hold the coordinator.
+        void EnsureCameraBuffers(FrameContext& frame, UINT requiredCount) { frame.constants.EnsureCameraBuffers(requiredCount); }
+        D3D12_GPU_VIRTUAL_ADDRESS PushCameraCB(FrameContext& frame, const float mvp[16], const float world[16])
+        {
+            return frame.constants.PushCameraCB(mvp, world);
+        }
 
-        // Bone matrix CB ring buffer  Eeach slot holds Skeleton::kMaxBones float4x4 matrices (8192 bytes)
-        void EnsureBoneBuffers(FrameContext& frame, UINT requiredCount);
-        D3D12_GPU_VIRTUAL_ADDRESS PushBoneCB(FrameContext& frame, const float* boneMatrices);
+        void EnsureBoneBuffers(FrameContext& frame, UINT requiredCount) { frame.constants.EnsureBoneBuffers(requiredCount); }
+        D3D12_GPU_VIRTUAL_ADDRESS PushBoneCB(FrameContext& frame, const float* boneMatrices)
+        {
+            return frame.constants.PushBoneCB(boneMatrices);
+        }
         D3D12_GPU_VIRTUAL_ADDRESS PushCameraCB(FrameContext& frame,
                                                const float mvp[16],
                                                const float world[16],
@@ -63,7 +63,10 @@ namespace SasamiEngine::Render
                                                const float extra3[4] = nullptr,
                                                const float extra4[4] = nullptr,
                                                const float extra5[4] = nullptr,
-                                               const float extra6[4] = nullptr);
+                                               const float extra6[4] = nullptr)
+        {
+            return frame.constants.PushCameraCB(mvp, world, extra0, extra1, extra2, extra3, extra4, extra5, extra6);
+        }
 
     private:
         bool WaitForFrameFence(UINT frameIndex);
@@ -83,4 +86,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Frame; }

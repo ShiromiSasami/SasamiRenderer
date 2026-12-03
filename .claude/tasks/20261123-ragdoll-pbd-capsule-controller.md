@@ -1,6 +1,6 @@
 ---
 title: ラグドール / PBD / カプセルキャラクターコントローラ
-status: verify
+status: done
 agent: any
 model: 
 auto: true
@@ -87,3 +87,20 @@ CrowdApp を -Headless・専用パイプで起動し、次を確かめて閉じ�
 他のセッションの未コミット変更と同じハンクに混ざっているため、作業ツリーに残してある。これらを一緒にコミットするまで、
 コミット済みの状態だけでは新規ファイルはビルド対象に入らず、シナリオも通らない。
 目で見る確認は無い（カプセルは描画しない）。
+
+## 動作確認の結果
+
+2026-11-25、作業ツリー（未コミットの DebugAnimCommands.cpp / vcxproj を含む）で確認した。
+
+- `Tools/Build/build-app.ps1 -App CrowdApp -Configuration Release` → `OK CrowdApp Release Build in 1.8 s`（差分なし）
+- `python -I .claude/scenarios/20261123-ragdoll-pbd-capsule-controller.py` → exit 0、末尾 `PASS`
+  - selftest `OK capsule selftest: 12/12 passed`
+  - spawn 前の move → `ERR spawn first`
+  - build → `tris=12 nodes=7`、上面 y=0
+  - radius=0.5 height=0.8 → ERR、(0,2,0) から落下して y=0 に接地、+x 3 m/s 1 秒で 3 m、ジャンプ 0.5 秒後 y>1.1、
+    1.5 秒後に y=0 へ着地、(300,2,0) では自由落下（y<-2.5、airborne）
+  - `close pid=34760 method=wm_close`（プロセスは残っていない）
+- 手順 1〜8 はすべて満たした。Debug は流していない（タスクの手順に Debug は求められていない）。
+
+ユーザーに確かめてほしいこと: 実装の記述どおり、`DebugAnimCommands.cpp` と `AppFramework.vcxproj(.filters)`、README.md の
+変更は未コミットのまま。コミット済みの状態だけではこの機能はビルドに入らないので、他セッションの変更と合わせてコミットしてほしい。

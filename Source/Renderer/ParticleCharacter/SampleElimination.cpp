@@ -1,6 +1,6 @@
 #include "Renderer/ParticleCharacter/SampleElimination.h"
 
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 
 #include <algorithm>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     namespace
     {
@@ -174,7 +174,7 @@ namespace SasamiEngine::Render::ParticleCharacter
         stats.candidates = m;
         stats.kept = static_cast<uint32_t>(out.samples.size());
         stats.radiusMax = static_cast<float>(radiusMax);
-        stats.eliminateMs = Foundation::MillisecondsSince(start);
+        stats.eliminateMs = Common::Performance::MillisecondsSince(start);
         return true;
     }
 

@@ -6,9 +6,9 @@
 #include <DirectXPackedVector.h>
 #include <utility>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/RendererMathUtility.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
@@ -38,7 +38,7 @@ namespace
 
 }
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     using Math::Mul4x4;
 
@@ -116,6 +116,7 @@ namespace SasamiEngine::Render
 
     void Skybox::SetHdrEquirectData(std::vector<float> pixels, UINT width, UINT height)
     {
+        DetachHdrEquirectFromSource();
         if (pixels.size() != static_cast<size_t>(width) * static_cast<size_t>(height) * 3u ||
             width == 0 || height == 0) {
             m_sourceType = SourceType::None;
@@ -138,6 +139,7 @@ namespace SasamiEngine::Render
 
     void Skybox::SetLdrEquirectData(std::vector<uint8_t> pixels, UINT width, UINT height)
     {
+        DetachHdrEquirectFromSource();
         if (pixels.size() != static_cast<size_t>(width) * static_cast<size_t>(height) * 4u ||
             width == 0 || height == 0) {
             m_sourceType = SourceType::None;
@@ -165,6 +167,7 @@ namespace SasamiEngine::Render
 
     void Skybox::SetLdrCubemapFaceData(std::vector<std::vector<uint8_t>> facePixels, UINT width, UINT height)
     {
+        DetachHdrEquirectFromSource();
         const size_t expectedFaceSize = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
         const bool valid =
             width != 0 &&
@@ -234,6 +237,27 @@ namespace SasamiEngine::Render
         m_hdrEquirectWidth = 0;
         m_hdrEquirectHeight = 0;
         m_hdrEquirectPixels.clear();
+        m_hdrEquirectSharesSource = false;
+    }
+
+    void Skybox::DetachHdrEquirectFromSource()
+    {
+        if (!m_hdrEquirectSharesSource) {
+            return;
+        }
+        m_hdrEquirectPixels = std::move(m_sourceHdrRgb);
+        m_sourceHdrRgb.clear();
+        m_hdrEquirectSharesSource = false;
+    }
+
+    void Skybox::TakeTransientUploads(std::vector<Resource>& out)
+    {
+        if (m_skyboxTextureUpload.IsValid()) {
+            out.push_back(std::move(m_skyboxTextureUpload));
+            m_skyboxTextureUpload.Reset();
+        }
+        m_cubemapGenerator.TakeTransientResources(out);
+        m_iblSystem.TakeTransientUploads(out);
     }
 
     void Skybox::SetAtmosphereSky(const AtmosphereSkySettings& settings)
@@ -462,6 +486,7 @@ namespace SasamiEngine::Render
             m_hdrEquirectWidth = width;
             m_hdrEquirectHeight = height;
             m_hdrEquirectPixels = std::move(pixels);
+            m_hdrEquirectSharesSource = false;
             m_hdrEquirectLoaded = true;
             return true;
         };
@@ -474,9 +499,13 @@ namespace SasamiEngine::Render
                 static_cast<size_t>(m_sourceWidth) * static_cast<size_t>(m_sourceHeight) * 3u) {
                 return false;
             }
-            if (!loadFromFloatRgb(m_sourceHdrRgb, m_sourceWidth, m_sourceHeight)) {
-                return false;
-            }
+            // Read in place instead of copying: the source has to stay anyway, because
+            // RefreshEnvironmentAssets rebuilds everything from it.
+            m_hdrEquirectWidth = m_sourceWidth;
+            m_hdrEquirectHeight = m_sourceHeight;
+            m_hdrEquirectPixels.clear();
+            m_hdrEquirectSharesSource = true;
+            m_hdrEquirectLoaded = true;
             DebugLog("Loaded HDR equirect environment map for runtime skybox/IBL generation.\n");
             return true;
         };
@@ -585,7 +614,7 @@ namespace SasamiEngine::Render
         // the CPU path remains as a fallback for devices/drivers where the compute path fails.
         if (!m_gpuCubemapGenerationFailed) {
             if (m_cubemapGenerator.IsReady() &&
-                m_cubemapGenerator.Generate(cmdList, m_hdrEquirectPixels, m_hdrEquirectWidth, m_hdrEquirectHeight,
+                m_cubemapGenerator.Generate(cmdList, HdrEquirectPixels(), m_hdrEquirectWidth, m_hdrEquirectHeight,
                                             skyFaceSize, m_skyboxTexture)) {
                 PublishSkyboxSrv(DXGI_FORMAT_R16G16B16A16_FLOAT);
                 m_skyboxTextureUploaded = true;
@@ -605,7 +634,7 @@ namespace SasamiEngine::Render
         // so this trades startup time and VRAM (RGBA16F, 6 faces * 2048^2 + mips ~= 270MB)
         // for reduced sampling cost and aliasing.
         std::vector<std::vector<float>> skyFaces;
-        RendererMathUtility::GenerateSkyCubemapFromEquirect(m_hdrEquirectPixels,
+        RendererMathUtility::GenerateSkyCubemapFromEquirect(HdrEquirectPixels(),
                                                             m_hdrEquirectWidth,
                                                             m_hdrEquirectHeight,
                                                             skyFaceSize,
@@ -741,7 +770,7 @@ namespace SasamiEngine::Render
         outCubemapSrv = 0;
 
         std::vector<std::vector<float>> faces;
-        RendererMathUtility::GenerateSkyCubemapFromEquirect(m_hdrEquirectPixels, m_hdrEquirectWidth,
+        RendererMathUtility::GenerateSkyCubemapFromEquirect(HdrEquirectPixels(), m_hdrEquirectWidth,
                                                              m_hdrEquirectHeight, faceSize, faces);
         if (faces.size() != 6u) {
             return {};
@@ -827,7 +856,7 @@ namespace SasamiEngine::Render
             return {};
         }
 
-        if (!EnsureHdrEnvironmentLoaded() || m_hdrEquirectPixels.empty() ||
+        if (!EnsureHdrEnvironmentLoaded() || HdrEquirectPixels().empty() ||
             m_hdrEquirectWidth == 0 || m_hdrEquirectHeight == 0) {
             // The source existed but could not be promoted: a real failure, so stop retrying.
             m_nativeEnvCubemapTried = true;
@@ -876,7 +905,7 @@ namespace SasamiEngine::Render
             return;
         }
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
 
         bool useHdrShader = m_skyboxTextureIsHdr;
         if (m_skyboxLoadFormat == SkyboxLoadFormat::LdrEquirect ||

@@ -3,7 +3,7 @@
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     // Copies an iso-surface into a renderer Mesh (48 B Vertex): positions, normals, indices as they
     // are, every vertex coloured `rgba`, uv 0. The extractor's winding ((b-a)x(c-a) points out of the
@@ -13,4 +13,4 @@ namespace SasamiEngine::Render::Fluid
 }
 
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Non-blocking copy of one GPU buffer to the CPU, a few frames late. Record() appends a
     // CopyBufferRegion into the caller's (frame) command list, into slot `records % SLOT_COUNT` of a ring of
@@ -42,4 +42,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

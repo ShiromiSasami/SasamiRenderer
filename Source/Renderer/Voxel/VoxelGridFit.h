@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Places a grid of cubic voxels over a world AABB. With E the longest box extent,
     // voxelSize = E / (maxDim - 1), and the box is grown by half a voxel on every side so
@@ -17,4 +17,4 @@ namespace SasamiEngine::Render::Voxel
                                        uint32_t maxDim);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

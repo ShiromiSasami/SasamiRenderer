@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Capture
 {
     // Writes 8-bit pixels to a PNG file through WIC.
     //
@@ -24,5 +24,7 @@ namespace SasamiEngine::Render
 
 namespace SasamiEngine
 {
-    using namespace Render;
+    using namespace Renderer;
 }
+
+namespace SasamiEngine::Renderer { using namespace Capture; }

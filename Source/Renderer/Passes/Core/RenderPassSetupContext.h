@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Frame/RendererFrameCoordinator.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
@@ -10,13 +12,16 @@
 #include <functional>
 #include <string_view>
 
-namespace SasamiEngine::Render
-{
-    struct OceanSurfaceShading;
-    class RenderPipelineStateCache;
-    class Skybox;
+namespace SasamiEngine::Renderer::Config { struct RayTracingStats; }
 
-    struct RayTracingStats;
+namespace SasamiEngine::Renderer
+{
+    using Common::Graphics::OceanSurfaceShading;
+    namespace Resources { class RenderPipelineStateCache; }
+    using Resources::RenderPipelineStateCache;
+    namespace Scene { class Skybox; }
+    using Scene::Skybox;
+
 
     struct RenderPassExecutionPolicy
     {
@@ -24,6 +29,7 @@ namespace SasamiEngine::Render
         bool useTessellationWireframe = false;
         bool useTessellationDebugColors = false;
         bool useMeshShader = false; // virtual-geometry cluster path replaces the VS OpaqueGBuffer draw for static opaque items
+        uint32_t clusterRasterMode = 0; // RenderSettings::clusterRasterMode; non-zero = no mesh-shader cluster shadows
         bool useShadowTessellationPath = false;
         bool useSoftwareRayTracedDirectionalShadow = false;
         bool useSoftwareRayTracedReflections = false;
@@ -38,6 +44,7 @@ namespace SasamiEngine::Render
         float ssrEdgeFade = 0.075f;
         float ssrNormalOffset = 0.02f;
         float ssrIntensity = 1.0f;
+        float ssrRoughnessBlur = 1.0f;
         uint32_t softwareRayTracedShadowMapSize = 4096u;
         uint32_t renderWidth = 0u;
         uint32_t renderHeight = 0u;
@@ -55,6 +62,9 @@ namespace SasamiEngine::Render
         DescriptorHeap* srvHeap = nullptr;
         const Viewport* viewport = nullptr;
         const Rect* scissorRect = nullptr;
+        // Output (back buffer) size; differs from viewport (render size) when render.upscale scale < 1.
+        const Viewport* outputViewport = nullptr;
+        const Rect* outputScissorRect = nullptr;
         RendererFrameCoordinator* frameCoordinator = nullptr;
         RendererFrameCoordinator::FrameContext* frame = nullptr;
     };
@@ -66,8 +76,8 @@ namespace SasamiEngine::Render
         const float* right = nullptr;
         const float* up = nullptr;
         const float* forward = nullptr;
-        float tanHalfFovY = 0.577350269f;
-        float aspectRatio = 1.0f;
+        // Perspective matrix (row-major float[16], Common/Math/ViewProjection.h convention).
+        const float* proj = nullptr;
         RenderCameraMode mode = RenderCameraMode::Pbr;
     };
 
@@ -165,6 +175,9 @@ namespace SasamiEngine::Render
         // Flat fields with no natural group
         Skybox* skybox = nullptr;
         GpuDescriptorHandle reflectionSrv{};
+        // SWRT ReSTIR DI result (x = light index + 1, y = W * visibility), DeferredLighting t23;
+        // null SRV unless LightCB lightCounts[3] bit 8 is set.
+        GpuDescriptorHandle restirLightingSrv{};
         GpuDescriptorHandle transmissionSceneColorSrv{};
         GpuDescriptorHandle transparentBackfaceDistanceSrv{};
         GpuDescriptorHandle foamThicknessSrv{};   // null SRV until the foam thickness composite allocates it
@@ -187,6 +200,7 @@ namespace SasamiEngine::Render
         std::function<bool(const LightSystem::ShadowPassContext&)> executeSoftwareDirectionalShadow;
         std::function<bool()> executeSoftwareReflections;
         std::function<bool()> executeSoftwareAmbientOcclusion; // SWRT AO + denoise; empty while RTAO is off
+        std::function<bool()> executeSoftwareReSTIRLighting;   // SWRT ReSTIR DI for Lighting; empty while off
         std::function<bool()> compositeSoftwareReflections;
         std::function<bool()> copySceneColorForTransmission;
         std::function<bool()> toneMapSceneColor;
@@ -367,4 +381,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

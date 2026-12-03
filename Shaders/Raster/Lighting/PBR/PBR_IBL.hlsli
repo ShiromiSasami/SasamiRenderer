@@ -32,4 +32,31 @@ float3 EvaluateDiffuseIrradianceFromSh(float3 n)
     return max(irradiance, 0.0);
 }
 
+// EnvBRDFApprox: Karis 2014, "Physically Based Shading on Mobile". Stands in for the split-sum LUT,
+// which is only loaded together with an environment IBL (reflection probes, sky specular).
+float3 EnvBrdfApprox(float3 F0, float roughness, float NdotV)
+{
+    const float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
+    const float4 c1 = float4(1.0, 0.0425, 1.04, -0.04);
+    const float4 r = roughness * c0 + c1;
+    const float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
+    const float2 AB = float2(-1.04, 1.04) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+}
+
+// SA-2 sky specular: the environment specular for the sky-ambient case (GI off, IBL 0; the callers
+// check that). The radiance along R is the same L2 SH the sky ambient uses, cosine-convolved, i.e. a
+// prefilter for roughness ~1: smooth surfaces get a blurred sky, not a mirror (an approximation;
+// L2 SH cannot hold a sharp lobe). Scaled by the sky-ambient intensity, like the diffuse term.
+// Off when the intensity is 0 or LightCB lightCounts[3] bit 4 (`render.skyambient spec=0`) is clear.
+float3 EvaluateSkyAmbientSpecular(float3 N, float3 V, float3 F0, float roughness, float specularOcclusion)
+{
+    if (u_debugParams.w <= 0.0 || (((int)(u_lightCounts.w + 0.5)) & 4) == 0) {
+        return (float3)0;
+    }
+    const float3 R = reflect(-V, N);
+    const float3 radiance = EvaluateDiffuseIrradianceFromSh(R) / 3.14159265;
+    return radiance * EnvBrdfApprox(F0, roughness, saturate(dot(N, V))) * specularOcclusion * u_debugParams.w;
+}
+
 #endif // SASAMI_PBR_IBL_HLSLI

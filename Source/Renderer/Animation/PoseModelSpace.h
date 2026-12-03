@@ -2,7 +2,7 @@
 #include "Renderer/Animation/AnimPose.h"
 #include "Renderer/Structures/Skeleton.h"
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // model[i] = model[parent] * local[i] (local[i] for roots). Resizes `outModel` to boneCount.
     void LocalToModel(const Skeleton& skeleton, const LocalPose& local, ModelPose& outModel);
@@ -16,4 +16,4 @@ namespace SasamiEngine::Render::Anim
     void ModelToLocal(const Skeleton& skeleton, const ModelPose& model, LocalPose& outLocal);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

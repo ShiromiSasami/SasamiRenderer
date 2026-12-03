@@ -4,6 +4,8 @@
 #include "Renderer/Voxel/FlameColor.h"
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 #include "Renderer/Voxel/WindDrivenParticles.h"
+#include "Renderer/Voxel/WindEmitterSet.h"
+#include "Renderer/Voxel/WindFireReach.h"
 #include "Renderer/Voxel/WindFireSpread.h"
 #include "Renderer/Voxel/WindVelocityField.h"
 
@@ -13,7 +15,7 @@
 #include <sstream>
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -109,7 +111,7 @@ namespace SasamiEngine::Render::Voxel
             float radius = 0.0f;   // farthest burning cell from the centre, in voxels (xz)
         };
 
-        FireExtent RunFire(float windX, uint32_t seed, float maxSpreadRadius = 0.0f)
+        FireExtent RunFire(float windX, uint32_t seed, float maxSpreadRadius = 0.0f, WindFireSpread* outFire = nullptr)
         {
             constexpr uint32_t DIM = 41;
             constexpr int CENTRE = 20;
@@ -142,6 +144,8 @@ namespace SasamiEngine::Render::Voxel
                 const float r2 = static_cast<float>((x - CENTRE) * (x - CENTRE) + (z - CENTRE) * (z - CENTRE));
                 extent.radius = (std::max)(extent.radius, std::sqrt(r2));
             }
+            if (outFire)
+                *outFire = fire;
             return extent;
         }
 
@@ -206,12 +210,53 @@ namespace SasamiEngine::Render::Voxel
             return Err("wallHits", 0.0f, 1.0f);
 
         // 5. Fire on a floor with wind 10 m/s along +x spreads farther downwind.
-        const FireExtent windFire = RunFire(10.0f, 7u);
+        WindFireSpread windFireCells;
+        const FireExtent windFire = RunFire(10.0f, 7u, 0.0f, &windFireCells);
         if (!(windFire.down > windFire.up) || windFire.down < 2 * (std::max)(windFire.up, 1))
         {
             std::ostringstream out;
             out << "ERR fireWind down=" << windFire.down << " up=" << windFire.up << " side=" << windFire.side;
             return out.str();
+        }
+
+        // 5b. MeasureFireReach on that run (voxel 1 m, source at the ignition cell centre, so cell offsets
+        // are whole metres): reach along +x equals the extents above, a -x reference swaps down and up, and
+        // every cell sees the uniform 10 m/s along the reference.
+        float reachDown = 0.0f;
+        float reachUp = 0.0f;
+        uint32_t reachDownCells = 0;
+        uint32_t reachUpCells = 0;
+        {
+            constexpr uint32_t DIM = 41;
+            const VoxelGridDesc desc = MakeDesc(DIM, 3, DIM, 0.0f, 0.0f, 0.0f);
+            const TestField field(desc, 10.0f, NO_FLOOR);
+            WindEmitterSet sources;
+            const float source[3] = { 20.5f, 0.5f, 20.5f };
+            sources.Add(source);
+            const float plusX[3] = { 3.0f, 5.0f, 0.0f };
+            const float minusX[3] = { -1.0f, 0.0f, 0.0f };
+            const std::vector<FireReachStats> plus = MeasureFireReach(windFireCells, sources, plusX, field);
+            const std::vector<FireReachStats> minus = MeasureFireReach(windFireCells, sources, minusX, field);
+            if (plus.size() != 1 || minus.size() != 1)
+                return Err("reachSources", static_cast<float>(plus.size()), 1.0f);
+            const FireReachStats& r = plus[0];
+            const uint32_t total = windFireCells.Stats().burning + windFireCells.Stats().burnt;
+            if (r.cells != total || r.sampled != total)
+                return Err("reachCells", static_cast<float>(r.cells), static_cast<float>(total));
+            if (r.downwind != static_cast<float>(windFire.down) || r.upwind != static_cast<float>(windFire.up)
+                || r.side != static_cast<float>(windFire.side))
+                return Err("reachDown", r.downwind, static_cast<float>(windFire.down));
+            if (minus[0].downwind != r.upwind || minus[0].upwind != r.downwind || minus[0].downCells != r.upCells)
+                return Err("reachSwap", minus[0].downwind, r.upwind);
+            if (r.speedMin != 10.0f || r.speedMax != 10.0f || r.speedP50 != 10.0f || r.calmCells != 0
+                || std::abs(r.meanLocalCos - 1.0f) > 1e-5f || r.againstCells != 0)
+                return Err("reachSpeed", r.speedP50, 10.0f);
+            if (!(r.downCells > r.upCells))
+                return Err("reachSectors", static_cast<float>(r.downCells), static_cast<float>(r.upCells));
+            reachDown = r.downwind;
+            reachUp = r.upwind;
+            reachDownCells = r.downCells;
+            reachUpCells = r.upCells;
         }
 
         // 6. Calm: symmetric spread.
@@ -242,6 +287,71 @@ namespace SasamiEngine::Render::Voxel
                 return Err("surfaceCells", static_cast<float>(fire.Stats().surfaceCells), 41.0f * 41.0f);
         }
 
+        // 8. Rebase (6b stage 3c, a stream-window swap): onto the same grid the run continues exactly as
+        // without it; onto a grid shifted by 10 voxels in x the cells with x < 10 are dropped and every kept
+        // cell sits at the same world position; a half-voxel shift is refused.
+        uint32_t rebaseKept = 0;
+        uint32_t rebaseDropped = 0;
+        {
+            constexpr uint32_t DIM = 41;
+            const VoxelGridDesc desc = MakeDesc(DIM, 3, DIM, 0.0f, 0.0f, 0.0f);
+            OccupancyBitGrid grid(DIM, 3, DIM);
+            for (uint32_t z = 0; z < DIM; ++z)
+                for (uint32_t x = 0; x < DIM; ++x)
+                    grid.Set(x, 0, z);
+            // Calm, so the front spreads both ways and reaches x < 10.
+            const TestField field(desc, 0.0f, NO_FLOOR);
+            WindFireSettings settings;
+            settings.burnTime = 1.0f;
+            const float ignitePoint[3] = { 14.5f, 0.5f, 20.5f };
+            WindFireSpread reference;
+            reference.Build(grid, desc, settings, 7u);
+            reference.Ignite(ignitePoint);
+            WindFireSpread rebased = reference;
+            for (int i = 0; i < 8; ++i)
+            {
+                reference.Step(field, 0.25f);
+                rebased.Step(field, 0.25f);
+            }
+            if (!rebased.Rebase(grid, desc))
+                return Err("rebaseSame", 0.0f, 1.0f);
+            for (int i = 0; i < 8; ++i)
+            {
+                reference.Step(field, 0.25f);
+                rebased.Step(field, 0.25f);
+            }
+            if (rebased.BurningCells() != reference.BurningCells() || rebased.BurntCells() != reference.BurntCells())
+                return Err("rebaseSameCells", static_cast<float>(rebased.Stats().burning), static_cast<float>(reference.Stats().burning));
+
+            const VoxelGridDesc shifted = MakeDesc(DIM, 3, DIM, 10.0f, 0.0f, 0.0f);
+            WindFireSpread moved = reference;
+            if (!moved.Rebase(grid, shifted, &rebaseKept, &rebaseDropped))
+                return Err("rebaseShift", 0.0f, 1.0f);
+            uint32_t expectKept = 0;
+            for (const std::vector<uint32_t>* cells : { &reference.BurningCells(), &reference.BurntCells() })
+                for (const uint32_t linear : *cells)
+                    if (linear % DIM >= 10)
+                        ++expectKept;
+            const uint32_t total = reference.Stats().burning + reference.Stats().burnt;
+            if (rebaseKept != expectKept || rebaseKept + rebaseDropped != total || rebaseDropped == 0)
+                return Err("rebaseKept", static_cast<float>(rebaseKept), static_cast<float>(expectKept));
+            for (const uint32_t linear : moved.BurningCells())
+            {
+                float p[3];
+                moved.SurfacePoint(linear, p);
+                const uint32_t x = static_cast<uint32_t>(p[0]);
+                const uint32_t z = static_cast<uint32_t>(p[2]);
+                if (reference.State(x + z * DIM * 3) != FireCellState::Burning)
+                    return Err("rebaseWorld", p[0], p[2]);
+            }
+
+            VoxelGridDesc half = shifted;
+            half.origin[0] = 10.5f;
+            WindFireSpread refused = reference;
+            if (refused.Rebase(grid, half) || refused.BurningCells() != reference.BurningCells())
+                return Err("rebaseHalf", 1.0f, 0.0f);
+        }
+
         // Flame colour: Helland's fit gives (255, 67.9, 0) at 1000 K and (255, 255, 255) at 6600 K, and the
         // flame ramp must cool monotonically from root to tip.
         {
@@ -259,8 +369,9 @@ namespace SasamiEngine::Render::Voxel
         std::ostringstream out;
         out << "OK petalFall=" << petalFall << " smokeRise=" << smokeRise << " drift=" << drift
             << " wallHits=" << wallHits << " fireDown=" << windFire.down << " fireUp=" << windFire.up
-            << " fireSide=" << windFire.side << " calmX+=" << calm.down << " calmX-=" << calm.up
-            << " cappedRadius=" << capped.radius;
+            << " fireSide=" << windFire.side << " reachDown=" << reachDown << " reachUp=" << reachUp
+            << " reachCellsDown/Up=" << reachDownCells << "/" << reachUpCells << " calmX+=" << calm.down << " calmX-=" << calm.up
+            << " cappedRadius=" << capped.radius << " rebaseKept=" << rebaseKept << " rebaseDropped=" << rebaseDropped;
         return out.str();
     }
 }

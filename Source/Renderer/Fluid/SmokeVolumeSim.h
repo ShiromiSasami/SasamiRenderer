@@ -1,13 +1,18 @@
 #pragma once
 
+#include "Common/Graphics/FluidSettings.h"
+
+#include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/Fluid/GpuBufferReadbackRing.h"
+#include "Renderer/Fluid/VoxelWindFieldBinding.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 #include <wrl.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // =========================================================================
     // SmokeVolumeSim
@@ -93,6 +98,22 @@ namespace SasamiEngine::Render
         };
         static_assert(sizeof(SmokeUpdateCBData) == 256u);
 
+        // b1: run-time wind sources (DynamicWindSources), right after SmokeUpdateCBData in the same
+        // upload buffer. count == 0 leaves the shader result unchanged.
+        struct alignas(256) LocalWindCBData
+        {
+            uint32_t count = 0;
+            float    response = 1.5f;   // 1/s, the same relaxation rate as the ambient wind
+            float    pad0 = 0.0f;
+            float    pad1 = 0.0f;
+            DynamicWindSourceGpu sources[DynamicWindSources::MAX_SOURCES];
+            // Offset 272: the projected voxel wind (VoxelWindSampling.hlsli), added to the ambient
+            // wind target. dims[3] == 0 = off.
+            VoxelWindGridGpu voxelWind;
+        };
+        static_assert(sizeof(LocalWindCBData) == 512u);
+        static_assert(offsetof(LocalWindCBData, voxelWind) == 272u);
+
         // One cell of the state buffer. 16 bytes so the stride matches float4.
         struct StateCell
         {
@@ -138,7 +159,7 @@ namespace SasamiEngine::Render
 
         // Which quantity drives buoyancy. Density is the legacy model and stays the default so
         // existing scenes are unchanged; Temperature carries a separate advected scalar.
-        enum class BuoyancyMode : uint32_t { Density = 0u, Temperature = 1u };
+        using BuoyancyMode = Common::Graphics::SmokeBuoyancyMode;
         void SetBuoyancyMode(BuoyancyMode mode) { m_pending.buoyancyMode = static_cast<uint32_t>(mode); }
         BuoyancyMode GetBuoyancyMode() const { return static_cast<BuoyancyMode>(m_pending.buoyancyMode); }
         // Temperature-mode coefficients; negative inputs are clamped to 0 by the setter.
@@ -148,13 +169,39 @@ namespace SasamiEngine::Render
         float GetDensityWeight() const { return m_pending.densityWeight; }
         float GetEmitterTemperature() const { return m_pending.emitterTemperature; }
         float GetCoolingRate() const { return m_pending.coolingRate; }
-        void SetDissipation(float dissipation) { m_pending.dissipation = dissipation; }
+        void SetDissipation(float dissipation) { m_pending.dissipation = dissipation < 0.0f ? 0.0f : dissipation; }
+        float GetDissipation() const { return m_pending.dissipation; }
+        float GetBuoyancy() const { return m_pending.buoyancy; }
+        // Emitter source strength: density added per second at its centre, and the upward
+        // velocity it injects per second. Negative inputs are clamped to 0.
+        void SetEmitterStrength(float density, float velocity)
+        {
+            m_pending.emitterDensity = density < 0.0f ? 0.0f : density;
+            m_pending.emitterVelocity = velocity < 0.0f ? 0.0f : velocity;
+        }
+        float GetEmitterDensity() const { return m_pending.emitterDensity; }
+        float GetEmitterVelocity() const { return m_pending.emitterVelocity; }
+        float GetEmitterX() const { return m_pending.emitterX; }
+        float GetEmitterY() const { return m_pending.emitterY; }
+        float GetEmitterZ() const { return m_pending.emitterZ; }
+        float GetEmitterRadius() const { return m_pending.emitterRadius; }
+        // Render-only extinction multiplier read by SmokeVolumeRenderPass (1 = the old fixed look).
+        // Not part of the simulation CB; clamped to [0.01, 100].
+        void SetRenderOpacity(float scale) { m_renderOpacity = scale < 0.01f ? 0.01f : (scale > 100.0f ? 100.0f : scale); }
+        float GetRenderOpacity() const { return m_renderOpacity; }
         // 0 disables confinement. Large values inject energy faster than dissipation removes it
         // and the field becomes noise, so this is clamped by the setter.
         void SetVorticity(float vorticity);
         // Direction is normalised by the setter; strength is the force applied toward it.
         void SetWind(float x, float y, float z, float strength);
         float GetWindStrength() const { return m_pending.windStrength; }
+        // Ambient wind velocity in m/s (direction * strength).
+        void GetWindVelocity(float out[3]) const
+        {
+            out[0] = m_pending.windX * m_pending.windStrength;
+            out[1] = m_pending.windY * m_pending.windStrength;
+            out[2] = m_pending.windZ * m_pending.windStrength;
+        }
         float GetVorticity() const { return m_pending.vorticity; }
 
         // Jacobi iterations per step. More is closer to incompressible; GPU Gems 38
@@ -205,6 +252,14 @@ namespace SasamiEngine::Render
         float GetOriginZ() const { return m_pending.originZ; }
         float GetCellSize() const { return m_pending.cellSize; }
 
+        // Packs the sources for the next Update (called every frame by the Renderer).
+        void SetLocalWindSources(const DynamicWindSources& winds);
+        uint32_t GetLocalWindCount() const { return m_localWind.count; }
+        // The voxel wind for the next Update (called every frame by the Renderer). The buffers are
+        // bound as root SRVs t4-t7; while the binding is invalid the solid mask is bound instead
+        // and the shader does not read it.
+        void SetVoxelWindField(const VoxelWindFieldBinding& binding);
+
     private:
         // The state buffer alternates; pressure needs its own pair for Jacobi.
         Resource* GetStateResource(int index);
@@ -221,7 +276,10 @@ namespace SasamiEngine::Render
         bool m_enabled = false;
 
         SmokeUpdateCBData m_pending{};
+        LocalWindCBData m_localWind{};
+        VoxelWindFieldBinding m_voxelWind{};
         uint32_t m_jacobiIterations = 24u;
+        float m_renderOpacity = 1.0f;
 
         Resource m_state[2];
         Resource m_pressure[2];
@@ -256,4 +314,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

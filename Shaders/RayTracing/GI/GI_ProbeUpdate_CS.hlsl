@@ -9,6 +9,8 @@
 // projects the returned radiance onto L2 SH (9 coefficients), and
 // contributes to a groupshared parallel reduction.
 // Thread 0 then blends the new SH with the existing probe data via EMA and writes back.
+// Each thread also traces 4 distance-only rays; thread i then folds them into visibility
+// texel i of the probe (GI_ProbeVisibility.hlsli).
 //
 
 #include "RayTracing/SWRT/SWRT_Common.hlsli"
@@ -52,6 +54,12 @@ cbuffer GIUpdateCB : register(b0)
     uint   g_spotLightCount;
     uint   g_punctualLightFalloff; // RendererEnums::PunctualLightFalloff
     float  g_bounceGain;          // Multi-bounce weight (0 = direct + emissive only, 1 = DDGI infinite bounce)
+
+    // Visibility moments (GI_ProbeVisibility.hlsli)
+    uint   g_visibilityReset;     // 1 = discard the stored moments (first pass of a new bake)
+    float  g_visibilityMinAlpha;  // lower bound of the per-pass blend weight (continuous mode = EMA alpha)
+    float  g_probeBackfaceThreshold; // GI_ProbeClassWeight in the bounce lookup (>= 1 = off)
+    float  g_skyRadianceScale;    // miss rays only (SA-3c, RenderSettings::giSkyRadianceScale)
 }
 
 // --------------------------------------------------------------------------
@@ -67,16 +75,23 @@ StructuredBuffer<GpuPointLightRT> g_pointLights : register(t6);
 StructuredBuffer<GpuSpotLightRT>  g_spotLights  : register(t7);
 
 // --------------------------------------------------------------------------
-// Groupshared reduction buffer
-// Radiance:  9 SH coeffs x 64 threads x float3 = 9*64*12 = 6912 bytes
-// Distance:  9 SH coeffs x 64 threads x float  = 9*64*4  = 2304 bytes
-// Total 9216 bytes < 32 KB limit
+// Groupshared buffers
+// Radiance:   9 SH coeffs x 64 threads x float3 = 9*64*12 = 6912 bytes
+// Visibility: 256 rays x float4 (dir, clamped distance)  = 256*16 = 4096 bytes
+// Total 11008 bytes < 32 KB limit
 // --------------------------------------------------------------------------
 static const uint kRaysPerProbe = 64u;
 static const uint kSHCount      = 9u;
+// Distance-only rays per probe for the visibility moments: 4 per thread. DDGI blends 256+ rays per
+// probe per frame into its distance map; one pass of this bake must stand on its own (a single
+// pass is the whole bake without bounces), so it traces them all at once.
+static const uint kVisRaysPerThread = 4u;
+static const uint kVisRaysPerProbe  = kRaysPerProbe * kVisRaysPerThread;
+// cos^50 lobe per texel, as RTXGI's probeDistanceExponent.
+static const float kVisDistanceExponent = 50.0f;
 
 groupshared float3 gs_shAccum[kSHCount][kRaysPerProbe];
-groupshared float  gs_distAccum[kSHCount][kRaysPerProbe];
+groupshared float4 gs_visRays[kVisRaysPerProbe];
 
 // --------------------------------------------------------------------------
 // SH projection helpers
@@ -84,6 +99,7 @@ groupshared float  gs_distAccum[kSHCount][kRaysPerProbe];
 
 // Accumulate radiance projected onto L2 SH basis into an array of float3[9].
 #include "GI_ProbeTracing.hlsli"
+#include "GI_ProbeVisibility.hlsli"
 #include "GI_ProbeBounce.hlsli"
 
 [numthreads(64, 1, 1)]
@@ -111,8 +127,7 @@ void CS_ProbeUpdate(
     [unroll]
     for (uint ci = 0; ci < kSHCount; ++ci)
     {
-        gs_shAccum[ci][threadId]   = float3(0, 0, 0);
-        gs_distAccum[ci][threadId] = 0.0f;
+        gs_shAccum[ci][threadId] = float3(0, 0, 0);
     }
     GroupMemoryBarrierWithGroupSync();
 
@@ -139,7 +154,7 @@ void CS_ProbeUpdate(
         // shading) instead of a flat ambient colour, so probes pick up horizon/zenith
         // gradient and sun glow instead of a uniform constant.
         radiance = ComputeSkyColor(dir, normalize(g_dirLightDir), g_dirLightColor, g_dirLightIntensity)
-                 * g_ambientIntensity;
+                 * g_ambientIntensity * g_skyRadianceScale;
     }
     else
     {
@@ -175,30 +190,83 @@ void CS_ProbeUpdate(
     if (g_twoSidedHits == 2u)
         radiance = !hit.hit ? float3(0, 0, 1) : (backFaceHit ? float3(1, 0, 0) : float3(0, 1, 0));
 
-    // Directional visibility signal: how far this probe can see along `dir`
-    // before hitting a surface. Misses read as "open" (g_maxTraceDistance),
-    // so the resulting SH-fit distance field naturally rejects blend
-    // contributions across occluders (floors/ceilings/walls) at sample time.
-    // DDGI scales back-face distance by 0.2 (RTXGI stores -hitT * 0.2). The SH field has no
-    // sign channel, so keep it positive and short: it reads as occluded, never as open.
-    float dist = hit.hit ? (backFaceHit ? hit.t * 0.2f : hit.t) : g_maxTraceDistance;
+    // ---- Visibility rays (distance only) ----
+    // DDGI distance: back-face hits are kept short (RTXGI stores -hitT * 0.2 and blends abs()), so
+    // they read as occluded; misses and far hits are clamped to 1.5x the cell diagonal (RTXGI
+    // probeMaxRayDistance in DDGIProbeBlendingCS), which bounds the variance a far wall adds.
+    const float visMaxDistance = length(g_probeSpacing) * 1.5f;
+    [unroll]
+    for (uint vr = 0; vr < kVisRaysPerThread; ++vr)
+    {
+        const uint rayIdx = threadId + vr * kRaysPerProbe;
+        const float3 visDir = FibonacciSphereDir(rayIdx, kVisRaysPerProbe, jitter);
+        float visDist = visMaxDistance;
+        if (hasSceneBvh)
+        {
+            const HitResult visHit = TraceClosestHit(probePos, visDir, 0.01f, visMaxDistance);
+            if (visHit.hit)
+            {
+                const bool visBack = dot(GetWorldNormal(visHit), visDir) > 0.0f && g_twoSidedHits != 1u;
+                visDist = min(visBack ? visHit.t * 0.2f : visHit.t, visMaxDistance);
+                // Negative = back face (RTXGI stores -hitT * 0.2); counted for the classification.
+                if (visBack)
+                    visDist = -max(visDist, 1e-6f);
+            }
+        }
+        gs_visRays[rayIdx] = float4(visDir, visDist);
+    }
 
     // Project onto SH (weight = 4*pi / N for uniform sphere sampling)
     const float kWeight = 4.0f * 3.14159265f / float(kRaysPerProbe);
     float3 contrib[kSHCount];
-    float  distContrib[kSHCount];
-    [unroll] for (uint c = 0; c < kSHCount; ++c) { contrib[c] = float3(0, 0, 0); distContrib[c] = 0.0f; }
+    [unroll] for (uint c = 0; c < kSHCount; ++c) { contrib[c] = float3(0, 0, 0); }
     ProjectOntoSH(dir, radiance * kWeight, contrib);
-    ProjectOntoSH(dir, dist * kWeight, distContrib);
 
     // Write per-thread contribution into groupshared
     [unroll]
     for (uint ci = 0; ci < kSHCount; ++ci)
     {
-        gs_shAccum[ci][threadId]   = contrib[ci];
-        gs_distAccum[ci][threadId] = distContrib[ci];
+        gs_shAccum[ci][threadId] = contrib[ci];
     }
     GroupMemoryBarrierWithGroupSync();
+
+    // ---- Visibility moments: thread i owns texel i (GI_VIS_TEXELS == kRaysPerProbe) ----
+    // RTXGI DDGIProbeBlendingCS (distance): weight = max(0, dot(texelDir, rayDir))^exponent, moments
+    // of d and d^2. The pass result is folded into the stored moments by accumulated ray weight, so
+    // the bounce passes of one bake keep adding rays; continuous mode floors the blend at the EMA alpha.
+    {
+        const float3 texelDir = GI_VisTexelDirection(threadId);
+        float sumW = 0.0f;
+        float2 sumMoments = 0.0f;
+        [loop]
+        for (uint r = 0; r < kVisRaysPerProbe; ++r)
+        {
+            const float4 ray = gs_visRays[r];
+            const float c = dot(texelDir, ray.xyz);
+            if (c > 0.0f)
+            {
+                const float w = pow(c, kVisDistanceExponent);
+                const float d = abs(ray.w);
+                sumW += w;
+                sumMoments += w * float2(d, d * d);
+            }
+        }
+
+        const uint visIndex = GI_VisElementIndex(totalProbes, globalIdx, threadId);
+        float4 stored = g_probeSHOutput[visIndex];
+        if (g_visibilityReset != 0u)
+        {
+            stored = float4(visMaxDistance, visMaxDistance * visMaxDistance, 0.0f, 0.0f);
+        }
+        if (sumW > 1e-6f)
+        {
+            const float2 passMoments = sumMoments / sumW;
+            const float alpha = max(sumW / (stored.z + sumW), g_visibilityMinAlpha);
+            stored.xy = lerp(stored.xy, passMoments, alpha);
+            stored.z += sumW;
+        }
+        g_probeSHOutput[visIndex] = stored;
+    }
 
     // ---- Parallel reduction tree (log2(64) = 6 passes) ----
     [unroll]
@@ -209,8 +277,7 @@ void CS_ProbeUpdate(
             [unroll]
             for (uint ci = 0; ci < kSHCount; ++ci)
             {
-                gs_shAccum[ci][threadId]   += gs_shAccum[ci][threadId + stride];
-                gs_distAccum[ci][threadId] += gs_distAccum[ci][threadId + stride];
+                gs_shAccum[ci][threadId] += gs_shAccum[ci][threadId + stride];
             }
         }
         GroupMemoryBarrierWithGroupSync();
@@ -219,17 +286,24 @@ void CS_ProbeUpdate(
     // ---- Thread 0 blends and writes ----
     if (threadId == 0)
     {
+        // Back-face share of this pass's visibility rays (the geometry does not change between
+        // passes, so it is overwritten, not blended). Read by GI_ProbeClassWeight.
+        uint backCount = 0u;
+        [loop]
+        for (uint r = 0; r < kVisRaysPerProbe; ++r)
+        {
+            backCount += gs_visRays[r].w < 0.0f ? 1u : 0u;
+        }
+        const float backfaceShare = float(backCount) / float(kVisRaysPerProbe);
+
         uint base = globalIdx * kSHCount;
         [unroll]
         for (uint ci = 0; ci < kSHCount; ++ci)
         {
             float3 newRad   = gs_shAccum[ci][0];
-            float  newDist  = gs_distAccum[ci][0];
             float3 oldRad   = g_probeSHOutput[base + ci].rgb;
-            float  oldDist  = g_probeSHOutput[base + ci].w;
-            float3 blendedRad  = lerp(oldRad,  newRad,  g_emaAlpha);
-            float  blendedDist = lerp(oldDist, newDist, g_emaAlpha);
-            g_probeSHOutput[base + ci] = float4(blendedRad, blendedDist);
+            float3 blendedRad = lerp(oldRad, newRad, g_emaAlpha);
+            g_probeSHOutput[base + ci] = float4(blendedRad, ci == 0u ? backfaceShare : 0.0f);
         }
     }
 }

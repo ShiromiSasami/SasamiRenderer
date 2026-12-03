@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class OccupancyBitGrid;
     class SignedDistanceGrid;
@@ -29,4 +29,4 @@ namespace SasamiEngine::Render::Voxel
                              OccupancyBitGrid& dst);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

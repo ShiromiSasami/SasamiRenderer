@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // GPU filtering of a captured reflection probe cube (RP-1). Reuses the sky kernels unchanged:
     //   Compute/Sky/AtmosphereCubeDownsample_CS.hlsl (2x2 box, one mip per dispatch, z = face)
@@ -46,4 +46,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

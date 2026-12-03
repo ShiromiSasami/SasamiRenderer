@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     bool BloomRenderer::EnsureResources(GraphicsDevice& device, const SrvAllocFn& allocateSrv,
                                         UINT sceneWidth, UINT sceneHeight)

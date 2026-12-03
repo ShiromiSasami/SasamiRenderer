@@ -1,29 +1,15 @@
 #pragma once
 
+#include "Common/Graphics/RenderFeature.h"
+
 #include "Renderer/RHI/RhiTypes.h"
 
 #include <array>
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Config
 {
-    // A renderer feature as the UI thinks about it: one entry per group of controls that becomes
-    // meaningless when the backend cannot run it.
-    enum class RenderFeature : uint32_t
-    {
-        RenderGraph,             // the whole DX12 render-graph frame; without it nothing below runs
-        VirtualGeometry,         // amplification/mesh shader cluster path
-        Tessellation,
-        HardwareRayTracing,      // DXR
-        SoftwareRayTracing,      // SWRT shadows / reflections / ReSTIR
-        ScreenSpaceReflections,
-        AmbientOcclusion,        // SSAO and RTAO
-        GlobalIllumination,      // probe grid / DDGI
-        Particles,
-        PostProcess,
-        GpuTimestamps,
-        Count
-    };
+    using Common::Graphics::RenderFeature;
 
     // Which features the running backend can actually do.
     //
@@ -50,4 +36,6 @@ namespace SasamiEngine::Render
         std::array<const char*, kCount> m_reason{};
     };
 }
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Config; }

@@ -2,7 +2,7 @@
 
 #include "Renderer/Config/RenderSettings.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Config
 {
     struct RenderFeatureSettingChanges
     {
@@ -159,6 +159,11 @@ namespace SasamiEngine::Render
             skyAmbientIntensity = (v < 0.0f) ? 0.0f : v;
         }
 
+        void SetGISkyRadianceScale(float v)
+        {
+            giSkyRadianceScale = (v < 0.0f) ? 0.0f : v;
+        }
+
         void SetAoMinOcclusion(float v)
         {
             if (v < 0.0f) {
@@ -191,4 +196,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Config; }

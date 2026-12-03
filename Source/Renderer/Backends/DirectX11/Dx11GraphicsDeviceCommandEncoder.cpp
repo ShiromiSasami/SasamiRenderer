@@ -7,7 +7,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     class Dx11RhiCommandEncoder final : public IRhiCommandEncoder
     {
@@ -461,5 +461,5 @@ namespace SasamiEngine::Render
         m_context->Flush();
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX11
 #endif

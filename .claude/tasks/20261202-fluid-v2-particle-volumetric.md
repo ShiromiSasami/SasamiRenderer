@@ -1,6 +1,6 @@
 ---
 title: 流体 V2 — volumetric / particle ベースの流体力学 (対象と方式の確認待ち)
-status: waiting
+status: todo
 agent: any
 model: 
 auto: false
@@ -27,9 +27,14 @@ FluidApp の水は高さ場 (`FluidHeightfieldSim`) で、砕ける波や飛び�
 ### どの方式を土台にしますか
 - [ ] WaveApp の FLIP を FluidApp に持ってくる (CPU のまま、まず動かす)
 - [ ] PBF を GPU compute にして FluidApp に置く (CPU 参照と照合しながら)
-- [ ] FLIP を GPU compute で作り直す (最も重い)
+- [x] FLIP を GPU compute で作り直す (最も重い)
 - [ ] 今は進めない (A5 の飛沫が終わってから決める)
 
 ### 既存の高さ場の水とはどう分けますか
 - [ ] 高さ場はそのまま残し、局所的な水槽やシーンとして別に置く
-- [ ] 高さ場と粒子を組み合わせる (広い水面は高さ場、砕ける所だけ粒子)
+- [x] 高さ場と粒子を組み合わせる (広い水面は高さ場、砕ける所だけ粒子)
+
+## 回答 (2026-12-02 23:36、Work Hub から)
+
+- どの方式を土台にしますか: FLIP を GPU compute で作り直す (最も重い)
+- 既存の高さ場の水とはどう分けますか: 高さ場と粒子を組み合わせる (広い水面は高さ場、砕ける所だけ粒子)

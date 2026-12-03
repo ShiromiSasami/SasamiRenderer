@@ -47,44 +47,37 @@
     <None Include="Libraries\packages.config" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\WaveApp\FlipDiffuseParticles.h" />
-    <ClInclude Include="Samples\WaveApp\FlipDiffuseMesh.h" />
-    <ClInclude Include="Samples\WaveApp\FlipHeightFieldMesh.h" />
-    <ClInclude Include="Samples\WaveApp\FlipPressureSystem.h" />
-    <ClInclude Include="Samples\WaveApp\FlipWaterSolver.h" />
-    <ClInclude Include="Samples\WaveApp\OpticalLayerSizing.h" />
-    <ClInclude Include="Samples\WaveApp\QuadtreeColumnLayout.h" />
-    <ClInclude Include="Samples\WaveApp\ColumnSizing.h" />
-    <ClInclude Include="Samples\WaveApp\TallCellPressureBasis.h" />
-    <ClInclude Include="Samples\WaveApp\GerstnerWaveSet.h" />
-    <ClInclude Include="Samples\WaveApp\OceanSurfaceMesh.h" />
-    <ClInclude Include="Samples\WaveApp\WaveApp.h" />
-    <ClInclude Include="Samples\WaveApp\CoastalWindField.h" />
-    <ClInclude Include="Samples\WaveApp\WindWaveSpectrum.h" />
-    <ClInclude Include="Samples\WaveApp\WindFoliage.h" />
+    <ClInclude Include="Sample\WaveApp\FlipDiffuseParticles.h" />
+    <ClInclude Include="Sample\WaveApp\FlipDiffuseMesh.h" />
+    <ClInclude Include="Sample\WaveApp\FlipHeightFieldMesh.h" />
+    <ClInclude Include="Sample\WaveApp\FlipPressureSystem.h" />
+    <ClInclude Include="Sample\WaveApp\FlipWaterSolver.h" />
+    <ClInclude Include="Sample\WaveApp\OpticalLayerSizing.h" />
+    <ClInclude Include="Sample\WaveApp\QuadtreeColumnLayout.h" />
+    <ClInclude Include="Sample\WaveApp\ColumnSizing.h" />
+    <ClInclude Include="Sample\WaveApp\TallCellPressureBasis.h" />
+    <ClInclude Include="Sample\WaveApp\WaveApp.h" />
+    <ClInclude Include="Sample\WaveApp\WaveFlipTank.h" />
+    <ClInclude Include="Sample\WaveApp\WaveWind.h" />
+    <ClInclude Include="Sample\WaveApp\WindFoliage.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\WaveApp\FlipDiffuseParticles.cpp" />
-    <ClCompile Include="Samples\WaveApp\FlipDiffuseMesh.cpp" />
-    <ClCompile Include="Samples\WaveApp\FlipHeightFieldMesh.cpp" />
-    <ClCompile Include="Samples\WaveApp\FlipPressureUniform.cpp" />
-    <ClCompile Include="Samples\WaveApp\FlipWaterSelfTest.cpp" />
-    <ClCompile Include="Samples\WaveApp\FlipWaterSolver.cpp" />
-    <ClCompile Include="Samples\WaveApp\OpticalLayerSizing.cpp" />
-    <ClCompile Include="Samples\WaveApp\QuadtreeColumnLayout.cpp" />
-    <ClCompile Include="Samples\WaveApp\ColumnSizing.cpp" />
-    <ClCompile Include="Samples\WaveApp\TallCellPressureBasis.cpp" />
-    <ClCompile Include="Samples\WaveApp\GerstnerWaveSet.cpp" />
-    <ClCompile Include="Samples\WaveApp\OceanSurfaceMesh.cpp" />
-    <ClCompile Include="Samples\WaveApp\WaveApp.cpp" />
-    <ClCompile Include="Samples\WaveApp\CoastalWindField.cpp" />
-    <ClCompile Include="Samples\WaveApp\WindWaveSpectrum.cpp" />
-    <ClCompile Include="Samples\WaveApp\WindFoliage.cpp" />
+    <ClCompile Include="Sample\WaveApp\FlipDiffuseParticles.cpp" />
+    <ClCompile Include="Sample\WaveApp\FlipDiffuseMesh.cpp" />
+    <ClCompile Include="Sample\WaveApp\FlipHeightFieldMesh.cpp" />
+    <ClCompile Include="Sample\WaveApp\FlipPressureUniform.cpp" />
+    <ClCompile Include="Sample\WaveApp\FlipWaterSelfTest.cpp" />
+    <ClCompile Include="Sample\WaveApp\FlipWaterSolver.cpp" />
+    <ClCompile Include="Sample\WaveApp\OpticalLayerSizing.cpp" />
+    <ClCompile Include="Sample\WaveApp\QuadtreeColumnLayout.cpp" />
+    <ClCompile Include="Sample\WaveApp\ColumnSizing.cpp" />
+    <ClCompile Include="Sample\WaveApp\TallCellPressureBasis.cpp" />
+    <ClCompile Include="Sample\WaveApp\WaveApp.cpp" />
+    <ClCompile Include="Sample\WaveApp\WaveFlipTank.cpp" />
+    <ClCompile Include="Sample\WaveApp\WaveWind.cpp" />
+    <ClCompile Include="Sample\WaveApp\WindFoliage.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="SasamiRenderer.vcxproj">
-      <Project>{3D92F90C-6C3D-4A78-B8F5-8E564888CAFC}</Project>
-    </ProjectReference>
     <ProjectReference Include="AppFramework.vcxproj">
       <Project>{DDE97C49-FE02-47E4-BB5A-78D07807FA31}</Project>
     </ProjectReference>
@@ -231,13 +224,13 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -252,14 +245,14 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -276,7 +269,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -285,7 +278,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -302,7 +295,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -311,7 +304,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>

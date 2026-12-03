@@ -21,12 +21,12 @@
 #include <string>
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -602,4 +602,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Resources

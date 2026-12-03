@@ -11,7 +11,7 @@
 #include <windows.h>
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
 #if RHI_OPENGL
     class OpenGLGraphicsDevice final : public IRHIDevice
@@ -47,6 +47,12 @@ namespace SasamiEngine::Render
                                                     const void* texels,
                                                     uint32_t rowPitchBytes,
                                                     uint32_t slicePitchBytes,
+                                                    RhiFormat format) override;
+        RhiTextureHandle CreateRhiTexture2DFromData(uint32_t width,
+                                                    uint32_t height,
+                                                    uint32_t mipLevels,
+                                                    const void* const* mipData,
+                                                    const uint32_t* rowPitchBytes,
                                                     RhiFormat format) override;
         RhiTextureHandle CreateRhiTexture(const RhiTextureDesc& desc) override;
         RhiTextureHandle CreateRhiTextureCubeFromFaces(uint32_t faceSize,
@@ -289,8 +295,9 @@ namespace SasamiEngine::Render
         uint32_t     m_aoTargetHeight     = 0;
         unsigned int m_aoPrepassProgram        = 0;
         unsigned int m_aoPrepassSkinnedProgram = 0;
-        bool         m_aoPrepassFailed         = false;
-        int m_aoPrepassMvpLocation       = -1;
+        bool         m_aoPrepassFailed         = false;   // static program failed: no AO at all
+        bool         m_aoPrepassSkinnedFailed  = false;   // skinned only: AO from static geometry
+        int m_aoPrepassMvpLocation      = -1;
         int m_aoPrepassModelLocation     = -1;
         int m_aoPrepassAlbedoLocation    = -1;
         int m_aoPrepassHasAlbedoLocation = -1;
@@ -358,4 +365,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

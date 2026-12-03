@@ -1,8 +1,8 @@
 #define NOMINMAX
 #include "Renderer/Fluid/SmokeVolumeSim.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
@@ -22,7 +22,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -222,7 +222,7 @@ namespace SasamiEngine::Render
         if (!dev) return false;
 
         // ---- Persistently-mapped upload CB: single 256-byte slot for SmokeUpdateCBData ----
-        constexpr UINT64 kCbSize = sizeof(SmokeUpdateCBData);
+        constexpr UINT64 kCbSize = sizeof(SmokeUpdateCBData) + sizeof(LocalWindCBData);
         if (!ResourceUploadUtility::CreateUploadBuffer(device, kCbSize, m_constantBuffer,
                                                        &m_cbMapped)) {
             return false;
@@ -485,6 +485,17 @@ namespace SasamiEngine::Render
         return buf.IsValid() ? buf.GetGPUVirtualAddress() : 0u;
     }
 
+    void SmokeVolumeSim::SetLocalWindSources(const DynamicWindSources& winds)
+    {
+        m_localWind.count = winds.PackGpu(m_localWind.sources);
+    }
+
+    void SmokeVolumeSim::SetVoxelWindField(const VoxelWindFieldBinding& binding)
+    {
+        m_voxelWind = binding;
+        m_localWind.voxelWind = PackVoxelWindGrid(binding);
+    }
+
     D3D12_GPU_VIRTUAL_ADDRESS SmokeVolumeSim::GetUpdateCBGpuVA() const
     {
         return m_constantBuffer.IsValid() ? m_constantBuffer.GetGPUVirtualAddress() : 0u;
@@ -518,7 +529,7 @@ namespace SasamiEngine::Render
         // strict subset of the root signature it is created with, so the same
         // signature serves Advect/Divergence/Jacobi/Project without four
         // separate signatures, matching SmokeVolume_CS.hlsl's binding comment.
-        D3D12_ROOT_PARAMETER params[8]{};
+        D3D12_ROOT_PARAMETER params[13]{};
 
         params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
@@ -560,8 +571,22 @@ namespace SasamiEngine::Render
         params[7].Descriptor.RegisterSpace  = 0;
         params[7].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
 
+        // b1: LocalWindCBData (run-time wind sources).
+        params[8].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[8].Descriptor.ShaderRegister = 1;
+        params[8].Descriptor.RegisterSpace  = 0;
+        params[8].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+
+        // 9-12 = t4-t7: voxel wind SDF and MAC u / v / w (VoxelWindSampling.hlsli).
+        for (UINT i = 0; i < 4; ++i) {
+            params[9 + i].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
+            params[9 + i].Descriptor.ShaderRegister = 4 + i;
+            params[9 + i].Descriptor.RegisterSpace  = 0;
+            params[9 + i].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+        }
+
         D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 8;
+        rsDesc.NumParameters = 13;
         rsDesc.pParameters   = params;
         rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
 
@@ -690,6 +715,7 @@ namespace SasamiEngine::Render
             SmokeUpdateCBData cbData{};
             FillUpdateCB(dt, cbData);
             memcpy(m_cbMapped, &cbData, sizeof(cbData));
+            memcpy(static_cast<uint8_t*>(m_cbMapped) + sizeof(SmokeUpdateCBData), &m_localWind, sizeof(m_localWind));
         }
 
         const D3D12_GPU_VIRTUAL_ADDRESS cbVA = m_constantBuffer.GetGPUVirtualAddress();
@@ -702,6 +728,18 @@ namespace SasamiEngine::Render
         // Root descriptors persist across SetPipelineState with the same root signature, so the
         // mask is bound once for every stage below.
         cl->SetComputeRootShaderResourceView(5, m_solidMask.GetGPUVirtualAddress());
+        cl->SetComputeRootConstantBufferView(8, cbVA + sizeof(SmokeUpdateCBData));
+        {
+            // Root SRVs must point at a valid buffer; the solid mask stands in while the voxel wind
+            // is off (dims.w = 0, never read).
+            const bool voxelWindOn = m_localWind.voxelWind.dims[3] != 0u && m_voxelWind.IsValid();
+            for (UINT i = 0; i < 4; ++i) {
+                const D3D12_GPU_VIRTUAL_ADDRESS va = voxelWindOn
+                    ? static_cast<D3D12_GPU_VIRTUAL_ADDRESS>(m_voxelWind.buffers[i])
+                    : m_solidMask.GetGPUVirtualAddress();
+                cl->SetComputeRootShaderResourceView(9 + i, va);
+            }
+        }
 
         // ---- Stage 0: clear, once per allocation ----
         // CreateCommittedResource leaves the contents undefined, and advection samples its own
@@ -878,4 +916,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

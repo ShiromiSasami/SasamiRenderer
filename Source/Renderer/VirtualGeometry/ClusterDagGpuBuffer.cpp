@@ -3,7 +3,7 @@
 
 #include "Renderer/Structures/Mesh.h"
 #include "Renderer/VirtualGeometry/ClusterDagStore.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "meshoptimizer/meshoptimizer.h"
 
@@ -11,7 +11,7 @@
 #include <cstdio>
 #include <limits>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     ClusterDagGpuBuffer::~ClusterDagGpuBuffer()
     {
@@ -377,6 +377,14 @@ namespace SasamiEngine::Render
         DebugLog(buf);
 
         return true;
+    }
+
+    void ClusterDagGpuBuffer::ReleaseCpuClusterGeometry()
+    {
+        m_clusterVertices.clear();
+        m_clusterVertices.shrink_to_fit();
+        m_clusterTriangles.clear();
+        m_clusterTriangles.shrink_to_fit();
     }
 
     D3D12_GPU_VIRTUAL_ADDRESS ClusterDagGpuBuffer::GetClusterDescGpuVA() const

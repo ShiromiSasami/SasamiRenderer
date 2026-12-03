@@ -6,14 +6,14 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     // Called from EnsureNativeMeshResources after the shadow map and AO are initialized.
     bool VulkanGraphicsDevice::CreateNativeMeshFrameConstants()
@@ -372,5 +372,5 @@ namespace SasamiEngine::Render
 
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

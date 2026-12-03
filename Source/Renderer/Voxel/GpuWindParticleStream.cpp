@@ -1,16 +1,16 @@
 #include "Renderer/Voxel/GpuWindParticleStream.h"
 
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <algorithm>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
-        using namespace GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint64_t kParamsSlotBytes = 256;
 

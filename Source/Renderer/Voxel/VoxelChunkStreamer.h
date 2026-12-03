@@ -13,22 +13,42 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Foundation
+namespace SasamiEngine::Common::JobSystem
 {
     class JobCounter;
 }
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
+    // Which chunks Tick keeps around the camera.
+    enum class VoxelChunkSelection : uint8_t
+    {
+        Cube,   // every chunk within loadRadius (Chebyshev) of the camera chunk: (2R+1)^3
+        Pair,   // per axis the two chunks whose shared face is nearest the camera: 2x2x2 (stage 2b)
+    };
+
     struct VoxelChunkStreamerSettings
     {
         float voxelSize = 0.5f;          // world units per voxel
         uint32_t chunkVoxels = 32;       // C: a chunk is C^3 voxels (edge chunks are clamped to the grid)
         uint32_t loadRadius = 3;         // chunks within this Chebyshev chunk distance of the camera are loaded
         uint32_t unloadSlack = 1;        // unloaded once farther than loadRadius + unloadSlack (hysteresis)
+        VoxelChunkSelection selection = VoxelChunkSelection::Cube;
+        // Pair only (loadRadius and unloadSlack are ignored). The pair of an axis is kept while the
+        // camera stays within pairHysteresis chunks past the pair's middle half ([lo+0.5-h, lo+1.5+h]
+        // in chunk units); clamped to [0, 0.45], so the camera is always inside the pair.
+        float pairHysteresis = 0.25f;
+        // Pair only: once the camera is in the half of the pair it is moving toward, the next chunk
+        // layer on that side is loaded too (after the pair itself) and kept, so the switch finds it ready.
+        bool pairPrefetch = true;
         uint32_t maxJobsInFlight = 2;    // concurrent background voxelization jobs
         uint32_t padVoxels = 1;          // margin around the scene bounds when the anchor grid is built
         uint32_t sdfApronVoxels = 0;     // A > 0: each chunk also gets an SDF clamped to +-(A - 0.5) voxels (stage 2)
+        // When set, the anchor grid also covers this world box (union with the scene bounds), so a window
+        // around a camera away from the geometry still exists, empty. Start then works without triangles.
+        bool hasExtraBounds = false;
+        float extraBoundsMin[3] = { 0.0f, 0.0f, 0.0f };
+        float extraBoundsMax[3] = { 0.0f, 0.0f, 0.0f };
     };
 
     enum class VoxelChunkState : uint8_t
@@ -49,7 +69,11 @@ namespace SasamiEngine::Render::Voxel
         uint32_t chunkCountX = 0, chunkCountY = 0, chunkCountZ = 0;
         uint32_t loaded = 0;             // chunks resident now
         uint32_t loading = 0;            // jobs in flight
-        uint32_t wanted = 0;             // chunks inside loadRadius at the last Tick
+        uint32_t wanted = 0;             // chunks of the window box at the last Tick (cube: loadRadius, pair: 2x2x2)
+        uint32_t wantedLoaded = 0;       // of those, Loaded now
+        uint32_t reserved = 0;           // pair prefetch chunks outside the window box at the last Tick
+        uint32_t windowLo[3] = { 0, 0, 0 };   // window box in chunks, inclusive (clamped to the chunk range)
+        uint32_t windowHi[3] = { 0, 0, 0 };
         uint64_t loadsCompleted = 0;     // cumulative
         uint64_t unloadsCompleted = 0;   // cumulative
         uint64_t discardedResults = 0;   // jobs that finished after their chunk was dropped
@@ -78,6 +102,8 @@ namespace SasamiEngine::Render::Voxel
     // With sdfApronVoxels = A > 0 a job voxelizes the chunk plus an A-voxel apron and keeps the
     // chunk's SDF clamped to +-(A - 0.5) (ChunkSignedDistance.h); that equals the clamped SDF of
     // the whole anchor grid bit for bit.
+    // selection = Pair keeps 8 chunks instead of 27 (radius 1): see VoxelChunkSelection and the pair*
+    // settings. The window box (Stats().windowLo/Hi) is what AssembleStreamedVoxelWindowBox copies.
     // Main thread only; workers write only into their own job record.
     class VoxelChunkStreamer
     {
@@ -141,6 +167,10 @@ namespace SasamiEngine::Render::Voxel
         void KickLoad(uint32_t cx, uint32_t cy, uint32_t cz);
         // Chunks overlapping region, inclusive.
         void ChunkRange(const VoxelRegion& region, uint32_t outLo[3], uint32_t outHi[3]) const;
+        // Window box and keep box (window plus prefetch) of this Tick, in chunks, inclusive.
+        void SelectCube(const int32_t cam[3], int32_t outLo[3], int32_t outHi[3]) const;
+        void SelectPair(const float cameraPosition[3], int32_t outLo[3], int32_t outHi[3], int32_t outKeepLo[3],
+                        int32_t outKeepHi[3]);
         static void RunJob(void* userdata);
 
         VoxelChunkStreamerSettings m_settings{};
@@ -153,5 +183,10 @@ namespace SasamiEngine::Render::Voxel
         std::vector<std::unique_ptr<Job>> m_jobs;              // in flight
         VoxelChunkStreamerStats m_stats{};
         bool m_running = false;
+        // Pair selection state (reset by Start/Stop).
+        bool m_pairValid = false;
+        int32_t m_pairLo[3] = { 0, 0, 0 };
+        double m_lastCameraChunkUnits[3] = { 0.0, 0.0, 0.0 };
+        int8_t m_moveDir[3] = { 0, 0, 0 };   // last non-zero motion sign per axis
     };
 }

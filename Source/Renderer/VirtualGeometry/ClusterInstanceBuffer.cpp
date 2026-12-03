@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include "Renderer/VirtualGeometry/ClusterInstanceBuffer.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Structures/Vertex.h"
@@ -11,7 +11,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -84,6 +84,8 @@ namespace SasamiEngine::Render
         m_buffer.Release();
         m_vertexSrvIndex.clear();
         m_vertexSrvBufferId.clear();
+        m_vertexSrvSlot.clear();
+        m_vertexSrvSlotCpu.clear();
         m_sourceItemIndices.clear();
 
         m_capacity        = 0;
@@ -103,10 +105,12 @@ namespace SasamiEngine::Render
 
         if (m_vertexSrvIndex.size() != items.size())
         {
-            // The allocator is a simple bump allocator with no free(); the descriptors that were
-            // allocated for the previous mesh count are just abandoned when the cache is rebuilt.
+            // The allocator is a simple bump allocator with no free(), so the slots already owned
+            // by mesh indices are kept (resize, not assign) and only new indices allocate.
             m_vertexSrvIndex.assign(items.size(), kInvalidSrvIndex);
             m_vertexSrvBufferId.assign(items.size(), 0);
+            m_vertexSrvSlot.resize(items.size(), kInvalidSrvIndex);
+            m_vertexSrvSlotCpu.resize(items.size(), CpuDescriptorHandle{});
         }
 
         for (size_t i = 0; i < items.size(); ++i)
@@ -134,12 +138,19 @@ namespace SasamiEngine::Render
                 continue;
             }
 
-            CpuDescriptorHandle cpu{};
-            GpuDescriptorHandle gpu{};
-            if (!allocator.Allocate(1, cpu, gpu))
+            // A scene re-sync rebuilds every vertex buffer; a new slot per rebuild used to exhaust
+            // the heap after ~16 re-syncs on PBRApp. Rewrite the slot this index already owns. The
+            // re-sync waits for the GPU (ClearRenderObjects), so no frame reads the old descriptor.
+            if (m_vertexSrvSlot[i] == kInvalidSrvIndex)
             {
-                return false;
+                GpuDescriptorHandle gpu{};
+                if (!allocator.Allocate(1, m_vertexSrvSlotCpu[i], gpu))
+                {
+                    return false;
+                }
+                m_vertexSrvSlot[i] = allocator.GetIndex(gpu);
             }
+            const CpuDescriptorHandle cpu = m_vertexSrvSlotCpu[i];
 
             const uint32_t stride = item.vbv.StrideInBytes != 0 ? item.vbv.StrideInBytes : sizeof(Vertex);
 
@@ -154,7 +165,7 @@ namespace SasamiEngine::Render
                 return false;
             }
 
-            m_vertexSrvIndex[i] = allocator.GetIndex(gpu);
+            m_vertexSrvIndex[i] = m_vertexSrvSlot[i];
             m_vertexSrvBufferId[i] = item.rhiVb.id;
         }
 

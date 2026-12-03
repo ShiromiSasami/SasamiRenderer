@@ -1,5 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Shell scripts run inside WSL (Source/NativeTools/Kimodo/kimodo-gen.sh); core.autocrlf would give them CRLF.
+*.sh text eol=lf
 
 # --- Git LFS: large binary assets -------------------------------------------
 # Scoped to the newly added asset packs ON PURPOSE. 80 binaries (Sponza, the sky

@@ -6,10 +6,12 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Common::Simulation { class StaggeredVelocityGrid; }
+
+namespace SasamiEngine::Renderer::Voxel
 {
     class SignedDistanceGrid;
-    class StaggeredVelocityGrid;
+    using Common::Simulation::StaggeredVelocityGrid;
 
     // A projected wind field (voxel SDF + MAC u / v / w) as four GpuOnly structured float buffers,
     // in the layout Shaders/Compute/Voxel/WindFieldSampling.hlsli reads (t-registers bound by the
@@ -44,4 +46,4 @@ namespace SasamiEngine::Render::Voxel
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

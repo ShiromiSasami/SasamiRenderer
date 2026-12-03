@@ -1,21 +1,16 @@
 #pragma once
 
+#include "Common/Simulation/VoxelGridDesc.h"
+
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Grid placement in world space. Voxel (x, y, z) covers
     // [origin + (x, y, z) * voxelSize, origin + (x + 1, y + 1, z + 1) * voxelSize].
-    struct VoxelGridDesc
-    {
-        float origin[3] = { 0.0f, 0.0f, 0.0f };
-        float voxelSize = 1.0f;
-        uint32_t dimX = 0;
-        uint32_t dimY = 0;
-        uint32_t dimZ = 0;
-    };
+    using Common::Simulation::VoxelGridDesc;
 
     // Triangle soup input. positions holds xyz triples; indices holds 3 per triangle.
     // When indices is null, every 3 consecutive positions form one triangle.
@@ -56,4 +51,4 @@ namespace SasamiEngine::Render::Voxel
                                         OccupancyBitGrid& regionGrid);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

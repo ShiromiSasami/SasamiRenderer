@@ -13,12 +13,12 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace DxrRayTracerUtility
     {
@@ -76,9 +76,9 @@ namespace SasamiEngine::Render
         {
             const std::filesystem::path projectRoot = FindProjectRootWithShaders(GetExecutableDir());
             if (!projectRoot.empty()) {
-                return projectRoot / L"Tools" / L"DXC" / L"bin" / L"x64";
+                return projectRoot / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64";
             }
-            return GetExecutableDir() / L"Tools" / L"DXC" / L"bin" / L"x64";
+            return GetExecutableDir() / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64";
         }
 
         HRESULT CreateDxcInstance(REFCLSID clsid, REFIID iid, void** outObject)
@@ -118,7 +118,7 @@ namespace SasamiEngine::Render
             }
 
             std::vector<uint8_t> bytecode;
-            if (!SasamiEngine::Render::ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+            if (!SasamiEngine::Renderer::ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
                     "DxrRayTracer", relPath.c_str(), "", "lib_6_6", bytecode)) {
                 DebugLog("DxrRayTracer: failed to compile ray tracing shader library.\n");
                 return false;

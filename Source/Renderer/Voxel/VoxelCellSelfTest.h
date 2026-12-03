@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // CPU-only checks of NibbleGrid and the two cell builders (VoxelCellAttributes.h):
     // nibble packing round-trip at word boundaries, coverage counts on hand-placed sub-voxels,
@@ -10,4 +10,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunVoxelCellSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -4,11 +4,11 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     // The ray-march background. It shares kOpenGLSkyFunctionGLSL with the native sky pass, which
     // is why that constant is a separate shared symbol rather than living in either file.
@@ -138,10 +138,8 @@ namespace SasamiEngine::Render
 
         useProgram(m_rayMarchProgram);
 
-        // Upload matrix — row-major data; GL reads as col-major = transposed;
-        // GLSL M*v then == HLSL mul(v, M_rowmajor)
         if (m_rmLocInvVP >= 0) {
-            uniformMatrix4fv(m_rmLocInvVP, 1, GL_FALSE, desc.invViewProjection);
+            UploadRowMajorMatrix4(uniformMatrix4fv, m_rmLocInvVP, 1, desc.invViewProjection);
         }
         if (m_rmLocCamPos >= 0)     { uniform3fv(m_rmLocCamPos,    1, desc.cameraPos); }
         if (m_rmLocTime   >= 0)     { uniform1f (m_rmLocTime,         desc.sceneTimeSec); }
@@ -156,7 +154,7 @@ namespace SasamiEngine::Render
 
         const float extra0[4] = {
             desc.debugMode,
-            desc.tanHalfFovY * desc.aspectRatio,
+            desc.tanHalfFovX,
             desc.tanHalfFovY,
             desc.explicitCameraBasis ? 1.0f : 0.0f,
         };

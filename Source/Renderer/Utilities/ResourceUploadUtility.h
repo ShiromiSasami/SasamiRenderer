@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace ResourceUploadUtility
     {
@@ -40,6 +40,18 @@ namespace SasamiEngine::Render
                                               Resource& outTexture,
                                               Resource& outUpload,
                                               DXGI_FORMAT format = DXGI_FORMAT_R8G8B8A8_UNORM);
+
+        // Upload a 2D texture of any format from caller-laid-out mips (one entry per level, top
+        // first; RowPitch/SlicePitch in the format's own units, e.g. rows of 4x4 blocks for BC).
+        // BC formats need a top level whose width and height are multiples of 4.
+        bool CreateTexture2DFromSubresources(IRHIDevice& device,
+                                             CommandList* cmdList,
+                                             UINT width,
+                                             UINT height,
+                                             const std::vector<D3D12_SUBRESOURCE_DATA>& subresources,
+                                             Resource& outTexture,
+                                             Resource& outUpload,
+                                             DXGI_FORMAT format);
 
         // Upload RGBA8 face data as a cubemap texture (R8G8B8A8_UNORM). Used for fallback (1x1) textures.
         bool CreateTextureCubeFromRgba8Faces(IRHIDevice& device,
@@ -76,4 +88,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

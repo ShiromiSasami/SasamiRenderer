@@ -13,7 +13,7 @@
 
 #include <cstddef>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     namespace LightCBLayout
     {
@@ -181,10 +181,20 @@ namespace SasamiEngine::Render
             // Hull outline width scaling (LightSystem::ToonOutlineScaleSettings): x width in pixels
             // (0 = fixed world width toonOutline.x), y max world width (m, 0 = no cap), zw unused.
             float toonOutline2[4];
+            // P1 shadow tint (LightSystem::ToonSettings::shadowTint): xyz colour at the shadow floor, w unused.
+            float toonShadowTint[4];
+            // P2 shadow halftone (LightSystem::ToonSettings::halftone*): x ink strength (0 disables),
+            // y cell size (px), z screen angle (rad), w pattern (0 dots, 1 lines).
+            float toonHalftone[4];
+            // Temporal upscaling (LightSystem::SetTextureMipBias): x material texture mip bias
+            // (log2(render / output), 0 at full resolution), yzw unused.
+            float temporalParams[4];
         };
     }
 }
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

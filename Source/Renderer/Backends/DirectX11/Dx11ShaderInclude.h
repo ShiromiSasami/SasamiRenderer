@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     class Dx11ShaderIncludeHandler final : public ID3DInclude
     {
@@ -156,6 +156,6 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
 
 #endif // RHI_DIRECTX11

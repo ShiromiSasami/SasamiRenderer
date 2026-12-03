@@ -8,7 +8,7 @@
 #include <random>
 #include <sstream>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     bool CheckBrickRoundTrip(const OccupancyBitGrid& dense, std::string& out)
     {

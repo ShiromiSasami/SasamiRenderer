@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Separating-axis triangle/AABB overlap test.
     // Reference: T. Akenine-Moeller, "Fast 3D Triangle-Box Overlap Testing", JGT 6(1), 2001.
@@ -16,4 +16,4 @@ namespace SasamiEngine::Render::Voxel
                              const float v2[3]);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

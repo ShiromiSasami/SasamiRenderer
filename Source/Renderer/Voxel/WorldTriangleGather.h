@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Indexed world-space triangle soup, ready to feed VoxelizerMeshInput
     // (positionStrideInFloats = 3, indices = 3 per triangle).
@@ -35,4 +35,4 @@ namespace SasamiEngine::Render::Voxel
                                                  const std::vector<uint32_t>& itemIndices);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

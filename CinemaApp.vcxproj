@@ -47,62 +47,57 @@
     <None Include="Libraries\packages.config" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\CinemaApp\CinemaApp.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaBeach.h" />
-    <ClInclude Include="Samples\CinemaApp\GltfSkinRig.h" />
-    <ClInclude Include="Samples\CinemaApp\SkinPoseBaker.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaSitPose.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaCharacter.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaShot.h" />
-    <ClInclude Include="Samples\CinemaApp\LoopedWaves.h" />
-    <ClInclude Include="Samples\CinemaApp\SurfFoamMesh.h" />
-    <ClInclude Include="Samples\CinemaApp\SurfFoamSprites.h" />
-    <ClInclude Include="Samples\CinemaApp\SurfFoamParticles.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaRocks.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaSunsetSky.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaDayCycle.h" />
-    <ClInclude Include="Samples\CinemaApp\CameraPathKeyEditor.h" />
-    <ClInclude Include="Samples\CinemaApp\CameraSpline.h" />
-    <ClInclude Include="Samples\CinemaApp\CinemaSkyBaker.h" />
-    <ClInclude Include="Samples\CinemaApp\LoopedRippleField.h" />
-    <ClInclude Include="Samples\CinemaApp\RadixTwoFft.h" />
-    <ClInclude Include="Samples\CinemaApp\CausticEstimate.h" />
-    <ClInclude Include="Samples\CinemaApp\OceanShadingVertices.h" />
-    <ClInclude Include="Samples\WaveApp\GerstnerWaveSet.h" />
-    <ClInclude Include="Samples\WaveApp\OceanSurfaceMesh.h" />
-    <ClInclude Include="Samples\WaveApp\CoastalWindField.h" />
-    <ClInclude Include="Samples\WaveApp\WindWaveSpectrum.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaApp.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaCameraPath.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaSkyController.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaSurfFoam.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaBeach.h" />
+    <ClInclude Include="Sample\CinemaApp\GltfSkinRig.h" />
+    <ClInclude Include="Sample\CinemaApp\SkinPoseBaker.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaSitPose.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaCharacter.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaShot.h" />
+    <ClInclude Include="Sample\CinemaApp\LoopedWaves.h" />
+    <ClInclude Include="Sample\CinemaApp\SurfFoamMesh.h" />
+    <ClInclude Include="Sample\CinemaApp\SurfFoamSprites.h" />
+    <ClInclude Include="Sample\CinemaApp\SurfFoamParticles.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaRocks.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaSunsetSky.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaDayCycle.h" />
+    <ClInclude Include="Sample\CinemaApp\CameraPathKeyEditor.h" />
+    <ClInclude Include="Sample\CinemaApp\CameraSpline.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaSkyBaker.h" />
+    <ClInclude Include="Sample\CinemaApp\LoopedRippleField.h" />
+    <ClInclude Include="Sample\CinemaApp\RadixTwoFft.h" />
+    <ClInclude Include="Sample\CinemaApp\CausticEstimate.h" />
+    <ClInclude Include="Sample\CinemaApp\OceanShadingVertices.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\CinemaApp\CinemaApp.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaBeach.cpp" />
-    <ClCompile Include="Samples\CinemaApp\GltfSkinRig.cpp" />
-    <ClCompile Include="Samples\CinemaApp\SkinPoseBaker.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaSitPose.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaCharacter.cpp" />
-    <ClCompile Include="Samples\CinemaApp\LoopedWaves.cpp" />
-    <ClCompile Include="Samples\CinemaApp\SurfFoamMesh.cpp" />
-    <ClCompile Include="Samples\CinemaApp\SurfFoamSprites.cpp" />
-    <ClCompile Include="Samples\CinemaApp\SurfFoamParticles.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaRocks.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaSunsetSky.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaDayCycle.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CameraPathKeyEditor.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CameraSpline.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CinemaSkyBaker.cpp" />
-    <ClCompile Include="Samples\CinemaApp\LoopedRippleField.cpp" />
-    <ClCompile Include="Samples\CinemaApp\RadixTwoFft.cpp" />
-    <ClCompile Include="Samples\CinemaApp\CausticEstimate.cpp" />
-    <ClCompile Include="Samples\CinemaApp\OceanShadingVertices.cpp" />
-    <ClCompile Include="Samples\WaveApp\GerstnerWaveSet.cpp" />
-    <ClCompile Include="Samples\WaveApp\OceanSurfaceMesh.cpp" />
-    <ClCompile Include="Samples\WaveApp\CoastalWindField.cpp" />
-    <ClCompile Include="Samples\WaveApp\WindWaveSpectrum.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaApp.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaCameraPath.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaSkyController.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaSurfFoam.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaBeach.cpp" />
+    <ClCompile Include="Sample\CinemaApp\GltfSkinRig.cpp" />
+    <ClCompile Include="Sample\CinemaApp\SkinPoseBaker.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaSitPose.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaCharacter.cpp" />
+    <ClCompile Include="Sample\CinemaApp\LoopedWaves.cpp" />
+    <ClCompile Include="Sample\CinemaApp\SurfFoamMesh.cpp" />
+    <ClCompile Include="Sample\CinemaApp\SurfFoamSprites.cpp" />
+    <ClCompile Include="Sample\CinemaApp\SurfFoamParticles.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaRocks.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaSunsetSky.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaDayCycle.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CameraPathKeyEditor.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CameraSpline.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaSkyBaker.cpp" />
+    <ClCompile Include="Sample\CinemaApp\LoopedRippleField.cpp" />
+    <ClCompile Include="Sample\CinemaApp\RadixTwoFft.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CausticEstimate.cpp" />
+    <ClCompile Include="Sample\CinemaApp\OceanShadingVertices.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="SasamiRenderer.vcxproj">
-      <Project>{3D92F90C-6C3D-4A78-B8F5-8E564888CAFC}</Project>
-    </ProjectReference>
     <ProjectReference Include="AppFramework.vcxproj">
       <Project>{DDE97C49-FE02-47E4-BB5A-78D07807FA31}</Project>
     </ProjectReference>
@@ -249,13 +244,13 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -270,14 +265,14 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -294,7 +289,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -303,7 +298,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -320,7 +315,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\WaveApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -329,7 +324,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>

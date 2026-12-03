@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Geometry/ToonOutlineRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void ToonOutlineRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -52,7 +52,7 @@ namespace SasamiEngine::Render
             return;
         }
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
 

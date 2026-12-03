@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     // One point on the surface of a skinned model, stored as a triangle of the concatenated vertex list
     // (vertices of every mesh in mesh order, the same order BakeVat uses) plus barycentric weights.
@@ -45,4 +45,4 @@ namespace SasamiEngine::Render::ParticleCharacter
                             uint32_t strideFloats, float* outPositions, float* outNormals);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

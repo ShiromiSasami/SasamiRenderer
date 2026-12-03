@@ -2,12 +2,12 @@
 
 #include "Renderer/VirtualShadow/VirtualShadowClipmap.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Math/ViewProjection.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Math/ViewProjection.h"
 
 #include <cmath>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     SyntheticGroundView::SyntheticGroundView(uint32_t w, uint32_t h)
         : width(w), height(h)
@@ -17,14 +17,14 @@ namespace SasamiEngine::Render::VirtualShadow
         const float worldUp[3] = { 0.0f, 1.0f, 0.0f };
         float right[3] = {};
         float up[3] = {};
-        Foundation::Math::Cross(worldUp, forward, right);
-        Foundation::Math::Normalize(right);
-        Foundation::Math::Cross(forward, right, up);
+        Common::Math::Cross(worldUp, forward, right);
+        Common::Math::Normalize(right);
+        Common::Math::Cross(forward, right, up);
         float view[16] = {};
         float proj[16] = {};
         const float fovY = 60.0f * 3.14159265f / 180.0f;
-        Foundation::Math::BuildLookToView(cameraPos, right, up, forward, view);
-        Foundation::Math::BuildPerspectiveReverseZFov(fovY, static_cast<float>(width) / static_cast<float>(height),
+        Common::Math::BuildLookToView(cameraPos, right, up, forward, view);
+        Common::Math::BuildPerspectiveReverseZFov(fovY, static_cast<float>(width) / static_cast<float>(height),
                                                       0.1f, 20000.0f, proj);
         for (int r = 0; r < 4; ++r) {
             for (int c = 0; c < 4; ++c) {

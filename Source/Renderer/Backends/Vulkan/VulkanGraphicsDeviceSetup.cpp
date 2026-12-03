@@ -10,7 +10,7 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -268,7 +268,16 @@ namespace SasamiEngine::Render
             featureChainHead                    = &bufAddrFeatures;
         }
 
+        VkPhysicalDeviceFeatures supportedFeatures{};
+        vkGetPhysicalDeviceFeatures(m_physicalDevice, &supportedFeatures);
         VkPhysicalDeviceFeatures features{};
+        features.samplerAnisotropy = supportedFeatures.samplerAnisotropy;
+        m_maxSamplerAnisotropy = 0.0f;
+        if (features.samplerAnisotropy) {
+            VkPhysicalDeviceProperties properties{};
+            vkGetPhysicalDeviceProperties(m_physicalDevice, &properties);
+            m_maxSamplerAnisotropy = properties.limits.maxSamplerAnisotropy;
+        }
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         createInfo.pNext = featureChainHead;
@@ -718,5 +727,5 @@ namespace SasamiEngine::Render
         m_capabilities = {};
         m_hasDedicatedComputeQueue = false;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

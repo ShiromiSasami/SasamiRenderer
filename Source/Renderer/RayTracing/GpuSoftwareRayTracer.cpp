@@ -6,9 +6,9 @@
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
-#include "Foundation/Jobs/JobSystem.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Jobs/JobSystem.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -40,7 +40,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // -------------------------------------------------------------------------
     // Internal helpers (anonymous namespace)
@@ -893,4 +893,4 @@ namespace SasamiEngine::Render
     // =========================================================================
 
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

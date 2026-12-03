@@ -1,13 +1,13 @@
 #include "Renderer/Clouds/CloudNoiseTextures.h"
 
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <chrono>
 #include <vector>
 
-namespace SasamiEngine::Render::Clouds
+namespace SasamiEngine::Renderer::Clouds
 {
     namespace
     {

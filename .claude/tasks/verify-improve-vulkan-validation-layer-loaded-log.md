@@ -1,6 +1,6 @@
 ---
 title: "Vulkan 検証レイヤーが読み込まれたことをアプリログで確かめられるようにする"
-status: verify
+status: done
 agent: claude
 model: 
 auto: true
@@ -51,3 +51,19 @@ source: 20261124-vulkan-validation-flush-vertex-input の動作確認 (2026-11-2
 その後、判定を「`layers:` の直後にレイヤー名がある」形に絞った (`missing=` の後の名前に一致しないようにするため)。
 絞った後に 3 本を --launch で流し直し、3 本とも PASS した。どの起動も method=wm_close で終わり、検証ログは空だった。
 PBRApp を -VulkanValidation なしで起動する確認はしていない (CrowdApp だけで `none` の行を確かめた)。
+
+## 動作確認の結果
+
+2026-11-24 に確認し、完了条件をすべて満たした。
+
+- ビルド: `build-app.ps1 -App CrowdApp|PBRApp -Configuration Release_Vulkan` はどちらも OK (差分なしで 1.4 秒 / 1.5 秒)。
+- `python .claude/scenarios/verify-improve-vulkan-validation-launch.py --launch`: 終了コード 0、PASS (約 46 秒)。
+  `-- launch [Vulkan] instance layers: VK_LAYER_KHRONOS_validation validationDll=1 messenger=0` と
+  `-- launch without validation [Vulkan] instance layers: none validationDll=0 messenger=0` の 2 行が出た。両方の起動とも method=wm_close で閉じた。
+- `python .claude/scenarios/20261122-vulkan-white-dummy-helper-placement.py --launch`: 終了コード 0、PASS (約 46 秒)。
+  CrowdApp と PBRApp の両方で `validation layer loaded (instance layers line)` が OK。
+- `python .claude/scenarios/20261124-vulkan-validation-flush-vertex-input.py --launch`: 終了コード 0、PASS (約 46 秒)。
+  CrowdApp と PBRApp の両方でレイヤー行が OK、01390 / 01389 も出ていない。
+- 実装時に残っていた PBRApp の検証レイヤーなし起動も手で確かめた。`run-wsl.ps1 -App PBRApp -Configuration Release_Vulkan -Headless` で起動し、
+  20 秒後の `Build/bin/x64/Release/Vulkan/PBRApp.exe.log` (この起動で更新済み) に `[Vulkan] instance layers: none validationDll=0 messenger=0` が 1 行あった。
+  close-app.ps1 で method=wm_close で閉じた。

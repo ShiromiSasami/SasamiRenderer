@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Reflections/SoftwareReflectionCompositeRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void SoftwareReflectionCompositeRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -27,6 +27,8 @@ namespace SasamiEngine::Render
         const RenderPassExecutionPolicy& policy = context.Policy();
         if (!policy.useSoftwareRayTracedReflections ||
             (policy.gBufferDebugView != RendererEnums::GBufferDebugView::FinalLit &&
+             policy.gBufferDebugView != RendererEnums::GBufferDebugView::IndirectSpecular &&
+             policy.gBufferDebugView != RendererEnums::GBufferDebugView::IndirectTotal &&
              policy.gBufferDebugView != RendererEnums::GBufferDebugView::SwrtReflectionComposite)) {
             return true;
         }

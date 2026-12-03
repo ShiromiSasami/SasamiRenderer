@@ -1,6 +1,6 @@
 ---
 title: "Vulkan の VulkanGraphicsDeviceUtils と VulkanGraphicsDevice_Utils の重複を整理する"
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: false
@@ -27,3 +27,10 @@ source: ターミナル 2026-12-01
 1. `python -I .claude/scenarios/20261201-vulkan-utils-duplicate.py` が終了コード 0 (ファイルが消えていて、参照が 0 件)。実装時に一度流して PASS。
 2. `python -I .claude/scenarios/20261129-feature-namespaces.py --configs Release_Vulkan --apps PBRApp,CrowdApp` が終了コード 0 (Release_Vulkan のビルド)。消したファイルはどの vcxproj にも載っていないので、ビルド結果は変わらない見込み。実装時には流していない。
 3. `python -I .claude/scenarios/20261124-vulkan-validation-flush-vertex-input.py --launch` が終了コード 0 (CrowdApp / PBRApp を Release_Vulkan と検証レイヤーで起動し、検証ログに新しい VUID が出ない)。実装時には流していない。
+
+## 動作確認の結果 (2026-12-01)
+1. `python -I .claude/scenarios/20261201-vulkan-utils-duplicate.py`: 終了コード 0。`VulkanGraphicsDevice_Utils.h` は消えていて、`VulkanGraphicsDeviceUtils.h` は残り、参照は 0 件。
+2. `python -I .claude/scenarios/20261129-feature-namespaces.py --configs Release_Vulkan --apps PBRApp,CrowdApp`: 終了コード 0。レイヤー依存チェックと名前空間の確認が通り、PBRApp (90 秒) と CrowdApp (38 秒) の Release_Vulkan ビルドが成功した。
+3. `python -I .claude/scenarios/20261124-vulkan-validation-flush-vertex-input.py --launch`: 終了コード 0。CrowdApp / PBRApp とも exe.log に `instance layers: VK_LAYER_KHRONOS_validation validationDll=1` が出て検証レイヤーが読み込まれ、検証ログは 0 バイトで VUID は増えていない。どちらも WM_CLOSE で閉じ、プロセスは残っていない。
+
+完了条件をすべて満たしたので done にした。

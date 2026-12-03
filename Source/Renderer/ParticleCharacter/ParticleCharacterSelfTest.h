@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     // CPU-only checks of SurfaceSampleSet and MolecularBody on synthetic meshes: barycentric range,
     // determinism per seed, area weighting (3:1 triangles), interpolation landing on the triangle,
@@ -11,4 +11,4 @@ namespace SasamiEngine::Render::ParticleCharacter
     std::string RunParticleCharacterSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

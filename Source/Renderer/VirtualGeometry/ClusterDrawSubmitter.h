@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Frame/RendererFrameCoordinator.h"
+#include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Scene/CameraState.h"
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Scene/SceneSubmitter.h"
@@ -11,13 +11,16 @@
 #include "Renderer/VirtualGeometry/ClusterGpuCulling.h"
 #include "Renderer/VirtualGeometry/ClusterInstanceBuffer.h"
 #include "Renderer/VirtualGeometry/ClusterMaterialTable.h"
+#include "Renderer/VirtualGeometry/ClusterVertexRaster.h"
 
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
-    class RenderPipelineStateCache;
+    class ClusterHzb;
+    namespace Resources { class RenderPipelineStateCache; }
+    using Resources::RenderPipelineStateCache;
 
     // SDF face shadow for the mesh-shader GBuffer PSs (ToonFaceShadow.hlsli). Copied into
     // CameraCB extra3..extra5, because those root signatures have no LightCB.
@@ -40,8 +43,8 @@ namespace SasamiEngine::Render
         DescriptorHeap* srvHeap = nullptr;
         const Viewport* viewport = nullptr;
         const Rect* scissorRect = nullptr;
-        RendererFrameCoordinator* frameCoordinator = nullptr;
-        RendererFrameCoordinator::FrameContext* frame = nullptr;
+        FrameConstantRing* frameConstants = nullptr; // this frame slot's camera CB ring
+        uint64_t frameFenceValue = 0; // FrameContext::fenceValue: ClusterVertexRaster::Select starts a new frame on change
         const CameraState* camera = nullptr;
         const std::vector<SceneSubmitter::DrawItem>* drawItems = nullptr;
         const MeshBuffer* meshBuffer = nullptr;
@@ -56,6 +59,10 @@ namespace SasamiEngine::Render
         float lodThresholdPx = 1.0f;
         // Virtual-geometry debug colouring (0 = off). Main view only; shadow views have no PS.
         uint32_t debugMode = 0u;
+        // render.vgraster: Cpu / Compute draw through vertexRaster (ClusterVertex_VS) instead of AS/MS.
+        ClusterRasterMode rasterMode = ClusterRasterMode::MeshShader;
+        ClusterVertexRaster* vertexRaster = nullptr;
+        uint32_t frameIndex = 0; // back-buffer index: picks vertexRaster's per-frame buffers
     };
 
     struct ClusterDrawStats
@@ -73,8 +80,7 @@ namespace SasamiEngine::Render
         IRhiCommandEncoder* encoder = nullptr;
         CommandList* cmdList = nullptr;
         RenderPipelineStateCache* pipelineStateCache = nullptr;
-        RendererFrameCoordinator* frameCoordinator = nullptr;
-        RendererFrameCoordinator::FrameContext* frame = nullptr;
+        FrameConstantRing* frameConstants = nullptr; // this frame slot's camera CB ring
         const std::vector<SceneSubmitter::DrawItem>* drawItems = nullptr;
         const MeshBuffer* meshBuffer = nullptr;
         const ClusterDagGpuBuffer* clusterBuffer = nullptr;
@@ -92,8 +98,7 @@ namespace SasamiEngine::Render
         CommandList* cmdList = nullptr;
         RenderPipelineStateCache* pipelineStateCache = nullptr;
         DescriptorHeap* srvHeap = nullptr;
-        RendererFrameCoordinator* frameCoordinator = nullptr;
-        RendererFrameCoordinator::FrameContext* frame = nullptr;
+        FrameConstantRing* frameConstants = nullptr; // this frame slot's camera CB ring
         ClusterGpuCulling* culling = nullptr;
         const ClusterInstanceBuffer* instances = nullptr;
         const ClusterDagGpuBuffer* clusterBuffer = nullptr;
@@ -104,8 +109,21 @@ namespace SasamiEngine::Render
         float lodThresholdPx = 1.0f;                 // in shadow-map texels
         D3D12_GPU_VIRTUAL_ADDRESS pageOffsetTableVA = 0; // per-group page byte offset in the pool; 0xFFFFFFFF = not resident
         D3D12_GPU_VIRTUAL_ADDRESS pagePoolVA = 0;        // GPU page pool backing the resident cluster/vertex/triangle data
-        bool selectOnly = false;
-        bool collectStats = false;  // opt in to the select-CS traversal counters (render.clusterselectstats)                         // diagnostic: select, but skip the draw (see RenderSettings)
+        bool selectOnly = false;    // diagnostic: select, but skip the draw (see RenderSettings)
+        bool collectStats = false;  // opt in to the select-CS traversal counters (render.clusterselectstats)
+        // `render.gputime detail 1`: Shadow.Reset/Select/Args/Draw_c<cascade> detail scopes. Not owned.
+        GpuTimestampProfiler* detailProfiler = nullptr;
+        uint32_t cascadeIndex = 0;
+        // VG-a two-pass occlusion of this cascade (render.vgocclusion shadow 1): pass 1 tests against
+        // hzb as built from this cascade last frame, then hzb is rebuilt from slice cascadeIndex of
+        // shadowMapResource (the whole cascade array, DEPTH_WRITE while the pass runs) through
+        // shadowArraySrv (Texture2DArray SRV) at shadowMapSize >> hzbReduceShift, and the occluded
+        // clusters are retested and drawn in pass 2. Off when hzb is null or selectOnly is set.
+        ClusterHzb* hzb = nullptr;
+        ID3D12Resource* shadowMapResource = nullptr;
+        D3D12_GPU_DESCRIPTOR_HANDLE shadowArraySrv{};
+        uint32_t shadowMapSize = 0;
+        uint32_t hzbReduceShift = 0;
     };
 
     // GPU-driven counterpart of ClusterDrawInputs for the camera's GBuffer view: the same
@@ -122,8 +140,7 @@ namespace SasamiEngine::Render
         DescriptorHeap* srvHeap = nullptr;
         const Viewport* viewport = nullptr;
         const Rect* scissorRect = nullptr;
-        RendererFrameCoordinator* frameCoordinator = nullptr;
-        RendererFrameCoordinator::FrameContext* frame = nullptr;
+        FrameConstantRing* frameConstants = nullptr; // this frame slot's camera CB ring
         const CameraState* camera = nullptr;
         ClusterGpuCulling* culling = nullptr;
         const ClusterInstanceBuffer* instances = nullptr;
@@ -138,6 +155,12 @@ namespace SasamiEngine::Render
         D3D12_GPU_VIRTUAL_ADDRESS pageOffsetTableVA = 0; // per-group page byte offset in the pool; 0xFFFFFFFF = not resident
         D3D12_GPU_VIRTUAL_ADDRESS pagePoolVA = 0;        // GPU page pool backing the resident cluster/vertex/triangle data
         bool collectStats = false;                       // render.clusterselectstats
+        // VG-a two-pass occlusion (render.vgocclusion): pass 1 tests against hzb as built last frame,
+        // then hzb is rebuilt from depthResource / depthSrv (DEPTH_WRITE while the pass runs) and the
+        // occluded clusters are retested and drawn in pass 2. Off when hzb is null.
+        ClusterHzb* hzb = nullptr;
+        ID3D12Resource* depthResource = nullptr;
+        D3D12_GPU_DESCRIPTOR_HANDLE depthSrv{};
     };
 
     // Per-draw submission loop for the virtual-geometry mesh-shader path. Frustum-culls the
@@ -168,4 +191,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

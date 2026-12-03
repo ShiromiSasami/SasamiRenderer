@@ -1,12 +1,12 @@
 #define NOMINMAX
 #include "Renderer/Resources/PerFrameGrowableUploadBuffer.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
 #include <cstdio>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     PerFrameGrowableUploadBuffer::~PerFrameGrowableUploadBuffer()
     {

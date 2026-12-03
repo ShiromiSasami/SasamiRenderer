@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     // CPU checks of ParticleSplatGrid + ExtractIsoSurface: a single splat's level set is the analytic
     // sphere |x| = radius * sqrt(1 - iso^(1/3)) (volume and area within a few %), the mesh is closed
@@ -12,4 +12,4 @@ namespace SasamiEngine::Render::Fluid
     std::string RunIsoSurfaceSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

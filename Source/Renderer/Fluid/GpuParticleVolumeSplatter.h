@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     // One particle of the gas volume, as uploaded (32 bytes, mirrored by ParticleVolumeSplat_CS.hlsl).
     struct ParticleVolumeParticle
@@ -88,4 +88,4 @@ namespace SasamiEngine::Render::Fluid
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // CPU checks of ReflectionProbeMath (no GPU): face cameras project texel-centre directions onto their
     // own pixel centres, the basis is left-handed and covers the six cube faces, box projection hits the box
@@ -11,4 +11,4 @@ namespace SasamiEngine::Render
     std::string RunReflectionProbeSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

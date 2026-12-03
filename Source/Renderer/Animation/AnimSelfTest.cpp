@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

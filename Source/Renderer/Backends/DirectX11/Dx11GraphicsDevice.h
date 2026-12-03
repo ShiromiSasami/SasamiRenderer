@@ -15,7 +15,7 @@
 #include <windows.h>
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     class Dx11GraphicsDevice final : public IRHIDevice
@@ -55,6 +55,12 @@ namespace SasamiEngine::Render
                                                     const void* texels,
                                                     uint32_t rowPitchBytes,
                                                     uint32_t slicePitchBytes,
+                                                    RhiFormat format) override;
+        RhiTextureHandle CreateRhiTexture2DFromData(uint32_t width,
+                                                    uint32_t height,
+                                                    uint32_t mipLevels,
+                                                    const void* const* mipData,
+                                                    const uint32_t* rowPitchBytes,
                                                     RhiFormat format) override;
         RhiTextureHandle CreateRhiTexture(const RhiTextureDesc& desc) override;
         RhiBufferHandle CreateRhiBuffer(const RhiBufferDesc& desc, const void* initialData = nullptr) override;
@@ -309,4 +315,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -1,6 +1,6 @@
 ---
 title: "Vulkan を検証レイヤー付きで起動する手段を run-wsl.ps1 かシナリオに用意する"
-status: verify
+status: done
 agent: claude
 model: 
 auto: true
@@ -42,3 +42,14 @@ run-wsl.ps1 は Win32_Process.Create で起動するので、呼び出し側の�
    空でないことを確かめて vvl-summary.ps1 の集計を表示する。ほかの CrowdApp を開いていると一緒に閉じるので、先に閉じておく。
 2. 目で見る点: 集計に出る VUID が、2026-11-24 に Start-Process で取った Build/tmp/verify_vksky/crowd/vvl.txt と同じ種類か
    (07904 と 01390)。taskkill で閉じてもログが 0 バイトのままなら、閉じ方 (WM_CLOSE が届いているか、`<exe>.log` の `[Exit]` 行) を調べる。
+
+## 動作確認の結果 (2026-11-24)
+
+- `python .claude/scenarios/verify-improve-vulkan-validation-launch.py --launch` を流した。終了コード 0、最後の行は `PASS`、約 23 秒かかった。
+  exe は Build/bin/x64/Release/Vulkan/CrowdApp.exe (2026-11-24 8:56)。起動前に CrowdApp は動いていなかった。
+- 起動なしの判定はすべて OK。4 つの VK_* 変数と SASAMI_HEADLESS が cmd の行に入り、空白入りのログパスは `set "NAME=値"` の形だった。
+  -PrintCommand ではログのフォルダを作らず、-VulkanValidation を付けなければ VK_ 変数は入らない。
+- 実起動では、run-wsl.ps1 の起動、アプリの起動、検証ログの書き出しがいずれも OK。`Build/tmp/vvl/scenario_crowd.txt` は 2613 バイトだった。
+- 集計は `2 Error VUID-VkGraphicsPipelineCreateInfo-Input-07904` / `1 Error VUID-VkMappedMemoryRange-size-01390` / `total=3 ids=2`。
+  2026-11-24 に Start-Process で取った vvl.txt と同じ種類と件数だった。
+- シナリオの後に CrowdApp のプロセスは残っていなかった。`CrowdApp.exe.log` からは `[Exit]` 行を見つけられなかったが (ログの置き場所が違う可能性あり。未確認)、完了条件には含まれない。

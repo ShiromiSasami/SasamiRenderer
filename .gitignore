@@ -22,7 +22,7 @@ mono_crash.*
 # Build results.
 # Anchored to the actual output tree: an unanchored "[Dd]ebug/" matches a directory
 # named Debug at ANY depth, which repeatedly swallowed source directories
-# (Source/Renderer/Passes/Debug, Shaders/Debug, Source/AppFramework/Debug) and had to
+# (Source/Renderer/Passes/Debug, Shaders/Debug, Source/Application/Debug) and had to
 # be patched with a growing list of "!" negations. Keep new build outputs under Build/.
 /Build/
 [Dd]ebugPublic/
@@ -400,17 +400,17 @@ PBRApp.settings.ini
 # Generated model cache (StaticMeshCache)
 AssetCache/
 
-# Debug captures: everything the Tools/Debug scripts write, never worth committing.
+# Debug captures: everything the Source/NativeTools/Debug scripts write, never worth committing.
 # The whole directory rather than a *.png pattern: the sweep scripts create per-run
 # subdirectories (Screenshots/sweep/, Screenshots/gizmo/) and nothing here is an input.
 # Ignoring Screenshots/* rather than Screenshots/ is what lets the .gitkeep negation
 # below work -- git will not look inside a directory it has already ignored.
-Tools/Debug/Screenshots/*
-!Tools/Debug/Screenshots/.gitkeep
+Source/NativeTools/Debug/Screenshots/*
+!Source/NativeTools/Debug/Screenshots/.gitkeep
 
 # Golden-image baselines are specific to the GPU/driver/configuration that captured them,
 # so they are regenerated per machine with golden.ps1 -Mode capture, never shared.
-Tools/Debug/Golden/
+Source/NativeTools/Debug/Golden/
 
 # Working backlog: local scratch, not part of the deliverable.
 TODO.md
@@ -431,4 +431,7 @@ Docs/
 
 # Agent skills (article-writing workflow etc.) for the author's own tooling, not a deliverable
 # of the renderer. Kept on disk (AGENTS.md points at them) but out of the repository.
-Tools/Skills/
+Source/NativeTools/Skills/
+
+# AMD FSR SDK: binary-only redistribution, fetched by Source/NativeTools/Build/fetch-fidelityfx.ps1
+Libraries/FidelityFX/

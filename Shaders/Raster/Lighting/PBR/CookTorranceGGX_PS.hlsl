@@ -266,7 +266,11 @@ PSOutput PSMain(PSInput i)
     // SceneColor. Without this the same indirect specular is counted twice on every
     // reflective surface -- the lighting pass wrote it in full and the composite added
     // its own with an additive blend.
-    fallbackSpecular = EvaluateSpecularIbl(N, V, F0, roughness, specularAo) *
+    // SA-2: with the sky ambient standing in for the diffuse (GI off, IBL 0), the sky specular
+    // stands in for the IBL specular as well (as in DeferredLighting_PS).
+    const bool skyAmbientCase = g_giEnabled <= 0.5 && !(u_iblParams.x > 0.5 && u_iblParams.y > 0.0);
+    fallbackSpecular = (skyAmbientCase ? EvaluateSkyAmbientSpecular(N, V, F0, roughness, specularAo)
+                                       : EvaluateSpecularIbl(N, V, F0, roughness, specularAo)) *
                        (1.0 - reflectionCoverage);
 
     // Reflection hierarchy is independent from the IBL toggle:

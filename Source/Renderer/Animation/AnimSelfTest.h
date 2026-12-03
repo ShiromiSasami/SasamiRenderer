@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // CPU checks for the animation runtime: math identities, clip sampling against
     // AnimationController, blending, springs, inertialization continuity, root motion, IK reach.
@@ -9,4 +9,4 @@ namespace SasamiEngine::Render::Anim
     std::string RunAnimSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

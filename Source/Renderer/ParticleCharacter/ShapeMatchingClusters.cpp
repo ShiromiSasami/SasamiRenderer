@@ -4,7 +4,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     namespace
     {
@@ -83,7 +83,7 @@ namespace SasamiEngine::Render::ParticleCharacter
         m_rotation.clear();
     }
 
-    void ShapeMatchingClusters::Capture(const float* restPositions, uint32_t count, float cellSize)
+    void ShapeMatchingClusters::Capture(const float* restPositions, uint32_t count, float cellSize, const uint8_t* include)
     {
         Clear();
         if (count == 0 || !(cellSize > 0.0f)) {
@@ -97,6 +97,9 @@ namespace SasamiEngine::Render::ParticleCharacter
         std::unordered_map<uint64_t, uint32_t> cellIndex;
         std::vector<std::vector<uint32_t>> cells;
         for (uint32_t i = 0; i < count; ++i) {
+            if (include != nullptr && include[i] == 0) {
+                continue;
+            }
             const auto [it, inserted] = cellIndex.emplace(CellKey(&restPositions[i * 3], invCell),
                                                           static_cast<uint32_t>(cells.size()));
             if (inserted) {

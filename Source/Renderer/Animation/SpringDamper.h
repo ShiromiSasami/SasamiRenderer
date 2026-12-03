@@ -4,7 +4,7 @@
 // Exact (closed-form) damped springs, after Daniel Holden, "Spring-It-On: The Game Developer's
 // Spring-Roll-Call" (theorangeduck.com, 2021). Halflife = time for the distance to the goal to halve.
 // Being closed form, every function is stable for any dt and frame-rate independent.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // 1 / (1 + x + 0.48x^2 + 0.235x^3) ~= exp(-x) for x >= 0.
     float FastNegExp(float x);
@@ -40,4 +40,4 @@ namespace SasamiEngine::Render::Anim
                           Quat* outRotations, int count);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

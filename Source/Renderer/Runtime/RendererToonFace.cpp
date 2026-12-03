@@ -5,9 +5,9 @@
 
 #include <utility>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    bool Renderer::SetToonFaceShadowMap(const CpuTextureRgba8& map)
+    bool RenderEngine::SetToonFaceShadowMap(const CpuTextureRgba8& map)
     {
         if (!m_device || map.pixels.empty() || map.width == 0 || map.height == 0) {
             return false;

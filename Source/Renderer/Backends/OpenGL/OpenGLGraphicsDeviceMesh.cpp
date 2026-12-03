@@ -10,8 +10,8 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Structures/Skeleton.h"
 
 #include <algorithm>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     bool OpenGLGraphicsDevice::EnsureMeshFrameResources()
     {
@@ -229,7 +229,7 @@ namespace SasamiEngine::Render
         m_skinnedMeshHasOcclusionTextureLocation = getUniformLocation(program, "u_hasOcclusionTexture");
         m_skinnedMeshAmbientCubeLocation = getUniformLocation(program, "u_ambientCube");
         m_skinnedMeshHasAmbientCubeLocation = getUniformLocation(program, "u_hasAmbientCube");
-        m_skinnedMeshBoneMatricesLocation = getUniformLocation(program, "u_boneMatrices[0]");
+        m_skinnedMeshBoneMatricesLocation = getUniformLocation(program, "u_boneRows[0]");
         m_skinnedMeshRuntimeAoTextureLocation = getUniformLocation(program, "u_runtimeAoTexture");
         m_skinnedMeshHasRuntimeAoTextureLocation = getUniformLocation(program, "u_hasRuntimeAoTexture");
         m_skinnedMeshRenderSizeLocation = getUniformLocation(program, "u_renderSize");
@@ -345,9 +345,9 @@ namespace SasamiEngine::Render
 
             float mvp[16] = {};
             Math::Mul4x4(draw.model, desc.viewProjection, mvp);
-            uniformMatrix4fv(m_meshMvpLocation, 1, GL_FALSE, mvp);
+            UploadRowMajorMatrix4(uniformMatrix4fv, m_meshMvpLocation, 1, mvp);
             if (m_meshModelLocation >= 0) {
-                uniformMatrix4fv(m_meshModelLocation, 1, GL_FALSE, draw.model);
+                UploadRowMajorMatrix4(uniformMatrix4fv, m_meshModelLocation, 1, draw.model);
             }
             if (uniform1f && m_meshMetallicLocation >= 0) {
                 uniform1f(m_meshMetallicLocation, draw.metallic);
@@ -610,15 +610,15 @@ namespace SasamiEngine::Render
 
             float mvp[16] = {};
             Math::Mul4x4(draw.model, desc.viewProjection, mvp);
-            uniformMatrix4fv(m_skinnedMeshMvpLocation, 1, GL_FALSE, mvp);
+            UploadRowMajorMatrix4(uniformMatrix4fv, m_skinnedMeshMvpLocation, 1, mvp);
             if (m_skinnedMeshModelLocation >= 0) {
-                uniformMatrix4fv(m_skinnedMeshModelLocation, 1, GL_FALSE, draw.model);
+                UploadRowMajorMatrix4(uniformMatrix4fv, m_skinnedMeshModelLocation, 1, draw.model);
             }
             if (uniform1f && m_skinnedMeshMetallicLocation >= 0) {
                 uniform1f(m_skinnedMeshMetallicLocation, draw.metallic);
             }
             uniform4fv(m_skinnedMeshBaseColorLocation, 1, draw.baseColor);
-            uniformMatrix4fv(m_skinnedMeshBoneMatricesLocation, static_cast<GLsizei>(Skeleton::kMaxBones), GL_FALSE, draw.boneMatrices);
+            UploadBoneRows(uniform4fv, m_skinnedMeshBoneMatricesLocation, static_cast<GLsizei>(Skeleton::kMaxBones), draw.boneMatrices);
 
             const float lightDirIntensity[4] = {
                 desc.sunDir[0], desc.sunDir[1], desc.sunDir[2], desc.sunIntensity
@@ -727,5 +727,5 @@ namespace SasamiEngine::Render
         useProgram(0);
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif

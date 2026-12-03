@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace Crowd { class CrowdSystem; }
 
@@ -82,4 +82,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

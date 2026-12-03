@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // CPU checks for WindDrivenParticles and WindFireSpread on synthetic fields (no scene needed):
     // petal terminal velocity in still air (|g| * tau), drift with a uniform wind, smoke rising,

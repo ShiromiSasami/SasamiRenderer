@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Counts the voxel rows along +X whose last voxel (x = dimX - 1) is set in a parity grid
     // written by VoxelizeSolidParity / GpuSolidVoxelizer (interior only, before the surface is
@@ -18,4 +18,4 @@ namespace SasamiEngine::Render::Voxel
     uint64_t CountParityLeakRows(const OccupancyBitGrid& interior);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Render::Culling
+namespace SasamiEngine::Renderer::Culling
 {
     // Row-major, row-vector view-projection matrices (clip = p * VP, D3D 0..1 depth).
     // Plane extraction follows Gribb-Hartmann against VP's columns.
@@ -28,4 +28,4 @@ namespace SasamiEngine::Render::Culling
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

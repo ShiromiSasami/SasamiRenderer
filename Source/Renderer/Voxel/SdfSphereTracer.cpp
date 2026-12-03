@@ -1,13 +1,13 @@
 #include "Renderer/Voxel/SdfSphereTracer.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -140,11 +140,14 @@ namespace SasamiEngine::Render::Voxel
     void RenderSdfTraceImage(const SignedDistanceGrid& field, const VoxelGridDesc& desc, const SdfTraceCamera& camera,
                              uint32_t width, uint32_t height, const SdfTraceSettings& settings,
                              std::vector<uint8_t>& outBgra, SdfTraceImageStats& outStats,
-                             std::vector<float>* outDepth)
+                             std::vector<float>* outDepth, std::vector<uint32_t>* outSteps)
     {
         outBgra.assign(static_cast<size_t>(width) * height * 4, 0);
         if (outDepth) {
             outDepth->assign(static_cast<size_t>(width) * height, std::numeric_limits<float>::infinity());
+        }
+        if (outSteps) {
+            outSteps->assign(static_cast<size_t>(width) * height, 0);
         }
         outStats = SdfTraceImageStats{};
         if (width == 0 || height == 0) {
@@ -154,12 +157,12 @@ namespace SasamiEngine::Render::Voxel
         float light[3] = { 0.4f, 0.8f, 0.3f };
         Normalize3(light);
         std::vector<SdfTraceImageStats> rowStats(height);
-        Foundation::ParallelFor(height, [&](uint32_t row) {
+        Common::JobSystem::ParallelFor(height, [&](uint32_t row) {
             SdfTraceImageStats& stats = rowStats[row];
             const float ndcY = 1.0f - 2.0f * (static_cast<float>(row) + 0.5f) / static_cast<float>(height);
             for (uint32_t column = 0; column < width; ++column) {
                 const float ndcX = 2.0f * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1.0f;
-                const float sx = ndcX * camera.tanHalfFovY * camera.aspectRatio;
+                const float sx = ndcX * camera.tanHalfFovX;
                 const float sy = ndcY * camera.tanHalfFovY;
                 const float dir[3] = { camera.forward[0] + camera.right[0] * sx + camera.up[0] * sy,
                                        camera.forward[1] + camera.right[1] * sx + camera.up[1] * sy,
@@ -167,6 +170,9 @@ namespace SasamiEngine::Render::Voxel
                 const SdfRayHit hit = TraceSdfRay(field, desc, camera.position, dir, settings);
                 if (outDepth && hit.hit) {
                     (*outDepth)[static_cast<size_t>(row) * width + column] = hit.t;
+                }
+                if (outSteps) {
+                    (*outSteps)[static_cast<size_t>(row) * width + column] = hit.steps;
                 }
                 stats.totalSteps += hit.steps;
                 stats.maxSteps = std::max(stats.maxSteps, hit.steps);

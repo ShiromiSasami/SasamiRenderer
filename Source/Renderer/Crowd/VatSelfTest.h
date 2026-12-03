@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     // CPU-only checks of BakeVat on a synthetic two-bone rig: frame layout and loop sampling, vertex
     // mode equal to direct AnimationController skinning, bone mode reconstructing vertex mode, bounds,
@@ -10,4 +10,4 @@ namespace SasamiEngine::Render::Crowd
     std::string RunVatSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

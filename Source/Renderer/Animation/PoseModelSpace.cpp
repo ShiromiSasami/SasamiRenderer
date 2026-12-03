@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

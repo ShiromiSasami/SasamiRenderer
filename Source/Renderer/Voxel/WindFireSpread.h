@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class OccupancyBitGrid;
 
@@ -70,6 +70,14 @@ namespace SasamiEngine::Render::Voxel
         bool Ignite(const float worldPosition[3], uint32_t searchRadius = 4);
         // Back to all Unburnt.
         void Extinguish();
+        // Moves the fire onto another grid of the same voxel lattice (equal voxel size, origins a whole
+        // number of voxels apart, e.g. the next stream window): surface cells are rebuilt from `grid`,
+        // Burning/Burnt states and remaining times carry over by voxel position, the ignition cells
+        // (maxSpreadRadius) are shifted, RNG, tick carry and tick counts are kept. Cells that fall
+        // outside the new grid or are no surface cell in it are dropped (`outDropped`). Returns false and
+        // changes nothing when the lattices do not line up.
+        bool Rebase(const OccupancyBitGrid& grid, const VoxelGridDesc& desc, uint32_t* outKept = nullptr,
+                    uint32_t* outDropped = nullptr);
 
         // Advances sim time by dt; runs one CA tick per elapsed tickInterval (carry kept).
         void Step(const IWindVelocityField& wind, float dt);
@@ -83,6 +91,8 @@ namespace SasamiEngine::Render::Voxel
         float Remaining01(uint32_t linear) const;
         // World position of the cell's centre pushed half a voxel along its outward normal (on the face).
         void SurfacePoint(uint32_t linear, float outPosition[3]) const;
+        // Where Tick samples the wind for a burning cell: the cell's centre one voxel along its outward normal.
+        void WindSamplePoint(uint32_t linear, float outPosition[3]) const;
         // Unit outward normal (zero for a non-surface cell).
         void OutwardNormal(uint32_t linear, float outNormal[3]) const;
         const VoxelGridDesc& Desc() const { return m_desc; }

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Sparse two-level form of an OccupancyBitGrid, after OpenVDB's leaf node and tile values
     // (Museth 2013): the grid is cut into 8x8x8 bricks; a 1-bit top-level mask marks the bricks
@@ -68,4 +68,4 @@ namespace SasamiEngine::Render::Voxel
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

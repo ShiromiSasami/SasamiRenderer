@@ -3,17 +3,17 @@
 
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "Renderer/Scene/LightSystem.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 
 #include <algorithm>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Camera CB layout (PushCameraCB slots), mirrored in ParticleVolume_PS.hlsl:
     //   mvp    = inverse view-projection (ray reconstruction), world = forward view-projection
@@ -146,7 +146,7 @@ namespace SasamiEngine::Render
             const uint64_t capacity = (std::max)(bytes + bytes / 2, uint64_t(64 * 1024));
             for (RhiBufferHandle& slot : m_ring) {
                 slot = m_device->CreateRhiBuffer(
-                    Voxel::GpuVoxelBuffers::MakeBufferDesc(capacity, sizeof(float) * 4,
+                    RHI::RhiBufferHelpers::MakeBufferDesc(capacity, sizeof(float) * 4,
                                    RhiBufferUsageFlags::ShaderResource | RhiBufferUsageFlags::Structured,
                                    RhiMemoryUsage::CpuToGpu, RhiResourceState::ShaderResource),
                     nullptr);
@@ -336,4 +336,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

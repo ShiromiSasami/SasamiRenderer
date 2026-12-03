@@ -6,7 +6,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Render::Toon
+namespace SasamiEngine::Renderer::Toon
 {
     namespace
     {

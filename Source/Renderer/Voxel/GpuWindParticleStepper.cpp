@@ -1,7 +1,8 @@
 #include "Renderer/Voxel/GpuWindParticleStepper.h"
 
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
+#include "Renderer/Voxel/SdfWindField.h"
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 #include "Renderer/Voxel/StaggeredVelocityGrid.h"
 
@@ -9,11 +10,11 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
-        using namespace GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kGroupSize = 64;
         constexpr uint32_t kBindingCount = 6;
@@ -156,7 +157,7 @@ namespace SasamiEngine::Render::Voxel
     }
 
     bool GpuWindParticleStepper::Run(std::vector<WindParticleState>& states, const WindParticleStepParams& params,
-                                     uint32_t steps, std::string& outError)
+                                     uint32_t steps, std::string& outError, const SdfWindSettings* gusts)
     {
         if (m_device == nullptr) {
             outError = MakeError("not initialized");
@@ -174,7 +175,7 @@ namespace SasamiEngine::Render::Voxel
         const uint64_t particleCount = states.size();
         const uint64_t particleBytes = particleCount * sizeof(WindParticleState);
 
-        const WindParticleStepParamsGpu gpuParams = MakeGpuParams(params, static_cast<uint32_t>(particleCount));
+        const WindParticleStepParamsGpu gpuParams = MakeGpuParams(params, static_cast<uint32_t>(particleCount), gusts);
 
         BufferGuard guard(*m_device);
         const RhiBufferHandle paramsBuffer = guard.Create(
@@ -270,7 +271,8 @@ namespace SasamiEngine::Render::Voxel
     }
 
     WindParticleStepParamsGpu GpuWindParticleStepper::MakeGpuParams(const WindParticleStepParams& params,
-                                                                     uint32_t particleCount) const
+                                                                     uint32_t particleCount,
+                                                                     const SdfWindSettings* gusts) const
     {
         WindParticleStepParamsGpu gpuParams{};
         for (int c = 0; c < 3; ++c) {
@@ -291,6 +293,7 @@ namespace SasamiEngine::Render::Voxel
         gpuParams.wallFriction = params.wallFriction;
         gpuParams.flutter = params.flutter;
         gpuParams.particleCount = particleCount;
+        gpuParams.useGusts = FillWindGustParamsGpu(gusts, gpuParams.gust);
         return gpuParams;
     }
 

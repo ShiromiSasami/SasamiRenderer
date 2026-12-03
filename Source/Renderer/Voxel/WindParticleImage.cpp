@@ -2,12 +2,12 @@
 
 #include "Renderer/Voxel/SdfSphereTracer.h"
 #include "Renderer/Voxel/WindParticleSystem.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -23,7 +23,7 @@ namespace SasamiEngine::Render::Voxel
             float dist = 0.0f;
         };
 
-        using Foundation::Math::Dot3;
+        using Common::Math::Dot3;
 
         bool ProjectPoint(const SdfTraceCamera& camera, uint32_t width, uint32_t height, const float p[3],
                           ScreenPoint& out)
@@ -33,7 +33,7 @@ namespace SasamiEngine::Render::Voxel
             if (z < MIN_VIEW_DEPTH) {
                 return false;
             }
-            const float sx = Dot3(rel, camera.right) / (z * camera.tanHalfFovY * camera.aspectRatio);
+            const float sx = Dot3(rel, camera.right) / (z * camera.tanHalfFovX);
             const float sy = Dot3(rel, camera.up) / (z * camera.tanHalfFovY);
             out.column = (sx + 1.0f) * 0.5f * static_cast<float>(width) - 0.5f;
             out.row = (1.0f - sy) * 0.5f * static_cast<float>(height) - 0.5f;

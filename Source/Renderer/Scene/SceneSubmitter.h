@@ -1,6 +1,6 @@
 #pragma once
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Frame/RendererFrameCoordinator.h"
+#include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Scene/DeferredUploadSink.h"
 #include "Renderer/Scene/RenderProxy.h"
 #include "Renderer/Scene/SurfaceMaterial.h"
@@ -18,12 +18,16 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
+{
+    struct RayTracingScene;
+    class DxrRayTracer;
+}
+
+namespace SasamiEngine::Renderer::Scene
 {
     class MeshBuffer;
     class SkinnedMeshBuffer;
-    struct RayTracingScene;
-    class DxrRayTracer;
 
     // Whether an 8-bit texture's RGB stores sRGB-encoded values that the sampler must decode,
     // or linear data that must be read verbatim. Base colour is authored in sRGB; normal,
@@ -116,13 +120,12 @@ namespace SasamiEngine::Render
 
         // Upload skinned proxies: evaluates bone matrices and builds the SkinnedDrawItem list.
         // Call once per frame after AnimationController::Update().
-        // frameCoord/frame are non-null on the DX12 feature-render-pass path (bone matrices are
-        // uploaded to a per-frame CB ring buffer); pass nullptr for both on native backends
+        // frameConstants is non-null on the DX12 feature-render-pass path (bone matrices are
+        // uploaded to the frame slot's bone CB ring); pass nullptr on native backends
         // (OpenGL/Vulkan/DX11), where bone matrices are instead copied into
         // SkinnedDrawItem::boneMatricesNative for the caller to bind directly.
         void SubmitSkinnedRenderProxies(std::vector<SkinnedRenderProxy>&& proxies,
-                                        RendererFrameCoordinator* frameCoord = nullptr,
-                                        RendererFrameCoordinator::FrameContext* frame = nullptr);
+                                        FrameConstantRing* frameConstants = nullptr);
         void ClearSkinnedRenderProxies();
 
         const std::vector<DrawItem>&        GetDrawItems()        const { return m_drawItems; }
@@ -148,6 +151,14 @@ namespace SasamiEngine::Render
         const ClusterDagGpuBuffer& EnsureClusterDagGpuBuilt();
         // Group pages (streaming unit) of the current cluster data; valid after EnsureClusterDagGpuBuilt().
         const ClusterPageStore& GetClusterPageStore() const { return m_clusterPageStore; }
+        // Where page bodies live (default from SASAMI_PAGE_STORE, Disk when unset). Converts the current
+        // store at once and applies to every later build. Disk keeps the page file next to the .sdag cache;
+        // returns false (and stays in RAM) when the file cannot be written or mapped.
+        bool SetClusterPageBacking(ClusterPageBacking backing);
+        ClusterPageBacking GetClusterPageBacking() const { return m_clusterPageBacking; }
+        // Whether a mapped page is read on a JobSystem worker before its first copy (default on); off reads it
+        // on the render thread inside ClusterPagePool::ApplyResidency, as before 2026-11-18. Kept across rebuilds.
+        void SetClusterPagePrefetch(bool enabled) { m_clusterPageStore.SetPrefetchEnabled(enabled); }
 
     private:
         // One command list shared by all texture uploads of a single SubmitRenderProxies
@@ -168,6 +179,10 @@ namespace SasamiEngine::Render
                                      TextureColorSpace colorSpace,
                                      TextureUploadBatch& batch);
         void FlushTextureUploadBatch(TextureUploadBatch& batch);
+        // Counts one BC texture upload (any backend) and logs the 1st and every 100th.
+        void LogBlockTextureUpload(DXGI_FORMAT format, uint32_t width, uint32_t height, uint32_t mipCount);
+        // Writes the per-format BC totals line when uploads were added since the last one.
+        void LogBlockTextureTotals();
 
         // Local-space AABB of a single mesh, cached in lock-step with m_meshes (same
         // index) so repeated draw items referencing the same mesh don't re-walk its
@@ -202,7 +217,8 @@ namespace SasamiEngine::Render
         bool                                         m_clusterDagsDirty  = true;
         ClusterDagGpuBuffer                         m_clusterDagGpuBuffer;
         ClusterPageStore                            m_clusterPageStore;   // group pages built from the GPU buffer's CPU arrays
-        bool                                         m_clusterDagGpuDirty = true;
+        ClusterPageBacking                          m_clusterPageBacking = ClusterPageStore::DefaultBackingFromEnvironment();
+        bool                                        m_clusterDagGpuDirty = true;
         std::filesystem::path                       m_clusterDagCacheDirectory;
         std::vector<SkinnedDrawItem>                m_skinnedDrawItems;
         std::vector<SkinnedMesh>                    m_skinnedMeshes;
@@ -217,4 +233,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

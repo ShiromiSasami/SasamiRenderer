@@ -3,7 +3,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Capture/PngWriter.h"
 #include "Renderer/Structures/Skeleton.h"
 
@@ -18,7 +18,7 @@
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     namespace
     {

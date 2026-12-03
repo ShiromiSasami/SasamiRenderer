@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Graphics/GpuPassTiming.h"
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -8,7 +10,7 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Per-pass GPU timing via D3D12 timestamp queries.
     //
@@ -24,11 +26,7 @@ namespace SasamiEngine::Render
         static constexpr uint32_t kMaxScopesPerFrame = 128u;
         static constexpr uint32_t kFrameLatency      = 3u;
 
-        struct ScopeResult
-        {
-            std::string name;
-            double      milliseconds = 0.0;
-        };
+        using ScopeResult = Common::Graphics::GpuPassTiming;
 
         bool Initialize(ID3D12Device* device, ID3D12CommandQueue* queue);
         void Shutdown();
@@ -46,6 +44,17 @@ namespace SasamiEngine::Render
         // second view sets it (e.g. "V1.") so the two views' "Shadow_0" scopes stay apart.
         // Empty for the first view, so single-view names are unchanged.
         void SetScopePrefix(std::string_view prefix) { m_scopePrefix.assign(prefix); }
+
+        // Detail scopes: one extra level that may sit INSIDE an open pass scope (e.g. clear /
+        // select / draw within "Shadow_0"). Off by default (`render.gputime detail 1`); while off,
+        // Begin/EndDetailScope record nothing. Their results go to GetDetailResults(), never to
+        // GetResults(), so pass totals that sum GetResults() do not count them twice. Detail
+        // scopes do not nest among themselves.
+        void SetDetailEnabled(bool enabled) { m_detailEnabled = enabled; }
+        bool IsDetailEnabled() const { return m_ready && m_detailEnabled; }
+        void BeginDetailScope(ID3D12GraphicsCommandList* cmdList, std::string_view name);
+        void EndDetailScope(ID3D12GraphicsCommandList* cmdList);
+        const std::vector<ScopeResult>& GetDetailResults() const { return m_detailResults; }
 
         // Call after the last scope of the frame; records the ResolveQueryData.
         void EndFrame(ID3D12GraphicsCommandList* cmdList);
@@ -76,9 +85,16 @@ namespace SasamiEngine::Render
             uint32_t                 scopeCount    = 0;
             bool                     valid         = false;
             std::vector<std::string> scopeNames;
+            std::vector<uint8_t>     scopeFlags; // kScopeClosed | kScopeDetail
         };
 
+        static constexpr uint8_t kScopeClosed = 1u;
+        static constexpr uint8_t kScopeDetail = 2u;
+
         uint32_t GetRingSlot(uint64_t frameIndex) const { return static_cast<uint32_t>(frameIndex % kFrameLatency); }
+        // Reserves the next query pair and writes its begin timestamp; -1 when full.
+        int32_t OpenScope(ID3D12GraphicsCommandList* cmdList, std::string_view name, bool detail);
+        void    CloseScope(ID3D12GraphicsCommandList* cmdList, int32_t index, bool closed);
 
         std::string m_scopePrefix;
         bool     m_ready               = false;
@@ -91,6 +107,8 @@ namespace SasamiEngine::Render
         uint32_t m_currentFrameBase    = 0; // query-slot index of the first begin-query of the current frame
         uint32_t m_scopesThisFrame     = 0;
         int32_t  m_openScopeIndex      = -1; // index into the current frame's scopes for the pending Begin, -1 if none open
+        int32_t  m_openDetailIndex     = -1; // same for the open detail scope
+        bool     m_detailEnabled       = false;
         bool     m_overflowLogged      = false;
         uint32_t m_lastResolvedScopeCount = 0;
         uint64_t m_lastUpdateRequestedFrame = 0;
@@ -100,9 +118,10 @@ namespace SasamiEngine::Render
         FrameSlot m_frameSlots[kFrameLatency];
 
         std::vector<ScopeResult> m_results;
+        std::vector<ScopeResult> m_detailResults;
     };
 }
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

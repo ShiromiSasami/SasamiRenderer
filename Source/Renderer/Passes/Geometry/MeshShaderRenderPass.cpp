@@ -1,9 +1,9 @@
 #define NOMINMAX
 #include "Renderer/Passes/Geometry/MeshShaderRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void MeshShaderRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

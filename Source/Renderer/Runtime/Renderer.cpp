@@ -3,6 +3,8 @@
 #include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Passes/Debug/DebugProbeGridRenderPass.h"
 #include "Renderer/Fluid/GpuIsoSurfaceExtractor.h"
+#include "Renderer/SurfaceCache/GpuSurfaceCacheSunLighter.h"
+#include "Renderer/SurfaceCache/SurfaceCacheScene.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
 
@@ -35,16 +37,16 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "d3dx12.h"
 
 using namespace std;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     using Math::Mul4x4;
 
@@ -92,7 +94,7 @@ namespace SasamiEngine::Render
 
     }
 
-    void Renderer::RetireDeferredUploadBatches()
+    void RenderEngine::RetireDeferredUploadBatches()
     {
         if (m_deferredUploadBatches.empty()) {
             return;
@@ -106,20 +108,42 @@ namespace SasamiEngine::Render
         m_deferredUploadBatches.erase(newEnd, m_deferredUploadBatches.end());
     }
 
+    void RenderEngine::RetireFrameEnvironmentUploads()
+    {
+        if (m_frameEnvironmentUploads.empty()) {
+            return;
+        }
+        // Called at the start of the next Render(): the list that recorded the copies has been
+        // executed (or dropped unexecuted) by now, so a fence signalled here follows it on the queue.
+        DeferredUploadBatch batch;
+        batch.uploadResources = std::move(m_frameEnvironmentUploads);
+        m_frameEnvironmentUploads.clear();
+        batch.retireFenceValue = m_frameCoordinator.SignalQueueFence();
+        if (batch.retireFenceValue == 0) {
+            m_device->WaitForGPU();
+            return;
+        }
+        m_deferredUploadBatches.push_back(std::move(batch));
+    }
+
     // EnsureEnvironmentTexturesUploaded and BuildSwrtFrameContext
     // are now implemented in EnvironmentManager and SceneSynchronizer respectively.
 
-    RenderPassExecutionPolicy Renderer::BuildRenderPassExecutionPolicy(bool useShadowTessPath)
+    RenderPassExecutionPolicy RenderEngine::BuildRenderPassExecutionPolicy(bool useShadowTessPath)
     {
         const SWRTExecutor::PartialBehavior partialBehavior =
-            m_swrtExecutor.ResolveBehavior(m_settings.rayTracingPerformancePreset);
+            m_rayTracing.Executor().ResolveBehavior(m_settings.rayTracingPerformancePreset);
         RenderPassExecutionPolicy policy{};
         policy.useTessellation = m_settings.useTessellation;
         policy.useTessellationWireframe = m_settings.tessWireframeEnabled;
         policy.useTessellationDebugColors = m_settings.tessDebugColorsEnabled;
+        // render.vgraster cpu|compute only need ClusterVertexRaster, so they also run without mesh shaders.
+        policy.clusterRasterMode = m_settings.clusterRasterMode;
         policy.useMeshShader = m_settings.useMeshShader &&
-            m_pipelineStateCache.GetMeshShaderPipelineState().Get() != nullptr &&
-            m_pipelineStateCache.GetMeshShaderRootSignature().Get() != nullptr;
+            (m_settings.clusterRasterMode != 0u
+                 ? m_clusterVertexRaster.IsValid()
+                 : m_pipelineStateCache.GetMeshShaderPipelineState().Get() != nullptr &&
+                   m_pipelineStateCache.GetMeshShaderRootSignature().Get() != nullptr);
         policy.useShadowTessellationPath = useShadowTessPath;
         policy.useSoftwareRayTracedDirectionalShadow =
             (m_settings.renderPathMode == RenderPathMode::Raster) &&
@@ -131,7 +155,7 @@ namespace SasamiEngine::Render
         // which uses the identical condition to pick the SRV bound at ShadowMapTex).
         m_lightSystem.SetDirectionalShadowSourceState(
             policy.useSoftwareRayTracedDirectionalShadow,
-            policy.useSoftwareRayTracedDirectionalShadow && m_swrtExecutor.IsShadowCacheValid());
+            policy.useSoftwareRayTracedDirectionalShadow && m_rayTracing.Executor().IsShadowCacheValid());
         policy.useSoftwareRayTracedReflections =
             (m_settings.renderPathMode == RenderPathMode::Raster) &&
             m_settings.rasterSoftwareRayTracedReflectionEnabled &&
@@ -143,7 +167,24 @@ namespace SasamiEngine::Render
             m_renderTargetPool.GetSSRSceneColorCopyTexture().IsValid() &&
             m_renderTargetPool.GetSSRReflectionTexture().IsValid();
         policy.useScreenSpaceReflections = useScreenSpaceReflections;
-        policy.reflectionMode = policy.useSoftwareRayTracedReflections ? 1.0f : 0.0f;
+        // Like the shadow source state above: the lighting pass only reads the SWRT reflection
+        // texture once a trace has written it. While the async BVH build is still running the
+        // texture holds undefined data (created without initial data), so keep mode 0 (sky IBL).
+        // CompositeSoftwareReflections reads the same snapshot: the trace of this frame runs between
+        // here and the composite, so asking the executor again there would add the reflection to a
+        // frame whose lighting still used the full sky IBL.
+        m_swrtReflectionReadable =
+            policy.useSoftwareRayTracedReflections && m_rayTracing.Executor().IsReflectionTextureWritten();
+        policy.reflectionMode = m_swrtReflectionReadable ? 1.0f : 0.0f;
+        // ReSTIR DI lighting: DeferredLighting replaces its point / spot loops with the pixel's
+        // ReSTIR light (LightCB lightCounts[3] bit 8) only once the texture holds a result. Turning
+        // the setting on therefore shades one frame with the plain loops before switching.
+        m_swrtReSTIRLightingReadable =
+            (m_settings.renderPathMode == RenderPathMode::Raster) &&
+            m_settings.rasterSoftwareRayTracedReSTIRLightingEnabled &&
+            m_renderTargetPool.GetReSTIRShadowTexture().IsValid() &&
+            m_rayTracing.Executor().IsReSTIRLightingWritten();
+        m_lightSystem.SetReSTIRPunctualLightingActive(m_swrtReSTIRLightingReadable);
         policy.ssrMaxDistance = m_settings.ssrMaxDistance;
         policy.ssrThickness = m_settings.ssrThickness;
         policy.ssrStepCount = m_settings.ssrStepCount;
@@ -152,6 +193,7 @@ namespace SasamiEngine::Render
         policy.ssrEdgeFade = m_settings.ssrEdgeFade;
         policy.ssrNormalOffset = m_settings.ssrNormalOffset;
         policy.ssrIntensity = m_settings.ssrIntensity;
+        policy.ssrRoughnessBlur = m_settings.ssrRoughnessBlur;
         policy.softwareRayTracedShadowMapSize =
             policy.useSoftwareRayTracedDirectionalShadow
                 ? partialBehavior.shadowMapSize
@@ -164,13 +206,13 @@ namespace SasamiEngine::Render
         policy.vsmBlurEnabled = m_settings.vsmBlurEnabled;
         m_lightSystem.SetAoMinOcclusion(m_settings.aoMinOcclusion);
         m_lightSystem.SetSkyAmbient(m_settings.skyAmbientIntensity, m_settings.skyAmbientSkyColor,
-                                    m_settings.skyAmbientGroundColor);
+                                    m_settings.skyAmbientGroundColor, m_settings.skyAmbientSpecular);
         m_lightSystem.SetAoDirectLightingStrength(m_settings.aoDirectLightingStrength);
         m_lightSystem.SetPunctualLightFalloff(m_settings.punctualLightFalloff);
         return policy;
     }
 
-    RenderPassFrameInputs Renderer::BuildRenderPassFrameInputs(CommandList* cmdList,
+    RenderPassFrameInputs RenderEngine::BuildRenderPassFrameInputs(CommandList* cmdList,
                                                                IRhiCommandEncoder* commandEncoder,
                                                                RendererFrameCoordinator::FrameContext* frame,
                                                                D3D12_GPU_VIRTUAL_ADDRESS lightCbGpu,
@@ -183,6 +225,8 @@ namespace SasamiEngine::Render
         inputs.execution.srvHeap = m_srvAllocator.GetHeap();
         inputs.execution.viewport = &m_viewport;
         inputs.execution.scissorRect = &m_scissorRect;
+        inputs.execution.outputViewport = &m_outputViewport;
+        inputs.execution.outputScissorRect = &m_outputScissorRect;
         inputs.execution.frameCoordinator = &m_frameCoordinator;
         inputs.execution.frame = frame;
 
@@ -195,8 +239,7 @@ namespace SasamiEngine::Render
         inputs.camera.right = m_cameraState.GetRight();
         inputs.camera.up = m_cameraState.GetUp();
         inputs.camera.forward = m_cameraState.GetForward();
-        inputs.camera.tanHalfFovY = m_cameraState.GetTanHalfFovY();
-        inputs.camera.aspectRatio = m_cameraState.GetAspectRatio();
+        inputs.camera.proj = m_cameraState.GetProj();
         inputs.camera.mode = m_cameraState.GetCameraMode();
         // Same condition as the dirColor.w write in BuildRenderPassExecutionPolicy: whenever SWRT
         // directional shadow is enabled but not trustworthy this frame, the raster cascade texture
@@ -211,7 +254,7 @@ namespace SasamiEngine::Render
             (m_settings.renderPathMode == RenderPathMode::Raster) &&
             m_settings.rasterSoftwareRayTracedDirectionalShadowEnabled &&
             m_renderTargetPool.GetSWRTShadowTexture().IsValid() &&
-            m_swrtExecutor.IsShadowCacheValid();
+            m_rayTracing.Executor().IsShadowCacheValid();
         if (swrtDirectionalShadowTrustworthy) {
             inputs.shadow.shadowSrv = m_renderTargetPool.GetSWRTShadowSrv();
         } else {
@@ -224,10 +267,10 @@ namespace SasamiEngine::Render
         inputs.lighting.lightSrvTable = frame ? frame->light.lightSrvTable : GpuDescriptorHandle{};
         inputs.lighting.iblSrvTable = m_skybox.GetIblSrvTable();
         inputs.lighting.iblSpecularSrvTable = m_skybox.GetIblSpecularSrvTable();
-        FillReflectionProbeInputs(inputs.lighting);
-        if (m_probeGrid.IsInitialized()) {
-            inputs.lighting.giProbeGridCbGpu = m_probeGrid.GetProbeGridCbGpuAddress();
-            inputs.lighting.giProbeDataGpu = m_probeGrid.GetProbeDataGpuVA();
+        m_reflectionProbes.FillLightingInputs(inputs.lighting, m_nullTextureSrv);
+        if (m_gi.ProbeGrid().IsInitialized()) {
+            inputs.lighting.giProbeGridCbGpu = m_gi.ProbeGrid().GetProbeGridCbGpuAddress();
+            inputs.lighting.giProbeDataGpu = m_gi.ProbeGrid().GetProbeDataGpuVA();
         }
         inputs.ao.aoSrv = defaultAoSrv;
         const bool useSwrtReflection =
@@ -236,6 +279,9 @@ namespace SasamiEngine::Render
             m_renderTargetPool.GetSWRTReflectionTexture().IsValid();
         inputs.reflectionSrv = useSwrtReflection
             ? m_renderTargetPool.GetSWRTReflectionSrv()
+            : m_nullTextureSrv;
+        inputs.restirLightingSrv = m_swrtReSTIRLightingReadable
+            ? m_renderTargetPool.GetReSTIRShadowSrv()
             : m_nullTextureSrv;
         inputs.transmissionSceneColorSrv = m_renderTargetPool.GetTransmissionSceneColorCopyTexture().IsValid()
             ? m_renderTargetPool.GetTransmissionSceneColorCopySrv()
@@ -305,6 +351,12 @@ namespace SasamiEngine::Render
             UsesSsaoRuntimeAmbientOcclusion(effectiveAoMode, m_settings.runtimeAoMethod);
         const bool usesRayTracedAo =
             UsesRayTracedRuntimeAmbientOcclusion(effectiveAoMode, m_settings.runtimeAoMethod);
+        // The SWRT AO texture is created without initial data and stays unwritten until the
+        // async BVH build has published (progressive boot), so bind it only once a dispatch
+        // has succeeded at its current size.
+        const bool swrtAoReadable =
+            m_renderTargetPool.GetSWRTAmbientOcclusionTexture().IsValid() &&
+            m_rayTracing.Executor().IsAmbientOcclusionValid();
         inputs.ao.ssaoRtv = m_renderTargetPool.GetSSAORtv();
         inputs.ao.ssaoResource =
             (usesSsaoAo && m_renderTargetPool.GetSSAOTexture().IsValid()) ? m_renderTargetPool.GetSSAOTexture().Get() : nullptr;
@@ -321,9 +373,7 @@ namespace SasamiEngine::Render
         case RendererEnums::AmbientOcclusionMode::Hybrid:
             if (usesRayTracedAo) {
                 inputs.ao.screenSpaceAoSrv =
-                    m_renderTargetPool.GetSWRTAmbientOcclusionTexture().IsValid()
-                        ? m_renderTargetPool.GetSWRTAmbientOcclusionSrv()
-                        : defaultAoSrv;
+                    swrtAoReadable ? m_renderTargetPool.GetSWRTAmbientOcclusionSrv() : defaultAoSrv;
             } else if (usesSsaoAo && m_ssaoTemporalActiveThisFrame) {
                 inputs.ao.screenSpaceAoSrv = m_renderTargetPool.GetSSAOTemporalSrv(m_ssaoTemporalWriteIndex);
             } else if (usesSsaoAo) {
@@ -341,9 +391,7 @@ namespace SasamiEngine::Render
             break;
         case RendererEnums::AmbientOcclusionMode::RayTracedAOOnly:
             inputs.ao.screenSpaceAoSrv =
-                m_renderTargetPool.GetSWRTAmbientOcclusionTexture().IsValid()
-                    ? m_renderTargetPool.GetSWRTAmbientOcclusionSrv()
-                    : defaultAoSrv;
+                swrtAoReadable ? m_renderTargetPool.GetSWRTAmbientOcclusionSrv() : defaultAoSrv;
             break;
         default:
             inputs.ao.screenSpaceAoSrv = defaultAoSrv;
@@ -408,7 +456,7 @@ namespace SasamiEngine::Render
         return inputs;
     }
 
-    RenderPassExecutionServices Renderer::BuildRenderPassExecutionServices(
+    RenderPassExecutionServices RenderEngine::BuildRenderPassExecutionServices(
         const DrawSceneItemsCallback& drawItems,
         const DrawShadowItemsCallback& drawShadowItems,
         bool useMeshShader)
@@ -428,15 +476,16 @@ namespace SasamiEngine::Render
     }
 
 
-    Renderer::Renderer()
-        : m_sceneSynchronizer(std::make_unique<SceneSynchronizer>(m_sceneSubmitter,
+    RenderEngine::RenderEngine()
+        : m_gi(m_rayTracing)
+        , m_sceneSynchronizer(std::make_unique<SceneSynchronizer>(m_sceneSubmitter,
                                                                   m_cameraState,
-                                                                  m_rayTracingScene,
-                                                                  m_swrtExecutor,
+                                                                  m_rayTracing.Scene(),
+                                                                  m_rayTracing.Executor(),
                                                                   m_drawCommandBuilder,
                                                                   m_deltaTime,
                                                                   m_viewport))
-        , m_environmentManager(std::make_unique<EnvironmentManager>(m_skybox, m_swrtExecutor))
+        , m_environmentManager(std::make_unique<EnvironmentManager>(m_skybox, m_rayTracing.Executor()))
     {
         ScopedPerfTimer perfTimer("Renderer::Renderer");
 
@@ -446,7 +495,7 @@ namespace SasamiEngine::Render
         // placeholders that assume everything is supported, which is only safe because the passes
         // built from them do not gate on capabilities -- HardwareRayTracingPassBuilder is the one
         // builder that does, and it is deliberately NOT built here. InitializeCore builds it once
-        // the device can answer honestly; until then m_rayTracingRenderPass stays null.
+        // the device can answer honestly; until then m_passes.rayTracingRenderPass stays null.
         RenderPassBuildContext buildContext{};
         buildContext.capabilities.supportsFeatureRenderPasses = true;
         buildContext.capabilities.supportsD3D12CompatibilitySurface = true;
@@ -455,68 +504,73 @@ namespace SasamiEngine::Render
         buildContext.capabilities.supportsSwapChain = true;
 
         auto builtins = m_renderPassBuilderCatalog.BuildBuiltinSequencePasses(buildContext);
-        m_shadowRenderPass = std::dynamic_pointer_cast<ShadowRenderPass>(
+        m_passes.shadowRenderPass = std::dynamic_pointer_cast<ShadowRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::Shadow)]);
-        m_opaqueGBufferRenderPass = std::dynamic_pointer_cast<GBufferRenderPass>(
+        m_passes.opaqueGBufferRenderPass = std::dynamic_pointer_cast<GBufferRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::OpaqueGBuffer)]);
-        m_lightingRenderPass = std::dynamic_pointer_cast<DeferredLightingRenderPass>(
+        m_passes.lightingRenderPass = std::dynamic_pointer_cast<DeferredLightingRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::Lighting)]);
-        m_transparentLightingRenderPass = std::dynamic_pointer_cast<TransparentLightingRenderPass>(
+        m_passes.transparentLightingRenderPass = std::dynamic_pointer_cast<TransparentLightingRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::TransparentLighting)]);
-        m_transparentBackfaceDistanceRenderPass = std::dynamic_pointer_cast<TransparentBackfaceDistanceRenderPass>(
+        m_passes.transparentBackfaceDistanceRenderPass = std::dynamic_pointer_cast<TransparentBackfaceDistanceRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::TransparentBackfaceDistance)]);
-        m_transparentCompositeRenderPass = std::dynamic_pointer_cast<TransparentCompositeRenderPass>(
+        m_passes.transparentCompositeRenderPass = std::dynamic_pointer_cast<TransparentCompositeRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::TransparentComposite)]);
-        m_transparentSceneColorCopyRenderPass = std::dynamic_pointer_cast<TransparentSceneColorCopyRenderPass>(
+        m_passes.transparentSceneColorCopyRenderPass = std::dynamic_pointer_cast<TransparentSceneColorCopyRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::TransparentSceneColorCopy)]);
-        m_skyboxRenderPass = std::dynamic_pointer_cast<SkyboxRenderPass>(
+        m_passes.skyboxRenderPass = std::dynamic_pointer_cast<SkyboxRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::Skybox)]);
-        m_postProcessRenderPass = std::dynamic_pointer_cast<PostProcessRenderPass>(
+        m_passes.postProcessRenderPass = std::dynamic_pointer_cast<PostProcessRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::PostProcess)]);
-        m_ssaoRenderPass = std::dynamic_pointer_cast<SSAORenderPass>(
+        m_passes.ssaoRenderPass = std::dynamic_pointer_cast<SSAORenderPass>(
             builtins[static_cast<size_t>(RenderPassType::RuntimeAO)]);
-        m_ssaoBlurRenderPass = std::dynamic_pointer_cast<SSAOBlurRenderPass>(
+        m_passes.ssaoBlurRenderPass = std::dynamic_pointer_cast<SSAOBlurRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::RuntimeAOBlur)]);
-        m_screenSpaceReflectionRenderPass = std::dynamic_pointer_cast<ScreenSpaceReflectionRenderPass>(
+        m_passes.screenSpaceReflectionRenderPass = std::dynamic_pointer_cast<ScreenSpaceReflectionRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::ScreenSpaceReflection)]);
-        m_screenSpaceReflectionCompositeRenderPass = std::dynamic_pointer_cast<ScreenSpaceReflectionCompositeRenderPass>(
+        m_passes.screenSpaceReflectionCompositeRenderPass = std::dynamic_pointer_cast<ScreenSpaceReflectionCompositeRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::ScreenSpaceReflectionComposite)]);
-        m_softwareReflectionRenderPass = std::dynamic_pointer_cast<SoftwareReflectionRenderPass>(
+        m_passes.softwareReflectionRenderPass = std::dynamic_pointer_cast<SoftwareReflectionRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::SoftwareReflection)]);
-        m_softwareReflectionCompositeRenderPass = std::dynamic_pointer_cast<SoftwareReflectionCompositeRenderPass>(
+        m_passes.softwareReflectionCompositeRenderPass = std::dynamic_pointer_cast<SoftwareReflectionCompositeRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::SoftwareReflectionComposite)]);
-        m_proceduralSkyRenderPass = std::dynamic_pointer_cast<ProceduralSkyRenderPass>(
+        m_passes.proceduralSkyRenderPass = std::dynamic_pointer_cast<ProceduralSkyRenderPass>(
             builtins[static_cast<size_t>(RenderPassType::ProceduralSky)]);
-        m_volumetricCloudRenderPass = std::dynamic_pointer_cast<VolumetricCloudRenderPass>(
+        m_passes.volumetricCloudRenderPass = std::dynamic_pointer_cast<VolumetricCloudRenderPass>(
             m_renderPassBuilderCatalog.Build(RenderPassBuilderId::VolumetricCloud, buildContext));
         // Not part of the catalog: the virtual-geometry cluster path has no builder-specific
         // construction inputs (see MeshShaderRenderPass.h), so it is built directly here.
-        m_meshShaderRenderPass = std::make_shared<MeshShaderRenderPass>();
+        m_passes.meshShaderRenderPass = std::make_shared<MeshShaderRenderPass>();
         m_debugVisualization.Bind(
             std::dynamic_pointer_cast<DebugProbeGridRenderPass>(
                 m_renderPassBuilderCatalog.Build(RenderPassBuilderId::DebugProbeGrid, buildContext)),
             [this] { EnsureDebugProbeGridPassInserted(); });
-        m_fluidSurfaceRenderPass = std::dynamic_pointer_cast<FluidSurfaceRenderPass>(
+        m_passes.fluidSurfaceRenderPass = std::dynamic_pointer_cast<FluidSurfaceRenderPass>(
             m_renderPassBuilderCatalog.Build(RenderPassBuilderId::FluidSurface, buildContext));
-        m_particleRenderPass = std::dynamic_pointer_cast<ParticleRenderPass>(
+        m_passes.fluidDebugParticlesRenderPass = std::make_shared<FluidDebugParticlesRenderPass>();
+        m_passes.particleRenderPass = std::dynamic_pointer_cast<ParticleRenderPass>(
             m_renderPassBuilderCatalog.Build(RenderPassBuilderId::Particles, buildContext));
-        m_crowdRenderPass = std::make_shared<CrowdRenderPass>();
-        m_crowdRenderPass->SetCrowdSystem(&m_crowdSystem);
-        m_wireframeOverlayRenderPass = std::make_shared<WireframeOverlayRenderPass>();
-        m_ssaoTemporalRenderPass = std::make_shared<SSAOTemporalRenderPass>();
-        m_contactShadowRenderPasses[0] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::Mask);
-        m_contactShadowRenderPasses[1] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::BlurH);
-        m_contactShadowRenderPasses[2] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::BlurV);
-        m_swrtAmbientOcclusionRenderPass = std::make_shared<SwrtAmbientOcclusionRenderPass>();
-        m_toonEdgeRenderPass = std::make_shared<ToonEdgeRenderPass>();
-        m_volumetricFogRenderPass = std::make_shared<VolumetricFogRenderPass>();
+        m_passes.crowdRenderPass = std::make_shared<CrowdRenderPass>();
+        m_passes.crowdRenderPass->SetCrowdSystem(&m_crowdSystem);
+        m_passes.wireframeOverlayRenderPass = std::make_shared<WireframeOverlayRenderPass>();
+        m_passes.deferredDecalRenderPass = std::make_shared<DeferredDecalRenderPass>();
+        m_passes.ssaoTemporalRenderPass = std::make_shared<SSAOTemporalRenderPass>();
+        m_passes.contactShadowRenderPasses[0] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::Mask);
+        m_passes.contactShadowRenderPasses[1] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::BlurH);
+        m_passes.contactShadowRenderPasses[2] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::BlurV);
+        m_passes.swrtAmbientOcclusionRenderPass = std::make_shared<SwrtAmbientOcclusionRenderPass>();
+        m_passes.swrtReSTIRLightingRenderPass = std::make_shared<SwrtReSTIRLightingRenderPass>();
+        m_passes.toonEdgeRenderPass = std::make_shared<ToonEdgeRenderPass>();
+        m_passes.volumetricFogRenderPass = std::make_shared<VolumetricFogRenderPass>();
+        m_passes.volumetricFogRenderPass->SetWaterFogSheet(&m_waterFogSheet, &m_fluidSim);
+        m_passes.aerialPerspectiveRenderPass = std::make_shared<AerialPerspectiveRenderPass>();
 
         m_passRegistry.SetBuiltinPasses(builtins);
 
         m_passRegistry.UseDefaultRenderNodePreset();
     }
 
-    Renderer::~Renderer()
+    RenderEngine::~RenderEngine()
     {
         WaitForGPU();
 
@@ -527,9 +581,9 @@ namespace SasamiEngine::Render
 
         m_smokeSurfaceGpu.reset();
         m_crowdSystem.Shutdown();
-        if (m_oceanSurfaceRenderPass && m_device) m_oceanSurfaceRenderPass->ReleaseMesh(*m_device);
-        if (m_foamSpriteRenderPass && m_device) m_foamSpriteRenderPass->Release(*m_device);
-        if (m_particleVolumeRenderPass) m_particleVolumeRenderPass->Shutdown();
+        if (m_passes.oceanSurfaceRenderPass && m_device) m_passes.oceanSurfaceRenderPass->ReleaseMesh(*m_device);
+        if (m_passes.foamSpriteRenderPass && m_device) m_passes.foamSpriteRenderPass->Release(*m_device);
+        if (m_passes.particleVolumeRenderPass) m_passes.particleVolumeRenderPass->Shutdown();
 
         m_frameCoordinator.Shutdown(m_lightSystem);
 
@@ -545,25 +599,25 @@ namespace SasamiEngine::Render
 
     // Back buffer management is now delegated to RenderTargetPool.
 
-    void Renderer::WaitForGPU()
+    void RenderEngine::WaitForGPU()
     {
         if (m_device) {
             m_device->WaitForGPU();
         }
     }
 
-    bool Renderer::IsHardwareRayTracingSupported() const
+    bool RenderEngine::IsHardwareRayTracingSupported() const
     {
         return m_device ? m_device->GetCapabilities().supportsHardwareRayTracing : false;
     }
 
-    const RhiBackendCapabilities& Renderer::GetBackendCapabilities() const
+    const RhiBackendCapabilities& RenderEngine::GetBackendCapabilities() const
     {
         static const RhiBackendCapabilities kNoCapabilities{};
         return m_device ? m_device->GetCapabilities() : kNoCapabilities;
     }
 
-    void Renderer::SetRenderPathMode(RenderPathMode mode)
+    void RenderEngine::SetRenderPathMode(RenderPathMode mode)
     {
         if (mode != RenderPathMode::Raster &&
             mode != RenderPathMode::HardwareRayTracing) {
@@ -585,35 +639,37 @@ namespace SasamiEngine::Render
         EnsureMeshShaderPassInserted();
         EnsureCrowdPassInserted();
         EnsureWireframeOverlayPassInserted();
+        EnsureDeferredDecalPassInserted();
+        EnsureAerialPerspectivePassInserted();
     }
 
-    void Renderer::SetVolumetricCloudEnabled(bool e)
+    void RenderEngine::SetVolumetricCloudEnabled(bool e)
     {
         m_settings.volumetricCloudEnabled = e;
-        if (m_volumetricCloudRenderPass) {
-            m_volumetricCloudRenderPass->SetEnabled(e);
+        if (m_passes.volumetricCloudRenderPass) {
+            m_passes.volumetricCloudRenderPass->SetEnabled(e);
         }
         if (e) {
             EnsureVolumetricCloudPassInserted();
         }
     }
 
-    void Renderer::SetDirectionalLightSettings(const DirectionalLightSettings& settings)
+    void RenderEngine::SetDirectionalLightSettings(const DirectionalLightSettings& settings)
     {
         m_lightSystem.SetDirectionalLightSettings(settings);
     }
 
-    Renderer::DirectionalLightSettings Renderer::GetDirectionalLightSettings() const
+    RenderEngine::DirectionalLightSettings RenderEngine::GetDirectionalLightSettings() const
     {
         return m_lightSystem.GetDirectionalLightSettings();
     }
 
-    bool Renderer::GetOverlayDeviceContext(RhiOverlayDeviceContext& context) const
+    bool RenderEngine::GetOverlayDeviceContext(RhiOverlayDeviceContext& context) const
     {
         return m_device && m_device->GetOverlayDeviceContext(context);
     }
 
-    bool Renderer::SupportsUIOverlay() const
+    bool RenderEngine::SupportsUIOverlay() const
     {
         if (SupportsD3D12OverlayRendering()) {
             return true;
@@ -622,7 +678,7 @@ namespace SasamiEngine::Render
         return GetOverlayDeviceContext(context);
     }
 
-    void Renderer::ResizeViewport(UINT width, UINT height)
+    void RenderEngine::ResizeViewport(UINT width, UINT height)
     {
         if (width == 0 || height == 0 || !m_device) {
             return;
@@ -699,14 +755,22 @@ namespace SasamiEngine::Render
         ApplyRenderSize(width, height);
     }
 
-    void Renderer::ApplyRenderSize(UINT width, UINT height)
+    void RenderEngine::ApplyRenderSize(UINT width, UINT height)
     {
         if (width == 0 || height == 0 || !m_device) {
             return;
         }
         m_device->WaitForGPU();
+        m_outputWidth = width;
+        m_outputHeight = height;
+        m_outputViewport = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f };
+        m_outputScissorRect = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+        m_appliedRenderScale = GetEffectiveRenderScale();
+        width = std::max(1u, static_cast<UINT>(std::lround(width * m_appliedRenderScale)));
+        height = std::max(1u, static_cast<UINT>(std::lround(height * m_appliedRenderScale)));
         m_viewport = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f };
         m_scissorRect = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+        m_motionVectorHistoryValid = false;
 
         m_renderTargetPool.OnResize(*m_device, width, height);
         m_sceneColorHistoryValid = false;
@@ -723,10 +787,10 @@ namespace SasamiEngine::Render
         if (!m_renderTargetPool.EnsureRayTracingOutput(*m_device, width, height)) {
             DebugLog("Ray tracing resource resize failed\n");
         }
-        m_swrtExecutor.InvalidateCache();
+        m_rayTracing.Executor().InvalidateCache();
     }
 
-    void Renderer::RefreshEnvironmentAssets()
+    void RenderEngine::RefreshEnvironmentAssets()
     {
         if (m_device) {
             m_device->WaitForGPU();
@@ -734,7 +798,7 @@ namespace SasamiEngine::Render
         m_environmentManager->RefreshEnvironmentAssets();
     }
 
-    void Renderer::SetAtmosphereSky(const AtmosphereSkySettings& settings)
+    void RenderEngine::SetAtmosphereSky(const AtmosphereSkySettings& settings)
     {
         const bool wasEnabled = m_skybox.GetAtmosphereSky().enabled;
         if (wasEnabled != settings.enabled && m_device) {
@@ -747,7 +811,7 @@ namespace SasamiEngine::Render
         }
     }
 
-    bool Renderer::SetSkyStarCatalog(const std::vector<float>& packed)
+    bool RenderEngine::SetSkyStarCatalog(const std::vector<float>& packed)
     {
         if (m_device) {
             m_device->WaitForGPU();
@@ -755,44 +819,44 @@ namespace SasamiEngine::Render
         return m_skybox.SetStarCatalog(packed);
     }
 
-    void Renderer::SetSkyboxHdrEquirectData(std::vector<float> pixels, UINT width, UINT height)
+    void RenderEngine::SetSkyboxHdrEquirectData(std::vector<float> pixels, UINT width, UINT height)
     {
         m_environmentManager->SetSkyboxHdrEquirectData(std::move(pixels), width, height);
     }
 
-    void Renderer::AdoptPregeneratedIbl(IblSystem::GeneratedIblData&& data)
+    void RenderEngine::AdoptPregeneratedIbl(IblSystem::GeneratedIblData&& data)
     {
         m_environmentManager->AdoptPregeneratedIblData(std::move(data));
         m_readyState.skyboxIblReady.store(true, std::memory_order_release);
     }
 
-    void Renderer::SetSkyboxLdrEquirectData(std::vector<uint8_t> pixels, UINT width, UINT height)
+    void RenderEngine::SetSkyboxLdrEquirectData(std::vector<uint8_t> pixels, UINT width, UINT height)
     {
         m_environmentManager->SetSkyboxLdrEquirectData(std::move(pixels), width, height);
     }
 
-    void Renderer::SetSkyboxLdrCubemapFacesData(std::vector<std::vector<uint8_t>> facePixels, UINT width, UINT height)
+    void RenderEngine::SetSkyboxLdrCubemapFacesData(std::vector<std::vector<uint8_t>> facePixels, UINT width, UINT height)
     {
         m_environmentManager->SetSkyboxLdrCubemapFacesData(std::move(facePixels), width, height);
     }
 
-    void Renderer::SetSkyboxLoadFormat(SkyboxLoadFormat format)
+    void RenderEngine::SetSkyboxLoadFormat(SkyboxLoadFormat format)
     {
         m_environmentManager->SetSkyboxLoadFormat(format);
     }
 
 
-    void Renderer::UpdateCameraCB(const RenderCameraProxy* camera)
+    void RenderEngine::UpdateCameraCB(const RenderCameraProxy* camera)
     {
         m_sceneSynchronizer->UpdateCameraCB(camera);
     }
 
-    void Renderer::SubmitRenderProxies(std::vector<RenderProxy>&& proxies)
+    void RenderEngine::SubmitRenderProxies(std::vector<RenderProxy>&& proxies)
     {
         m_sceneSynchronizer->SubmitRenderProxies(std::move(proxies));
     }
 
-    void Renderer::SubmitSkinnedRenderProxies(std::vector<SkinnedRenderProxy>&& proxies)
+    void RenderEngine::SubmitSkinnedRenderProxies(std::vector<SkinnedRenderProxy>&& proxies)
     {
         if (!m_device) {
             return;
@@ -804,10 +868,10 @@ namespace SasamiEngine::Render
         const UINT backIndex = m_device->GetSwapChain()->GetCurrentBackBufferIndex();
         auto* frame = m_frameCoordinator.GetFrameContext(backIndex);
         if (!frame) return;
-        m_sceneSubmitter.SubmitSkinnedRenderProxies(std::move(proxies), &m_frameCoordinator, frame);
+        m_sceneSubmitter.SubmitSkinnedRenderProxies(std::move(proxies), &frame->constants);
     }
 
-    void Renderer::ClearSubmittedRenderProxies()
+    void RenderEngine::ClearSubmittedRenderProxies()
     {
         if (m_device) {
             m_device->WaitForGPU();
@@ -816,7 +880,7 @@ namespace SasamiEngine::Render
         m_sceneSubmitter.ClearSkinnedRenderProxies();
     }
 
-    void Renderer::ClearRenderObjects()
+    void RenderEngine::ClearRenderObjects()
     {
         if (m_device) {
             m_device->WaitForGPU();
@@ -825,7 +889,7 @@ namespace SasamiEngine::Render
         m_sceneSubmitter.ClearSkinnedRenderProxies();
     }
 
-    bool Renderer::UpdateStaticMeshVertices(size_t meshIndex, const Vertex* vertices, size_t count)
+    bool RenderEngine::UpdateStaticMeshVertices(size_t meshIndex, const Vertex* vertices, size_t count)
     {
         const auto& items = m_meshBuffer.Items();
         if (!m_device || !vertices || meshIndex >= items.size()) {
@@ -835,10 +899,19 @@ namespace SasamiEngine::Render
         if (!item.rhiVb.IsValid() || item.vertexCount != count) {
             return false;
         }
+        if (!m_meshBuffer.IsVertexBufferCpuWritable(meshIndex)) {
+            static bool s_logged = false;
+            if (!s_logged) {
+                s_logged = true;
+                DebugLog("Renderer::UpdateStaticMeshVertices: the mesh's vertex buffer is GpuOnly; mark the mesh with "
+                         "StaticModel::SetDynamicVertices(i, true) to keep it CpuToGpu.\n");
+            }
+            return false;
+        }
         return m_device->UpdateRhiBuffer(item.rhiVb, 0, vertices, sizeof(Vertex) * count);
     }
 
-    bool Renderer::UpdateStaticMeshDynamicVertices(size_t meshIndex, const Vertex* vertices, size_t vertexCount,
+    bool RenderEngine::UpdateStaticMeshDynamicVertices(size_t meshIndex, const Vertex* vertices, size_t vertexCount,
                                                    size_t firstVertex, size_t count, size_t* writtenVertices)
     {
         if (!m_device) {
@@ -849,7 +922,7 @@ namespace SasamiEngine::Render
                                                  GetBackBufferCount() + 1, m_renderCallCounter, writtenVertices);
     }
 
-    bool Renderer::SetOceanSurfaceMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices,
+    bool RenderEngine::SetOceanSurfaceMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices,
                                        size_t indexCount)
     {
         if (!EnsureOceanSurfacePass()) {
@@ -857,30 +930,30 @@ namespace SasamiEngine::Render
         }
         // The old ring copies may still be read by frames in flight.
         WaitForGPU();
-        if (!m_oceanSurfaceRenderPass->SetMesh(*m_device, vertices, vertexCount, indices, indexCount)) {
+        if (!m_passes.oceanSurfaceRenderPass->SetMesh(*m_device, vertices, vertexCount, indices, indexCount)) {
             return false;
         }
         EnsureOceanSurfacePassInserted();
         return true;
     }
 
-    bool Renderer::UpdateOceanSurfaceVertices(const Vertex* vertices, size_t vertexCount)
+    bool RenderEngine::UpdateOceanSurfaceVertices(const Vertex* vertices, size_t vertexCount)
     {
-        if (!m_device || !m_oceanSurfaceRenderPass) {
+        if (!m_device || !m_passes.oceanSurfaceRenderPass) {
             return false;
         }
-        return m_oceanSurfaceRenderPass->UpdateVertices(*m_device, vertices, vertexCount, m_renderCallCounter);
+        return m_passes.oceanSurfaceRenderPass->UpdateVertices(*m_device, vertices, vertexCount, m_renderCallCounter);
     }
 
-    bool Renderer::UpdateOceanSurfaceRipples(const float* slopes, uint32_t resolution)
+    bool RenderEngine::UpdateOceanSurfaceRipples(const float* slopes, uint32_t resolution)
     {
-        if (!m_device || !m_oceanSurfaceRenderPass) {
+        if (!m_device || !m_passes.oceanSurfaceRenderPass) {
             return false;
         }
-        return m_oceanSurfaceRenderPass->UpdateRipples(*m_device, slopes, resolution, m_renderCallCounter);
+        return m_passes.oceanSurfaceRenderPass->UpdateRipples(*m_device, slopes, resolution, m_renderCallCounter);
     }
 
-    bool Renderer::UpdateOceanSurfaceHeights(const float* heights, uint32_t side, float originX, float originZ,
+    bool RenderEngine::UpdateOceanSurfaceHeights(const float* heights, uint32_t side, float originX, float originZ,
                                              float cellSize)
     {
         if (!m_device) {
@@ -896,43 +969,43 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    void Renderer::ClearOceanSurfaceMesh()
+    void RenderEngine::ClearOceanSurfaceMesh()
     {
-        if (!m_device || ((!m_oceanSurfaceRenderPass ||
-            (!m_oceanSurfaceRenderPass->HasMesh() && !m_oceanSurfaceRenderPass->HasRipples())) &&
+        if (!m_device || ((!m_passes.oceanSurfaceRenderPass ||
+            (!m_passes.oceanSurfaceRenderPass->HasMesh() && !m_passes.oceanSurfaceRenderPass->HasRipples())) &&
             !m_oceanSurfaceHeights.HasData())) {
             return;
         }
         WaitForGPU();
         // The pass stays in the graph and draws nothing without a mesh.
-        if (m_oceanSurfaceRenderPass) {
-            m_oceanSurfaceRenderPass->ReleaseMesh(*m_device);
-            m_oceanSurfaceRenderPass->ReleaseRipples(*m_device);
+        if (m_passes.oceanSurfaceRenderPass) {
+            m_passes.oceanSurfaceRenderPass->ReleaseMesh(*m_device);
+            m_passes.oceanSurfaceRenderPass->ReleaseRipples(*m_device);
         }
         m_oceanSurfaceHeights.Release(*m_device);
     }
 
-    void Renderer::FillWaterCausticsInputs(RenderPassLightingData& lighting) const
+    void RenderEngine::FillWaterCausticsInputs(RenderPassLightingData& lighting) const
     {
         // WaterCausticsCB layout (WaterCaustics.hlsli): ripple (enabled, patch, patch2, res), taps (w1*s, w2*s,
         // caustic strength, max gain), heights (side, cell, origin x, origin z), absorption (rgb, depth fade).
         std::fill(std::begin(lighting.waterCausticsConstants), std::end(lighting.waterCausticsConstants), 0.0f);
         lighting.waterCausticsActive = false;
-        if (!m_oceanSurfaceRenderPass || !m_oceanSurfaceRenderPass->HasMesh() || !m_oceanSurfaceHeights.HasData()) {
+        if (!m_passes.oceanSurfaceRenderPass || !m_passes.oceanSurfaceRenderPass->HasMesh() || !m_oceanSurfaceHeights.HasData()) {
             return;
         }
-        const OceanRippleParams& rp = m_oceanSurfaceRenderPass->GetRippleParams();
-        const RhiGpuAddress ripples = m_oceanSurfaceRenderPass->CurrentRippleAddress();
+        const OceanRippleParams& rp = m_passes.oceanSurfaceRenderPass->GetRippleParams();
+        const RhiGpuAddress ripples = m_passes.oceanSurfaceRenderPass->CurrentRippleAddress();
         const RhiGpuAddress heights = m_oceanSurfaceHeights.CurrentAddress();
         if (!rp.enabled || !rp.causticEnabled || ripples == 0 || heights == 0) {
             return;
         }
-        const OceanSurfaceShading& shading = m_oceanSurfaceRenderPass->GetShading();
+        const OceanSurfaceShading& shading = m_passes.oceanSurfaceRenderPass->GetShading();
         float* c = lighting.waterCausticsConstants;
         c[0] = 1.0f;
         c[1] = rp.patchSize;
         c[2] = rp.patchSize * rp.secondScale;
-        c[3] = static_cast<float>(m_oceanSurfaceRenderPass->RippleResolution());
+        c[3] = static_cast<float>(m_passes.oceanSurfaceRenderPass->RippleResolution());
         c[4] = (1.0f - rp.secondWeight) * rp.strength;
         c[5] = rp.secondWeight * rp.strength;
         c[6] = rp.causticStrength;
@@ -950,14 +1023,14 @@ namespace SasamiEngine::Render
         lighting.waterCausticsActive = true;
     }
 
-    void Renderer::FillUnderwaterInputs(RenderPassLightingData& lighting, const float* cameraPos) const
+    void RenderEngine::FillUnderwaterInputs(RenderPassLightingData& lighting, const float* cameraPos) const
     {
         // Stage 4g-1: the camera is under the water when the ocean height above its xz is higher than the camera.
         lighting.cameraUnderwater = false;
         lighting.cameraWaterDepth = 0.0f;
         lighting.waterShading = nullptr;
-        if (!cameraPos || !m_oceanSurfaceRenderPass || !m_oceanSurfaceRenderPass->HasMesh() ||
-            !m_underwaterRenderPass || !m_underwaterRenderPass->GetSettings().enabled) {
+        if (!cameraPos || !m_passes.oceanSurfaceRenderPass || !m_passes.oceanSurfaceRenderPass->HasMesh() ||
+            !m_passes.underwaterRenderPass || !m_passes.underwaterRenderPass->GetSettings().enabled) {
             return;
         }
         float surface = 0.0f;
@@ -966,47 +1039,47 @@ namespace SasamiEngine::Render
         }
         lighting.cameraUnderwater = true;
         lighting.cameraWaterDepth = surface - cameraPos[1];
-        lighting.waterShading = &m_oceanSurfaceRenderPass->GetShading();
+        lighting.waterShading = &m_passes.oceanSurfaceRenderPass->GetShading();
     }
 
-    bool Renderer::SetUnderwaterSettings(const UnderwaterSettings& settings)
+    bool RenderEngine::SetUnderwaterSettings(const UnderwaterSettings& settings)
     {
         if (!EnsureUnderwaterPasses()) {
             return false;
         }
-        m_underwaterRenderPass->SetSettings(settings);
+        m_passes.underwaterRenderPass->SetSettings(settings);
         EnsureUnderwaterPassesInserted();
         return true;
     }
 
-    UnderwaterSettings Renderer::GetUnderwaterSettings() const
+    UnderwaterSettings RenderEngine::GetUnderwaterSettings() const
     {
-        return m_underwaterRenderPass ? m_underwaterRenderPass->GetSettings() : UnderwaterSettings{};
+        return m_passes.underwaterRenderPass ? m_passes.underwaterRenderPass->GetSettings() : UnderwaterSettings{};
     }
 
-    bool Renderer::SetFoamSpriteCapacity(uint32_t grainCapacity)
+    bool RenderEngine::SetFoamSpriteCapacity(uint32_t grainCapacity)
     {
         if (!m_device) {
             return false;
         }
-        if (!m_foamSpriteRenderPass) {
-            m_foamSpriteRenderPass = std::make_shared<FoamSpriteRenderPass>();
+        if (!m_passes.foamSpriteRenderPass) {
+            m_passes.foamSpriteRenderPass = std::make_shared<FoamSpriteRenderPass>();
         }
-        if (!m_foamSpriteRenderPass->Initialize(*m_device)) {
+        if (!m_passes.foamSpriteRenderPass->Initialize(*m_device)) {
             return false;
         }
-        if (!m_foamThicknessRenderPass) {
-            m_foamThicknessRenderPass = std::make_shared<FoamThicknessRenderPass>(m_foamSpriteRenderPass);
+        if (!m_passes.foamThicknessRenderPass) {
+            m_passes.foamThicknessRenderPass = std::make_shared<FoamThicknessRenderPass>(m_passes.foamSpriteRenderPass);
         }
         WaitForGPU();
-        if (!m_foamSpriteRenderPass->SetCapacity(*m_device, grainCapacity)) {
+        if (!m_passes.foamSpriteRenderPass->SetCapacity(*m_device, grainCapacity)) {
             return false;
         }
         EnsureFoamSpritePassInserted();
         return true;
     }
 
-    void Renderer::SetSsaoStability(const SsaoStabilitySettings& settings)
+    void RenderEngine::SetSsaoStability(const SsaoStabilitySettings& settings)
     {
         if (settings.temporal && !m_ssaoStability.temporal) {
             m_ssaoTemporalHistoryValid = false;
@@ -1021,46 +1094,46 @@ namespace SasamiEngine::Render
         }
     }
 
-    void Renderer::SetFoamThicknessComposite(const FoamThicknessSettings& settings)
+    void RenderEngine::SetFoamThicknessComposite(const FoamThicknessSettings& settings)
     {
-        if (!m_foamSpriteRenderPass) {
-            m_foamSpriteRenderPass = std::make_shared<FoamSpriteRenderPass>();
+        if (!m_passes.foamSpriteRenderPass) {
+            m_passes.foamSpriteRenderPass = std::make_shared<FoamSpriteRenderPass>();
         }
         // The thickness pass comes with SetFoamSpriteCapacity; without it the sprites must not read the target.
         FoamThicknessSettings applied = settings;
-        applied.enabled = settings.enabled && m_foamThicknessRenderPass != nullptr;
-        m_foamSpriteRenderPass->SetThicknessSettings(applied);
+        applied.enabled = settings.enabled && m_passes.foamThicknessRenderPass != nullptr;
+        m_passes.foamSpriteRenderPass->SetThicknessSettings(applied);
         EnsureFoamSpritePassInserted();
     }
 
-    FoamThicknessSettings Renderer::GetFoamThicknessComposite() const
+    FoamThicknessSettings RenderEngine::GetFoamThicknessComposite() const
     {
-        return m_foamSpriteRenderPass ? m_foamSpriteRenderPass->GetThicknessSettings() : FoamThicknessSettings{};
+        return m_passes.foamSpriteRenderPass ? m_passes.foamSpriteRenderPass->GetThicknessSettings() : FoamThicknessSettings{};
     }
 
-    bool Renderer::IsFoamThicknessCompositeEnabled() const
+    bool RenderEngine::IsFoamThicknessCompositeEnabled() const
     {
-        return m_foamSpriteRenderPass && m_foamSpriteRenderPass->GetThicknessSettings().enabled;
+        return m_passes.foamSpriteRenderPass && m_passes.foamSpriteRenderPass->GetThicknessSettings().enabled;
     }
 
-    bool Renderer::UpdateFoamSprites(const Vertex* vertices, size_t vertexCount, uint32_t liveGrains)
+    bool RenderEngine::UpdateFoamSprites(const Vertex* vertices, size_t vertexCount, uint32_t liveGrains)
     {
-        if (!m_device || !m_foamSpriteRenderPass) {
+        if (!m_device || !m_passes.foamSpriteRenderPass) {
             return false;
         }
-        return m_foamSpriteRenderPass->Update(*m_device, vertices, vertexCount, liveGrains, m_renderCallCounter);
+        return m_passes.foamSpriteRenderPass->Update(*m_device, vertices, vertexCount, liveGrains, m_renderCallCounter);
     }
 
-    void Renderer::ClearFoamSprites()
+    void RenderEngine::ClearFoamSprites()
     {
-        if (!m_device || !m_foamSpriteRenderPass || !m_foamSpriteRenderPass->HasCapacity()) {
+        if (!m_device || !m_passes.foamSpriteRenderPass || !m_passes.foamSpriteRenderPass->HasCapacity()) {
             return;
         }
         WaitForGPU();
-        m_foamSpriteRenderPass->Release(*m_device);
+        m_passes.foamSpriteRenderPass->Release(*m_device);
     }
 
-    bool Renderer::SetStaticMeshDrawIndexCount(size_t meshIndex, size_t indexCount)
+    bool RenderEngine::SetStaticMeshDrawIndexCount(size_t meshIndex, size_t indexCount)
     {
         if (indexCount > UINT32_MAX) {
             return false;
@@ -1068,17 +1141,17 @@ namespace SasamiEngine::Render
         return m_meshBuffer.SetDrawIndexCount(meshIndex, static_cast<UINT>(indexCount));
     }
 
-    bool Renderer::SetStaticMeshGpuGeometry(size_t meshIndex, RhiBufferHandle vertexBuffer, RhiBufferHandle indirectArgs)
+    bool RenderEngine::SetStaticMeshGpuGeometry(size_t meshIndex, RhiBufferHandle vertexBuffer, RhiBufferHandle indirectArgs)
     {
         return m_meshBuffer.SetGpuGeometry(meshIndex, vertexBuffer, indirectArgs);
     }
 
-    void Renderer::ClearStaticMeshGpuGeometry(size_t meshIndex)
+    void RenderEngine::ClearStaticMeshGpuGeometry(size_t meshIndex)
     {
         m_meshBuffer.ClearGpuGeometry(meshIndex);
     }
 
-    Fluid::GpuIsoSurfaceExtractor* Renderer::GetSmokeSurfaceExtractor(std::string* outError)
+    Fluid::GpuIsoSurfaceExtractor* RenderEngine::GetSmokeSurfaceExtractor(std::string* outError)
     {
         if (m_smokeSurfaceGpu) {
             return m_smokeSurfaceGpu.get();

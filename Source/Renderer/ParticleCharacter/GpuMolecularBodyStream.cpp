@@ -2,16 +2,16 @@
 
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Vertex.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     namespace
     {
-        using namespace Voxel::GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t GROUP_SIZE = 64;
         constexpr uint64_t PARAMS_STRIDE = 256;

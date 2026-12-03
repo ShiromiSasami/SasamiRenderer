@@ -3,7 +3,7 @@
 #include "Renderer/Structures/Skeleton.h"
 #include "Renderer/Structures/SkeletonAnimation.h"
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // Bind-pose local transforms (Skeleton::bindLocalT/R/S), boneCount entries.
     LocalPose MakeBindPose(const Skeleton& skeleton);
@@ -21,4 +21,4 @@ namespace SasamiEngine::Render::Anim
     void SampleClip(const SkeletonAnimation& clip, float time, LocalPose& inOut);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

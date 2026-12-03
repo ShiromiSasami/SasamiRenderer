@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Geometry/ShadowRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Scene/Skybox.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void ShadowRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -57,7 +57,10 @@ namespace SasamiEngine::Render
                 services.executeSoftwareDirectionalShadow,
                 services.drawShadowItems,
                 services.drawSkinnedShadowItems,
-                policy.useMeshShader ? services.drawClusterShadowItems : LightSystem::DrawShadowCallback{});
+                // render.vgraster cpu|compute have no cluster shadow draw: the VS shadow loop then draws
+                // the static items too, because it only skips them when a cluster callback is given.
+                policy.useMeshShader && policy.clusterRasterMode == 0u ? services.drawClusterShadowItems
+                                                                        : LightSystem::DrawShadowCallback{});
         return true;
     }
 

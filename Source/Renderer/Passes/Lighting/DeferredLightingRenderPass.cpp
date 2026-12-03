@@ -2,10 +2,10 @@
 
 #include <cstdio>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void DeferredLightingRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -49,12 +49,16 @@ namespace SasamiEngine::Render
         IRhiCommandEncoder* enc = inputs.execution.commandEncoder;
         RenderPipelineStateCache& pipelineStateCache = *inputs.execution.pipelineStateCache;
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetDeferredLightingRootSignature()));
-        PipelineState& pipelineState =
-            (policy.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit)
-                ? pipelineStateCache.GetDeferredLightingPipelineState()
-                : pipelineStateCache.GetGBufferDebugPipelineState();
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineState));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetDeferredLightingLayout());
+        // The GI-V1 lighting-term views run the lighting PS itself, which returns only that term.
+        const bool lightingPs = policy.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit ||
+                                policy.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectDiffuse ||
+                                policy.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectSpecular ||
+                                policy.gBufferDebugView == RendererEnums::GBufferDebugView::DirectLighting ||
+                                policy.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectIrradiance ||
+                                policy.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectTotal;
+        enc->SetGraphicsPipeline(lightingPs ? pipelineStateCache.GetDeferredLightingPipeline()
+                                            : pipelineStateCache.GetGBufferDebugPipeline());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(inputs.execution.scissorRect), 1);
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
@@ -113,6 +117,10 @@ namespace SasamiEngine::Render
             return false;
         }
         enc->SetGraphicsConstantBufferView(24, inputs.lighting.reflectionProbeCb);
+        // t23: SWRT ReSTIR DI result, read only while LightCB lightCounts[3] bit 8 is set; otherwise any
+        // valid Texture2D (unread).
+        enc->SetGraphicsDescriptorTable(25, { (inputs.restirLightingSrv.ptr != 0 ? inputs.restirLightingSrv
+                                                                                 : inputs.gbuffer.depthSrv).ptr });
         enc->Draw({ 3u, 1u, 0u, 0u });
         return true;
     }

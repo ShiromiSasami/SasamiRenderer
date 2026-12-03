@@ -2,13 +2,13 @@
 // Face order and orientation follow CubemapTexelDirection in Shaders/Compute/Sky/AtmosphereCommon.hlsli.
 #include "Renderer/GI/ReflectionProbeMath.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Math/ViewProjection.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Math/ViewProjection.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render::ReflectionProbeMath
+namespace SasamiEngine::Renderer::ReflectionProbeMath
 {
     namespace
     {
@@ -74,9 +74,9 @@ namespace SasamiEngine::Render::ReflectionProbeMath
 
         float view[16];
         float proj[16];
-        Foundation::Math::BuildLookToView(position, proxy.cameraRight, proxy.cameraUp, proxy.cameraForward, view);
-        Foundation::Math::BuildPerspectiveReverseZ(1.0f, 1.0f, nearClip, farClip, proj);
-        Foundation::Math::Mul4x4(view, proj, proxy.viewProjection);
+        Common::Math::BuildLookToView(position, proxy.cameraRight, proxy.cameraUp, proxy.cameraForward, view);
+        Common::Math::BuildPerspectiveReverseZ(1.0f, 1.0f, nearClip, farClip, proj);
+        Common::Math::Mul4x4(view, proj, proxy.viewProjection);
         for (int i = 0; i < 16; ++i)
         {
             proxy.projection[i] = proj[i];

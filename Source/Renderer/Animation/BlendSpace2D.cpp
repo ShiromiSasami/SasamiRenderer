@@ -9,7 +9,7 @@
 
 // 2D blend space: gradient band interpolation (Johansen 2009, sec. 6.3), the weighting behind Unity's
 // 2D Freeform Cartesian / Directional blend trees. All clips are sampled at the same normalized phase.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

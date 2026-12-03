@@ -1,12 +1,12 @@
 #include "Renderer/Voxel/GpuWindFieldBuffers.h"
 
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 #include "Renderer/Voxel/StaggeredVelocityGrid.h"
 
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     GpuWindFieldBuffers::~GpuWindFieldBuffers()
     {
@@ -30,7 +30,7 @@ namespace SasamiEngine::Render::Voxel
         }
         for (uint32_t i = 0; i < BUFFER_COUNT; ++i) {
             m_buffers[i] = device.CreateRhiBuffer(
-                GpuVoxelBuffers::MakeBufferDesc(static_cast<uint64_t>(sources[i]->size()) * sizeof(float), sizeof(float),
+                RHI::RhiBufferHelpers::MakeBufferDesc(static_cast<uint64_t>(sources[i]->size()) * sizeof(float), sizeof(float),
                                RhiBufferUsageFlags::ShaderResource | RhiBufferUsageFlags::Structured, RhiMemoryUsage::GpuOnly,
                                RhiResourceState::ShaderResource),
                 sources[i]->data());

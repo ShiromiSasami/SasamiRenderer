@@ -4,11 +4,11 @@
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Skeleton.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@
 #include <wrl/client.h>
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     bool VulkanGraphicsDevice::ExecuteBackendFrame(const RhiBackendFrameDesc& frameDesc)
     {
@@ -947,5 +947,5 @@ namespace SasamiEngine::Render
         return E_NOTIMPL;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

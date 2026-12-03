@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Geometry/SkinnedOpaqueDrawUtility.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace SkinnedOpaqueDrawUtility
     {
@@ -12,7 +12,7 @@ namespace SasamiEngine::Render
         {
             if (!enc || !drawSkinnedCallback) return;
 
-            enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetSkinnedRootSignature()));
+            enc->SetGraphicsPipelineLayout(pipelineStateCache.GetSkinnedRootLayout());
             enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineState));
 
             // G-Buffer fill only needs the material bindings the draw callback sets;

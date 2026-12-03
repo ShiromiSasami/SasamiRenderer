@@ -7,7 +7,7 @@
 #include "Renderer/Backends/DirectX11/Dx11ShaderInclude.h"
 
 #if RHI_DIRECTX11
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include <array>
 #include <cstring>
 #include <filesystem>
@@ -17,7 +17,7 @@
 
 #if RHI_DIRECTX11
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     inline DXGI_FORMAT ToDx11Format(RhiFormat format)
     {
@@ -26,6 +26,7 @@ namespace SasamiEngine::Render
         case RhiFormat::R8G8B8A8UNorm: return DXGI_FORMAT_R8G8B8A8_UNORM;
         case RhiFormat::R8G8B8A8UNormSrgb: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
         case RhiFormat::B8G8R8A8UNorm: return DXGI_FORMAT_B8G8R8A8_UNORM;
+        case RhiFormat::R10G10B10A2UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
         case RhiFormat::R16G16B16A16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
         case RhiFormat::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
         case RhiFormat::R32G32Float: return DXGI_FORMAT_R32G32_FLOAT;

@@ -26,6 +26,10 @@ cbuffer LensFlareCB : register(b0)
     float4 u_flareParams;         // xy: light position in UV space, z: intensity, w: aspect ratio (w/h)
     float4 u_flareTint;           // rgb: light colour, w: aperture blade count
     float4 u_flareMode;           // x: 0 = static sprite, 1 = Silicon Studio procedural
+    // LF-1 per-ghost randomness (procedural mode only, 0 = off, all zero = the pre-LF-1 image):
+    // x rotate, y deform, z ring direction, w ring edge; u_flareRandom2.x chromatic aberration.
+    float4 u_flareRandom;
+    float4 u_flareRandom2;
 };
 
 static const int   kGhostCount  = 12;
@@ -90,6 +94,21 @@ float SdRegularPolygon(float2 p, float radius, float bladeCount)
     p -= radius * acs;
     p.y += clamp(-p.y, 0.0f, radius * acs.y);
     return length(p) * sign(p.x);
+}
+
+float2 Rotate2(float2 v, float angle)
+{
+    const float c = cos(angle);
+    const float sn = sin(angle);
+    return float2(c * v.x - sn * v.y, sn * v.x + c * v.y);
+}
+
+// Aperture distance field of one ghost: regular polygon blended toward a circle (talk slide 43).
+float GhostShapeDistance(float2 local, float radius, float bladeCount, float circularity)
+{
+    const float polygonD = SdRegularPolygon(local, radius, bladeCount);
+    const float circleD = length(local) - radius;
+    return lerp(polygonD, circleD, circularity);
 }
 
 float4 PSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
@@ -177,16 +196,39 @@ float4 PSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
             local = -local;
         }
 
-        float d = SdRegularPolygon(local, radius, bladeCount);
-        // circularity: blades are never perfectly straight and wide-open apertures are nearly
-        // round, so the polygon is blended toward a circle.
-        const float circleD = length(local) - radius;
-        // A hand-authored sprite is usually just a soft disc -- the polygon comes from modelling the
-        // diaphragm, which the sprite method does not do.
-        const float circularity = proceduralMode ? lerp(0.15f, 0.75f, r0.x) : 1.0f;
-        d = lerp(d, circleD, circularity);
+        // LF-1 (talk slides 64/68/73/81-84/99, amounts are look values): every ghost gets its own
+        // aperture rotation and a linear stretch along its radial axis ("多くのゴーストは単純な
+        // 線形の変形で充分"), so the polygons stop pointing the same way and keeping the same shape.
+        const float rotateAmount = proceduralMode ? u_flareRandom.x : 0.0f;
+        const float deformAmount = proceduralMode ? u_flareRandom.y : 0.0f;
+        const float ringDirAmount = proceduralMode ? u_flareRandom.z : 0.0f;
+        const float ringEdgeAmount = proceduralMode ? u_flareRandom.w : 0.0f;
+        const float chromaAmount = proceduralMode ? u_flareRandom2.x : 0.0f;
+        if (rotateAmount > 0.0f) {
+            // Half a blade sector already covers every distinct polygon orientation.
+            const float angle = (Hash11(seed + 5.0f) * 2.0f - 1.0f) * rotateAmount * 3.141592653589793f / bladeCount;
+            local = Rotate2(local, angle);
+        }
+        if (deformAmount > 0.0f) {
+            const float centerLength = length(center);
+            const float2 radialDir = centerLength > 0.0001f ? center / centerLength : float2(1.0f, 0.0f);
+            const float2 tangentDir = float2(-radialDir.y, radialDir.x);
+            const float stretch = 1.0f + deformAmount * 0.6f * (Hash11(seed + 23.0f) * 2.0f - 1.0f);
+            local = radialDir * (dot(local, radialDir) / stretch) + tangentDir * dot(local, tangentDir);
+        }
 
-        if (d > 0.0f) {
+        const float circularity = proceduralMode ? lerp(0.15f, 0.75f, r0.x) : 1.0f;
+        // Lateral chromatic aberration: the same distance field at a slightly different scale per
+        // channel (dispersion, slide 81), growing with the ghost's distance from the frame centre.
+        const float chroma = chromaAmount * saturate(length(center) * 1.5f);
+        const float3 channelScale = float3(1.0f + chroma, 1.0f, 1.0f - chroma);
+        const float d = GhostShapeDistance(local, radius, bladeCount, circularity);
+        float3 channelD = d.xxx;
+        if (chroma > 0.0f) {
+            channelD.r = GhostShapeDistance(local, radius * channelScale.r, bladeCount, circularity);
+            channelD.b = GhostShapeDistance(local, radius * channelScale.b, bladeCount, circularity);
+        }
+        if (min(channelD.r, min(channelD.g, channelD.b)) > 0.0f) {
             continue;   // outside this ghost
         }
 
@@ -202,39 +244,60 @@ float4 PSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
         const float b = radius * clipFromOutside;
         const float rMask = 0.9f;
         const float maskRadius = abs(length(center) * b / max(rMask - b, 0.0001f));
-        const float2 maskCenter = center * (rMask / max(rMask - b, 0.0001f));
+        float2 maskCenter = center * (rMask / max(rMask - b, 0.0001f));
+        if (ringDirAmount > 0.0f) {
+            // LF-1: the cut no longer always comes from the radial direction (slides 64/68 pick it
+            // at random): turn the mask centre's offset from the ghost centre.
+            maskCenter = center + Rotate2(maskCenter - center,
+                                          (Hash11(seed + 41.0f) * 2.0f - 1.0f) * ringDirAmount * 3.141592653589793f);
+        }
         const float maskD = length(pixel - maskCenter) - max(maskRadius, 0.0001f);
-        const float vignette = saturate(1.0f - smoothstep(vignetteOnset, 1.0f, length(center))) *
-                               saturate(1.0f - smoothstep(-kEdgeSoftness, kEdgeSoftness, maskD * clipFromOutside));
+        float vignette = saturate(1.0f - smoothstep(vignetteOnset, 1.0f, length(center))) *
+                         saturate(1.0f - smoothstep(-kEdgeSoftness, kEdgeSoftness, maskD * clipFromOutside));
+        if (ringEdgeAmount > 0.0f) {
+            // Slide 73: the circular hard edge some ghosts show is the vignetting mask emphasised at
+            // its edge only, and it shows more while the light is near the centre. Per-ghost random
+            // strength, so only some ghosts carry a ring and each on its own cut side.
+            const float band = exp(-abs(maskD) / (kEdgeSoftness * 3.0f));
+            const float nearCentre = 1.0f - saturate(lightDistance * 2.0f);
+            const float ghostRing = Hash11(seed + 59.0f);
+            vignette *= 1.0f + ringEdgeAmount * 6.0f * band * nearCentre * ghostRing * ghostRing;
+        }
 
         // Chromatic residue of the anti-reflective coating: a coating cancels reflection by
         // interference and what survives is coloured, so ghosts are tinted rather than white.
         // Two complementary colours interpolated across the distance field, normalised so the
         // pair sums to white, then modulated by the light's own colour.
-        const float3 coatA = float3(0.35f, 0.55f, 1.00f);
-        const float3 coatB = float3(1.00f, 0.60f, 0.25f);
         // The sprite table carries a flat authored tint per ghost instead of a coating model: the
         // colour is a choice, not a consequence of interference.
+        const float3 coatA = float3(0.35f, 0.55f, 1.00f);
+        const float3 coatB = float3(1.00f, 0.60f, 0.25f);
         float3 coat = proceduralMode
             ? lerp(coatA, coatB, saturate(fill * 1.3f + r0.y * 0.3f))
             : lerp(coatB, coatA, kSpriteGhosts[i].z);
         coat /= max((coat.r + coat.g + coat.b) / 3.0f, 0.0001f);
 
         // Soft rim, and brightness falling with area: a bigger ghost spreads the same energy.
-        const float edge = saturate(-d / kEdgeSoftness);
-        const float area = max(radius * radius, 0.0001f);
         // An AR coating leaves only a fraction of a percent per surface, and a ghost is at least
         // a double reflection, so these are dim. The first tuning pass used 0.0025 here and every
         // ghost clipped to flat white, which also destroyed the coating colour -- the tint only
         // survives while the result stays inside the display range.
-        const float brightness = 0.00028f / area;
-
         // A real ghost is not a flat disc: it is the out-of-focus image of the aperture, brighter
         // toward the rim where the cone of rays piles up. Without this the polygons read as solid
         // stickers.
-        const float profile = lerp(1.0f, 0.35f, saturate(fill * 1.4f));
-
-        accumulated += coat * u_flareTint.rgb * (edge * vignette * brightness * profile);
+        const float area = max(radius * radius, 0.0001f);
+        const float brightness = 0.00028f / area;
+        if (chroma > 0.0f) {
+            const float3 channelFill = saturate(-channelD / max(radius * channelScale, 0.0001f.xxx));
+            const float3 channelEdge = saturate(-channelD / kEdgeSoftness);
+            const float3 shape = channelEdge * lerp(1.0f.xxx, 0.35f.xxx, saturate(channelFill * 1.4f));
+            accumulated += coat * u_flareTint.rgb * shape * (vignette * brightness);
+        } else {
+            // Kept in the pre-LF-1 operation order, so all-zero randomness reproduces the old image.
+            const float edge = saturate(-d / kEdgeSoftness);
+            const float profile = lerp(1.0f, 0.35f, saturate(fill * 1.4f));
+            accumulated += coat * u_flareTint.rgb * (edge * vignette * brightness * profile);
+        }
     }
 
     return float4(accumulated * u_flareParams.z * visibility, 1.0f);

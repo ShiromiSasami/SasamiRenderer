@@ -3,7 +3,7 @@
 // Model: single scattering + a multiple-scattering LUT, after
 //   Hillaire 2020, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"
 //   Bruneton & Neyret 2008 / Bruneton 2017, "Precomputed Atmospheric Scattering: a New Implementation"
-// Constants (km, per km) are the same as the CPU reference Samples/CinemaApp/CinemaSunsetSky.cpp.
+// Constants (km, per km) are the same as the CPU reference Sample/CinemaApp/CinemaSunsetSky.cpp.
 //
 // Positions are relative to the planet centre: a viewer at altitude h sits at (0, bottom + h, 0).
 // World space is +y up, so the planet "up" axis is y.

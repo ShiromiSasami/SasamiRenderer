@@ -1,18 +1,24 @@
 //
 // SWRT_Shadow_ReSTIR_CS.hlsl
-// Standalone shadow pass – ReSTIR-based point/spot light shadow for the raster pipeline.
+// ReSTIR DI light selection + traced visibility for the raster deferred lighting
+// (SwrtReSTIRLightingRenderPass, read by DeferredLighting_PS at t23).
 //
-// For each pixel: reads the GBuffer (written by SWRT_ReSTIR_Initial_CS), picks the
-// M=4 best candidate lights via Weighted Reservoir Sampling, casts one shadow ray to
-// the selected light, and outputs the effective shadow radiance in R16G16B16A16_FLOAT.
+// For each pixel: reads the raster GBufferNormal (encoded normal + linear camera
+// distance, the same input as SWRT_AO_CS), resamples M=4 uniformly drawn candidate
+// lights with Weighted Reservoir Sampling (Bitterli et al. 2020, RIS), casts one shadow
+// ray to the selected light and stores the reservoir, not radiance:
+//   x = selected light index + 1 (0 = none; points first, then spots)
+//   y = W * visibility (unbiased contribution weight, 0 when the ray is blocked)
+// DeferredLighting_PS evaluates its own BRDF for that light and scales it by y, which
+// replaces its point/spot loops for the lights uploaded here (no double counting).
 //
 // Bindings:
 //   b0  : ReSTIRFrameConstants
 //   t0-t5 : BVH SRVs (for shadow rays)
-//   t6  : g_gbuffer   (GBuffer normal/depth – scratch SRV[0])
+//   t6  : g_gbuffer   (raster GBufferNormal)
 //   t12 : g_pointLights (inline SRV)
 //   t13 : g_spotLights  (inline SRV)
-//   u0  : g_shadowOut   (R16G16B16A16_FLOAT – scratch UAV[0])
+//   u0  : g_shadowOut   (R16G16B16A16_FLOAT)
 //
 
 #include "RayTracing/SWRT/SWRT_Common.hlsli"
@@ -49,13 +55,13 @@ cbuffer ReSTIRFrameConstants : register(b0)
     uint   g_punctualLightFalloff; // RendererEnums::PunctualLightFalloff (offset 256)
 };
 
-Texture2D<float4> g_gbuffer : register(t6);  // scratch SRV[0]
+Texture2D<float4> g_gbuffer : register(t6);  // raster GBufferNormal
 
 #include "RayTracing/SWRT/SWRT_LightTypes.hlsli"
 StructuredBuffer<GpuPointLightRT> g_pointLights : register(t12);
 StructuredBuffer<GpuSpotLightRT>  g_spotLights  : register(t13);
 
-RWTexture2D<float4> g_shadowOut : register(u0);  // scratch UAV[0]
+RWTexture2D<float4> g_shadowOut : register(u0);
 
 // ---- Candidate count ----
 static const uint kM = 4u;
@@ -99,90 +105,52 @@ void CS_Shadow_ReSTIR(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= g_renderWidth || id.y >= g_renderHeight) return;
 
+    // Same encoding as SWRT_AO_CS: xyz = normal * 0.5 + 0.5, w = linear camera distance (<= 0 is sky).
     float4 gbuf  = g_gbuffer[id.xy];
     float  depth = gbuf.w;
 
-    if (depth < 0.0f)
+    uint totalLights = g_pointLightCount + g_spotLightCount;
+    if (depth <= 0.0f || totalLights == 0u)
     {
         g_shadowOut[id.xy] = float4(0.0f, 0.0f, 0.0f, 0.0f);
         return;
     }
 
-    float3 N        = normalize(gbuf.xyz);
+    float3 N        = normalize(gbuf.xyz * 2.0f - 1.0f);
     float3 worldPos = ReconstructWorldPos(id.xy, depth);
 
-    uint totalLights = g_pointLightCount + g_spotLightCount;
-    if (totalLights == 0u)
-    {
-        g_shadowOut[id.xy] = float4(0.0f, 0.0f, 0.0f, 1.0f);
-        return;
-    }
-
-    // ---- WRS: sample M=4 candidate lights ----
+    // ---- RIS: M=4 candidates drawn uniformly from all lights (pdf = 1/total) ----
+    // The old stratified pick ((k*stride + rand*stride) % total) never reached the lights past
+    // M*floor(total/M), e.g. lights 4 and 5 of 6, so they were silently dropped.
     Reservoir r = InitReservoir();
     uint rngState = ReSTIRSeed(id.xy, g_frameIndex, 7u);
-
-    uint stride = max(1u, totalLights / kM);
+    const float invPdf = float(totalLights);
     for (uint k = 0u; k < kM; ++k)
     {
-        uint li     = (k * stride + (uint)(Rand01(rngState) * float(stride))) % totalLights;
-        float phat  = EvalPhatShadow(li, worldPos, N);
-        float pdf   = 1.0f / float(totalLights);
-        float w     = (pdf > 1e-10f) ? phat / pdf : 0.0f;
-        UpdateReservoir(r, li, w, Rand01(rngState));
+        uint li    = min((uint)(Rand01(rngState) * float(totalLights)), totalLights - 1u);
+        float phat = EvalPhatShadow(li, worldPos, N);
+        UpdateReservoir(r, li, phat * invPdf, Rand01(rngState));
     }
     FinalizeReservoir(r, EvalPhatShadow(r.lightIndex, worldPos, N));
 
-    // ---- Shadow ray for selected light ----
-    float3 lightContrib = float3(0.0f, 0.0f, 0.0f);
-
+    // ---- Shadow ray for the selected light ----
+    float weight = 0.0f;
     if (r.lightIndex != 0xFFFFFFFFu && r.W > 0.0f)
     {
         uint   li       = r.lightIndex;
-        float3 lightPos = float3(0, 0, 0);
-        float3 lightRad = float3(0, 0, 0);
-        float  lightRange = 0.0f;
-        bool   valid    = true;
-
-        if (li < g_pointLightCount)
+        float3 lightPos = (li < g_pointLightCount)
+            ? g_pointLights[li].pos
+            : g_spotLights[li - g_pointLightCount].pos;
+        float3 toLight = lightPos - worldPos;
+        float  dist    = length(toLight);
+        if (dist > 1e-4f)
         {
-            GpuPointLightRT pl = g_pointLights[li];
-            lightPos   = pl.pos;
-            lightRad   = pl.colorIntensity;
-            lightRange = pl.range;
-        }
-        else
-        {
-            uint si = li - g_pointLightCount;
-            GpuSpotLightRT sl = g_spotLights[si];
-            lightPos   = sl.pos;
-            lightRad   = sl.colorIntensity;
-            lightRange = sl.range;
-            float3 toL = normalize(lightPos - worldPos);
-            float  cosA = dot(-toL, normalize(sl.dir));
-            if (cosA >= sl.cosOuter)
-                lightRad *= smoothstep(sl.cosOuter, sl.cosInner, cosA);
-            else
-                valid = false;
-        }
-
-        if (valid)
-        {
-            float3 toLight = lightPos - worldPos;
-            float  dist    = length(toLight);
-            if (dist < lightRange)
-            {
-                float3 L     = toLight / dist;
-                float  NdotL = max(dot(N, L), 0.0f);
-                bool   inShadow = TraceAnyHit(OffsetRay(worldPos, N), L, 0.0f, dist - 0.001f);
-                if (!inShadow && NdotL > 0.0f)
-                {
-                    float atten = PunctualLightFalloff(dist, lightRange, g_punctualLightFalloff);
-                    lightContrib = lightRad * atten * NdotL * r.W;
-                }
-            }
+            float3 L = toLight / dist;
+            bool inShadow = TraceAnyHit(OffsetRay(worldPos, N), L, 0.0f, dist - 0.001f);
+            // fp16 storage: keep W finite so the lighting pass never multiplies by inf.
+            weight = inShadow ? 0.0f : min(r.W, 65000.0f);
         }
     }
 
-    g_shadowOut[id.xy] = float4(lightContrib, 1.0f);
+    g_shadowOut[id.xy] = float4(weight > 0.0f ? float(r.lightIndex + 1u) : 0.0f, weight, 0.0f, 1.0f);
 }

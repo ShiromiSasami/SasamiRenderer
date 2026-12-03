@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Reflections/ScreenSpaceReflectionRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -64,6 +64,8 @@ namespace SasamiEngine::Render
         if (!policy.useScreenSpaceReflections ||
             policy.useSoftwareRayTracedReflections ||
             (policy.gBufferDebugView != RendererEnums::GBufferDebugView::FinalLit &&
+             policy.gBufferDebugView != RendererEnums::GBufferDebugView::IndirectSpecular &&
+             policy.gBufferDebugView != RendererEnums::GBufferDebugView::IndirectTotal &&
              !UsesScreenSpaceReflectionDebugView(policy.gBufferDebugView))) {
             return true;
         }
@@ -134,12 +136,6 @@ namespace SasamiEngine::Render
         };
         cmdList->ResourceBarrier(_countof(toCompute), toCompute);
 
-        const float identity[16] = {
-            1.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 1.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 1.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 1.0f,
-        };
         const float screenParams[4] = {
             static_cast<float>(width),
             static_cast<float>(height),
@@ -165,6 +161,12 @@ namespace SasamiEngine::Render
             cameraPosPtr ? cameraPosPtr[2] : 0.0f,
             0.0f,
         };
+        const float blurParams[4] = {
+            policy.ssrRoughnessBlur, // hit-radiance blur cone scale; 0 = single tap
+            0.0f,
+            0.0f,
+            0.0f,
+        };
         const float iblParams[4] = {
             inputs.skybox->IsIblEnabled() ? 1.0f : 0.0f,
             policy.iblIntensity,
@@ -180,7 +182,7 @@ namespace SasamiEngine::Render
                                            traceParams0,
                                            traceParams1,
                                            cameraPos,
-                                           identity,
+                                           blurParams,
                                            iblParams,
                                            nullptr);
         if (ssrCbGpu == 0) {

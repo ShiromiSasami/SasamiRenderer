@@ -1,11 +1,11 @@
 #include "Renderer/Passes/Fluid/OceanSurfaceHeightField.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     bool OceanSurfaceHeightField::Update(IRHIDevice& device, const float* heights, uint32_t side, float originX,
                                          float originZ, float cellSize, uint64_t frame)

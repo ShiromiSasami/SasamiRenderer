@@ -1,9 +1,9 @@
 #pragma once
 #include "Renderer/Scene/RenderCameraProxy.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 #include <cstring>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     class CameraState
     {
@@ -35,6 +35,7 @@ namespace SasamiEngine::Render
                 if (!Math::Invert4x4(camera->viewProjection, m_invPV)) {
                     for (int i = 0; i < 16; ++i) m_invPV[i] = (i % 5 == 0) ? 1.0f : 0.0f;
                 }
+                std::memcpy(m_unjitteredPV, m_pv, sizeof(m_pv));
             } else {
                 for (int i = 0; i < 16; ++i) {
                     m_pv[i]    = (i % 5 == 0) ? 1.0f : 0.0f;
@@ -50,8 +51,25 @@ namespace SasamiEngine::Render
                 m_nearClip = 0.0005f;
                 m_farClip = 500.0f;
                 m_cameraMode = RenderCameraMode::Pbr;
+                std::memcpy(m_unjitteredPV, m_pv, sizeof(m_pv));
             }
         }
+        // Offsets GetPV / GetInvPV by (ndcX, ndcY) in clip space (PV * T with T[3][0..1] = offset, so
+        // x' = x + ndcX * w): every per-object MVP and LightCB built from GetPV moves by the same sub-pixel
+        // amount. Always starts from the PV of the last Update, so calling it again replaces the offset
+        // instead of adding to it; (0, 0) restores the unjittered matrices. GetProj stays unjittered.
+        void ApplyJitter(float ndcX, float ndcY)
+        {
+            std::memcpy(m_pv, m_unjitteredPV, sizeof(m_pv));
+            for (int row = 0; row < 4; ++row) {
+                m_pv[row * 4 + 0] += m_unjitteredPV[row * 4 + 3] * ndcX;
+                m_pv[row * 4 + 1] += m_unjitteredPV[row * 4 + 3] * ndcY;
+            }
+            if (!Math::Invert4x4(m_pv, m_invPV)) {
+                for (int i = 0; i < 16; ++i) m_invPV[i] = (i % 5 == 0) ? 1.0f : 0.0f;
+            }
+        }
+        const float* GetUnjitteredPV() const { return m_unjitteredPV; }
         const float* GetPV()    const { return m_pv; }
         const float* GetProj()  const { return m_proj; }
         const float* GetPos()   const { return m_pos; }
@@ -77,9 +95,12 @@ namespace SasamiEngine::Render
         float m_farClip = 500.0f;
         RenderCameraMode m_cameraMode = RenderCameraMode::Pbr;
         float m_invPV[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+        float m_unjitteredPV[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
     };
 }
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

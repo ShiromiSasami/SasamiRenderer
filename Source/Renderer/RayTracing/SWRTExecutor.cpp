@@ -7,8 +7,8 @@
 #include <cstring>
 #include <limits>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Resources/RenderTargetPool.h"
 #include "Renderer/RayTracing/GpuSoftwareRayTracer.h"
 #include "Renderer/RayTracing/DxrRayTracer.h"
@@ -24,7 +24,7 @@
 #undef max
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -540,7 +540,9 @@ namespace SasamiEngine::Render
 
         const bool reflectionDebugView = UsesReflectionDebugView(settings.gBufferDebugView);
         const bool finalLitReflectionView =
-            settings.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit;
+            settings.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit ||
+            settings.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectSpecular ||
+            settings.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectTotal;
         const bool forceDenoisedFinalReflection =
             finalLitReflectionView && settings.swrtDenoiserEnabled;
         const float reflectionScale = reflectionDebugView ? 1.0f : behavior.reflectionResolutionScale;
@@ -552,7 +554,7 @@ namespace SasamiEngine::Render
                 return false;
             }
             if (cacheInvalidated) {
-                m_cache.reflectionValid = false;
+                OnReflectionTextureReallocated();
             }
         }
 
@@ -615,6 +617,8 @@ namespace SasamiEngine::Render
         reflectionDesc.preserveExistingPixels     = !forceFullRefresh;
         reflectionDesc.denoiserEnabled            = reflectionDebugView ? false : settings.swrtDenoiserEnabled;
         reflectionDesc.temporalAlpha              = settings.swrtReflectionTemporalAlpha;
+        reflectionDesc.restirColorTemporal        = settings.swrtReflectionReSTIRTemporal;
+        reflectionDesc.motionAlpha                = settings.swrtReflectionMotionAlpha;
         reflectionDesc.atrousIterations           = reflectionDebugView ? 0u : settings.swrtReflectionAtrousIterations;
         reflectionDesc.atrousPhiDepth             = settings.swrtReflectionAtrousPhiDepth;
         reflectionDesc.iblEnabled                 = m_skybox && m_skybox->IsIblEnabled();
@@ -638,9 +642,12 @@ namespace SasamiEngine::Render
 
         m_gpuSoftwareRayTracer->UpdateScene(*m_rayTracingScene, *m_device, *cmdList);
         if (!m_gpuSoftwareRayTracer->GetBvhGpuAddresses().valid) {
-            // Async BVH build still in flight: skip reflections this frame (fallback
-            // path renders instead) and retry after the build publishes.
-            return false;
+            // Async BVH build still in flight (progressive boot): skip reflections this
+            // frame and retry after the build publishes. This is not a failure: returning
+            // false would abort the whole render graph. The reflection texture is not
+            // written, so reflectionWritten stays false and Renderer keeps the lighting /
+            // composite from reading it (reflectionMode 0, composite skipped).
+            return true;
         }
 
         // GI probe update (reuses the freshly-built BVH)
@@ -664,6 +671,7 @@ namespace SasamiEngine::Render
                 giDesc.ambientColor[1]   = 0.1f;
                 giDesc.ambientColor[2]   = 0.1f;
                 giDesc.ambientIntensity  = 1.0f;
+                giDesc.skyRadianceScale  = settings.giSkyRadianceScale;
                 giDesc.shadowBias        = 0.005f;
                 giDesc.punctualLightFalloff = static_cast<uint32_t>(settings.punctualLightFalloff);
                 giDesc.frameIndex        = m_giFrameIndex++;
@@ -713,37 +721,6 @@ namespace SasamiEngine::Render
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         cmdList->ResourceBarrier(1u, &reflectionToSrv);
 
-        if (reflOk && settings.swrtUseReSTIR)
-        {
-            if (m_renderTargetPool->EnsureReSTIRShadow(*m_device, reflectionWidth, reflectionHeight))
-            {
-                const auto shadowToUav = CD3DX12_RESOURCE_BARRIER::Transition(
-                    m_renderTargetPool->GetReSTIRShadowTexture().Get(),
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
-                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                cmdList->ResourceBarrier(1u, &shadowToUav);
-
-                // RenderReflectionTexture() already populated the internal ReSTIR
-                // GBuffer when ReSTIR mode is active. Reusing it here avoids a
-                // second full ReSTIR reflection dispatch on the shadow texture.
-                RayTracingRuntimeStats shadowStats{};
-                if (!m_gpuSoftwareRayTracer->RenderShadowReSTIR(reflectionDesc,
-                                                                 *m_device,
-                                                                 *cmdList,
-                                                                 m_renderTargetPool->GetReSTIRShadowTexture(),
-                                                                 shadowStats))
-                {
-                    DebugLog("SWRTExecutor::ExecuteReflections: ReSTIR shadow pass failed.\n");
-                }
-
-                const auto shadowToSrv = CD3DX12_RESOURCE_BARRIER::Transition(
-                    m_renderTargetPool->GetReSTIRShadowTexture().Get(),
-                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-                cmdList->ResourceBarrier(1u, &shadowToSrv);
-            }
-        }
-
         // Restore the graph-visible state for later pixel-shader composite passes.
         if (m_renderTargetPool->GetGBufferNormal().IsValid() &&
             m_renderTargetPool->GetGBufferMaterial().IsValid() &&
@@ -785,6 +762,7 @@ namespace SasamiEngine::Render
         outStats.reflectionPhaseIndex    = reflectionDesc.updatePhaseIndex;
 
         m_cache.reflectionValid                = true;
+        m_cache.reflectionWritten              = true;
         m_cache.framesSinceReflectionUpdate    = 0u;
         m_cache.reflectionWidth                = reflectionWidth;
         m_cache.reflectionHeight               = reflectionHeight;
@@ -820,6 +798,9 @@ namespace SasamiEngine::Render
         if (!m_renderTargetPool->EnsureSWRTAmbientOcclusion(*m_device, width, height, cacheInvalidated)) {
             return false;
         }
+        if (cacheInvalidated) {
+            OnAmbientOcclusionTextureReallocated();
+        }
 
         GpuSoftwareRayTracer::AmbientOcclusionTextureDesc aoDesc{};
         aoDesc.width = width;
@@ -854,9 +835,10 @@ namespace SasamiEngine::Render
 
         m_gpuSoftwareRayTracer->UpdateScene(*m_rayTracingScene, *m_device, *cmdList);
         if (!m_gpuSoftwareRayTracer->GetBvhGpuAddresses().valid) {
-            // Async BVH build still in flight: skip SWRT AO this frame (default AO
-            // fallback binds instead) and retry after the build publishes.
-            return false;
+            // Async BVH build still in flight (progressive boot): skip SWRT AO this frame
+            // and retry after the build publishes. Not a failure (false aborts the render
+            // graph); aoValid stays false, so Renderer binds the default AO meanwhile.
+            return true;
         }
 
         if (m_renderTargetPool->GetGBufferNormal().IsValid() &&
@@ -928,6 +910,7 @@ namespace SasamiEngine::Render
         if (!ok) {
             return false;
         }
+        m_cache.aoValid = true;
 
         outStats.hardwareSupported = IsHardwareSupported();
         outStats.usingHardwarePath = false;
@@ -936,6 +919,98 @@ namespace SasamiEngine::Render
         outStats.bvhNodeCount = std::max(outStats.bvhNodeCount, runtimeStats.bvhNodeCount);
         outStats.renderWidth = width;
         outStats.renderHeight = height;
+        outStats.traceMs += runtimeStats.traceMs;
+        outStats.sceneBuildMs += runtimeStats.sceneBuildMs;
+        outStats.lastFrameMs = outStats.sceneBuildMs + outStats.traceMs + outStats.copyMs;
+        return true;
+    }
+
+    bool SWRTExecutor::ExecuteReSTIRLighting(CommandList* cmdList,
+                                             const FrameContext& ctx,
+                                             const RenderSettings& settings,
+                                             RayTracingStats& outStats)
+    {
+        if (!cmdList || !m_device) {
+            return false;
+        }
+
+        const uint32_t width = static_cast<uint32_t>(ctx.viewportWidth);
+        const uint32_t height = static_cast<uint32_t>(ctx.viewportHeight);
+        if (m_renderTargetPool->GetReSTIRShadowWidth() != width ||
+            m_renderTargetPool->GetReSTIRShadowHeight() != height) {
+            OnReSTIRLightingTextureReallocated();
+        }
+        if (!m_renderTargetPool->EnsureReSTIRShadow(*m_device, width, height)) {
+            return false;
+        }
+        Resource& outTexture = m_renderTargetPool->GetReSTIRShadowTexture();
+        Resource& gbufferNormal = m_renderTargetPool->GetGBufferNormal();
+        if (!gbufferNormal.IsValid()) {
+            return true;  // Nothing to shade; restirLightingWritten stays as is (false until a write).
+        }
+
+        GpuSoftwareRayTracer::ReflectionTextureDesc desc{};
+        desc.width  = width;
+        desc.height = height;
+        desc.frameDesc.directionalLight = m_lightSystem->GetDirectionalLightSettings();
+        desc.frameDesc.pointLights      = &m_lightSystem->GetPointLights();
+        desc.frameDesc.spotLights       = &m_lightSystem->GetSpotLights();
+        desc.frameDesc.aoDirectLightingStrength = settings.aoDirectLightingStrength;
+        desc.frameDesc.punctualLightFalloff     = static_cast<uint32_t>(settings.punctualLightFalloff);
+        std::memcpy(desc.frameDesc.inverseViewProjection, ctx.cameraInvPV, sizeof(ctx.cameraInvPV));
+        std::memcpy(desc.frameDesc.cameraPosition, ctx.cameraPos, sizeof(ctx.cameraPos));
+        desc.gbufferNormalTex = gbufferNormal.Get();
+        desc.gbufferWidth     = width;
+        desc.gbufferHeight    = height;
+
+        m_gpuSoftwareRayTracer->UpdateScene(*m_rayTracingScene, *m_device, *cmdList);
+        if (!m_gpuSoftwareRayTracer->GetBvhGpuAddresses().valid) {
+            // Async BVH build still in flight: skip without failing the graph (as AO does).
+            // Forget the last result so the next frames use the raster loops until a trace writes again.
+            OnReSTIRLightingTextureReallocated();
+            return true;
+        }
+
+        // The graph leaves the GBuffer in pixel SRV state; the compute pass needs non-pixel. The output
+        // rests in ALL_SHADER_RESOURCE: EnsureReSTIRShadow (RhiResourceState::ShaderResource) creates it
+        // there, and a PIXEL_SHADER_RESOURCE before-state hit debug-layer id=527 on the first dispatch.
+        D3D12_RESOURCE_BARRIER before[] = {
+            CD3DX12_RESOURCE_BARRIER::Transition(gbufferNormal.Get(),
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+            CD3DX12_RESOURCE_BARRIER::Transition(outTexture.Get(),
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+        };
+        cmdList->ResourceBarrier(_countof(before), before);
+
+        RayTracingRuntimeStats runtimeStats{};
+        const bool ok = m_gpuSoftwareRayTracer->RenderShadowReSTIR(desc, *m_device, *cmdList,
+                                                                   outTexture, runtimeStats);
+
+        D3D12_RESOURCE_BARRIER after[] = {
+            CD3DX12_RESOURCE_BARRIER::Transition(outTexture.Get(),
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE),
+            CD3DX12_RESOURCE_BARRIER::Transition(gbufferNormal.Get(),
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+        };
+        cmdList->ResourceBarrier(_countof(after), after);
+
+        if (!ok) {
+            // Not fatal for the frame: Lighting falls back to the full raster light loops.
+            DebugLog("SWRTExecutor::ExecuteReSTIRLighting: RenderShadowReSTIR failed.\n");
+            OnReSTIRLightingTextureReallocated();
+            return true;
+        }
+        m_cache.restirLightingWritten = true;
+
+        outStats.hardwareSupported = IsHardwareSupported();
+        outStats.usingHardwarePath = false;
+        outStats.instanceCount = static_cast<uint32_t>(m_rayTracingScene->instances.size());
+        outStats.triangleCount = m_rayTracingScene->TriangleCount();
+        outStats.bvhNodeCount = std::max(outStats.bvhNodeCount, runtimeStats.bvhNodeCount);
         outStats.traceMs += runtimeStats.traceMs;
         outStats.sceneBuildMs += runtimeStats.sceneBuildMs;
         outStats.lastFrameMs = outStats.sceneBuildMs + outStats.traceMs + outStats.copyMs;

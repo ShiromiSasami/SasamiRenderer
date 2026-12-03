@@ -13,7 +13,7 @@
 
 #if RHI_DIRECTX12
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX12
 {
     inline DXGI_FORMAT ToDxgiFormat(RhiFormat format)
     {
@@ -22,6 +22,7 @@ namespace SasamiEngine::Render
         case RhiFormat::R8G8B8A8UNorm: return DXGI_FORMAT_R8G8B8A8_UNORM;
         case RhiFormat::R8G8B8A8UNormSrgb: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
         case RhiFormat::B8G8R8A8UNorm: return DXGI_FORMAT_B8G8R8A8_UNORM;
+        case RhiFormat::R10G10B10A2UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
         case RhiFormat::R16G16B16A16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
         case RhiFormat::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
         case RhiFormat::R32G32Float: return DXGI_FORMAT_R32G32_FLOAT;
@@ -230,4 +231,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

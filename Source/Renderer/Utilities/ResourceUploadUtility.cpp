@@ -1,9 +1,9 @@
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace ResourceUploadUtility
     {
@@ -119,14 +119,38 @@ namespace SasamiEngine::Render
                 return false;
             }
 
-            const UINT mipCount = static_cast<UINT>(chain.levels.size());
+            std::vector<D3D12_SUBRESOURCE_DATA> subresources(chain.levels.size());
+            for (size_t mip = 0; mip < chain.levels.size(); ++mip) {
+                const auto& level = chain.levels[mip];
+                subresources[mip].pData = chain.data.data() + level.byteOffset;
+                subresources[mip].RowPitch = static_cast<LONG_PTR>(level.width) * 4;
+                subresources[mip].SlicePitch = subresources[mip].RowPitch * level.height;
+            }
+            return CreateTexture2DFromSubresources(device, cmdList, chain.levels[0].width, chain.levels[0].height,
+                                                   subresources, outTexture, outUpload, format);
+        }
+
+        bool CreateTexture2DFromSubresources(IRHIDevice& device,
+                                             CommandList* cmdList,
+                                             UINT width,
+                                             UINT height,
+                                             const std::vector<D3D12_SUBRESOURCE_DATA>& subresources,
+                                             Resource& outTexture,
+                                             Resource& outUpload,
+                                             DXGI_FORMAT format)
+        {
+            if (!cmdList || subresources.empty() || width == 0 || height == 0) {
+                return false;
+            }
+
+            const UINT mipCount = static_cast<UINT>(subresources.size());
 
             D3D12_RESOURCE_DESC texDesc = {};
             texDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-            texDesc.Width = chain.levels[0].width;
-            texDesc.Height = chain.levels[0].height;
+            texDesc.Width = width;
+            texDesc.Height = height;
             texDesc.DepthOrArraySize = 1;
-            texDesc.MipLevels = static_cast<UINT16>(chain.levels.size());
+            texDesc.MipLevels = static_cast<UINT16>(mipCount);
             texDesc.Format = format;
             texDesc.SampleDesc.Count = 1;
             texDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
@@ -157,13 +181,6 @@ namespace SasamiEngine::Render
                 return false;
             }
 
-            std::vector<D3D12_SUBRESOURCE_DATA> subresources(mipCount);
-            for (UINT mip = 0; mip < mipCount; ++mip) {
-                const auto& level = chain.levels[mip];
-                subresources[mip].pData = chain.data.data() + level.byteOffset;
-                subresources[mip].RowPitch = static_cast<LONG_PTR>(level.width) * 4;
-                subresources[mip].SlicePitch = subresources[mip].RowPitch * level.height;
-            }
             UpdateSubresources(cmdList->Get(), outTexture.Get(), outUpload.Get(), 0, 0, mipCount, subresources.data());
 
             auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(outTexture.Get(),
@@ -306,7 +323,7 @@ namespace SasamiEngine::Render
                     auto& dst = halfData[subresourceIndex];
                     dst.resize(src.size());
                     for (size_t i = 0; i < src.size(); ++i) {
-                        dst[i] = SasamiEngine::Foundation::Math::FloatToHalf(src[i]);
+                        dst[i] = SasamiEngine::Common::Math::FloatToHalf(src[i]);
                     }
 
                     subresourceDescs[subresourceIndex].pData = dst.data();
@@ -381,7 +398,7 @@ namespace SasamiEngine::Render
 
             std::vector<uint16_t> halfPixels(pixels.size());
             for (size_t i = 0; i < pixels.size(); ++i) {
-                halfPixels[i] = SasamiEngine::Foundation::Math::FloatToHalf(pixels[i]);
+                halfPixels[i] = SasamiEngine::Common::Math::FloatToHalf(pixels[i]);
             }
 
             D3D12_SUBRESOURCE_DATA subresource = {};

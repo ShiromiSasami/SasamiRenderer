@@ -12,18 +12,28 @@
 //
 // Reads: t0=ClusterDesc[] (unused; resident cluster data now comes from the page pool),
 //        t1=GroupDesc[], t2=NodeDesc[], t3=InstanceDesc[], t4=per-group page offsets,
-//        t5=page pool, b0=ClusterSelectCB
-// Writes: u0=visible list, u1=counters/overflow flag, u2=indirect DispatchMesh args, u3=wanted group bitset
+//        t5=page pool, t6=HZB pyramid (VG-a occlusion), b0=ClusterSelectCB
+// Writes: u0=visible list, u1=counters/overflow flag, u2=indirect DispatchMesh args, u3=wanted group bitset,
+//         u4/u5=occlusion candidates + their counter (g_occlusionMode 1)
+//
+// VG-a two-pass occlusion (Karis 2021; Unity Japan VMesh, CEDEC 2024): with g_occlusionMode 1 a
+// cluster that passes LOD + frustum + cone is tested against the PREVIOUS frame's HZB with the VP
+// that HZB was built with; occluded ones go to the candidate list instead of the visible list.
+// After pass 1 is drawn and a new HZB is built, CS_ClusterOcclusionRetest (g_occlusionMode 2)
+// tests the candidates against it and appends the visible ones to a second visible list.
 
 #define SASAMI_MESH_SHADER_COMMON_SKIP_AS_RESOURCES
 #include "Raster/Geometry/MeshShader/MeshShader_Common.hlsli"
+#include "Raster/Geometry/MeshShader/ClusterOcclusion.hlsli"
 
-cbuffer ClusterSelectCB : register(b0)   // root CBV, 128 bytes
+cbuffer ClusterSelectCB : register(b0)   // root CBV, 192 bytes
 {
     row_major float4x4 g_viewProj;
     float3 g_cameraPos;  float g_lodThresholdPx;
     float  g_projScale;  float g_zNear;  float g_orthographic;  uint g_instanceCount;
-    uint   g_maxVisible; uint  g_collectStats; uint g_coneCull; uint g_selectPad;  // g_collectStats: 0 skips the diagnostic counters below; g_coneCull: 1 = back-face cluster cull for singleSided instances (perspective views only)
+    uint   g_maxVisible; uint  g_collectStats; uint g_coneCull; uint g_occlusionMode;  // g_occlusionMode: 0 off, 1 pass-1 test, 2 retest; g_collectStats: 0 skips the diagnostic counters below; g_coneCull: 1 = back-face cluster cull for singleSided instances (perspective views only)
+    row_major float4x4 g_hzbViewProj;   // VP the HZB below was built with
+    uint   g_hzbWidth;   uint  g_hzbHeight;  uint g_hzbLevels;  uint g_maxCandidates;  // g_hzbLevels 0 = no HZB: nothing is occluded
 }
 
 StructuredBuffer<ClusterDesc>  g_clusters  : register(t0);  // unused: resident cluster data is read from g_pagePool instead
@@ -32,6 +42,7 @@ StructuredBuffer<NodeDesc>     g_nodes     : register(t2);
 StructuredBuffer<InstanceDesc> g_instances : register(t3);
 ByteAddressBuffer g_groupPageOffset : register(t4);  // uint per ABSOLUTE group: byte offset of its page in g_pagePool, kInvalidPageOffset when not resident
 ByteAddressBuffer g_pagePool        : register(t5);  // ClusterPageStore page pool (streaming)
+StructuredBuffer<float> g_hzb       : register(t6);  // ClusterHzb pyramid (reverse-Z min, all levels packed)
 
 bool IsGroupResident(uint group) { return g_groupPageOffset.Load(group * 4u) != kInvalidPageOffset; }
 
@@ -39,6 +50,8 @@ RWStructuredBuffer<uint2> g_visible : register(u0);  // PackVisibleEntry(instanc
 RWByteAddressBuffer       g_counter : register(u1);  // byte 0: visible count, byte 4: overflow flag, byte 8: instances processed
 RWByteAddressBuffer       g_args    : register(u2);  // 12 bytes: DispatchMesh x,y,z
 RWByteAddressBuffer       g_groupWanted : register(u3);  // bitset over ABSOLUTE group indices: bit set = a selected cluster belongs to this group (streaming request set)
+RWStructuredBuffer<uint2> g_candidates  : register(u4);  // occluded in pass 1, same encoding as g_visible
+RWByteAddressBuffer       g_candidateCounter : register(u5);  // byte 0: candidates appended, byte 4: occluded clusters drawn anyway because the candidate list was full
 
 static const uint kBvhListCapacity = 512u;
 static const uint kBvhGroupSize    = 64u;
@@ -252,7 +265,28 @@ void CS_ClusterSelect(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_Group
                                 // can be drawn this frame.
                                 g_groupWanted.InterlockedOr((c.group >> 5) * 4u, 1u << (c.group & 31u));
 
-                                if (ownResident)
+                                bool deferred = false;
+                                if (ownResident && g_occlusionMode == 1u &&
+                                    IsSphereOccludedByHzb(clusterWorldCenter, clusterWorldRadius, g_hzbViewProj, g_cameraPos, g_zNear,
+                                                          g_orthographic > 0.5f, g_hzbWidth, g_hzbHeight, g_hzbLevels, g_hzb))
+                                {
+                                    // Hidden behind last frame's depth: retested after pass 1. When the
+                                    // candidate list is full the cluster is simply drawn (conservative).
+                                    uint candidateSlot;
+                                    g_candidateCounter.InterlockedAdd(0, 1u, candidateSlot);
+                                    if (candidateSlot < g_maxCandidates)
+                                    {
+                                        g_candidates[candidateSlot] = PackVisibleEntry(instanceIndex, pageOffset, ci);
+                                        deferred = true;
+                                    }
+                                    else
+                                    {
+                                        uint dummyCount;
+                                        g_candidateCounter.InterlockedAdd(4, 1u, dummyCount);
+                                    }
+                                }
+
+                                if (ownResident && !deferred)
                                 {
                                     uint slot;
                                     g_counter.InterlockedAdd(0, 1u, slot);
@@ -302,6 +336,45 @@ void CS_ClusterSelect(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_Group
             g_counter.InterlockedMax(16, gs_levels);                   // deepest level count of any instance
             g_counter.InterlockedAdd(20, gs_clustersExamined, dummy);  // cluster descs loaded from the page pool
         }
+    }
+}
+
+// VG-a pass 2: one thread per pass-1 candidate. Rebuilds the cluster's world sphere exactly as
+// CS_ClusterSelect does and tests it against the HZB of the current frame (g_hzbViewProj = this
+// frame's VP); survivors go to u0/u1, which here are the retest visible list and counter, so
+// CS_ClusterSelectArgs (with g_maxVisible = the retest capacity) builds the second DispatchMesh.
+[numthreads(64, 1, 1)]
+void CS_ClusterOcclusionRetest(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint candidateCount = min(g_candidateCounter.Load(0), g_maxCandidates);
+    uint index = dispatchId.x;   // 1D: the capacity (ClusterGpuCulling::kOcclusionCandidateCapacity) / 64 stays far below 65535 groups
+    if (index >= candidateCount)
+        return;
+
+    uint instanceIndex, pageOffset, clusterInPage;
+    UnpackVisibleEntry(g_candidates[index], instanceIndex, pageOffset, clusterInPage);
+    InstanceDesc inst = g_instances[instanceIndex];
+    float sx = length(inst.model[0].xyz);
+    float sy = length(inst.model[1].xyz);
+    float sz = length(inst.model[2].xyz);
+    float worldScale = max(sx, max(sy, sz));
+
+    ClusterDesc c = LoadClusterDesc(g_pagePool, pageOffset + kPageHeaderBytes + clusterInPage * kClusterDescBytes);
+    float3 clusterWorldCenter = mul(float4(c.boundsCenter, 1.0f), inst.model).xyz;
+    float  clusterWorldRadius = c.boundsRadius * worldScale;
+    if (IsSphereOccludedByHzb(clusterWorldCenter, clusterWorldRadius, g_hzbViewProj, g_cameraPos, g_zNear,
+                              g_orthographic > 0.5f, g_hzbWidth, g_hzbHeight, g_hzbLevels, g_hzb))
+        return;
+
+    uint slot;
+    g_counter.InterlockedAdd(0, 1u, slot);
+    if (slot < g_maxVisible)
+    {
+        g_visible[slot] = PackVisibleEntry(instanceIndex, pageOffset, clusterInPage);
+    }
+    else
+    {
+        g_counter.InterlockedOr(4, kOverflowVisibleList);
     }
 }
 

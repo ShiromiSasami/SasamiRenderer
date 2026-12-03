@@ -1,7 +1,7 @@
 #include "Renderer/Culling/GpuHzbBuilder.h"
 
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <algorithm>
 #include <cstring>
@@ -9,11 +9,11 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Culling
+namespace SasamiEngine::Renderer::Culling
 {
     namespace
     {
-        using namespace Voxel::GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kParamsStrideBytes = 256;
         constexpr uint32_t kBindingCount = 2;

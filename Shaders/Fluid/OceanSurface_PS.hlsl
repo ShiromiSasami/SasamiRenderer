@@ -6,7 +6,10 @@
 //     turns the brightest facets into sparkles.
 //   - Transmission: the scene behind the water (TransmissionSceneColor snapshot), offset by the normal,
 //     attenuated by Beer-Lambert absorption along an approximate in-water path (vertical depth / cos(view)),
-//     with the absorbed part replaced by in-scattered deep-water colour lit by the sun.
+//     with the absorbed part replaced by in-scattered deep-water colour lit by the sun. Since 2026-11-11
+//     (world[2].y = 1, default) the path follows the refracted view ray and the in-scatter is the analytic
+//     single-scattering integral of WaterBodyInScatter, so light that has to travel far down fades and deep
+//     water turns dark.
 //   - Crest back-light: a forward-scattering lobe on high crests when looking towards the sun, an ad hoc
 //     approximation of light passing through thin wave tops (no paper; common in game ocean shading).
 //   - Foam: diffuse, nearly opaque white lit by the sun and the sky, from the per-vertex foam amount.
@@ -68,8 +71,43 @@ struct PSInput
 };
 
 static const float kWaterF0 = 0.02f;
-// Longest in-water path the absorption sees; beyond it the water is opaque at any sane absorption anyway.
-static const float kMaxPath = 40.0f;
+static const float kWaterIor = 1.33f;
+// Diffuse attenuation factor of the sky light on its way down (mean 1/cos of a diffuse field ~ 1/0.83).
+static const float kSkyDownFactor = 1.2f;
+
+// In-water single scattering (world[2].y = 1). Along the refracted view ray s in [0, P] the point lies
+// c s below the surface (c = |refracted view dir . y|); sun light reaching it is attenuated over
+// c s / cosL (cosL = refracted sun cosine), sky light over c s * kSkyDownFactor, and the scattered light
+// over s on its way back. With sigma_t = sigma_a + sigma_s the integral is analytic:
+//   L = sigma_s * sum_lights E_i p_i (1 - exp(-sigma_t P (1 + c a_i))) / (sigma_t (1 + c a_i)).
+// Radiance crossing the surface into air is divided by n^2 (radiance invariant L / n^2). Single scattering
+// only (no multiple scattering), so deep water is somewhat too dark. The derivation is ours; Premoze &
+// Ashikhmin 2001 ("Rendering Natural Waters") give the fuller model (not re-read for this change).
+float HenyeyGreenstein(float cosTheta, float g)
+{
+    const float d = 1.0f + g * g - 2.0f * g * cosTheta;
+    return (1.0f - g * g) / (4.0f * PI * d * sqrt(d));
+}
+
+float3 WaterBodyInScatter(float3 refractedView, float3 toLight, float3 sunRadiance, float3 skyZenith, float path)
+{
+    const float3 sigmaS = world[3].xyz;
+    const float3 sigmaT = max(extra4.rgb + sigmaS, 1e-5f.xxx);
+    const float c = max(abs(refractedView.y), 0.05f);
+    // Sun refracted into the water; Fresnel transmittance on the way in.
+    const float sunCosAir = saturate(toLight.y);
+    const float3 sunDirWater = refract(-toLight, float3(0.0f, 1.0f, 0.0f), 1.0f / kWaterIor);
+    const float cosL = max(-sunDirWater.y, 0.05f);
+    const float sunIn = sunCosAir > 0.0f ? 1.0f - (kWaterF0 + (1.0f - kWaterF0) * pow(1.0f - sunCosAir, 5.0f)) : 0.0f;
+    // Scattering angle between the sun's travel direction and the direction back to the viewer (-refractedView).
+    const float phaseSun = HenyeyGreenstein(dot(sunDirWater, -refractedView), world[2].z);
+    const float3 sunTerm = sunRadiance * sunIn * phaseSun *
+                           (1.0f - exp(-sigmaT * path * (1.0f + c / cosL))) / (sigmaT * (1.0f + c / cosL));
+    // Sky: irradiance pi L_zenith from the upper hemisphere, scattered isotropically.
+    const float3 skyTerm = PI * skyZenith * (1.0f / (4.0f * PI)) *
+                           (1.0f - exp(-sigmaT * path * (1.0f + c * kSkyDownFactor))) / (sigmaT * (1.0f + c * kSkyDownFactor));
+    return sigmaS * (sunTerm + skyTerm) / (kWaterIor * kWaterIor);
+}
 
 float GgxDistribution(float NdotH, float alpha)
 {
@@ -159,7 +197,14 @@ float4 PSMain(PSInput input) : SV_Target0
                 airDir.y = max(airDir.y, 0.0f);
                 window = SkyRadiance(normalize(airDir + float3(0.0f, 1e-4f, 0.0f)), toLight);
             }
-            const float3 deepWater = extra5.rgb * (sunRadiance * 0.5f + skyAmbientBelow * 0.5f);
+            float3 deepWater = extra5.rgb * (sunRadiance * 0.5f + skyAmbientBelow * 0.5f);
+            if (world[2].y > 0.5f) {
+                // The totally reflected ray looks down into deep water: in-scatter over the longest path,
+                // without the n^2 exit factor (the radiance stays in the water).
+                const float3 down = reflect(-viewDir, nWater);
+                deepWater = WaterBodyInScatter(float3(down.x, -abs(down.y), down.z), toLight, sunRadiance,
+                                               skyAmbientBelow, max(world[2].w, 1.0f)) * (kWaterIor * kWaterIor);
+            }
             float3 below = lerp(window, deepWater, reflectance);
             if (foam > 0.0f) {
                 // Foam seen from below: light that came through it, dimmer than from above.
@@ -191,13 +236,25 @@ float4 PSMain(PSInput input) : SV_Target0
     const float3 glint = GgxDistribution(NdotH, alpha) * SchlickGgxVisibility(max(NdotV, 1e-3f), NdotL, alpha)
                        * glintFresnel * NdotL * sunRadiance;
 
-    // Transmission along the view ray down to the bed: vertical depth over the cosine of the view angle.
-    const float viewCos = max(abs(viewDir.y), 0.08f);
-    const float path = min(depth / viewCos, kMaxPath);
-    const float3 transmittance = exp(-extra4.rgb * path);
     // One zenith sample stands in for the sky hemisphere average.
     const float3 skyAmbient = SkyRadiance(float3(0.0f, 1.0f, 0.0f), toLight);
-    const float3 inScatter = extra5.rgb * (sunRadiance * 0.5f + skyAmbient * 0.5f) * (1.0f - transmittance);
+    const float maxPath = max(world[2].w, 1.0f);
+    float3 transmittance;
+    float3 inScatter;
+    if (world[2].y > 0.5f) {
+        // Down to the bed along the refracted view ray.
+        const float3 refractedView = refract(-viewDir, n, 1.0f / kWaterIor);
+        const float path = min(depth / max(abs(refractedView.y), 0.05f), maxPath);
+        transmittance = exp(-(extra4.rgb + world[3].xyz) * path);
+        inScatter = WaterBodyInScatter(refractedView, toLight, sunRadiance, skyAmbient, path);
+    } else {
+        // Transmission along the view ray down to the bed: vertical depth over the cosine of the view angle.
+        const float viewCos = max(abs(viewDir.y), 0.08f);
+        // Fixed 40 m cap of the older model (kept so depthScattering 0 matches the earlier image).
+        const float path = min(depth / viewCos, 40.0f);
+        transmittance = exp(-extra4.rgb * path);
+        inScatter = extra5.rgb * (sunRadiance * 0.5f + skyAmbient * 0.5f) * (1.0f - transmittance);
+    }
 
     float3 backdrop = 0.0f.xxx;
     float3 backdropStraight = 0.0f.xxx;

@@ -4,8 +4,8 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Capture/PngWriter.h"
 #include "Renderer/Structures/Skeleton.h"
 
@@ -19,7 +19,7 @@
 #include <vector>
 #include <GL/gl.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     namespace
     {

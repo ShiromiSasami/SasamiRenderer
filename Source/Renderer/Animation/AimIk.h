@@ -4,7 +4,7 @@
 
 // Aim IK and a multi-joint look-at chain, following ozz-animation's IKAimJob
 // (ozz/animation/runtime/ik_aim_job.cc, MIT) and its "look_at" sample.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     struct AimIkInput
     {
@@ -44,4 +44,4 @@ namespace SasamiEngine::Render::Anim
                      LocalPose& pose, ModelPose& model);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

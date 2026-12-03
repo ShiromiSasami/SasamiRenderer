@@ -1,9 +1,11 @@
 #include "Renderer/ParticleCharacter/ParticleCharacterSelfTest.h"
 
 #include "Renderer/ParticleCharacter/MolecularBody.h"
+#include "Renderer/ParticleCharacter/ParticleColliders.h"
 #include "Renderer/ParticleCharacter/SampleElimination.h"
 #include "Renderer/ParticleCharacter/ShapeMatchingClusters.h"
 #include "Renderer/ParticleCharacter/SurfaceSampleSet.h"
+#include "Renderer/Voxel/SignedDistanceGrid.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     namespace
     {
@@ -373,6 +375,30 @@ namespace SasamiEngine::Render::ParticleCharacter
             ShapeMatchingClusters sparse;
             sparse.Capture(rest.data(), n, 0.05f);   // one particle per cell: nothing clustered
             check(sparse.ClusterCount() == 0, "sm.minClusterSize");
+
+            // Stage 5d: a mask clusters only the included particles (here the x >= 2 half of the block).
+            std::vector<uint8_t> mask(n, 0);
+            uint32_t included = 0;
+            for (uint32_t i = 0; i < n; ++i) {
+                mask[i] = (i % 4) >= 2 ? 1u : 0u;
+                included += mask[i];
+            }
+            ShapeMatchingClusters masked;
+            masked.Capture(rest.data(), n, 10.0f, mask.data());
+            bool membersInMask = masked.ClusterCount() == 1 && masked.ClusteredParticles() == included;
+            for (uint32_t m : masked.Members()) {
+                membersInMask = membersInMask && mask[m] != 0;
+            }
+            std::vector<float> maskedGoals(rest.size());
+            masked.Solve(moved.data(), maskedGoals.data());
+            for (uint32_t i = 0; i < n && membersInMask; ++i) {   // excluded particles keep their position as goal
+                if (mask[i] == 0) {
+                    for (int a = 0; a < 3; ++a) {
+                        membersInMask = membersInMask && maskedGoals[i * 3 + a] == moved[i * 3 + a];
+                    }
+                }
+            }
+            check(membersInMask, "sm.mask");
         }
 
         // 4-6. MolecularBody
@@ -381,6 +407,8 @@ namespace SasamiEngine::Render::ParticleCharacter
         float meltMeanY = 0.0f;
         float windMeanVx = 0.0f;
         float windMeanDx = 0.0f;
+        uint32_t hitCount = 0;
+        float hitInsideMax = 0.0f;   // relative to the model extent
         {
             Targets t;
             if (!check(MakeTargets(meshA, 2000, 5, t), "body.targets")) {
@@ -484,6 +512,166 @@ namespace SasamiEngine::Render::ParticleCharacter
                 check(windMeanVx > 3.0f && windMeanVx < 4.1f, "wind.meanVx");
                 check(windMeanDx > 3.0f, "wind.meanDx");
             }
+            {
+                // Local hit (stage 5a): only particles within the radius let go, the rest stay on their targets,
+                // and every hit particle is back after regrow.
+                MolecularBody body;
+                body.Reset(t.points.data(), n, 3);
+                MolecularBodySettings s;
+                s.force = MolecularForce::Scatter;
+                float lo[3], hi[3];
+                for (int a = 0; a < 3; ++a) {
+                    lo[a] = hi[a] = t.points[a];
+                }
+                for (uint32_t i = 0; i < n; ++i) {
+                    for (int a = 0; a < 3; ++a) {
+                        lo[a] = (std::min)(lo[a], t.points[static_cast<size_t>(i) * 3 + a]);
+                        hi[a] = (std::max)(hi[a], t.points[static_cast<size_t>(i) * 3 + a]);
+                    }
+                }
+                const float extent = (std::max)({ hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] });
+                const float at[3] = { t.points[0], t.points[1], t.points[2] };
+                const float radius = 0.2f * extent;
+                hitCount = body.Hit(at, radius, 2.0f * extent, 1.0f, 0.1f, t.normals.data());
+                check(hitCount > 0 && hitCount < n, "hit.count");
+                for (int i = 0; i < 30; ++i) {
+                    body.Step(t.points.data(), t.normals.data(), dt, s, false);
+                }
+                float outsideMax = 0.0f;
+                float insideMax = 0.0f;
+                for (uint32_t i = 0; i < n; ++i) {
+                    const size_t k = static_cast<size_t>(i) * 3;
+                    const float ox = t.points[k] - at[0], oy = t.points[k + 1] - at[1], oz = t.points[k + 2] - at[2];
+                    const float dx = body.Positions()[k] - t.points[k];
+                    const float dy = body.Positions()[k + 1] - t.points[k + 1];
+                    const float dz = body.Positions()[k + 2] - t.points[k + 2];
+                    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                    if (ox * ox + oy * oy + oz * oz > radius * radius) {
+                        outsideMax = (std::max)(outsideMax, d);
+                    } else {
+                        insideMax = (std::max)(insideMax, d);
+                    }
+                }
+                hitInsideMax = insideMax / extent;
+                check(outsideMax < 1e-6f, "hit.outsideHeld");
+                check(insideMax > 0.05f * extent, "hit.insideFlew");
+                check(body.HitParticles() == hitCount, "hit.pending");
+                for (int i = 0; i < 240; ++i) {
+                    body.Step(t.points.data(), t.normals.data(), dt, s, false);
+                }
+                check(body.HitParticles() == 0, "hit.regrown");
+                check(MinBond(body.Bonds()) == 1.0f, "hit.bonds");
+                check(body.MaxTargetDistance(t.points.data()) < 1e-3f, "hit.reformDist");
+                check(!HasNaN(body.Positions()), "hit.finite");
+            }
+        }
+
+        // Ray pick (stage 5b): the nearest sphere along the ray wins, loose particles can be skipped, and
+        // the tolerance grows with distance.
+        {
+            const float pts[] = {
+                0.0f, 0.0f, 5.0f,    // 0: on the ray, far
+                0.05f, 0.0f, 2.0f,   // 1: 0.05 off the ray, near
+                0.0f, 0.0f, -1.0f,   // 2: behind the origin
+                0.0f, 0.5f, 3.0f,    // 3: well off the ray
+            };
+            const float o[3] = { 0.0f, 0.0f, 0.0f };
+            const float d[3] = { 0.0f, 0.0f, 1.0f };
+            const ParticleRayHit near = PickParticleOnRay(pts, 4, o, d, 0.1f, 0.0f);
+            check(near.hit && near.index == 1, "pick.nearest");
+            check(std::fabs(near.t - (2.0f - std::sqrt(0.01f - 0.0025f))) < 1e-5f, "pick.entryT");
+            const ParticleRayHit thin = PickParticleOnRay(pts, 4, o, d, 0.01f, 0.0f);
+            check(thin.hit && thin.index == 0, "pick.thinRadius");
+            const float bonds[] = { 1.0f, 0.2f, 1.0f, 1.0f };
+            const ParticleRayHit bonded = PickParticleOnRay(pts, 4, o, d, 0.1f, 0.0f, bonds, 0.5f);
+            check(bonded.hit && bonded.index == 0, "pick.skipLoose");
+            // r = 0.6 at s = 3 reaches particle 3 (0.5 off the ray), which a fixed 0.1 misses.
+            const ParticleRayHit wide = PickParticleOnRay(pts, 4, o, d, 0.0f, 0.2f, bonds, 0.5f);
+            check(wide.hit && wide.index == 3, "pick.perDistance");
+            const float side[3] = { 1.0f, 0.0f, 0.0f };
+            check(!PickParticleOnRay(pts, 4, o, side, 0.1f, 0.0f).hit, "pick.miss");
+        }
+
+        // Colliders (stage 5c).
+        {
+            // A line of 11 bonded particles, x = 0 .. 1 step 0.1 at y = 1.
+            std::vector<float> line(33, 0.0f);
+            for (uint32_t i = 0; i < 11; ++i) {
+                line[i * 3 + 0] = 0.1f * static_cast<float>(i);
+                line[i * 3 + 1] = 1.0f;
+            }
+            MolecularBodySettings s;
+            const float dt = 1.0f / 60.0f;
+
+            // A sphere of radius 0.15 dropped through the line at x = 0.5 within one 0.1 s step: the swept
+            // capsule touches x = 0.4, 0.5, 0.6 even though neither end does.
+            MolecularBody body;
+            body.Reset(line.data(), 11, 1);
+            const float from[3] = { 0.5f, 2.0f, 0.0f };
+            const float to[3] = { 0.5f, 0.0f, 0.0f };
+            const ParticleCollisionStats swept = body.Collide(SweptSphereCollider(from, to, 0.15f, 0.1f),
+                                                              ParticleCollisionSettings{});
+            check(swept.touched == 3 && swept.released == 3 && body.HitParticles() == 3, "collide.sweptRelease");
+            check(swept.pushed == 0, "collide.bondedNotPushed");
+            body.Step(line.data(), nullptr, dt, s, false);
+            check(body.Bonds()[5] == 0.0f && body.Bonds()[4] == 0.0f && body.Bonds()[3] == 1.0f, "collide.bondsBroken");
+            // On the axis the normal is the motion: kick = -1 (impulse) + -20 (sphere velocity).
+            check(body.Velocities()[5 * 3 + 1] < -15.0f && body.Velocities()[4 * 3 + 0] < -0.5f, "collide.kick");
+
+            // release=0 leaves a formed body alone.
+            MolecularBody calm;
+            calm.Reset(line.data(), 11, 1);
+            ParticleCollisionSettings noRelease;
+            noRelease.release = false;
+            const float c[3] = { 0.5f, 1.0f, 0.0f };
+            const ParticleCollisionStats still = calm.Collide(SweptSphereCollider(c, c, 0.15f, dt), noRelease);
+            check(still.touched == 3 && still.released == 0 && still.pushed == 0 && SameVector(calm.Positions(), line),
+                  "collide.noRelease");
+
+            // A loose particle inside a moving sphere is pushed to its surface and takes its velocity
+            // (inward relative speed reflected with restitution 0.2).
+            const float one[3] = { 0.0f, 1.0f, 0.0f };
+            MolecularBody loose;
+            loose.Reset(one, 1, 1);
+            MolecularBodySettings quiet;
+            quiet.bondDelaySpread = 0.0f;
+            quiet.gravity = 0.0f;
+            quiet.scatterSpeed = 0.0f;
+            loose.SetBondGoal(0.0f);
+            for (int i = 0; i < 40; ++i) {
+                loose.Step(one, nullptr, dt, quiet, false);
+            }
+            const float a0[3] = { 0.0f, 1.25f, 0.0f };
+            const float a1[3] = { 0.0f, 1.05f, 0.0f };
+            const ParticleCollisionStats pushed = loose.Collide(SweptSphereCollider(a0, a1, 0.1f, 0.1f),
+                                                                ParticleCollisionSettings{});
+            check(loose.Bonds()[0] == 0.0f && pushed.pushed == 1 && pushed.released == 0, "collide.pushed");
+            check(std::fabs(loose.Positions()[1] - 0.95f) < 1e-5f, "collide.pushDistance");
+            check(std::fabs(loose.Velocities()[1] + 2.4f) < 1e-4f, "collide.pushVelocity");
+
+            // Voxel SDF: solid below y = 2 m (voxel 0.5 m, grid origin x = 10).
+            Voxel::SignedDistanceGrid field;
+            field.Reset(8, 8, 8);
+            for (uint32_t z = 0; z < 8; ++z) {
+                for (uint32_t y = 0; y < 8; ++y) {
+                    for (uint32_t x = 0; x < 8; ++x) {
+                        field.Set(x, y, z, static_cast<float>(y) + 0.5f - 4.0f);
+                    }
+                }
+            }
+            Voxel::VoxelGridDesc desc;
+            desc.origin[0] = 10.0f;
+            desc.voxelSize = 0.5f;
+            desc.dimX = desc.dimY = desc.dimZ = 8;
+            const VoxelSdfCollider wall(field, desc);
+            ParticleColliderSample above, inside, outside;
+            const float pAbove[3] = { 12.0f, 2.5f, 2.0f };
+            const float pInside[3] = { 12.0f, 1.5f, 2.0f };
+            const float pOutside[3] = { 9.0f, 1.0f, 1.0f };
+            check(wall.Sample(pAbove, 1.0f, above) && std::fabs(above.distance - 0.5f) < 1e-5f &&
+                  std::fabs(above.normal[1] - 1.0f) < 1e-5f, "collide.sdfAbove");
+            check(wall.Sample(pInside, 1.0f, inside) && std::fabs(inside.distance + 0.5f) < 1e-5f, "collide.sdfInside");
+            check(!wall.Sample(pOutside, 1.0f, outside), "collide.sdfOutsideGrid");
         }
 
         // 7. Serial vs parallel
@@ -499,6 +687,11 @@ namespace SasamiEngine::Render::ParticleCharacter
             MolecularBodySettings s;
             s.force = MolecularForce::Scatter;
             auto run = [&](MolecularBody& body, bool par) {
+                const float at[3] = { t.points[0], t.points[1], t.points[2] };
+                body.Hit(at, 0.5f, 3.0f, 0.2f, 0.1f, t.normals.data());
+                for (int i = 0; i < 30; ++i) {
+                    body.Step(t.points.data(), t.normals.data(), dt, s, par);
+                }
                 body.SetBondGoal(0.0f);
                 for (int i = 0; i < 60; ++i) {
                     body.Step(t.points.data(), t.normals.data(), dt, s, par);
@@ -523,6 +716,7 @@ namespace SasamiEngine::Render::ParticleCharacter
         o << "OK checks=" << checks << " tri1Fraction=" << tri1Fraction << " releaseMaxDist=" << releaseMaxDist
           << " reformMaxDist=" << reformMaxDist << " meltMeanY=" << meltMeanY
           << " windMeanVx=" << windMeanVx << " windMeanDx=" << windMeanDx
+          << " hitCount=" << hitCount << " hitInsideMax=" << hitInsideMax
           << " randomNnMin=" << randomNnMin << " evenNnMin=" << evenNnMin << " evenNnMean=" << evenNnMean
           << " rigidRotErr=" << rigidRotErr << " rigidPull=" << rigidPullBefore << "->" << rigidPullAfter;
         return o.str();

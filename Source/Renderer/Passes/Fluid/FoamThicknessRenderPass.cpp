@@ -1,12 +1,12 @@
 #include "Renderer/Passes/Fluid/FoamThicknessRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Passes/Fluid/FoamSpriteRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
 #include <utility>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     FoamThicknessRenderPass::FoamThicknessRenderPass(std::shared_ptr<FoamSpriteRenderPass> sprites)
         : m_sprites(std::move(sprites))

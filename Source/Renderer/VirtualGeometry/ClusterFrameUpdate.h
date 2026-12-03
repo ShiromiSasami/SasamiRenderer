@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     class ClusterDagGpuBuffer;
     class ClusterInstanceBuffer;
@@ -16,8 +16,10 @@ namespace SasamiEngine::Render
     class ClusterPageStore;
     class ClusterResidencyManager;
     class ClusterStreamingFeedback;
-    class MeshBuffer;
-    class SrvDescriptorAllocator;
+    namespace Scene { class MeshBuffer; }
+    using Scene::MeshBuffer;
+    namespace Resources { class SrvDescriptorAllocator; }
+    using Resources::SrvDescriptorAllocator;
 
     // Everything ClusterFrameUpdate::Begin reads or writes, as one struct of pointers -- the same
     // shape ClusterDrawInputs / ClusterShadowIndirectInputs in this directory already use, so the
@@ -80,4 +82,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

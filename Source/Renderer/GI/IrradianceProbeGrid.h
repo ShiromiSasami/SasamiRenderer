@@ -9,13 +9,14 @@
 #include <vector>
 #include <wrl.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // =========================================================================
     // IrradianceProbeGrid
     //
     // Manages a world-space grid of irradiance probes.  Each probe stores
-    // L2 Spherical Harmonics (9 float4 = 144 bytes) and is updated
+    // L2 Spherical Harmonics (9 float4 = 144 bytes) plus an 8x8 octahedral map of
+    // distance moments for DDGI visibility (64 float4 = 1 KB), and is updated
     // incrementally each frame via a compute shader that traces rays
     // through the SWRT BVH.
     //
@@ -47,8 +48,10 @@ namespace SasamiEngine::Render
             uint32_t probeCountY;
             uint32_t probeCountZ;
             uint32_t probeTotalCount;
+            float    probeBackfaceThreshold; // probe classification (GI_ProbeClassWeight), >= 1 = off
+            float    probeGridPad[3];
         };
-        static_assert(sizeof(GIProbeGridCBData) == 256u); // alignas(256) pads to 256; raw data is 48 bytes
+        static_assert(sizeof(GIProbeGridCBData) == 256u); // alignas(256) pads to 256; raw data is 64 bytes
 
         // CPU-side CB that mirrors GIUpdateCB in GI_ProbeUpdate_CS.hlsl
         struct alignas(256) GIUpdateCBData
@@ -80,8 +83,20 @@ namespace SasamiEngine::Render
             uint32_t spotLightCount;
             uint32_t punctualLightFalloff; // RendererEnums::PunctualLightFalloff
             float    bounceGain;           // Multi-bounce weight read from the probe buffer itself
+
+            uint32_t visibilityReset;      // 1 = the pass discards the stored visibility moments
+            float    visibilityMinAlpha;   // lower bound of the per-pass visibility blend weight
+            float    probeBackfaceThreshold; // probe classification in the bounce lookup, >= 1 = off
+            float    skyRadianceScale;     // miss rays only (SA-3c); the hit-side flat ambient keeps ambientIntensity
         };
-        static_assert(sizeof(GIUpdateCBData) == 256u); // alignas(256) pads to 256; raw data is 128 bytes
+        static_assert(sizeof(GIUpdateCBData) == 256u); // alignas(256) pads to 256; raw data is 144 bytes
+
+        // Per probe in the probe buffer: kShCoefficientCount float4 of irradiance SH, and after
+        // every probe's SH, kVisibilityTexels float4 of octahedral distance moments (DDGI visibility,
+        // Shaders/RayTracing/GI/GI_ProbeVisibility.hlsli, GI_VIS_TEXELS).
+        static constexpr uint32_t kShCoefficientCount = 9u;
+        static constexpr uint32_t kVisibilityTexels = 64u;
+        static constexpr uint32_t kElementsPerProbe = kShCoefficientCount + kVisibilityTexels;
 
         struct UpdateDesc
         {
@@ -91,6 +106,9 @@ namespace SasamiEngine::Render
             float dirLightColor[3] = { 1.0f, 1.0f, 1.0f };
             float ambientColor[3]  = { 0.1f, 0.1f, 0.1f };
             float ambientIntensity = 1.0f;
+            // Scale on the procedural sky a probe ray sees on a miss (SA-3c,
+            // RenderSettings::giSkyRadianceScale). Does not touch the hit-side ambient.
+            float skyRadianceScale = 1.0f;
             float shadowBias       = 0.005f;
             uint32_t frameIndex    = 0;
             // Continuous mode: blend each refresh pass into the previous full pass with
@@ -111,6 +129,9 @@ namespace SasamiEngine::Render
             // rejects them because they mean the probe sits inside geometry).
             // 2 = debug: store each probe's miss / front / back-face ray shares instead of radiance.
             uint32_t backfaceMode = 0u;
+            // First pass of a new bake: the stored visibility moments are dropped instead of
+            // blended (they describe the geometry, so later passes of the same bake add rays).
+            bool resetVisibility = false;
         };
 
         IrradianceProbeGrid();
@@ -154,6 +175,11 @@ namespace SasamiEngine::Render
         void  SetGiIntensity(float v)   { m_giIntensity = (v >= 0.0f) ? v : 0.0f; FlushGridCB(); }
         bool  GetEnabled()         const { return m_enabled; }
         void  SetEnabled(bool e)         { m_enabled = e; FlushGridCB(); }
+        // Probe classification (RTXGI DDGIProbeClassification): probes whose visibility rays hit
+        // back faces more often than this share sit inside geometry and are left out of the blend.
+        // The share is written by every bake pass, so changing it needs no rebake. >= 1 = off.
+        float GetBackfaceThreshold() const { return m_backfaceThreshold; }
+        void  SetBackfaceThreshold(float t) { m_backfaceThreshold = (t > 0.0f) ? t : 0.25f; FlushGridCB(); }
         float GetEmaAlpha()        const { return m_emaAlpha; }
         void  SetEmaAlpha(float a)       { m_emaAlpha = (a > 0.0f && a <= 1.0f) ? a : 0.1f; }
         float GetMaxTraceDistance()const { return m_maxTraceDistance; }
@@ -229,8 +255,9 @@ namespace SasamiEngine::Render
         float    m_emaAlpha         = 0.1f;   // 10% new sample each update
         float    m_maxTraceDistance = 50.0f;
         bool     m_enabled          = true;
+        float    m_backfaceThreshold = 0.25f; // RTXGI probeFixedRayBackfaceThreshold
 
-        // Probe data GPU buffer  (RWStructuredBuffer<float4>, 9 float4 per probe)
+        // Probe data GPU buffer  (RWStructuredBuffer<float4>, kElementsPerProbe float4 per probe)
         Resource m_probeBuffer;
         RhiBufferHandle m_probeBufferHandle{};
         Resource* m_probeBufferCompat = nullptr;
@@ -286,8 +313,8 @@ namespace SasamiEngine::Render
         std::string m_lastPipelineError;
     };
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

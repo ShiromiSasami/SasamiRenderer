@@ -5,7 +5,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Structures/Skeleton.h"
 
 #include <array>
@@ -15,7 +15,7 @@
 
 #include <d3dcompiler.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     bool Dx11GraphicsDevice::EnsureRayMarchResources()
     {
@@ -90,7 +90,7 @@ namespace SasamiEngine::Render
         constants.fluidMode = desc.fluidMode;
         constants.cloudDensity = desc.cloudDensity;
         constants.extra0[0] = desc.debugMode;
-        constants.extra0[1] = desc.tanHalfFovY * desc.aspectRatio;
+        constants.extra0[1] = desc.tanHalfFovX;
         constants.extra0[2] = desc.tanHalfFovY;
         constants.extra0[3] = desc.explicitCameraBasis ? 1.0f : 0.0f;
         constants.extra1[0] = desc.cameraRight[0];
@@ -134,5 +134,5 @@ namespace SasamiEngine::Render
         m_context->Draw(3, 0);
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX11
 #endif

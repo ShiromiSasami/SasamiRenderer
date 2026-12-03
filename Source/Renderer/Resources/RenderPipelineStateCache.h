@@ -5,7 +5,7 @@
 #include "Renderer/Resources/ShaderBlobCache.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     // Common per-PSO defaults shared by every graphics PSO desc in this cache
     // (SampleMask/PrimitiveTopologyType/SampleDesc.Count are identical everywhere;
@@ -42,32 +42,6 @@ namespace SasamiEngine::Render
         // then sample the full-resolution image and alias. Open the range explicitly.
         sampler.MinLOD = 0.0f;
         sampler.MaxLOD = D3D12_FLOAT32_MAX;
-        return sampler;
-    }
-
-    // Comparison sampler for shadow-map PCF, shared by the opaque, deferred and skinned
-    // root signatures. Depth must be compared *before* filtering -- sampling a depth map
-    // through a plain linear sampler and thresholding the interpolated value afterwards
-    // interpolates depths rather than occlusion, which is not PCF at all.
-    // Clamp addressing keeps the edge taps of the PCF kernel on the same shadow-map slice
-    // (cube face for point lights) instead of folding them around to the opposite side.
-    // GREATER_EQUAL matches the reverse-Z convention (near=1.0, far=0.0): a fragment is lit
-    // when storedDepth >= fragmentDepth. This sampler is shared by directional, spot, and
-    // point shadow lookups, so all three follow the same reverse-Z comparison.
-    inline D3D12_STATIC_SAMPLER_DESC MakeShadowComparisonSampler(
-        UINT shaderRegister = 1, UINT registerSpace = 0,
-        D3D12_SHADER_VISIBILITY visibility = D3D12_SHADER_VISIBILITY_PIXEL)
-    {
-        D3D12_STATIC_SAMPLER_DESC sampler = {};
-        sampler.Filter = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
-        sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL;
-        sampler.MaxLOD = D3D12_FLOAT32_MAX;
-        sampler.ShaderRegister = shaderRegister;
-        sampler.RegisterSpace = registerSpace;
-        sampler.ShaderVisibility = visibility;
         return sampler;
     }
 
@@ -141,8 +115,9 @@ namespace SasamiEngine::Render
         inline PipelineState& GetGBufferPipelineState() { return SelectCull(m_gbufferPipelineState, m_gbufferCullVariants, m_gbufferCull); }
         inline PipelineState& GetToonOutlinePipelineState() { return m_toonOutlinePipelineState; }
         inline PipelineState& GetWireframePipelineState() { return m_wireframePipelineState; }
-        inline PipelineState& GetDeferredLightingPipelineState() { return m_deferredLightingPipelineState; }
-        inline PipelineState& GetGBufferDebugPipelineState() { return m_gbufferDebugPipelineState; }
+        inline PipelineState& GetDeferredDecalPipelineState() { return m_deferredDecalPipelineState; }
+        inline RhiPipelineHandle GetDeferredLightingPipeline() const { return m_deferredLightingPipeline; }
+        inline RhiPipelineHandle GetGBufferDebugPipeline() const { return m_gbufferDebugPipeline; }
         // Currently unused; reserved for future sorted forward transparency.
         inline PipelineState& GetTransparentPipelineState() { return m_transparentPipelineState; }
         inline PipelineState& GetTransparentOitPipelineState() { return m_transparentOitPipelineState; }
@@ -155,9 +130,9 @@ namespace SasamiEngine::Render
         // glTF alphaMode MASK casters: full G-Buffer VS + ShadowAlphaMask_PS (alpha test). D16 = spot/point maps.
         inline PipelineState& GetShadowAlphaMaskPipelineState() { return m_shadowAlphaMaskPipelineState; }
         inline PipelineState& GetShadowAlphaMaskD16PipelineState() { return m_shadowAlphaMaskD16PipelineState; }
-        inline PipelineState& GetShadowVsmBlurHPipelineState() { return m_vsmBlurHPso; }
-        inline PipelineState& GetShadowVsmBlurVPipelineState() { return m_vsmBlurVPso; }
-        inline RootSignature& GetShadowVsmBlurRootSignature() { return m_vsmBlurRootSignature; }
+        inline ID3D12PipelineState* GetShadowVsmBlurHPipelineState() const { return m_vsmBlurHPso; }
+        inline ID3D12PipelineState* GetShadowVsmBlurVPipelineState() const { return m_vsmBlurVPso; }
+        inline ID3D12RootSignature* GetShadowVsmBlurRootSignature() const { return m_vsmBlurRootSignature; }
         inline PipelineState& GetTessellationPipelineState() { return m_tessPipelineState; }
         inline PipelineState& GetTessellationGBufferPipelineState() { return m_tessGBufferPipelineState; }
         inline PipelineState& GetTessellationWireframePipelineState() { return m_tessWireframePipelineState; }
@@ -166,50 +141,59 @@ namespace SasamiEngine::Render
         // D16_UNORM DSV 版(スポット/ポイントライトの512x512シャドウマップ用)。DSVFormat 以外は GetTessellationShadowPipelineState() と同一。
         inline PipelineState& GetTessellationShadowD16PipelineState() { return m_tessShadowD16PipelineState; }
         inline PipelineState& GetTessellationDebugPipelineState() { return m_tessDebugPipelineState; }
+        // GBuffer-output (5 GBuffer RTVs) variant of the patch-colour debug PSO for the deferred pass.
+        inline PipelineState& GetTessellationGBufferDebugPipelineState() { return m_tessGBufferDebugPipelineState; }
         // Backward compatibility: default skybox pipeline is HDR path.
         inline PipelineState& GetSkyboxPipelineState() { return m_skyboxHdrPipelineState; }
         inline PipelineState& GetSkyboxHdrPipelineState() { return m_skyboxHdrPipelineState; }
         inline PipelineState& GetSkyboxLdrPipelineState() { return m_skyboxLdrPipelineState; }
-        inline PipelineState& GetSsaoPipelineState() { return m_ssaoPipelineState; }
-        inline PipelineState& GetSsaoBlurPipelineState() { return m_ssaoBlurPipelineState; }
-        inline PipelineState& GetSsaoTemporalPipelineState() { return m_ssaoTemporalPipelineState; }
-        inline PipelineState& GetContactShadowMaskPipelineState() { return m_contactShadowMaskPipelineState; }
-        inline PipelineState& GetContactShadowBlurHPipelineState() { return m_contactShadowBlurHPipelineState; }
-        inline PipelineState& GetContactShadowBlurVPipelineState() { return m_contactShadowBlurVPipelineState; }
-        inline PipelineState& GetToonEdgePipelineState() { return m_toonEdgePipelineState; }
+        inline ID3D12PipelineState* GetSsaoPipelineState() const { return m_ssaoPipelineState; }
+        inline ID3D12PipelineState* GetSsaoBlurPipelineState() const { return m_ssaoBlurPipelineState; }
+        inline ID3D12PipelineState* GetSsaoTemporalPipelineState() const { return m_ssaoTemporalPipelineState; }
+        inline ID3D12PipelineState* GetContactShadowMaskPipelineState() const { return m_contactShadowMaskPipelineState; }
+        inline ID3D12PipelineState* GetContactShadowBlurHPipelineState() const { return m_contactShadowBlurHPipelineState; }
+        inline ID3D12PipelineState* GetContactShadowBlurVPipelineState() const { return m_contactShadowBlurVPipelineState; }
+        inline ID3D12PipelineState* GetToonEdgePipelineState() const { return m_toonEdgePipelineState; }
         inline PipelineState& GetProceduralSkyPipelineState() { return m_proceduralSkyPipelineState; }
-        inline PipelineState& GetRayMarchPipelineState() { return m_rayMarchPipelineState; }
-        inline PipelineState& GetVolumetricCloudPipelineState() { return m_volumetricCloudPipelineState; }
-        inline PipelineState& GetSwrtReflectionCompositePipelineState() { return m_swrtReflectionCompositePipelineState; }
-        inline PipelineState& GetScreenSpaceReflectionPipelineState() { return m_screenSpaceReflectionPipelineState; }
-        inline PipelineState& GetToneMapPipelineState() { return m_toneMapPipelineState; }
+        inline RhiPipelineHandle GetRayMarchPipeline() const { return m_rayMarchPipeline; }
+        inline RhiPipelineHandle GetVolumetricCloudPipeline() const { return m_volumetricCloudPipeline; }
+        inline ID3D12PipelineState* GetSwrtReflectionCompositePipelineState() const { return m_swrtReflectionCompositePipelineState; }
+        inline ID3D12PipelineState* GetScreenSpaceReflectionPipelineState() const { return m_screenSpaceReflectionPipelineState; }
+        inline ID3D12PipelineState* GetToneMapPipelineState() const { return m_toneMapPipelineState; }
         // Same ToneMap_PS.hlsl, bound only when the swap chain is actually running HDR10
         // (Renderer::m_hdrOutputActive): its RTVFormats[0] is DXGI_FORMAT_R10G10B10A2_UNORM
         // instead of R8G8B8A8_UNORM, matching the HDR10 swap chain's backbuffer format -- a
         // graphics PSO's declared RTV formats must exactly match the RTV actually bound at Draw.
-        inline PipelineState& GetToneMapHdr10PipelineState() { return m_toneMapHdr10PipelineState; }
-        inline PipelineState& GetFxaaPipelineState() { return m_fxaaPipelineState; }
-        inline PipelineState& GetBloomDownsamplePipelineState() { return m_bloomDownsamplePipelineState; }
-        inline PipelineState& GetBloomUpsamplePipelineState() { return m_bloomUpsamplePipelineState; }
-        inline PipelineState& GetAutoExposureMeterPipelineState() { return m_autoExposureMeterPipelineState; }
-        inline PipelineState& GetLightShaftPipelineState() { return m_lightShaftPipelineState; }
-        inline PipelineState& GetLensFlarePipelineState() { return m_lensFlarePipelineState; }
-        inline PipelineState& GetLensFlareRayTracedPipelineState() { return m_lensFlareRayTracedPipelineState; }
-        inline PipelineState& GetFxaaHdr10PipelineState() { return m_fxaaHdr10PipelineState; }
-        inline PipelineState& GetLightShaftHdr10PipelineState() { return m_lightShaftHdr10PipelineState; }
-        inline PipelineState& GetLensFlareHdr10PipelineState() { return m_lensFlareHdr10PipelineState; }
-        inline PipelineState& GetLensFlareRayTracedHdr10PipelineState() { return m_lensFlareRayTracedHdr10PipelineState; }
-        inline RootSignature& GetRootSignature() { return m_rootSignature; }
-        inline RootSignature& GetDeferredLightingRootSignature() { return m_deferredLightingRootSignature; }
-        inline RootSignature& GetRayMarchRootSignature()  { return m_rayMarchRootSignature;  }
-        inline RootSignature& GetVolumetricCloudRootSignature() { return m_volumetricCloudRootSignature; }
-        inline RootSignature& GetSsaoRootSignature() { return m_ssaoRootSignature; }
-        inline RootSignature& GetSsaoBlurRootSignature() { return m_ssaoBlurRootSignature; }
-        inline RootSignature& GetContactShadowRootSignature() { return m_contactShadowRootSignature; }
-        inline RootSignature& GetVolumetricFogRootSignature() { return m_volumetricFogRootSignature; }
-        inline PipelineState& GetVolumetricFogPipelineState() { return m_volumetricFogPipelineState; }
-        inline PipelineState& GetVolumetricFogInjectPipelineState() { return m_volumetricFogInjectPipelineState; }
-        inline RootSignature& GetScreenSpaceReflectionRootSignature() { return m_screenSpaceReflectionRootSignature; }
+        inline ID3D12PipelineState* GetToneMapHdr10PipelineState() const { return m_toneMapHdr10PipelineState; }
+        inline ID3D12PipelineState* GetFxaaPipelineState() const { return m_fxaaPipelineState; }
+        inline ID3D12PipelineState* GetBloomDownsamplePipelineState() const { return m_bloomDownsamplePipelineState; }
+        inline ID3D12PipelineState* GetBloomUpsamplePipelineState() const { return m_bloomUpsamplePipelineState; }
+        inline ID3D12PipelineState* GetAutoExposureMeterPipelineState() const { return m_autoExposureMeterPipelineState; }
+        inline ID3D12PipelineState* GetLightShaftPipelineState() const { return m_lightShaftPipelineState; }
+        inline ID3D12PipelineState* GetLensFlarePipelineState() const { return m_lensFlarePipelineState; }
+        inline ID3D12PipelineState* GetLensFlareRayTracedPipelineState() const { return m_lensFlareRayTracedPipelineState; }
+        inline ID3D12PipelineState* GetFxaaHdr10PipelineState() const { return m_fxaaHdr10PipelineState; }
+        inline ID3D12PipelineState* GetWatercolorPipelineState() const { return m_watercolorPipelineState; }
+        inline ID3D12PipelineState* GetMotionVectorPipelineState() const { return m_motionVectorPipelineState; }
+        inline ID3D12PipelineState* GetLightShaftHdr10PipelineState() const { return m_lightShaftHdr10PipelineState; }
+        inline ID3D12PipelineState* GetLensFlareHdr10PipelineState() const { return m_lensFlareHdr10PipelineState; }
+        inline ID3D12PipelineState* GetLensFlareRayTracedHdr10PipelineState() const { return m_lensFlareRayTracedHdr10PipelineState; }
+        // Main / skinned layouts (created through IRhiDevice): the Layout getters are encoder-bindable
+        // handles, the RootSignature getters the same objects for the raw D3D12 command-list paths.
+        inline RhiPipelineLayoutHandle GetRootLayout() const { return m_rootLayout; }
+        inline ID3D12RootSignature* GetRootSignature() const { return reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(m_rootLayout.id)); }
+        inline RhiPipelineLayoutHandle GetDeferredLightingLayout() const { return m_deferredLightingLayout; }
+        inline RhiPipelineLayoutHandle GetRayMarchLayout() const { return m_rayMarchLayout; }
+        inline RhiPipelineLayoutHandle GetVolumetricCloudLayout() const { return m_volumetricCloudLayout; }
+        inline ID3D12RootSignature* GetSsaoRootSignature() const { return m_ssaoRootSignature; }
+        inline ID3D12RootSignature* GetSsaoBlurRootSignature() const { return m_ssaoBlurRootSignature; }
+        inline ID3D12RootSignature* GetContactShadowRootSignature() const { return m_contactShadowRootSignature; }
+        inline ID3D12RootSignature* GetVolumetricFogRootSignature() const { return m_volumetricFogRootSignature; }
+        inline ID3D12PipelineState* GetVolumetricFogPipelineState() const { return m_volumetricFogPipelineState; }
+        // AP-1: shares the VolumetricFog root signature.
+        inline ID3D12PipelineState* GetAerialPerspectivePipelineState() const { return m_aerialPerspectivePipelineState; }
+        inline ID3D12PipelineState* GetVolumetricFogInjectPipelineState() const { return m_volumetricFogInjectPipelineState; }
+        inline ID3D12RootSignature* GetScreenSpaceReflectionRootSignature() const { return m_screenSpaceReflectionRootSignature; }
 
         // Mesh shader pipeline (AS + MS + PS). Available only on DX12 Ultimate hardware.
         // Returns a null PipelineState if mesh shaders are not supported.
@@ -243,7 +227,8 @@ namespace SasamiEngine::Render
         inline PipelineState& GetSkinnedShadowD16PipelineState()   { return SelectCull(m_skinnedShadowD16PipelineState, m_skinnedShadowD16CullVariants, m_shadowCull); }
         inline PipelineState& GetSkinnedShadowAlphaMaskPipelineState()    { return m_skinnedShadowAlphaMaskPipelineState; }
         inline PipelineState& GetSkinnedShadowAlphaMaskD16PipelineState() { return m_skinnedShadowAlphaMaskD16PipelineState; }
-        inline RootSignature& GetSkinnedRootSignature()            { return m_skinnedRootSignature; }
+        inline RhiPipelineLayoutHandle GetSkinnedRootLayout() const { return m_skinnedRootLayout; }
+        inline ID3D12RootSignature* GetSkinnedRootSignature() const { return reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(m_skinnedRootLayout.id)); }
 
         // Convert D3D12 wrapper objects to backend-opaque RHI handles.
         // The id field stores the raw COM pointer; valid only within the same D3D12 device lifetime.
@@ -266,8 +251,8 @@ namespace SasamiEngine::Render
         // single InitializeSkinnedPipelines() call made from within Initialize().
         struct SkinnedPipelineInputs
         {
-            const D3D12_ROOT_PARAMETER (&rootParams)[19];
-            const D3D12_STATIC_SAMPLER_DESC (&staticSamplers)[2];
+            const RhiBindingRangeDesc (&bindings)[19];
+            const RhiStaticSamplerDesc (&staticSamplers)[2];
             const std::string& vertexProfile;
             const D3D12_GRAPHICS_PIPELINE_STATE_DESC& psoDesc;
             const D3D12_GRAPHICS_PIPELINE_STATE_DESC& psoGBuffer;
@@ -327,8 +312,11 @@ namespace SasamiEngine::Render
         PipelineState m_gbufferPipelineState;
         PipelineState m_toonOutlinePipelineState;
         PipelineState m_wireframePipelineState;
-        PipelineState m_deferredLightingPipelineState;
-        PipelineState m_gbufferDebugPipelineState;
+        PipelineState m_deferredDecalPipelineState;
+        // DeferredLighting / GBufferDebug are created through IRhiDevice; the device owns them, these are
+        // the encoder-bindable handles (m_deferredLightingLayout below is their layout).
+        RhiPipelineHandle m_deferredLightingPipeline{};
+        RhiPipelineHandle m_gbufferDebugPipeline{};
         PipelineState m_transparentPipelineState;
         PipelineState m_transparentOitPipelineState;
         PipelineState m_transparentOitCompositePipelineState;
@@ -338,9 +326,10 @@ namespace SasamiEngine::Render
         PipelineState m_shadowVsmPipelineState;
         PipelineState m_shadowAlphaMaskPipelineState;
         PipelineState m_shadowAlphaMaskD16PipelineState;
-        PipelineState m_vsmBlurHPso;
-        PipelineState m_vsmBlurVPso;
-        RootSignature m_vsmBlurRootSignature;
+        // Borrowed from IRhiDevice (VSM blur compute layout and pipelines).
+        ID3D12PipelineState* m_vsmBlurHPso = nullptr;
+        ID3D12PipelineState* m_vsmBlurVPso = nullptr;
+        ID3D12RootSignature* m_vsmBlurRootSignature = nullptr;
         PipelineState m_tessPipelineState;
         PipelineState m_tessGBufferPipelineState;
         PipelineState m_tessWireframePipelineState;
@@ -348,44 +337,55 @@ namespace SasamiEngine::Render
         PipelineState m_tessShadowPipelineState;
         PipelineState m_tessShadowD16PipelineState;
         PipelineState m_tessDebugPipelineState;
+        PipelineState m_tessGBufferDebugPipelineState;
         PipelineState m_skyboxHdrPipelineState;
         PipelineState m_skyboxLdrPipelineState;
-        PipelineState m_ssaoPipelineState;
-        PipelineState m_ssaoBlurPipelineState;
-        PipelineState m_ssaoTemporalPipelineState;
-        PipelineState m_contactShadowMaskPipelineState;
-        PipelineState m_contactShadowBlurHPipelineState;
-        PipelineState m_contactShadowBlurVPipelineState;
-        PipelineState m_toonEdgePipelineState;
+        // SSAO objects are created through IRhiDevice; the device owns them, these are borrowed pointers.
+        ID3D12PipelineState* m_ssaoPipelineState = nullptr;
+        ID3D12PipelineState* m_ssaoBlurPipelineState = nullptr;
+        ID3D12PipelineState* m_ssaoTemporalPipelineState = nullptr;
+        // Contact shadow / toon edge objects are created through IRhiDevice; these are borrowed pointers.
+        ID3D12PipelineState* m_contactShadowMaskPipelineState = nullptr;
+        ID3D12PipelineState* m_contactShadowBlurHPipelineState = nullptr;
+        ID3D12PipelineState* m_contactShadowBlurVPipelineState = nullptr;
+        ID3D12PipelineState* m_toonEdgePipelineState = nullptr;
         PipelineState m_proceduralSkyPipelineState;
-        PipelineState m_rayMarchPipelineState;
-        PipelineState m_volumetricCloudPipelineState;
-        PipelineState m_swrtReflectionCompositePipelineState;
-        PipelineState m_screenSpaceReflectionPipelineState;
-        PipelineState m_toneMapPipelineState;
-        PipelineState m_toneMapHdr10PipelineState;
-        PipelineState m_fxaaPipelineState;
-        PipelineState m_bloomDownsamplePipelineState;
-        PipelineState m_bloomUpsamplePipelineState;
-        PipelineState m_autoExposureMeterPipelineState;
-        PipelineState m_lightShaftPipelineState;
-        PipelineState m_lensFlarePipelineState;
-        PipelineState m_lensFlareRayTracedPipelineState;
-        PipelineState m_fxaaHdr10PipelineState;
-        PipelineState m_lightShaftHdr10PipelineState;
-        PipelineState m_lensFlareHdr10PipelineState;
-        PipelineState m_lensFlareRayTracedHdr10PipelineState;
-        RootSignature m_rootSignature;
-        RootSignature m_deferredLightingRootSignature;
-        RootSignature m_rayMarchRootSignature;
-        RootSignature m_volumetricCloudRootSignature;
-        RootSignature m_volumetricFogRootSignature;
-        PipelineState m_volumetricFogPipelineState;
-        PipelineState m_volumetricFogInjectPipelineState;
-        RootSignature m_ssaoRootSignature;
-        RootSignature m_ssaoBlurRootSignature;
-        RootSignature m_contactShadowRootSignature;
-        RootSignature m_screenSpaceReflectionRootSignature;
+        // RayMarch / VolumetricCloud are created through IRhiDevice; the device owns them, these are
+        // the encoder-bindable handles.
+        RhiPipelineHandle m_rayMarchPipeline{};
+        RhiPipelineHandle m_volumetricCloudPipeline{};
+        RhiPipelineLayoutHandle m_rayMarchLayout{};
+        RhiPipelineLayoutHandle m_volumetricCloudLayout{};
+        ID3D12PipelineState* m_swrtReflectionCompositePipelineState = nullptr;
+        // Created through IRhiDevice (CreateRhiComputePipeline); the device owns it, this is a borrowed pointer.
+        ID3D12PipelineState* m_screenSpaceReflectionPipelineState = nullptr;
+        ID3D12PipelineState* m_toneMapPipelineState = nullptr;
+        ID3D12PipelineState* m_toneMapHdr10PipelineState = nullptr;
+        ID3D12PipelineState* m_fxaaPipelineState = nullptr;
+        ID3D12PipelineState* m_bloomDownsamplePipelineState = nullptr;
+        ID3D12PipelineState* m_bloomUpsamplePipelineState = nullptr;
+        ID3D12PipelineState* m_autoExposureMeterPipelineState = nullptr;
+        ID3D12PipelineState* m_lightShaftPipelineState = nullptr;
+        ID3D12PipelineState* m_lensFlarePipelineState = nullptr;
+        ID3D12PipelineState* m_lensFlareRayTracedPipelineState = nullptr;
+        ID3D12PipelineState* m_fxaaHdr10PipelineState = nullptr;
+        ID3D12PipelineState* m_watercolorPipelineState = nullptr;
+        ID3D12PipelineState* m_motionVectorPipelineState = nullptr;
+        ID3D12PipelineState* m_lightShaftHdr10PipelineState = nullptr;
+        ID3D12PipelineState* m_lensFlareHdr10PipelineState = nullptr;
+        ID3D12PipelineState* m_lensFlareRayTracedHdr10PipelineState = nullptr;
+        RhiPipelineLayoutHandle m_rootLayout{};
+        RhiPipelineLayoutHandle m_deferredLightingLayout{};
+        // Volumetric fog / aerial perspective objects are created through IRhiDevice; these are borrowed pointers.
+        ID3D12RootSignature* m_volumetricFogRootSignature = nullptr;
+        ID3D12PipelineState* m_volumetricFogPipelineState = nullptr;
+        ID3D12PipelineState* m_aerialPerspectivePipelineState = nullptr;
+        ID3D12PipelineState* m_volumetricFogInjectPipelineState = nullptr;
+        ID3D12RootSignature* m_ssaoRootSignature = nullptr;
+        ID3D12RootSignature* m_ssaoBlurRootSignature = nullptr;
+        ID3D12RootSignature* m_contactShadowRootSignature = nullptr;
+        // Created through IRhiDevice (CreateRhiPipelineLayout); the device owns it, this is a borrowed pointer.
+        ID3D12RootSignature* m_screenSpaceReflectionRootSignature = nullptr;
         PipelineState m_meshShaderPipelineState;
         PipelineState m_meshShaderShadowPipelineState;
         RootSignature m_meshShaderRootSignature;
@@ -402,7 +402,7 @@ namespace SasamiEngine::Render
         PipelineState m_skinnedShadowD16PipelineState;
         PipelineState m_skinnedShadowAlphaMaskPipelineState;
         PipelineState m_skinnedShadowAlphaMaskD16PipelineState;
-        RootSignature m_skinnedRootSignature;
+        RhiPipelineLayoutHandle m_skinnedRootLayout{};
 
         // Memoizes shader blobs across the main array loop and the sub-init
         // functions below so each (source, entry, target) resolves once per run.
@@ -412,4 +412,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Resources; }

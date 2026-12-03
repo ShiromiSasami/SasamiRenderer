@@ -5,7 +5,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Structures/Skeleton.h"
 
 #include <array>
@@ -15,7 +15,7 @@
 
 #include <d3dcompiler.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     bool Dx11GraphicsDevice::EnsureSkinnedMeshFrameResources(UINT width, UINT height)
     {
@@ -316,5 +316,5 @@ namespace SasamiEngine::Render
 
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX11
 #endif

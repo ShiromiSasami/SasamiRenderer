@@ -5,9 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -159,6 +160,93 @@ namespace SasamiEngine::Render::Voxel
         m_stats.burnt = 0;
     }
 
+    bool WindFireSpread::Rebase(const OccupancyBitGrid& grid, const VoxelGridDesc& desc, uint32_t* outKept, uint32_t* outDropped)
+    {
+        if (!IsBuilt() || desc.voxelSize <= 0.0f || std::fabs(desc.voxelSize - m_desc.voxelSize) > 1e-6f * m_desc.voxelSize)
+            return false;
+        int shift[3];   // old voxel index + shift = new voxel index
+        for (int a = 0; a < 3; ++a)
+        {
+            const float voxels = (m_desc.origin[a] - desc.origin[a]) / m_desc.voxelSize;
+            const float rounded = std::round(voxels);
+            if (!std::isfinite(voxels) || std::fabs(rounded) > 1e8f || std::fabs(voxels - rounded) > 0.25f)
+                return false;
+            shift[a] = static_cast<int>(rounded);
+        }
+
+        const VoxelGridDesc oldDesc = m_desc;
+        const std::vector<float> oldRemaining = std::move(m_remaining);
+        const std::vector<uint32_t> oldBurning = std::move(m_burning);
+        const std::vector<uint32_t> oldFront = std::move(m_front);
+        const std::vector<uint32_t> oldBurnt = std::move(m_burnt);
+        std::vector<int> ignite = std::move(m_igniteCells);
+        const uint32_t rng = m_rng;
+        const float tickCarry = m_tickCarry;
+        const uint64_t ticks = m_stats.ticks;
+        const uint64_t ignitions = m_stats.ignitions;
+
+        Build(grid, desc, m_settings, 1);
+        m_rng = rng;
+        m_tickCarry = tickCarry;
+        m_stats.ticks = ticks;
+        m_stats.ignitions = ignitions;
+        for (size_t i = 0; i + 2 < ignite.size(); i += 3)
+            for (int a = 0; a < 3; ++a)
+                ignite[i + a] += shift[a];
+        m_igniteCells = std::move(ignite);
+
+        // Old linear index -> new one, or -1 when it has no surface cell there.
+        auto remap = [&](uint32_t linear) -> int64_t {
+            const int cell[3] = {
+                static_cast<int>(linear % oldDesc.dimX) + shift[0],
+                static_cast<int>((linear / oldDesc.dimX) % oldDesc.dimY) + shift[1],
+                static_cast<int>(linear / (oldDesc.dimX * oldDesc.dimY)) + shift[2],
+            };
+            if (cell[0] < 0 || cell[1] < 0 || cell[2] < 0 || cell[0] >= static_cast<int>(m_desc.dimX)
+                || cell[1] >= static_cast<int>(m_desc.dimY) || cell[2] >= static_cast<int>(m_desc.dimZ))
+                return -1;
+            const uint32_t mapped = static_cast<uint32_t>(cell[0]) + static_cast<uint32_t>(cell[1]) * m_desc.dimX
+                + static_cast<uint32_t>(cell[2]) * m_desc.dimX * m_desc.dimY;
+            return State(mapped) == FireCellState::None ? -1 : static_cast<int64_t>(mapped);
+        };
+
+        uint32_t kept = 0;
+        uint32_t dropped = 0;
+        for (const uint32_t linear : oldBurning)
+        {
+            const int64_t mapped = remap(linear);
+            if (mapped < 0) { ++dropped; continue; }
+            const uint32_t m = static_cast<uint32_t>(mapped);
+            m_state[m] = static_cast<uint8_t>(FireCellState::Burning);
+            m_remaining[m] = oldRemaining[linear];
+            m_burning.push_back(m);
+            ++kept;
+        }
+        for (const uint32_t linear : oldFront)
+        {
+            const int64_t mapped = remap(linear);
+            // Tick spreads from every front cell, burnt out or not, so the front keeps them too.
+            if (mapped >= 0)
+                m_front.push_back(static_cast<uint32_t>(mapped));
+        }
+        for (const uint32_t linear : oldBurnt)
+        {
+            const int64_t mapped = remap(linear);
+            if (mapped < 0) { ++dropped; continue; }
+            const uint32_t m = static_cast<uint32_t>(mapped);
+            m_state[m] = static_cast<uint8_t>(FireCellState::Burnt);
+            m_burnt.push_back(m);
+            ++kept;
+        }
+        m_stats.burning = static_cast<uint32_t>(m_burning.size());
+        m_stats.burnt = static_cast<uint32_t>(m_burnt.size());
+        if (outKept)
+            *outKept = kept;
+        if (outDropped)
+            *outDropped = dropped;
+        return true;
+    }
+
     void WindFireSpread::Step(const IWindVelocityField& wind, float dt)
     {
         if (dt <= 0.0f || !IsBuilt())
@@ -219,7 +307,6 @@ namespace SasamiEngine::Render::Voxel
         const int dimX = static_cast<int>(m_desc.dimX);
         const int dimY = static_cast<int>(m_desc.dimY);
         const int dimZ = static_cast<int>(m_desc.dimZ);
-        const float voxel = m_desc.voxelSize;
 
         // Cells ignited during this tick spread on the next one.
         std::vector<uint32_t> source;
@@ -229,13 +316,9 @@ namespace SasamiEngine::Render::Voxel
             const int cx = static_cast<int>(linear % static_cast<uint32_t>(dimX));
             const int cy = static_cast<int>((linear / static_cast<uint32_t>(dimX)) % static_cast<uint32_t>(dimY));
             const int cz = static_cast<int>(linear / (static_cast<uint32_t>(dimX) * static_cast<uint32_t>(dimY)));
-            const int cell[3] = { cx, cy, cz };
 
-            float normal[3];
-            OutwardNormal(linear, normal);
             float point[3];
-            for (int a = 0; a < 3; ++a)
-                point[a] = m_desc.origin[a] + (static_cast<float>(cell[a]) + 0.5f) * voxel + normal[a] * voxel;
+            WindSamplePoint(linear, point);
             float u[3] = { 0.0f, 0.0f, 0.0f };
             if (wind.Contains(point))
                 wind.Velocity(point, u);
@@ -306,6 +389,17 @@ namespace SasamiEngine::Render::Voxel
         for (int a = 0; a < 3; ++a)
             outPosition[a] = m_desc.origin[a] + (static_cast<float>(cell[a]) + 0.5f) * m_desc.voxelSize
                 + normal[a] * 0.5f * m_desc.voxelSize;
+    }
+
+    void WindFireSpread::WindSamplePoint(uint32_t linear, float outPosition[3]) const
+    {
+        const uint32_t dimX = m_desc.dimX;
+        const uint32_t cell[3] = { linear % dimX, (linear / dimX) % m_desc.dimY, linear / (dimX * m_desc.dimY) };
+        float normal[3];
+        OutwardNormal(linear, normal);
+        for (int a = 0; a < 3; ++a)
+            outPosition[a] = m_desc.origin[a] + (static_cast<float>(cell[a]) + 0.5f) * m_desc.voxelSize
+                + normal[a] * m_desc.voxelSize;
     }
 
     void WindFireSpread::OutwardNormal(uint32_t linear, float outNormal[3]) const

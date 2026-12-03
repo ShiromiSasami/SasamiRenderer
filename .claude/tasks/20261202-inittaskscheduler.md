@@ -1,6 +1,6 @@
 ---
 title: [レビュー] 依存違反: Renderer から出る依存 (6 件)
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: true
@@ -449,3 +449,14 @@ review_findings: f.segv.seg.renderer|seg.common, f.segv.seg.renderer|seg.foundat
 - `python .claude/scenarios/review-map-segment-pins.py` を流す。全行 OK、終了コード 0。項目 6 が OK で、最後の「残りのセグメント違反」に seg.renderer / seg.common を含む id が無いこと。
 - Work Hub のレビュー地図で「構造を読む」をやり直し、f.segv.seg.renderer|* と f.segv.seg.render-runtime|seg.renderer の指摘が出ないこと (ここでは未実施)。
 - ビルド: ソースは変えていないので不要。
+
+## 動作確認の結果
+
+2026-12-03 に確認した。
+
+- `python .claude/scenarios/review-map-segment-pins.py`: 終了コード 0、0.4 秒。項目 1〜6 がすべて OK で、PASS が出た。残りのセグメント違反は `f.segv.seg.render-graph|seg.render-runtime` と `f.segv.seg.render-sim|seg.app-framework` の 2 件だけだった。seg.renderer / seg.common を含む id は無い。
+- `.claude/review-map.json:667` に `SwrtReSTIRLightingRenderPass` → `seg.render-graph` の pin がある (コミット b1491cc)。`Source/Renderer/Passes/Lighting/SwrtReSTIRLightingRenderPass.h:13` は `IRenderPass` を実装しているので、この割り当ては妥当。RenderEngine の pin は `.claude/review-map.json:623` で seg.render-runtime になっている。
+- `git diff --stat 4c0a1c2~1 HEAD -- Source Sample` は空で、ソースは変わっていない。ビルドの確認は要らない。
+- 作業ツリーには、別のセッションが加えた未コミットの review-map.json の変更 (CameraCBData、BufferGuard、FrameConstantRing の 3 行) がある。この状態でもシナリオは PASS した。
+
+ユーザーに確かめてほしいこと: Work Hub のレビュー地図で「構造を読む」をやり直し、`f.segv.seg.renderer|*` と `f.segv.seg.render-runtime|seg.renderer` の指摘が出ないかを見てほしい。保存済みの graph.json は出し直すまで変わらないので、確認のセッションからは確かめられない。

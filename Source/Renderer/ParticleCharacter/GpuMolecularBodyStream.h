@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     // The HLSL ExpandParams of MolecularBodyExpand_CS.hlsl (16 bytes).
     struct MolecularExpandParamsGpu
@@ -142,4 +142,4 @@ namespace SasamiEngine::Render::ParticleCharacter
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

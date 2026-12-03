@@ -6,7 +6,7 @@
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "d3dx12.h"
 
@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

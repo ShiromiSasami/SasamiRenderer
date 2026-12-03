@@ -2,15 +2,15 @@
 // IBL texture upload entry point — delegates to IblSystem.
 #include "Renderer/Scene/Skybox.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     void Skybox::EnsureIblTexturesUploaded(CommandList* cmdList)
     {
         const bool equirectLoaded = EnsureHdrEnvironmentLoaded();
         m_iblSystem.EnsureTexturesUploaded(cmdList, equirectLoaded,
-                                           m_hdrEquirectPixels,
+                                           HdrEquirectPixels(),
                                            m_hdrEquirectWidth,
                                            m_hdrEquirectHeight);
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Scene

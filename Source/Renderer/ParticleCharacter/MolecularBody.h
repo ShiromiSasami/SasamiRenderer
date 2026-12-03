@@ -1,17 +1,13 @@
 #pragma once
 
+#include "Common/Simulation/MolecularForce.h"
+
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
-    enum class MolecularForce : uint8_t
-    {
-        Scatter,  // released particles fly out along their surface normal, with gravity
-        Swirl,    // released particles orbit the vertical axis through `centre` and rise
-        Melt,     // released particles fall and pool on the floor
-        Wind,     // released particles relax to a sampled air velocity (Step's `wind`), with a little gravity
-    };
+    using Common::Simulation::MolecularForce;
 
     struct MolecularBodySettings
     {
@@ -32,6 +28,40 @@ namespace SasamiEngine::Render::ParticleCharacter
         float centre[3] = { 0.0f, 0.0f, 0.0f };
     };
 
+    // Stage 5c: what a collider looks like from one point.
+    struct ParticleColliderSample
+    {
+        float distance = 0.0f;                     // signed, world units, < 0 inside
+        float normal[3] = { 0.0f, 1.0f, 0.0f };    // unit, pointing out of the collider
+        float velocity[3] = { 0.0f, 0.0f, 0.0f };  // velocity of the collider surface there
+    };
+
+    class IParticleCollider
+    {
+    public:
+        virtual ~IParticleCollider() = default;
+        // false = p lies outside the collider's domain (nothing to touch). When the distance exceeds
+        // maxDistance, normal and velocity may be left unset.
+        virtual bool Sample(const float p[3], float maxDistance, ParticleColliderSample& out) const = 0;
+    };
+
+    struct ParticleCollisionSettings
+    {
+        float contact = 0.0f;      // a particle within this distance of the surface touches it (world units)
+        bool release = true;       // a touching particle with bond >= minBond lets go (a local hit, no delay)
+        float minBond = 0.5f;
+        float impulse = 1.0f;      // release kick along the normal, on top of the collider velocity
+        float regrow = 2.0f;       // seconds after letting go before it re-forms, 0 = never
+        float restitution = 0.2f;  // normal velocity (relative to the collider) kept when a particle is pushed out
+    };
+
+    struct ParticleCollisionStats
+    {
+        uint32_t touched = 0;   // particles within contact
+        uint32_t released = 0;  // ... that this call made let go
+        uint32_t pushed = 0;    // ... that were moved out to the contact distance
+    };
+
     // Particle body of a "molecular" character: every particle has a target on the animated surface
     // (SurfaceSampleSet interpolated over the current pose) and a bond in [0, 1]. A fully bonded
     // particle follows its target with Holden's exact critically damped spring; with bond b the
@@ -47,9 +77,22 @@ namespace SasamiEngine::Render::ParticleCharacter
         void Reset(const float* targets, uint32_t count, uint32_t seed);
         uint32_t Count() const { return m_count; }
 
-        // Starts moving every bond toward `goal` (0 or 1); per-particle delays restart now.
+        // Starts moving every bond toward `goal` (0 or 1); per-particle delays restart now. Also drops
+        // every pending local hit (Hit), so the whole body follows the new goal.
         void SetBondGoal(float goal);
         float BondGoal() const { return m_bondGoal; }
+
+        // Local release (stage 5a): every particle within `radius` of `at` (current positions) lets go
+        // after delay = spread * d / radius (its bond drops to 0 at once), gets a kick of impulse * (1 - 0.5 d / radius) away from `at`
+        // (along its normal when it sits on `at`), and `regrow` seconds after its release goes back to the
+        // body's goal (0 = never). A hit particle has goal 0 and ignores the body's release kick. Hitting
+        // a particle again restarts its clock and kicks it again. Returns the number of particles hit.
+        uint32_t Hit(const float at[3], float radius, float impulse, float regrow, float spread,
+                     const float* normals);
+        uint32_t HitParticles() const;   // particles with a pending local hit (released or waiting)
+        // Count() entries once anything was hit (else empty): seconds since the hit, < 0 = no pending hit.
+        const std::vector<float>& HitClocks() const { return m_hitClock; }
+        uint32_t HitSerial() const { return m_hitSerial; }   // bumped by every Hit that hit a particle
 
         // targets / normals: Count() * 3 floats of the current pose. parallel = ParallelFor over chunks.
         // wind: Count() * 3 air velocities at the particles, read only in Wind mode (null = still air).
@@ -74,7 +117,17 @@ namespace SasamiEngine::Render::ParticleCharacter
         // (Mueller et al. 2005 eq. 3, as a velocity change). Bonded particles stay with their spring.
         void PullTowardGoals(const float* goals, float stiffness, float dt);
 
+        // Stage 5c: call after Step. While the body's goal is 1, a touching particle with bond >= minBond
+        // and no pending hit becomes a local hit (as Hit with delay 0): its bond breaks on the next Step,
+        // with a kick of normal * impulse + collider velocity, and it re-forms `regrow` s later. Every
+        // touching particle that is not fully bonded (bond < 1) is moved out to the contact distance along
+        // the normal and loses its inward velocity relative to the collider (restitution kept). Fully
+        // bonded particles stay with their spring, so release=false leaves a formed body untouched.
+        // Serial over the particles.
+        ParticleCollisionStats Collide(const IParticleCollider& collider, const ParticleCollisionSettings& settings);
+
     private:
+        void EnsureHitState();
         void StepRange(uint32_t begin, uint32_t end, const float* targets, const float* normals, const float* wind,
                        float dt, const MolecularBodySettings& settings, uint32_t* floorHits);
 
@@ -86,8 +139,32 @@ namespace SasamiEngine::Render::ParticleCharacter
         std::vector<uint8_t> m_released;  // 1 once the particle got its release kick in this release
         float m_bondGoal = 1.0f;
         float m_sinceGoalChange = 0.0f;   // seconds since the last SetBondGoal
+        // Local hits (stage 5a); empty until the first Hit, so Step skips them otherwise.
+        std::vector<float> m_hitClock;    // seconds since the particle was hit, < 0 = not hit
+        std::vector<float> m_hitDelay;    // seconds after the hit before it lets go
+        std::vector<float> m_hitRegrow;   // seconds after letting go before it re-forms, 0 = never
+        std::vector<float> m_hitKick;     // Count() * 3, velocity added when it lets go
+        std::vector<uint8_t> m_hitKicked; // 1 once the kick was applied for the current hit
+        uint32_t m_hitSerial = 0;
         uint64_t m_floorHits = 0;
     };
+
+    struct ParticleRayHit
+    {
+        bool hit = false;
+        uint32_t index = 0;   // particle index
+        float t = 0.0f;       // ray distance to the front of the particle's pick sphere
+    };
+
+    // Stage 5b: the first particle a ray meets. Each particle is a sphere of radius
+    // radius + radiusPerDistance * s (s = distance along the ray to the particle's closest point, so a
+    // pixel-sized tolerance stays the same on screen); the hit with the smallest entry t wins, ties go
+    // to the lower index. Spheres behind the origin (s <= 0) are skipped. bonds (Count(), may be null)
+    // with minBond skips loose particles, so a click goes through flying debris to the body.
+    // dir must be unit length.
+    ParticleRayHit PickParticleOnRay(const float* positions, uint32_t count, const float origin[3], const float dir[3],
+                                     float radius, float radiusPerDistance, const float* bonds = nullptr,
+                                     float minBond = 0.0f);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

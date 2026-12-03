@@ -5,16 +5,16 @@
 #include "Renderer/VirtualGeometry/ClusterDagCache.h"
 #include "Renderer/Structures/Mesh.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Jobs/ParallelFor.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

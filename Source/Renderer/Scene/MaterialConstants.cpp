@@ -1,6 +1,6 @@
 #include "Renderer/Scene/MaterialConstants.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     MaterialConstants PackMaterialConstants(const SceneSubmitter::DrawItem& item,
                                             RendererEnums::AmbientOcclusionMode effectiveAoMode)

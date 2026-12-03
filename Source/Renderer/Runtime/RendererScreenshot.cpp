@@ -6,10 +6,10 @@
 
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     namespace
     {
@@ -125,7 +125,7 @@ namespace SasamiEngine::Render
         }
     }
 
-    std::string Renderer::RequestTargetDump(const std::string& name, const std::wstring& path)
+    std::string RenderEngine::RequestTargetDump(const std::string& name, const std::wstring& path)
     {
         // Request acceptance is backend-agnostic; RendererFrameGraph.cpp's native-backend
         // frame path completes (or rejects) requests it cannot fulfil itself.
@@ -150,12 +150,12 @@ namespace SasamiEngine::Render
         return {};
     }
 
-    void Renderer::RequestScreenshot(const std::wstring& path)
+    void RenderEngine::RequestScreenshot(const std::wstring& path)
     {
         RequestTargetDump("backbuffer", path);
     }
 
-    bool Renderer::ConsumeScreenshotResult(std::string& outMessage)
+    bool RenderEngine::ConsumeScreenshotResult(std::string& outMessage)
     {
         if (!m_screenshotResultReady) {
             return false;
@@ -167,7 +167,7 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    void Renderer::RecordPendingScreenshotCopy(CommandList* cmdList, UINT backIndex)
+    void RenderEngine::RecordPendingScreenshotCopy(CommandList* cmdList, UINT backIndex)
     {
         // A failed record must never leave a stale "copy recorded" flag behind.
         m_screenshotCopyRecorded = false;
@@ -233,7 +233,7 @@ namespace SasamiEngine::Render
         m_screenshotRequested = false;
     }
 
-    void Renderer::ResolvePendingScreenshot()
+    void RenderEngine::ResolvePendingScreenshot()
     {
         if (!m_screenshotCopyRecorded) {
             return;

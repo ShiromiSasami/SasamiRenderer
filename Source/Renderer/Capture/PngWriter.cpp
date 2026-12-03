@@ -4,14 +4,14 @@
 #include <filesystem>
 #include <string>
 
-#include "Foundation/Tools/DebugOutput.h" // pulls in <windows.h>, needed before <wincodec.h>
+#include "Common/Tools/DebugOutput.h" // pulls in <windows.h>, needed before <wincodec.h>
 
 #include <wincodec.h>
 #include <wrl/client.h>
 
 #pragma comment(lib, "windowscodecs.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Capture
 {
     namespace
     {

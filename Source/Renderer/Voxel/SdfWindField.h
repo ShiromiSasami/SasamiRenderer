@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class SignedDistanceGrid;
 
@@ -71,4 +71,4 @@ namespace SasamiEngine::Render::Voxel
     float CurlNoiseRamp(float r);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

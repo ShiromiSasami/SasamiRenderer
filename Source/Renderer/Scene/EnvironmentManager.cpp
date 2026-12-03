@@ -1,6 +1,6 @@
 #include "Renderer/Scene/EnvironmentManager.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     EnvironmentManager::EnvironmentManager(Skybox& skybox, SWRTExecutor& swrtExecutor)
         : m_skybox(skybox)
@@ -43,17 +43,15 @@ namespace SasamiEngine::Render
         m_swrtExecutor.InvalidateCache();
     }
 
-    void EnvironmentManager::EnsureTexturesUploaded(CommandList* cmdList)
+    void EnvironmentManager::EnsureTexturesUploaded(CommandList* cmdList, std::vector<Resource>& outTransientUploads)
     {
         if (m_skybox.RecordAtmosphereSky(cmdList)) {
-            return;
-        }
-        if (!m_skybox.IsSkyboxTextureUploaded() && !m_skybox.HasSkyboxUploadAttempted()) {
+            // AdoptExternalCubes may have uploaded the BRDF LUT on the first publish.
+        } else if (!m_skybox.IsSkyboxTextureUploaded() && !m_skybox.HasSkyboxUploadAttempted()) {
             m_skybox.EnsureSkyboxTextureUploaded(cmdList);
-            return;
-        }
-        if (!m_skybox.IsIblUploaded() && !m_skybox.HasIblUploadAttempted()) {
+        } else if (!m_skybox.IsIblUploaded() && !m_skybox.HasIblUploadAttempted()) {
             m_skybox.EnsureIblTexturesUploaded(cmdList);
         }
+        m_skybox.TakeTransientUploads(outTransientUploads);
     }
 }

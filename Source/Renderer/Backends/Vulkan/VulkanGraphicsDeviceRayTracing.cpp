@@ -25,7 +25,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #if RHI_VULKAN
 #include <filesystem>
@@ -39,7 +39,7 @@
 #include "Renderer/Resources/ShaderCompilationService.h"
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
 #if RHI_VULKAN
 
@@ -742,4 +742,4 @@ namespace SasamiEngine::Render
     }
 
 #endif // RHI_VULKAN
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan

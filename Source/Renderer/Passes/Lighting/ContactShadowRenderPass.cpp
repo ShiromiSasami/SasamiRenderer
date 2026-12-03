@@ -1,10 +1,10 @@
 #include "Renderer/Passes/Lighting/ContactShadowRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -63,9 +63,9 @@ namespace SasamiEngine::Render
         RenderPipelineStateCache& cache = *inputs.execution.pipelineStateCache;
         const Viewport& viewport = *inputs.execution.viewport;
 
-        PipelineState& pso = (m_stage == Stage::Mask)  ? cache.GetContactShadowMaskPipelineState()
-                           : (m_stage == Stage::BlurH) ? cache.GetContactShadowBlurHPipelineState()
-                                                       : cache.GetContactShadowBlurVPipelineState();
+        ID3D12PipelineState* pso = (m_stage == Stage::Mask)  ? cache.GetContactShadowMaskPipelineState()
+                                 : (m_stage == Stage::BlurH) ? cache.GetContactShadowBlurHPipelineState()
+                                                             : cache.GetContactShadowBlurVPipelineState();
         // [0] t0 depth, [1] t1 GBuffer normal, [2] t2 mask to blur (the mask stage does not read it,
         // but the table still needs a valid Texture2D SRV), [3] b1 LightCB.
         const GpuDescriptorHandle maskInput = (m_stage == Stage::Mask)

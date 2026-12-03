@@ -2,7 +2,7 @@
 #include "Renderer/Animation/AnimPose.h"
 #include "Renderer/Structures/Skeleton.h"
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // Exact (case-sensitive) bone name lookup. -1 when absent.
     int FindBone(const Skeleton& skeleton, const char* name);
@@ -17,4 +17,4 @@ namespace SasamiEngine::Render::Anim
     BoneMask BuildSubtreeMask(const Skeleton& skeleton, int rootBone, float weight = 1.0f);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

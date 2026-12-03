@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     // CPU checks of the clipmap, page table and page marker (`render.vsm selftest`).
     std::string RunVirtualShadowSelfTest();
@@ -10,4 +10,4 @@ namespace SasamiEngine::Render::VirtualShadow
     std::string DescribeVirtualShadowLayout(const float lightForward[3], const float cameraPos[3], float pixelAngle);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

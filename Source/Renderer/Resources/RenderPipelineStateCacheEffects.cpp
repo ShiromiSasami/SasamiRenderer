@@ -1,24 +1,21 @@
 // RenderPipelineStateCacheEffects.cpp
 // Fullscreen-triangle effect pipelines: Ray March, Volumetric Cloud.
-// Each pipeline has its own root signature (single CBV at b0) and is fully
+// Each pipeline has its own layout (single CBV at b0, plus the cloud noise table) and is fully
 // independent from the main PBR root signature.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
-#include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <d3dcompiler.h>
 #include <filesystem>
 #include <string>
-#include <vector>
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "d3dx12.h"
+#include "Common/Tools/DebugOutput.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -69,155 +66,136 @@ namespace SasamiEngine::Render
 
     } // anonymous namespace
 
+    // Built through IRhiDevice (todo083 phase 1); the device owns the objects and the members hold
+    // the encoder-bindable handles the passes bind as is. The descs match the hand-written D3D12 ones
+    // they replace, except that RayMarch's layout no longer sets DENY_VERTEX_SHADER_ROOT_ACCESS (a
+    // driver hint only; the VS reads no root parameter either way).
     bool RenderPipelineStateCache::InitializeEffectPipelines(GraphicsDevice& device,
                                                               const std::string& vertexProfile,
                                                               const std::string& pixelProfile)
     {
-        HRESULT hr = S_OK;
-
-        auto createPso = [&](const char* label, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
-                              PipelineState& out) -> bool {
-            hr = device.CreateGraphicsPipelineState(desc, out);
-            if (FAILED(hr)) {
-                std::string ctx = "RenderPipelineStateCache::InitializeEffectPipelines: CreateGraphicsPipelineState(";
-                ctx += label;
-                ctx += ")";
-                LogFail(ctx.c_str(), hr);
+        auto createLayout = [&](const char* label, const RhiPipelineLayoutDesc& desc,
+                                RhiPipelineLayoutHandle& outLayout, RhiPipelineLayoutHandle& outBindable) -> bool {
+            outLayout = device.CreateRhiPipelineLayout(desc);
+            outBindable = outLayout.IsValid() ? device.GetBindablePipelineLayoutHandle(outLayout) : RhiPipelineLayoutHandle{};
+            if (!outBindable.IsValid()) {
+                std::string msg = "RenderPipelineStateCache: ";
+                msg += label;
+                msg += " CreateRhiPipelineLayout failed\n";
+                DebugLog(msg.c_str());
+                return false;
+            }
+            return true;
+        };
+        auto createPso = [&](const char* label, RhiGraphicsPipelineDesc desc, const ComPtr<ID3DBlob>& vs,
+                             const ComPtr<ID3DBlob>& ps, RhiPipelineHandle& outBindable) -> bool {
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = vs->GetBufferPointer();
+            shaders[0].bytecodeSize = vs->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = ps->GetBufferPointer();
+            shaders[1].bytecodeSize = ps->GetBufferSize();
+            shaders[1].entryPoint = "PSMain";
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
+            desc.shaders = shaders;
+            desc.shaderCount = 2;
+            const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+            outBindable = pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!outBindable.IsValid()) {
+                std::string msg = "RenderPipelineStateCache: ";
+                msg += label;
+                msg += " CreateRhiGraphicsPipeline failed\n";
+                DebugLog(msg.c_str());
                 return false;
             }
             return true;
         };
 
-        auto rast = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        rast.CullMode = D3D12_CULL_MODE_NONE;
-
-        auto blendDesc = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        blendDesc.RenderTarget[0].BlendEnable          = FALSE;
-        blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        const RhiFormat sceneColorFormat = RhiFormat::R16G16B16A16Float;
 
         // -------------------------------------------------------------------------
-        // Ray March  Esingle root CBV at b0 (pixel shader only)
+        // Ray March: single root CBV at b0 (pixel shader only)
         // -------------------------------------------------------------------------
         {
-            D3D12_ROOT_PARAMETER param = {};
-            param.ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-            param.Descriptor.ShaderRegister = 0;
-            param.Descriptor.RegisterSpace  = 0;
-            param.ShaderVisibility          = D3D12_SHADER_VISIBILITY_PIXEL;
+            RhiBindingRangeDesc cbv{};
+            cbv.type = RhiBindingType::ConstantBuffer;
+            cbv.visibility = RhiShaderStageFlags::Pixel;
+            cbv.baseRegister = 0;
+            cbv.inlineRootDescriptor = true;
+            cbv.bufferResource = true;
 
-            D3D12_ROOT_SIGNATURE_DESC rsDesc = {};
-            rsDesc.NumParameters = 1;
-            rsDesc.pParameters   = &param;
-            rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS;
+            RhiPipelineLayoutDesc layoutDesc{};
+            layoutDesc.bindings = &cbv;
+            layoutDesc.bindingCount = 1;
+            layoutDesc.allowInputAssembler = false;
+            RhiPipelineLayoutHandle layout;
+            if (!createLayout("RayMarch", layoutDesc, layout, m_rayMarchLayout)) return false;
 
-            ComPtr<ID3DBlob> sig, err;
-            hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: RayMarch SerializeRootSignature", hr); return false; }
-            hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_rayMarchRootSignature);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: RayMarch CreateRootSignature", hr); return false; }
-        }
+            ComPtr<ID3DBlob> vs, ps;
+            if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/RayMarch/RayMarch_VS.hlsl", "VSMain", vertexProfile.c_str(), vs)) return false;
+            if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/RayMarch/RayMarch_PS.hlsl", "PSMain", pixelProfile.c_str(), ps)) return false;
 
-        ComPtr<ID3DBlob> rayMarchVS, rayMarchPS;
-        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/RayMarch/RayMarch_VS.hlsl", "VSMain", vertexProfile.c_str(), rayMarchVS)) return false;
-        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/RayMarch/RayMarch_PS.hlsl", "PSMain", pixelProfile.c_str(),  rayMarchPS)) return false;
-
-        {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = {};
-            pso.InputLayout           = { nullptr, 0 };
-            pso.pRootSignature        = m_rayMarchRootSignature.Get();
-            pso.VS                    = { rayMarchVS->GetBufferPointer(), rayMarchVS->GetBufferSize() };
-            pso.PS                    = { rayMarchPS->GetBufferPointer(), rayMarchPS->GetBufferSize() };
-            pso.RasterizerState       = rast;
-            pso.BlendState            = blendDesc;
-            pso.DepthStencilState     = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-            pso.DepthStencilState.DepthEnable    = FALSE;
-            pso.DepthStencilState.StencilEnable  = FALSE;
-            ApplyCommonPsoDefaults(pso);
-            pso.NumRenderTargets      = 1;
-            pso.RTVFormats[0]         = DXGI_FORMAT_R16G16B16A16_FLOAT;
-            pso.DSVFormat             = DXGI_FORMAT_UNKNOWN;
-            if (!createPso("RayMarch", pso, m_rayMarchPipelineState)) return false;
+            RhiGraphicsPipelineDesc desc{};
+            desc.layout = layout;
+            desc.raster.cullMode = RhiCullMode::None;
+            desc.depthStencil.depthTestEnabled = false;
+            desc.depthStencil.depthWriteEnabled = false;
+            desc.colorFormats = &sceneColorFormat;
+            desc.colorFormatCount = 1;
+            if (!createPso("RayMarch", desc, vs, ps, m_rayMarchPipeline)) return false;
         }
 
         // -------------------------------------------------------------------------
-        // Volumetric Cloud: root CBV at b0 (VS + PS visible), param 1 = SRV table t0-t2 (cloud
-        // noise: shape 3D, detail 3D, weather 2D; CloudNoiseTextures), trilinear wrap sampler s0.
+        // Volumetric Cloud: root CBV at b0 (VS + PS visible), SRV table t0-t2 (cloud noise: shape 3D,
+        // detail 3D, weather 2D; CloudNoiseTextures), trilinear wrap sampler s0.
         // -------------------------------------------------------------------------
         {
-            D3D12_ROOT_PARAMETER params[2] = {};
-            params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-            params[0].Descriptor.ShaderRegister = 0;
-            params[0].Descriptor.RegisterSpace  = 0;
-            params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-            const D3D12_DESCRIPTOR_RANGE noiseRange = {
-                D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-            params[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            params[1].DescriptorTable.NumDescriptorRanges = 1;
-            params[1].DescriptorTable.pDescriptorRanges   = &noiseRange;
-            params[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
+            RhiBindingRangeDesc bindings[2]{};
+            bindings[0].type = RhiBindingType::ConstantBuffer;
+            bindings[0].visibility = RhiShaderStageFlags::All;
+            bindings[0].baseRegister = 0;
+            bindings[0].inlineRootDescriptor = true;
+            bindings[0].bufferResource = true;
+            bindings[1].type = RhiBindingType::ShaderResource;
+            bindings[1].visibility = RhiShaderStageFlags::Pixel;
+            bindings[1].baseRegister = 0;
+            bindings[1].descriptorCount = 3;
 
             // The noise is sampled with SampleLevel inside the march, so anisotropy buys nothing.
-            D3D12_STATIC_SAMPLER_DESC sampler = MakeLinearWrapSampler(0);
-            sampler.Filter        = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-            sampler.MaxAnisotropy = 1;
+            RhiStaticSamplerDesc sampler{};
+            sampler.visibility = RhiShaderStageFlags::Pixel;
+            sampler.maxLod = RHI_SAMPLER_LOD_UNCLAMPED;
 
-            D3D12_ROOT_SIGNATURE_DESC rsDesc = {};
-            rsDesc.NumParameters     = 2;
-            rsDesc.pParameters       = params;
-            rsDesc.NumStaticSamplers = 1;
-            rsDesc.pStaticSamplers   = &sampler;
-            rsDesc.Flags             = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+            RhiPipelineLayoutDesc layoutDesc{};
+            layoutDesc.bindings = bindings;
+            layoutDesc.bindingCount = 2;
+            layoutDesc.staticSamplers = &sampler;
+            layoutDesc.staticSamplerCount = 1;
+            layoutDesc.allowInputAssembler = false;
+            RhiPipelineLayoutHandle layout;
+            if (!createLayout("VolumetricCloud", layoutDesc, layout, m_volumetricCloudLayout)) return false;
 
-            ComPtr<ID3DBlob> sig, err;
-            hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: VolumetricCloud SerializeRootSignature", hr); return false; }
-            hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(),
-                                            m_volumetricCloudRootSignature);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: VolumetricCloud CreateRootSignature", hr); return false; }
-        }
+            ComPtr<ID3DBlob> vs, ps;
+            if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/Volumetric/Cloud/VolumetricCloud_VS.hlsl", "VSMain", vertexProfile.c_str(), vs)) return false;
+            if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/Volumetric/Cloud/VolumetricCloud_PS.hlsl", "PSMain", pixelProfile.c_str(), ps)) return false;
 
-        ComPtr<ID3DBlob> cloudVS, cloudPS;
-        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/Volumetric/Cloud/VolumetricCloud_VS.hlsl", "VSMain", vertexProfile.c_str(), cloudVS)) return false;
-        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/Volumetric/Cloud/VolumetricCloud_PS.hlsl", "PSMain", pixelProfile.c_str(),  cloudPS)) return false;
-
-        {
-            D3D12_BLEND_DESC cloudBlend = {};
-            cloudBlend.AlphaToCoverageEnable  = FALSE;
-            cloudBlend.IndependentBlendEnable = FALSE;
-            auto& rt = cloudBlend.RenderTarget[0];
-            rt.BlendEnable           = TRUE;
-            rt.SrcBlend              = D3D12_BLEND_SRC_ALPHA;
-            rt.DestBlend             = D3D12_BLEND_INV_SRC_ALPHA;
-            rt.BlendOp               = D3D12_BLEND_OP_ADD;
-            rt.SrcBlendAlpha         = D3D12_BLEND_ONE;
-            rt.DestBlendAlpha        = D3D12_BLEND_INV_SRC_ALPHA;
-            rt.BlendOpAlpha          = D3D12_BLEND_OP_ADD;
-            rt.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-
-            auto cloudDS = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-            cloudDS.DepthEnable    = TRUE;
-            cloudDS.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-            // Reverse-Z: near=1.0, far=0.0, so a fragment passes when its depth is >= what's stored.
-            cloudDS.DepthFunc      = D3D12_COMPARISON_FUNC_GREATER_EQUAL;
-            cloudDS.StencilEnable  = FALSE;
-
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = {};
-            pso.InputLayout          = { nullptr, 0 };
-            pso.pRootSignature       = m_volumetricCloudRootSignature.Get();
-            pso.VS                   = { cloudVS->GetBufferPointer(), cloudVS->GetBufferSize() };
-            pso.PS                   = { cloudPS->GetBufferPointer(), cloudPS->GetBufferSize() };
-            pso.RasterizerState      = rast;
-            pso.BlendState           = cloudBlend;
-            pso.DepthStencilState    = cloudDS;
-            ApplyCommonPsoDefaults(pso);
-            pso.NumRenderTargets     = 1;
-            pso.RTVFormats[0]        = DXGI_FORMAT_R16G16B16A16_FLOAT;
-            pso.DSVFormat            = DXGI_FORMAT_D32_FLOAT;
-            if (!createPso("VolumetricCloud", pso, m_volumetricCloudPipelineState)) return false;
+            // Colour SRC_ALPHA / INV_SRC_ALPHA, alpha ONE / INV_SRC_ALPHA; depth tested (reverse-Z
+            // GREATER_EQUAL, the desc default) against D32 but not written.
+            RhiGraphicsPipelineDesc desc{};
+            desc.layout = layout;
+            desc.raster.cullMode = RhiCullMode::None;
+            desc.blend.alphaBlendEnabled = true;
+            desc.blend.alphaMode = RhiBlendAlphaMode::Over;
+            desc.depthStencil.depthTestEnabled = true;
+            desc.depthStencil.depthWriteEnabled = false;
+            desc.colorFormats = &sceneColorFormat;
+            desc.colorFormatCount = 1;
+            desc.depthStencilFormat = RhiFormat::D32Float;
+            if (!createPso("VolumetricCloud", desc, vs, ps, m_volumetricCloudPipeline)) return false;
         }
 
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Resources

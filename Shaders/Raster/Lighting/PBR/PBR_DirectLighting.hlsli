@@ -32,80 +32,94 @@ struct PbrSurface
     float3 specularEnergyCompensation; // SpecularEnergyCompensation(F0, NdotV, roughness)
 };
 
-// Accumulates all point-light contributions. Identical math in the deferred and
-// forward paths; see PBR_DirectLighting.hlsli for the shared implementation.
-float3 AccumulatePointLights(PbrSurface s, float aoDirectStrength)
+// One point light. rasterShadows = false skips the shadow map and the contact shadow: the
+// SWRT ReSTIR path (DeferredLighting_PS) already multiplied its weight by a traced shadow ray.
+float3 EvalPointLight(PbrSurface s, int li, float aoDirectStrength, bool rasterShadows)
+{
+    PointLight pl = u_pointLights[li];
+    float3 toL = pl.posRange.xyz - s.worldPos;
+    float dist = length(toL);
+    if (dist < pl.posRange.w && dist > 1e-4 && pl.colorIntensity.w > 0.0) {
+        float3 Lp = toL / dist;
+        float atten = PunctualLightFalloff(dist, pl.posRange.w, (uint)u_debugParams.z);
+        float3 Hp = normalize(s.V + Lp);
+        float NdotLp = saturate(dot(s.N, Lp));
+        float NdotHp = saturate(dot(s.N, Hp));
+        float VdotHp = saturate(dot(s.V, Hp));
+        float Dp = DistributionGGX(NdotHp, s.a);
+        float Vp = V_SmithGGXCorrelated(s.NdotV, NdotLp, s.roughness);
+        float3 Fp = FresnelSchlick(VdotHp, s.F0);
+        float3 specP = (Dp * Vp) * Fp * s.specularEnergyCompensation;
+        float3 diffP = (1.0 - Fp) * s.diffuseReflectance / 3.14159265;
+        // Per-light occlusion: screen-space contact shadow toward the light
+        // (UE contact shadows / Filament punctual lights) + micro-shadowing.
+        float visP = ComputeMicroShadowing(NdotLp, s.ao, aoDirectStrength);
+        int pointShadowIndex = (int)pl.params.x;
+        if (rasterShadows && pointShadowIndex >= 0) {
+            visP *= SamplePointShadow(s.worldPos, s.N, pl.posRange.xyz, pointShadowIndex);
+        }
+        if (rasterShadows && NdotLp > 0.0) {
+            visP *= ComputePunctualContactShadow(s.worldPos, s.N, Lp, dist);
+        }
+        return (diffP + specP) * NdotLp * pl.colorIntensity.rgb * pl.colorIntensity.w * atten * visP;
+    }
+    return 0.0;
+}
+
+// One spot light (cone attenuation + shadow map); rasterShadows as in EvalPointLight.
+float3 EvalSpotLight(PbrSurface s, int li, float aoDirectStrength, bool rasterShadows)
+{
+    SpotLight sl = u_spotLights[li];
+    float3 toL = sl.posRange.xyz - s.worldPos;
+    float dist = length(toL);
+    if (dist < sl.posRange.w && dist > 1e-4 && sl.colorIntensity.w > 0.0) {
+        float3 Ls = toL / dist;
+        float cosTheta = dot(normalize(-Ls), normalize(sl.dirCosInner.xyz));
+        float spot = smoothstep(sl.params.x, sl.dirCosInner.w, cosTheta);
+        float atten = PunctualLightFalloff(dist, sl.posRange.w, (uint)u_debugParams.z);
+        float3 Hs = normalize(s.V + Ls);
+        float NdotLs = saturate(dot(s.N, Ls));
+        float NdotHs = saturate(dot(s.N, Hs));
+        float VdotHs = saturate(dot(s.V, Hs));
+        float Ds = DistributionGGX(NdotHs, s.a);
+        float Vs = V_SmithGGXCorrelated(s.NdotV, NdotLs, s.roughness);
+        float3 Fs = FresnelSchlick(VdotHs, s.F0);
+        float3 specS = (Ds * Vs) * Fs * s.specularEnergyCompensation;
+        float3 diffS = (1.0 - Fs) * s.diffuseReflectance / 3.14159265;
+
+        // Spot shadow: 3x3 PCF, per-light shadow slice from params.y
+        float spotShadow = rasterShadows ? SampleSpotShadow(s.worldPos, s.N, dist, (int)sl.params.y) : 1.0;
+
+        float3 spotColor = sl.colorIntensity.rgb * sl.colorIntensity.w * atten * spot * spotShadow;
+        float visS = ComputeMicroShadowing(NdotLs, s.ao, aoDirectStrength);
+        if (rasterShadows && NdotLs > 0.0) {
+            visS *= ComputePunctualContactShadow(s.worldPos, s.N, Ls, dist);
+        }
+        return (diffS + specS) * NdotLs * spotColor * visS;
+    }
+    return 0.0;
+}
+
+// Accumulates the point lights from firstLight on (0 = all). Identical math in the
+// deferred and forward paths. DeferredLighting_PS passes the ReSTIR light count to
+// shade only the lights the SWRT ReSTIR pass did not cover.
+float3 AccumulatePointLights(PbrSurface s, float aoDirectStrength, int firstLight = 0)
 {
     float3 Lo = 0.0;
     int pointCount = (int)u_lightCounts.x;
-    for (int li = 0; li < pointCount; ++li) {
-        PointLight pl = u_pointLights[li];
-        float3 toL = pl.posRange.xyz - s.worldPos;
-        float dist = length(toL);
-        if (dist < pl.posRange.w && dist > 1e-4 && pl.colorIntensity.w > 0.0) {
-            float3 Lp = toL / dist;
-            float atten = PunctualLightFalloff(dist, pl.posRange.w, (uint)u_debugParams.z);
-            float3 Hp = normalize(s.V + Lp);
-            float NdotLp = saturate(dot(s.N, Lp));
-            float NdotHp = saturate(dot(s.N, Hp));
-            float VdotHp = saturate(dot(s.V, Hp));
-            float Dp = DistributionGGX(NdotHp, s.a);
-            float Vp = V_SmithGGXCorrelated(s.NdotV, NdotLp, s.roughness);
-            float3 Fp = FresnelSchlick(VdotHp, s.F0);
-            float3 specP = (Dp * Vp) * Fp * s.specularEnergyCompensation;
-            float3 diffP = (1.0 - Fp) * s.diffuseReflectance / 3.14159265;
-            // Per-light occlusion: screen-space contact shadow toward the light
-            // (UE contact shadows / Filament punctual lights) + micro-shadowing.
-            float visP = ComputeMicroShadowing(NdotLp, s.ao, aoDirectStrength);
-            int pointShadowIndex = (int)pl.params.x;
-            if (pointShadowIndex >= 0) {
-                visP *= SamplePointShadow(s.worldPos, s.N, pl.posRange.xyz, pointShadowIndex);
-            }
-            if (NdotLp > 0.0) {
-                visP *= ComputePunctualContactShadow(s.worldPos, s.N, Lp, dist);
-            }
-            Lo += (diffP + specP) * NdotLp * pl.colorIntensity.rgb * pl.colorIntensity.w * atten * visP;
-        }
+    for (int li = firstLight; li < pointCount; ++li) {
+        Lo += EvalPointLight(s, li, aoDirectStrength, true);
     }
     return Lo;
 }
 
-// Accumulates all spot-light contributions (cone attenuation + shadow map).
-// Identical math in the deferred and forward paths; see PBR_DirectLighting.hlsli
-// for the shared implementation.
-float3 AccumulateSpotLights(PbrSurface s, float aoDirectStrength)
+// Accumulates the spot lights from firstLight on (0 = all); see AccumulatePointLights.
+float3 AccumulateSpotLights(PbrSurface s, float aoDirectStrength, int firstLight = 0)
 {
     float3 Lo = 0.0;
     int spotCount = (int)u_lightCounts.y;
-    for (int li = 0; li < spotCount; ++li) {
-        SpotLight sl = u_spotLights[li];
-        float3 toL = sl.posRange.xyz - s.worldPos;
-        float dist = length(toL);
-        if (dist < sl.posRange.w && dist > 1e-4 && sl.colorIntensity.w > 0.0) {
-            float3 Ls = toL / dist;
-            float cosTheta = dot(normalize(-Ls), normalize(sl.dirCosInner.xyz));
-            float spot = smoothstep(sl.params.x, sl.dirCosInner.w, cosTheta);
-            float atten = PunctualLightFalloff(dist, sl.posRange.w, (uint)u_debugParams.z);
-            float3 Hs = normalize(s.V + Ls);
-            float NdotLs = saturate(dot(s.N, Ls));
-            float NdotHs = saturate(dot(s.N, Hs));
-            float VdotHs = saturate(dot(s.V, Hs));
-            float Ds = DistributionGGX(NdotHs, s.a);
-            float Vs = V_SmithGGXCorrelated(s.NdotV, NdotLs, s.roughness);
-            float3 Fs = FresnelSchlick(VdotHs, s.F0);
-            float3 specS = (Ds * Vs) * Fs * s.specularEnergyCompensation;
-            float3 diffS = (1.0 - Fs) * s.diffuseReflectance / 3.14159265;
-
-            // Spot shadow: 3x3 PCF, per-light shadow slice from params.y
-            float spotShadow = SampleSpotShadow(s.worldPos, s.N, dist, (int)sl.params.y);
-
-            float3 spotColor = sl.colorIntensity.rgb * sl.colorIntensity.w * atten * spot * spotShadow;
-            float visS = ComputeMicroShadowing(NdotLs, s.ao, aoDirectStrength);
-            if (NdotLs > 0.0) {
-                visS *= ComputePunctualContactShadow(s.worldPos, s.N, Ls, dist);
-            }
-            Lo += (diffS + specS) * NdotLs * spotColor * visS;
-        }
+    for (int li = firstLight; li < spotCount; ++li) {
+        Lo += EvalSpotLight(s, li, aoDirectStrength, true);
     }
     return Lo;
 }

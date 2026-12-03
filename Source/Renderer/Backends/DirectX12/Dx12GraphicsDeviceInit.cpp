@@ -12,11 +12,11 @@
 #include <cstring>
 #include <utility>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Diagnostics/AdapterDiagnostics.h"
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX12
 {
 #if RHI_DIRECTX12
 
@@ -385,4 +385,4 @@ namespace SasamiEngine::Render
     }
 
 #endif
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX12

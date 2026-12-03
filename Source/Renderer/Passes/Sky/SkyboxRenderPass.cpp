@@ -1,8 +1,8 @@
 #include "Renderer/Passes/Sky/SkyboxRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void SkyboxRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -21,7 +21,8 @@ namespace SasamiEngine::Render
         builder.Read("SceneDepth");
         builder.Write("SceneColor");
         builder.UseColorTarget("SceneColor");
-        builder.UseDepthTarget("SceneDepth");
+        // Depth-tested without writes (SkyboxHDR / SkyboxLDR use DepthWriteMask ZERO).
+        builder.UseReadOnlyDepthTarget("SceneDepth");
         builder.DependsOnPrevious();
     }
 

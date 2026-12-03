@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     // One persistently mapped upload buffer per frame slot, each grown on demand to fit what the
     // frame is about to write. Element-type agnostic: the owner supplies the element stride and
@@ -73,4 +73,6 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Resources; }

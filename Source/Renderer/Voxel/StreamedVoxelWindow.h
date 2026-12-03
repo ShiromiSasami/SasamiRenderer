@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class VoxelChunkStreamer;
 
@@ -31,6 +31,11 @@ namespace SasamiEngine::Render::Voxel
     // (occupancy) and of its clamped SDF bit for bit.
     bool AssembleStreamedVoxelWindow(const VoxelChunkStreamer& streamer, const int32_t centreChunk[3], uint32_t radius,
                                      StreamedVoxelWindow& outWindow, uint32_t& outMissing, std::string& outError);
+    // Same for an explicit chunk box (inclusive, inside the chunk range), e.g. the streamer's
+    // Stats().windowLo/Hi, which is the 2x2x2 pair box in VoxelChunkSelection::Pair.
+    bool AssembleStreamedVoxelWindowBox(const VoxelChunkStreamer& streamer, const uint32_t chunkLo[3],
+                                        const uint32_t chunkHi[3], StreamedVoxelWindow& outWindow, uint32_t& outMissing,
+                                        std::string& outError);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

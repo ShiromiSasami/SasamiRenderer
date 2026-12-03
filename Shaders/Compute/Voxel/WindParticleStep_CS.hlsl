@@ -6,6 +6,8 @@
 // To stay comparable with the CPU every intermediate is `precise` and written one operation per
 // statement in the CPU's evaluation order, so the compiler cannot fuse anything into mad/fma.
 // sin, sqrt and division may still differ from the CPU by an ulp.
+// 6c-7: with useGusts the gust noise of GustedWindField is added inside the grid (WindGustNoise.hlsli,
+// not op by op).
 //
 // Bindings (one descriptor table per slot, see GpuWindParticleStepper):
 //   t0 : g_sdf        signed distance in voxel units, dimX*dimY*dimZ, x fastest
@@ -32,6 +34,8 @@ struct WindParticle
     uint   pad;
 };
 
+#include "Compute/Voxel/WindGustParams.hlsli"
+
 struct StepParams
 {
     float3 origin;
@@ -50,6 +54,11 @@ struct StepParams
     float  wallFriction;
     uint   flutter;
     uint   particleCount;
+    uint   useGusts;          // 6c-7: 1 = add the gust noise (WindGustNoise.hlsli) inside the field
+    WindGustParams gust;
+    uint   gustPad0;
+    uint   gustPad1;
+    uint   gustPad2;
 };
 
 StructuredBuffer<float> g_sdf : register(t0);
@@ -63,6 +72,7 @@ static const float TWO_PI = 6.28318530717958647692f;
 static const float PUSH_OUT_VOXELS = 0.05f;
 
 #include "Compute/Voxel/WindFieldSampling.hlsli"
+#include "Compute/Voxel/WindGustNoise.hlsli"
 
 WindFieldGrid FieldGrid(StepParams sp)
 {
@@ -113,6 +123,14 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
     if (Contains(sp, p))
     {
         u = Velocity(sp, p);
+        if (sp.useGusts != 0)
+        {
+            // GustedWindField::Velocity: base + gusts. The gust part is not written op by op.
+            precise float3 gust = GustVelocity(FieldGrid(sp), sp.gust, p);
+            u.x = u.x + gust.x;
+            u.y = u.y + gust.y;
+            u.z = u.z + gust.z;
+        }
     }
 
     precise float ratio = s.age / s.lifetime;

@@ -5,7 +5,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Structures/Skeleton.h"
 
 #include <array>
@@ -15,7 +15,7 @@
 
 #include <d3dcompiler.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     bool Dx11GraphicsDevice::EnsureSkyResources()
     {
@@ -142,5 +142,5 @@ namespace SasamiEngine::Render
         ID3D11ShaderResourceView* nullSrv = nullptr;
         m_context->PSSetShaderResources(0, 1, &nullSrv);
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX11
 #endif

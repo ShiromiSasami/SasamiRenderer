@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     class AnimationController
     {
@@ -28,6 +28,12 @@ namespace SasamiEngine::Render
         bool HasAnimations() const { return !m_animations.empty(); }
         int  CurrentAnimation() const { return m_currentAnim; }
         float CurrentTime()     const { return m_time; }
+        int   AnimationCount()  const { return static_cast<int>(m_animations.size()); }
+        // Pointer into the controller's clip list: invalid after AddAnimation or reassigning the controller.
+        const SkeletonAnimation* GetAnimation(int index) const
+        {
+            return index >= 0 && index < AnimationCount() ? &m_animations[index] : nullptr;
+        }
 
     private:
         struct BonePose { float t[3]; float r[4]; float s[3]; }; // local TRS
@@ -57,4 +63,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

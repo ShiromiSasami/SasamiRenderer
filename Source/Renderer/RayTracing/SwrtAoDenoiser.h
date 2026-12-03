@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Denoises the SWRT AO texture in place after SWRT_AO_CS has written it (SWRT_AO_Temporal_CS +
     // SWRT_AO_Blur_CS). Keeps its own ping-pong history (R16G16F: ao, history length), a copy of the

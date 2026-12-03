@@ -1,10 +1,10 @@
 #include "Renderer/Passes/Lighting/SSAOTemporalRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void SSAOTemporalRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

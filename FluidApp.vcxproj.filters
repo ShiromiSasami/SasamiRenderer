@@ -11,12 +11,18 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\FluidApp\FluidApp.h">
+    <ClInclude Include="Sample\FluidApp\FluidApp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Sample\FluidApp\WindSourceOverlay.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\FluidApp\FluidApp.cpp">
+    <ClCompile Include="Sample\FluidApp\FluidApp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Sample\FluidApp\WindSourceOverlay.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

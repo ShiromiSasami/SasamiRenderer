@@ -4,7 +4,7 @@
 #include <wrl.h>
 #include "Renderer/RHI/GraphicsDevice.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     // View framework V2: the colour target a view is rendered into when the editor shows the view
     // inside a dock area instead of the frame owning the whole window. While it is active the
@@ -41,3 +41,5 @@ namespace SasamiEngine::Render
         unsigned m_generation = 0;
     };
 }
+
+namespace SasamiEngine::Renderer { using namespace Runtime; }

@@ -3,6 +3,12 @@
 
 #include "Raster/Lighting/PBR/PBR_BRDF.hlsli"
 
+// Material texture mip bias. OpaqueGBuffer_PS defines it as u_temporalParams.x (log2(render / output)
+// under render.upscale); every other includer keeps 0, which is the same as plain Sample.
+#ifndef GBUFFER_MIP_BIAS
+#define GBUFFER_MIP_BIAS 0.0
+#endif
+
 struct GBufferOutput
 {
     float4 albedo           : SV_TARGET0;
@@ -66,7 +72,7 @@ float3 PerturbNormal(float3 n, float3 worldPos, float2 uv, Texture2D normalTex, 
     float invMax = rsqrt(maxLen);
 
     float3 tsN;
-    tsN.xy = normalTex.Sample(samp, uv).xy * 2.0 - 1.0;
+    tsN.xy = normalTex.SampleBias(samp, uv, GBUFFER_MIP_BIAS).xy * 2.0 - 1.0;
     // Reconstruct Z instead of trusting the blue channel: BC5 normal maps carry
     // only two channels and the loader fills blue with a constant.
     tsN.z = sqrt(saturate(1.0 - dot(tsN.xy, tsN.xy)));
@@ -96,7 +102,7 @@ GBufferOutput EncodeGBuffer(GBufferSurface s, GBufferMaterial m,
                             Texture2D albedoTex, Texture2D occlusionTex, Texture2D normalTex,
                             Texture2D emissiveTex, SamplerState samp)
 {
-    float4 albedoSample = albedoTex.Sample(samp, s.uv);
+    float4 albedoSample = albedoTex.SampleBias(samp, s.uv, GBUFFER_MIP_BIAS);
     float3 albedo = albedoSample.rgb * s.color.rgb * m.baseColor.rgb;
     float materialAlpha = saturate(albedoSample.a * s.color.a * m.baseColor.a);
     // glTF 2.0 3.9.6: MASK renders the texel fully opaque or discards it.
@@ -105,7 +111,7 @@ GBufferOutput EncodeGBuffer(GBufferSurface s, GBufferMaterial m,
         clip(materialAlpha - m.alphaCutoff);
     }
 
-    const float4 materialTextureSample = occlusionTex.Sample(samp, s.uv);
+    const float4 materialTextureSample = occlusionTex.SampleBias(samp, s.uv, GBUFFER_MIP_BIAS);
     const float aoSample = saturate(materialTextureSample.r);
     const float occlusionStrength = saturate(m.params.y);
     float materialAo = lerp(1.0, aoSample, occlusionStrength);
@@ -161,7 +167,7 @@ GBufferOutput EncodeGBuffer(GBufferSurface s, GBufferMaterial m,
     float horizonOcclusion = 1.0 - HorizonOcclusion(reflect(-V, N), geometricN);
     // glTF 2.0 3.9.3: emissive = emissiveFactor * emissiveTexture (sRGB view, so already linear).
     // A material without one binds a white fallback, which keeps emissive = factor.
-    const float3 emissive = m.emissiveRoughness.rgb * emissiveTex.Sample(samp, s.uv).rgb;
+    const float3 emissive = m.emissiveRoughness.rgb * emissiveTex.SampleBias(samp, s.uv, GBUFFER_MIP_BIAS).rgb;
     o.emissive = float4(emissive, horizonOcclusion);
     // Forward the selector unchanged so the lighting pass can tell Toon from the two PBR
     // workflows; collapsing it to 0/1 here would erase the Toon bucket.

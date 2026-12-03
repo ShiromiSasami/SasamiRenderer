@@ -47,54 +47,37 @@
     <None Include="Libraries\packages.config" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\PerfLabApp\PerfCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\PerfStats.h" />
-    <ClInclude Include="Samples\PerfLabApp\PerfCaseRunner.h" />
-    <ClInclude Include="Samples\PerfLabApp\PerfCsvWriter.h" />
-    <ClInclude Include="Samples\PerfLabApp\PerfLabApp.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\MemcpyCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\MeshCodecCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\MeshQuantizeCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\VertexQuantizer.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\PerfMeshSource.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\VertexCacheCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\MeshReorder.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\GBufferDrawCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\GpuClockProbe.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\TextureUploadCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\MeshLoadCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\BrickGridCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\StreamCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\Cases\CrowdCase.h" />
-    <ClInclude Include="Samples\PerfLabApp\PerfCsvReader.h" />
-    <ClInclude Include="Samples\PerfLabApp\PerfRegression.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfStats.h" />
+    <ClInclude Include="Sample\PerfLabApp\FrameProfilerView.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfCaseRunner.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfCsvWriter.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfLabApp.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\MemcpyCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\MeshCodecCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\MeshQuantizeCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\VertexQuantizer.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\VertexCacheCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\MeshLoadCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfCsvReader.h" />
+    <ClInclude Include="Sample\PerfLabApp\PerfRegression.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\PerfLabApp\PerfStats.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\PerfCaseRunner.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\PerfCsvWriter.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\PerfLabApp.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\MemcpyCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\MeshCodecCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\MeshQuantizeCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\VertexQuantizer.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\PerfMeshSource.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\VertexCacheCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\MeshReorder.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\GBufferDrawCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\GpuClockProbe.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\TextureUploadCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\MeshLoadCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\BrickGridCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\StreamCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\Cases\CrowdCase.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\PerfCsvReader.cpp" />
-    <ClCompile Include="Samples\PerfLabApp\PerfRegression.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\PerfStats.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\FrameProfilerView.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\PerfCaseRunner.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\PerfCsvWriter.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\PerfLabApp.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\MemcpyCase.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\MeshCodecCase.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\MeshQuantizeCase.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\VertexQuantizer.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\VertexCacheCase.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\MeshLoadCase.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\PerfCsvReader.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\PerfRegression.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="SasamiRenderer.vcxproj">
-      <Project>{3D92F90C-6C3D-4A78-B8F5-8E564888CAFC}</Project>
-    </ProjectReference>
     <ProjectReference Include="AppFramework.vcxproj">
       <Project>{DDE97C49-FE02-47E4-BB5A-78D07807FA31}</Project>
     </ProjectReference>
@@ -241,13 +224,13 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -262,14 +245,14 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -286,7 +269,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -295,7 +278,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -312,7 +295,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\AppFramework;$(ProjectDir)Source\Renderer;$(ProjectDir)Samples;$(ProjectDir)Samples\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Application;$(ProjectDir)Sample\PerfLabApp;$(ProjectDir)Libraries;$(ProjectDir)Libraries\imgui-master;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -321,7 +304,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>SasamiRenderer.lib;SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>SasamiAppFramework.lib;xinput.lib;dxgi.lib;d3d12.lib;dxguid.lib;windowscodecs.lib;ole32.lib;NRD.lib;NRI.lib;$(RhiAdditionalDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(OutDir);$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration);$(RhiVulkanLibraryDirectories);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>

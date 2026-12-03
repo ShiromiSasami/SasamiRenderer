@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     namespace
     {

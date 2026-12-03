@@ -1,6 +1,6 @@
 ---
 title: "Vulkan 検証レイヤーが出す flush サイズと頂点入力の 3 件のエラーを直す"
-status: verify
+status: done
 agent: any
 model: 
 auto: false
@@ -43,3 +43,19 @@ Release_Vulkan の PBRApp と CrowdApp を Khronos 検証レイヤー (SDK 1.4.3
 0 バイトのログは「メッセージが出なかった」と「書き出されなかった」を区別できないので、新規シナリオには run-wsl の
 `validation log:` 出力、close-app の method=wm_close、アプリログが今回書かれたことの 3 判定を足した (再実行で PASS)。
 imgui_impl_vulkan.cpp を書き換えたことは README.md の SDLCheck の段落にも書いた (README は他の未コミット変更と同じファイルなのでコミットしていない)。
+
+## 動作確認の結果
+
+2026-11-24 に確かめた。
+
+- ビルド: `Tools/Build/build-app.ps1 -App CrowdApp -Configuration Release_Vulkan` と PBRApp は、どちらも終了コード 0 (1.5 s / 1.6 s、差分ビルドで更新なし)。
+- シナリオ: `python .claude/scenarios/20261124-vulkan-validation-flush-vertex-input.py --launch` は終了コード 0 で、最後が PASS。
+  - コードの判定 6 件 (imgui の flush と map が VK_WHOLE_SIZE、AO プリパスの VSInput の順と Location 2/3) がすべて OK。
+  - CrowdApp: 20 秒後も起動中、`close pid=48224 method=wm_close`、プロセスは残らず、アプリログは今回の実行で書かれた。
+    検証ログ `Build/tmp/vvl/scenario_flush_vertex_input_CrowdApp.txt` は 0 バイトで、01390 / 01389 / 07904 は 0 件。
+  - PBRApp: 同じく `close pid=20208 method=wm_close`、プロセスなし、アプリログ更新、検証ログ 0 バイトで 3 件とも 0 件。
+- 完了条件 (両アプリで 3 件が 0 件、wm_close で閉じて残らない) は満たしている。
+- 残る点: 検証ログが 0 バイトなので、レイヤーが読み込まれたことはログからは確かめられない (exe.log にもレイヤーの記録がない)。
+  run-wsl.ps1 が `validation log:` を出したことはシナリオが判定している。アプリ側でレイヤーを記録する改善は
+  `verify-improve-vulkan-validation-layer-loaded-log.md` に起票した。
+- ユーザーに確かめてほしいこと: スキン付き AO プリパスが JOINTS/WEIGHTS を受け取るようになったので、Vulkan でスキンメッシュの AO の見た目が変わっていないか (おかしな影が出ていないか)。

@@ -6,7 +6,7 @@ cbuffer SSRConstants : register(b0)
     float4 u_traceParams0;  // x: max distance, y: thickness, z: max steps, w: max roughness
     float4 u_traceParams1;  // x: refinement steps, y: edge fade width, z: normal offset, w: intensity
     float4 u_cameraPos;     // xyz: world-space camera position
-    float4 u_reserved4;     // unused (PushCameraCB extra4 slot)
+    float4 u_blurParams;    // x: roughness blur scale (0 = off, one tap at the hit), yzw: unused
     float4 u_iblParams;     // x: ibl enabled, y: ibl intensity, z: ibl prefilter max mip, w: reflection probes active (RP-3)
 }
 
@@ -64,6 +64,32 @@ float3 DecodeNormal(float4 encodedNormal)
     float3 n = encodedNormal.xyz * 2.0f - 1.0f;
     float lenSq = dot(n, n);
     return (lenSq > 1e-5f) ? (n * rsqrt(lenSq)) : float3(0.0f, 1.0f, 0.0f);
+}
+
+// Roughness-dependent blur of the hit radiance. A screen-space cone from the ray origin to the hit,
+// as in Uludag 2014 ("Hi-Z Screen-Space Cone-Traced Reflections", GPU Pro 5), but gathered with a
+// fixed 12-tap Vogel disk at mip 0 instead of a colour mip chain. The cone tangent is the GGX alpha
+// (roughness^2) times u_blurParams.x, a rough fit of the lobe width rather than a derived one.
+static const uint BLUR_TAPS = 12u;
+static const float BLUR_MAX_RADIUS_PX = 32.0f;
+
+float3 SampleHitRadiance(float2 hitUv, float2 originUv, float roughness)
+{
+    float hitDistancePx = length((hitUv - originUv) * u_screenSize.xy);
+    float radiusPx = min(roughness * roughness * u_blurParams.x * hitDistancePx, BLUR_MAX_RADIUS_PX);
+    float3 radiance = SceneColorTex.SampleLevel(LinearClamp, hitUv, 0).rgb;
+    if (radiusPx >= 0.5f) {
+        float3 sum = 0.0f;
+        [unroll]
+        for (uint i = 0u; i < BLUR_TAPS; ++i) {
+            float r = sqrt(((float)i + 0.5f) / (float)BLUR_TAPS) * radiusPx;
+            float angle = (float)i * 2.39996323f; // golden angle
+            float2 offset = float2(cos(angle), sin(angle)) * r * u_screenSize.zw;
+            sum += SceneColorTex.SampleLevel(LinearClamp, hitUv + offset, 0).rgb;
+        }
+        radiance = sum / (float)BLUR_TAPS;
+    }
+    return radiance;
 }
 
 [numthreads(8, 8, 1)]
@@ -230,7 +256,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
         return;
     }
 
-    float3 radiance = SceneColorTex.SampleLevel(LinearClamp, hitUv, 0).rgb;
+    float3 radiance = SampleHitRadiance(hitUv, uv, roughness);
     float confidence = saturate(hitConfidence * reflectionMask * u_traceParams1.w);
     ReflectionOut[pixel] = float4(radiance, confidence);
 }

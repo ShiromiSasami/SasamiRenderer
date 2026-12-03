@@ -37,7 +37,7 @@
 
 #include "Renderer/Backends/Vulkan/VulkanShadowMap.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     // The prepass needs exactly what the shadow caster pass needs -- vertex/index buffers, counts,
     // index width, a model matrix and an optional bone palette -- so it consumes the device's
@@ -217,5 +217,5 @@ namespace SasamiEngine::Render
 
         bool m_valid = false;
     };
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

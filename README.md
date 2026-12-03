@@ -40,7 +40,7 @@ Virtual Geometry は CPU DAG、screen-error LOD、mesh shader raster、CSM の G
 
 ## UI パーツのコミット方針
 
-`Source/AppFramework/UI/` の各パーツ（`Volume` / `Angle` / `Color3` / `Color4` / `IntVolume` /
+`Source/Application/UI/` の各パーツ（`Volume` / `Angle` / `Color3` / `Color4` / `IntVolume` /
 `Vector3`）は、既定では**確定時コミット**で動く。ドラッグ中は `UiEditBuffer` に途中の値を退避して
 `false` を返し、スライダーを離した瞬間にだけ `true` を返す。呼び出し側が毎フレーム getter から
 現在値を読み直す作りなので、途中の値をどこかに保持しないとスライダーを掴めないためであり、
@@ -66,7 +66,7 @@ if (UI::Tab lightingTab{"Lighting"}) {
 
 **2026-09-08: DX12 / Vulkan / DX11 / OpenGL の 4 バックエンドすべてで UI が描かれる**（4 構成とも実機確認済み）。
 
-UI 描画は `UI::IUiRenderBackend`（`Source/AppFramework/UI/Backend/`）に切り出してある。
+UI 描画は `UI::IUiRenderBackend`（`Source/Application/UI/Backend/`）に切り出してある。
 `ImGuiCoordinator` は ImGui 文脈と Win32 プラットフォーム層（全バックエンド共通）とウィンドウ/オーバーレイ登録だけを持ち、
 描画は `UiRenderBackendDx12` / `UiRenderBackendVulkan` / `UiRenderBackendDx11` / `UiRenderBackendOpenGL` のいずれかへ委譲する。
 `RhiBuild.props` によりバックエンドはコンパイル時に排他なので、`CreateUiRenderBackend()` は
@@ -94,14 +94,18 @@ Vulkan だけは専用のレンダーパスが要る。`VulkanGraphicsDevice` �
 今は `LoadScene` がデフォルトカメラを作り、`ImGuiCoordinator::NewFrame` は前フレームが閉じられていなければ `ImGui::EndFrame()` で閉じる。
 ImGui のエラー回復ツールチップは切り、エラーは `[ImGui] error in window ...` として先頭32件だけ DebugLog に出す。
 ImGui は upstream の docking ブランチ（1.92.0 WIP, 19198）を使う（2026-10-23）。`ImGuiCoordinator` は docking を有効にし、毎フレーム中央が素通しの DockSpace をビューポート全体に張る（マルチビューポートは無効）。
-エディタ UI（`Source/AppFramework/Editor/`、全アプリ共通）: Ctrl+E で UE 風のレイアウト（右上 WorldObjects（ライト／モデル／カメラの一覧）、右下 Details（モデルの位置・回転（度）・拡大、ライトの色・強さ・範囲・向き、カメラの値）、下段 Content Browser、中央がビューポート）を開く。各アプリのパネル（FluidApp の Fluid など）は Details の隣のタブに連結される。Window > Reset Layout（`editor layout reset`）で既定配置に戻せる。全アプリでエディタを表示した状態で起動し、最後に表示していたか（Ctrl+E / `editor on|off`）を imgui.ini に覚えて次回も同じ状態で起動する。PBRApp の PBR Controls（Camera / Lighting / Rendering / Common / GI / Particle / Primitives）も Details の隣のタブに入る。以前のレイアウトでパネルが浮いていても、起動時に Details の隣へ連結する。表示中はビューポートの左クリックでモデル（包含箱で判定）や点・スポットライトを選択でき、選択物は橙の枠で示す。表示中は画面上端にメニューバーが出て、Window メニューから WorldObjects・Details と各アプリのパネル（FluidApp の Fluid など）を開閉でき、View メニューで Lit / Unlit（ベースカラーのみ）/ Wireframe（ライティング結果に静的メッシュのエッジを重ねる、DX12 のみ）を切り替えられる。Window > Content Browser は `Assets/` 以下のモデル（.obj/.gltf/.glb/.fbx）をフォルダ木で表示し、ダブルクリックでカメラ前方 3 m に静的モデルとして追加する（同期ロード）。ビューポート上端中央の Play で編集中のシーン（モデルの行列、ライト、カメラ、平行光源）を保存し、Stop で元に戻す。Play 中は編集パネルが無効になる（Play 中に追加したモデルや粒子などは戻らない）。アプリ側は `ImGuiCoordinator::RegisterTab(ウィンドウ名, カテゴリ, タブ名, 描画関数)` の1行でタブを追加できる。選択中のモデルとライトにはギズモ（ImGuizmo）が出て、ドラッグで移動・回転・拡大できる。上端ツールバーの T/R/S と Local/World（または Space キー）で切り替える。ギズモや Details での変更は Ctrl+Z / Ctrl+Y（メニューの Edit、`editor undo|redo`）で戻せる／やり直せる（位置・回転・拡大、ライトとカメラの値、平行光源。Play 中は無効）。モデルの削除、シーン保存、追加・削除の Undo はまだ無い。エディタ表示中（Play していない間）は、ゲームのカメラとは別のエディタ専用カメラ（Scene ビュー）で描画し、WASD とマウスもそのカメラを動かす。ゲームのカメラは動かないので、Play はゲームのカメラの位置からそのまま始まる（`editor playstate` / `camera.get` の view=scene|game で確認できる）。エディタ表示中は、ドック中央の空き領域のサイズで描画してそこに表示する（DX12 のみ）。このときスクリーンショットと `debug.record` はビューの中身だけを撮り、UI を含むウィンドウ全体は `debug.dumptarget window <png>` で撮れる。ビュー左上の Scene | Game で表示するカメラを切り替え（`editor tab scene|game`。Edit に入ると Scene、Play で Game）、Both にチェックすると Scene を左・Game を右に同じ大きさで並べる（`editor split on|off`。2 つのビューを 1 フレームおきに交互に描くので、それぞれ実質半分のフレームレートになり、時間方向のエフェクト（シーン色履歴・SSAO temporal）は効かない）。ツールバーの Full にチェックして Play すると、パネルを消してウィンドウ全体でゲームを再生する（`editor play full|view`）。
+エディタ UI（`Source/Application/Editor/`、全アプリ共通）: Ctrl+E で UE 風のレイアウト（右上 WorldObjects（ライト／モデル／カメラの一覧）、右下 Details（モデルの位置・回転（度）・拡大、ライトの色・強さ・範囲・向き、カメラの値）、下段 Content Browser、中央がビューポート）を開く。各アプリのパネル（FluidApp の Fluid など）は Details の隣のタブに連結される。Window > Reset Layout（`editor layout reset`）で既定配置に戻せる。全アプリでエディタを表示した状態で起動し、最後に表示していたか（Ctrl+E / `editor on|off`）を imgui.ini に覚えて次回も同じ状態で起動する。PBRApp の PBR Controls（Camera / Lighting / Rendering / Common / GI / Particle / Primitives）も Details の隣のタブに入る。以前のレイアウトでパネルが浮いていても、起動時に Details の隣へ連結する。表示中はビューポートの左クリックでモデル（包含箱で判定）や点・スポットライトを選択でき、選択物は橙の枠で示す。表示中は画面上端にメニューバーが出て、Window メニューから WorldObjects・Details と各アプリのパネル（FluidApp の Fluid など）を開閉でき、View メニューで Lit / Unlit（ベースカラーのみ）/ Wireframe（ライティング結果に静的メッシュのエッジを重ねる、DX12 のみ）を切り替えられる。Window > Content Browser は `Assets/` 以下のモデル（.obj/.gltf/.glb/.fbx）をフォルダ木で表示し、ダブルクリックでカメラ前方 3 m に静的モデルとして追加する（同期ロード）。ビューポート上端中央の Play で編集中のシーン（モデルの行列、ライト、カメラ、平行光源）を保存し、Stop で元に戻す。Play 中は編集パネルが無効になる（Play 中に追加したモデルや粒子などは戻らない）。アプリ側は `ImGuiCoordinator::RegisterTab(ウィンドウ名, カテゴリ, タブ名, 描画関数)` の1行でタブを追加できる。選択中のモデルとライトにはギズモ（ImGuizmo）が出て、ドラッグで移動・回転・拡大できる。上端ツールバーの T/R/S と Local/World（または Space キー）で切り替える。ギズモや Details での変更は Ctrl+Z / Ctrl+Y（メニューの Edit、`editor undo|redo`）で戻せる／やり直せる（位置・回転・拡大、ライトとカメラの値、平行光源。Play 中は無効）。モデルの削除、シーン保存、追加・削除の Undo はまだ無い。エディタ表示中（Play していない間）は、ゲームのカメラとは別のエディタ専用カメラ（Scene ビュー）で描画し、WASD とマウスもそのカメラを動かす。ゲームのカメラは動かないので、Play はゲームのカメラの位置からそのまま始まる（`editor playstate` / `camera.get` の view=scene|game で確認できる）。エディタ表示中は、ドック中央の空き領域のサイズで描画してそこに表示する（DX12 のみ）。このときスクリーンショットと `debug.record` はビューの中身だけを撮り、UI を含むウィンドウ全体は `debug.dumptarget window <png>` で撮れる。ビュー左上の Scene | Game で表示するカメラを切り替え（`editor tab scene|game`。Edit に入ると Scene、Play で Game）、Both にチェックすると Scene を左・Game を右に同じ大きさで並べる（`editor split on|off`。2 つのビューを 1 フレームおきに交互に描くので、それぞれ実質半分のフレームレートになり、時間方向のエフェクト（シーン色履歴・SSAO temporal）は効かない）。ツールバーの Full にチェックして Play すると、パネルを消してウィンドウ全体でゲームを再生する（`editor play full|view`）。
 非 D3D12 ではバックエンドのフレーム内部から描画データを取りに来るため、
-`Renderer::Render` を呼ぶ前に描画データが確定している必要がある。
+`Renderer::Runtime::RenderEngine::Render` を呼ぶ前に描画データが確定している必要がある。
 
 ImGui の各描画バックエンド（`imgui_impl_vulkan.cpp` / `imgui_impl_dx11.cpp` / `imgui_impl_opengl3.cpp`）は
 `AppFramework.vcxproj` で構成ごとに `ExcludedFromBuild` を切り替える。
 `imgui_impl_opengl3.cpp` は GL バージョン文字列の解析に `sscanf`/`strcpy` を使っており `/sdl` が C4996 をエラーへ格上げするので、
 vendoring したファイルを書き換えるかわりにファイル単位で `SDLCheck=false` を指定している。
+例外として `imgui_impl_vulkan.cpp` の ImGui_ImplVulkan_UpdateTexture は、vkMapMemory と flush の size を `VK_WHOLE_SIZE` に書き換えている
+（`// SASAMI:` の 2 行、2026-11-24）。元の upload_size は nonCoherentAtomSize の倍数にならず VUID-VkMappedMemoryRange-size-01390 が出て、
+flush だけを変えると map の範囲がメモリ末尾で終わらず 01389 が出るため。ImGui を更新したら書き直し、
+`.claude/scenarios/20261124-vulkan-validation-flush-vertex-input.py` で確かめる。
 
 **未対応**: 起動中のブート進捗 UI（`RenderBootFrame` が非 D3D12 では no-op のため、進捗はタイトルバー表示のまま）。
 
@@ -128,7 +132,7 @@ CPU 側の行列は 1 種類の規約だけで作り、API ごとの違いはパ
 - 左手系。+X が右、+Y が上、+Z が前方。
 - Reverse-Z。near で深度 1、far で 0。深度比較は GreaterEqual、クリア値は 0。
 
-ビュー行列と射影行列は `Source/Foundation/Math/ViewProjection.h` だけで作る。
+ビュー行列と射影行列は `Source/Common/Math/ViewProjection.h` だけで作る。
 
 | 関数 | 内容 |
 |---|---|
@@ -568,7 +572,7 @@ id=527（バリアの Before state 不一致）は 55 件あったが解消済�
 毎フレームのセッター呼び出しが無くなるので、プローブグリッドの再構築やレンダーターゲットの再確保、
 シャドウキャッシュの無効化といった重い処理が編集中に連続で走らなくなる。
 
-判定は UI ラッパ層（`Source/AppFramework/UI/`）だけに置いてある。呼び出し側の書き方は従来どおり
+判定は UI ラッパ層（`Source/Application/UI/`）だけに置いてある。呼び出し側の書き方は従来どおり
 「true が返ったら setter を呼ぶ」で、true の意味が「値が動いた」から「編集が確定した」に変わっただけ。
 `UiEditBuffer` が編集中の 1 ウィジェットの値を保持する（これが無いと、毎フレーム getter で読み直す
 呼び出し側の作りではドラッグ中に値が巻き戻ってスライダーを操作できない）。
@@ -587,7 +591,7 @@ ImGui 側も `IsItemDeactivatedAfterEdit()` はこれらで誤検知しうると
 | `Assets/` | サンプルモデル、テクスチャなど |
 | `Libraries/` | 外部依存。`Libraries/NRD/Shaders` はサードパーティ側の構成なので移動対象外 |
 | `Tools/` | DXC などの開発補助ツール |
-| `Samples/` | `PBRApp`、`RayMarchApp`、`FluidApp`、`WaveApp`、`PerfLabApp`、`CinemaApp` などのサンプルアプリ |
+| `Sample/` | `PBRApp`、`RayMarchApp`、`FluidApp`、`WaveApp`、`PerfLabApp`、`CinemaApp` などのサンプルアプリ |
 | `Build/bin/` | 現行プロジェクトの実行ファイル・ライブラリ出力。コミット対象外 |
 | `Build/obj/` | 現行プロジェクトの中間生成物。コミット対象外 |
 | `x64/` | 旧 Visual Studio 出力が残る場合のディレクトリ。コミット対象外 |
@@ -671,11 +675,11 @@ msbuild SasamiRenderer.vcxproj /p:Configuration=Release /p:Platform=x64
 
 `SasamiRenderer.vcxproj` はレンダラーの static library です。実行確認にはソリューションをビルドし、`PBRApp` などのサンプルをスタートアッププロジェクトに指定してください。バックエンド別構成は `Debug_Vulkan` / `Release_Vulkan`、`Debug_DX11` / `Release_DX11`、`Debug_OpenGL` / `Release_OpenGL` です。Vulkan 構成には `VULKAN_SDK` が必要です。出力は `Build/bin/<Platform>/<Debug|Release>/`（非 DX12 はその下の backend サブディレクトリ）に生成されます。
 
-1 つのアプリとそれが使う 2 つのライブラリだけを増分ビルドするには `Tools/Build/build-app.ps1` を使います（ログは `Build/tmp/build_<App>_<構成>.log`、かかった時間を表示）:
+1 つのアプリとそれが使う 2 つのライブラリだけを増分ビルドするには `Source/NativeTools/Build/build-app.ps1` を使います（ログは `Build/tmp/build_<App>_<構成>.log`、かかった時間を表示）:
 
 ```bat
-powershell -ExecutionPolicy Bypass -File Tools\Build\build-app.ps1 -App CinemaApp -Configuration Release
-powershell -ExecutionPolicy Bypass -File Tools\Build\build-app.ps1 -App PBRApp -Configuration Debug -Rebuild -CompileJobs 8
+powershell -ExecutionPolicy Bypass -File Source\NativeTools\Build\build-app.ps1 -App CinemaApp -Configuration Release
+powershell -ExecutionPolicy Bypass -File Source\NativeTools\Build\build-app.ps1 -App PBRApp -Configuration Debug -Rebuild -CompileJobs 8
 ```
 
 build-app.ps1 は vswhere が返すインストールを新しい順に見て、v145 ツールセットを持ち、`MSBuild.exe -version` が成功する最初のものを使います。Installer が更新中のインストールのように起動しない MSBuild は "Skipping ..." と出して飛ばし、使えるものがなければエラーで止まります。
@@ -694,10 +698,10 @@ Debug では D3D12 Debug Layer が既定で有効です。GPU-based validation�
 
 起動時のフリーズ（Windows「応答なし」）を解消するため、初期化はメッセージポンプを止めずに段階的に実行されます（2026-08-20 導入）。
 
-- **即時ウィンドウ表示**: `ApplicationCore::Run()` はウィンドウ表示後すぐメッセージループに入り、`StartupCoordinator`（`Source/AppFramework/Boot/`）がブートフェーズ（`CreatingRendererCore → LoadingWithBootScreen → SceneReady → Running`）を駆動します。
-- **初期化タスクの並列/時分割実行**: `InitTaskScheduler` + `MainThreadTaskPump`（`Source/Foundation/Boot/`）が初期化タスクを依存関係つきで管理し、バックエンドの `supportsThreadedResourceCreation`/`supportsThreadedPipelineCreation` capsに応じて JobSystem ワーカーまたはメインスレッド時分割（ブート中100ms/フレーム、シーン表示後4ms）で実行します。SWRT/GI/流体/パーティクル/DXR は `RendererReadyState` のreadyフラグ公開後にフレームグラフへ順次参加します。
+- **即時ウィンドウ表示**: `ApplicationCore::Run()` はウィンドウ表示後すぐメッセージループに入り、`StartupCoordinator`（`Source/Application/Boot/`）がブートフェーズ（`CreatingRendererCore → LoadingWithBootScreen → SceneReady → Running`）を駆動します。
+- **初期化タスクの並列/時分割実行**: `InitTaskScheduler` + `MainThreadTaskPump`（`Source/Common/Boot/`）が初期化タスクを依存関係つきで管理し、バックエンドの `supportsThreadedResourceCreation`/`supportsThreadedPipelineCreation` capsに応じて JobSystem ワーカーまたはメインスレッド時分割（ブート中100ms/フレーム、シーン表示後4ms）で実行します。SWRT/GI/流体/パーティクル/DXR は `RendererReadyState` のreadyフラグ公開後にフレームグラフへ順次参加します。
 - **ローディングUI**: ブート中は `Renderer::RenderBootFrame` + `BootProgressWindow`（ImGui）が項目別進捗を表示し、シーン表示後は未完了タスクのみ右上に小型表示します（ImGuiオーバーレイ非対応バックエンドはタイトルバーにテキスト進捗）。
-- **アセットの非同期ロード**: `AsyncAssetLoadService`（`Source/AppFramework/Loader/`）が glTF/OBJ パース+テクスチャデコード、HDRスカイボックスデコード+IBL事前生成をワーカーで実行します。`StaticModel::LoadModelAsync` / `ApplicationCore::LoadSkyboxAsync` で利用し、完了したアセットはフレーム側で自動採用されます（`MeshComponent::MeshLoadState` でポーリング可能）。
+- **アセットの非同期ロード**: `AsyncAssetLoadService`（`Source/Application/Loader/`）が glTF/OBJ パース+テクスチャデコード、HDRスカイボックスデコード+IBL事前生成をワーカーで実行します。`StaticModel::LoadModelAsync` / `ApplicationCore::LoadSkyboxAsync` で利用し、完了したアセットはフレーム側で自動採用されます（`MeshComponent::MeshLoadState` でポーリング可能）。
 - **SWRT BVH の非同期ビルド**: `GpuSoftwareRayTracer::UpdateScene` はシーンスナップショットを取ってワーカーでSAHビルド（メッシュ単位 `ParallelFor` 並列）し、完了後の呼び出しでGPU公開します。ビルド中は旧BVHで描画継続（初回はSWRT系パスがフォールバックにスキップ）。
 - **DXR AS の遅延構築**: DXRのBLAS/TLAS再構築はシーン提出時ではなく、ハードウェアRTを実際にディスパッチする直前に遅延実行されます（未使用時はコストゼロ）。
 - **シェーダキャッシュの全面適用**: 従来 `RenderPipelineStateCache` のみだった `.cso` ディスクキャッシュを、SWRT/GI/流体/パーティクル/DXRライブラリのアドホックDXCコンパイル約22本にも適用（`ShaderCompilationService::GetOrCompileShaderBytecodeDxc`）。ウォーム起動ではランタイムコンパイル0本になります。
@@ -753,19 +757,36 @@ GBuffer の albedo だけを整数ハッシュ色で置き換えるので、法�
 
 **中間ターゲットのダンプ（2026-09-06）**: `debug.dumptarget <name> <path>` で
 `backbuffer` / `shadow0`〜`shadow3` / `gbuffer.albedo|normal|material|emissive|specular` を PNG に保存できる。
-完了待ちは `debug.screenshot.status` を共用。比較は `Tools/Debug/imgdiff.ps1`（B/G/R の 3 チャンネルすべてを見る。1 チャンネルだけの差を「一致」と誤判定しないため）。
+完了待ちは `debug.screenshot.status` を共用。比較は `Source/NativeTools/Debug/imgdiff.ps1`（B/G/R の 3 チャンネルすべてを見る。1 チャンネルだけの差を「一致」と誤判定しないため）。
 深度は reverse-Z のまま固定マッピングでグレースケール化する（自動正規化すると A/B 比較が成立しないため）。
 
 これで最終合成画像には出ない差を評価できる。影の LOD しきい値 1 と 4 の比較では、
 カスケード0 は完全一致、カスケード2 で変化画素 0.177%（最終画像では 0.00%）だった。
 
-**ゴールデン画像の回帰ゲート（2026-10-19）**: `Tools/Debug/golden.ps1 -Mode capture|check`。PBRApp をヘッドレス・固定 dt（1/60 秒）で起動し、`app.ready` を待ってから `app.ui hide`。`Tools/Debug/golden-views.json` の各視点でキャプチャして、`Tools/Debug/Golden/<Config>/` のベースラインと `imgdiff.ps1 -MaxChangedOver8Pct` で比較する。終了コードは 0=合格、1=不合格かベースラインなし、3=PBRApp が既に起動中、4=起動またはパイプの失敗。ベースラインは GPU・ドライバ・構成に依存するので gitignore（各マシンで capture し直す）。実測（Debug、Bistro）: 2 視点（IBL 0/1）とも、実行内・実行間のどちらも `changed=0.000% / maxAbs=0`。露出 1.4 を混ぜると `changed>8=70.1%` で不合格になる。
+**ゴールデン画像の回帰ゲート（2026-10-19）**: `Source/NativeTools/Debug/golden.ps1 -Mode capture|check`。PBRApp をヘッドレス・固定 dt（1/60 秒）で起動し、`app.ready` を待ってから `app.ui hide`。`Source/NativeTools/Debug/golden-views.json` の各視点でキャプチャして、`Source/NativeTools/Debug/Golden/<Config>/` のベースラインと `imgdiff.ps1 -MaxChangedOver8Pct` で比較する。終了コードは 0=合格、1=不合格かベースラインなし、3=PBRApp が既に起動中、4=起動またはパイプの失敗。ベースラインは GPU・ドライバ・構成に依存するので gitignore（各マシンで capture し直す）。実測（Debug、Bistro）: 2 視点（IBL 0/1）とも、実行内・実行間のどちらも `changed=0.000% / maxAbs=0`。露出 1.4 を混ぜると `changed>8=70.1%` で不合格になる。
 
 **影専用の LOD しきい値（2026-09-06）**: クラスタ LOD のしきい値をメインビューと影カスケードで分けた。
 `clusterLodThresholdPx`（メイン、単位は画面ピクセル、既定 1）と `clusterShadowLodThresholdPx`
 （影、単位は影マップのテクセル、既定 4）。CLI は `render.lodthreshold` と `render.shadowlodthreshold`。
 両方とも ini に永続化される。しきい値の配線は元から3つの入力構造体でビュー単位に分かれており、
 `RendererFrameGraph` の代入2行が同じ値に縛っていただけなので、HLSL とクラスタ側の実装は変更していない。
+
+**カスケード別の影 LOD しきい値（2026-11-12）**: `render.shadowlodthreshold [texels] [c0..c3=texels|off]` で
+カスケードごとに共通値を上書きできる（`RenderSettings::clusterShadowCascadeLodThresholdPx`、負値は共通値に従う）。
+既定はカスケード 2 と 3 が 16 texels、他は共通値 4（カスケード 2 は 2026-11-17 から。同じ俯瞰視点で
+Shadow.Draw_c2 2.05〜2.50ms → 1.01〜1.10ms、最終画像の変化 0.015%）。
+PBRApp は既定と違う値だけを PBRApp.settings.ini に `clusterShadowCascadeLodThresholdPx0..3` として保存する（2026-11-16）。
+PBRApp Release / Bistro / distance 80 で、俯瞰視点 (20,45,0)・yaw 90°・pitch 0.4 の実測は次のとおり。
+
+| c3 | Shadow.Draw_c3 | Shadow | 最終画像の変化（off 比、changed>8） |
+|---|---|---|---|
+| off（4） | 2.20〜2.21ms | 4.55〜4.65ms | 基準（off 同士は 0.000%） |
+| 8 | 1.09〜1.25ms | 3.49〜4.01ms | 0.155% |
+| 16 | 0.68〜0.70ms | 3.03〜3.24ms | 0.356% |
+| 32 | 0.46〜0.52ms | 2.85〜2.91ms | 0.813% |
+
+変化は遠い建物の窓の凹みの影に出る。2 倍拡大の目視では 16 はほぼ同じに見え、32 では凹みの影が明るくなる。
+既定視点では c3 を 32 にしても最終画像はビット一致で、Shadow は 2.83ms から 1.8〜2.3ms になった。
 
 Bistro / Release の実測: 影 1 テクセルで合計 9.82-10.47ms（95-102fps、Shadow 6.42-6.46）、
 影 4 テクセルで 6.11-7.82ms（128-164fps、Shadow 2.88-4.20）。
@@ -805,6 +826,20 @@ Bistro / Release の実測: 影 1 テクセルで合計 9.82-10.47ms（95-102fps
 それだけでは断定できない。次の一手はシャドウマップ解像度を実行時ノブにするか、
 クリア単体にタイマーを入れて分離すること。**カスケード間での走査共有は、
 測定上コストがほぼゼロの処理を減らす最適化になるので着手しない。**
+
+**【2026-11-07 再計測】4.25ms の床は今のコードでは出ない**。`render.gputime detail 1`（下の
+「GPU パス別プロファイリング」）で Shadow パスの中をカスケードごとに Clear / Reset（カウンタと
+要求ビットセットのゼロ化）/ Select（選択 CS）/ Args（引数 CS＋リードバックコピー）/ Draw
+（ExecuteIndirect）/ Tail（状態復元・動的頂点・スキン）に分けて測った。Bistro / DX12 Release /
+既定カメラ / `shadowdistance=48`・`shadowlodthreshold=4` で、選択のみ（`clusterselectonly 1`）の
+Shadow は **0.34ms**、通常は 2.53〜2.58ms。内訳は Draw 2.22〜2.27 / Select 0.23 / Clear 0.035
+（4 枚合計）/ ClearPre 0.011 / Args 0.011 / Reset と Tail は 0.005 未満で、内訳の合計は Shadow
+スコープとほぼ一致する。LOD しきい値 1 / 4 / 16 / 64 では Draw が 3.20〜3.39 / 2.22 / 1.23 /
+0.86ms と下がり、Select は 0.21〜0.24ms のまま。つまり今のシャドウの支配項は**描画**で、
+遠いカスケード 3 だけで約 2.1ms（shadowdistance 80 のとき）を占める。9 月の床がいつ何で消えたかは
+特定していない（スナップショットのコミットでまとめて入っているため履歴から日付を追えない。
+要求ビットセットのリセットを 128KB からグループ数ぶん（Bistro 約 1KB）に絞った変更、
+`ClusterGpuCulling.cpp` の Reset 部のコメント、が候補だが、旧バイナリとの A/B はしていない）。
 
 **ストリーミング遅延の計測（2026-09-06）**: `render.streamstats` の `wait=last/max/avg` が、
 グループが初めて要求されてから常駐になるまでの待ちフレーム数を示す。常駐キュー側の待ちのみで、
@@ -879,6 +914,27 @@ Nanite 型の仮想ジオメトリを段階的に導入しています。2026-09
 - **Phase 4b-2a（2026-09-05）: グループ単位ページ形式（`ClusterPageStore`）**。DAG グループ 1 個 = 1 ページ: 16B ヘッダ（clusterCount / vertexIdCount / triangleCount / group）＋ `GpuClusterDesc[]`（vertexOffset/triangleOffset はページ内の要素 index に書き換え）＋頂点 id 配列（メッシュ VB への global id）＋ 8:8:8 局所三角形。各セクション 16B 整列で、オフセットはヘッダから導出できる。
   `SceneSubmitter::EnsureClusterDagGpuBuilt()` が GPU バッファと同じ CPU 配列からページを生成し、`render.pagestats` で確認できる。頂点データ自体はメッシュ VB（バインドレス）に残す設計で、ディスクページングは DAG キャッシュが 0.2 秒で載る現状では見送り（RAM → GPU プールの常駐管理を先に行う）。
   - 実測（Bistro）: 8023 ページ / 51.9MB、最小 96B・最大 22.1KB（21 クラスタ）・平均 6.8KB。内訳: クラスタ記述子 3.1MB、頂点 id 26.8MB、三角形 24.2MB。
+  - **Phase 4b-3 (b) ディスク版ページストア（2026-11-17）**: 上の「ディスクページングは見送り」を変えた。`ClusterPageStore::MoveToFile` が
+    RAM で組んだページを DAG キャッシュと同じフォルダ（`<exe>/AssetCache/dag/pages-<内容ハッシュ>.spage`: 48B ヘッダ＋ページ表＋ページ本体）に書き、
+    読み取り専用でメモリマップして RAM の本体を捨てる。同じ内容のファイルがあれば書かずにそのままマップする（ファイル名がハッシュ）。
+    既定はディスク。`SASAMI_PAGE_STORE=ram` で起動時から RAM、`render.pagestore ram|disk|verify` で実行中に切り替え・照合する
+    （`verify` はマップ中の本体を再ハッシュしてファイル名のハッシュと比べる）。あわせて、ページ生成後は `ClusterDagGpuBuffer` の
+    CPU 側の頂点 id / 三角形配列を解放する（ページ本体の 2 つ目の写しで、他に読む箇所がない）。
+    ページの読み出しはマップしたビューからの memcpy のままなので、初回のロードは描画スレッド上のページフォールトになる（2026-11-18 の 4b-3 (c) で先読みジョブに移した。下記）。
+    実測（PBRApp Release / Bistro 7768 ページ / 51.3MB）: プライベートメモリはディスク 6815.9MB・RAM 6867.3MB（-51.4MB、切り替え 2 往復で同じ値）。
+    ファイル作成は hash 7.5ms＋書き込み 110ms、2 回目以降の起動はマップのみ（0.1ms）。予算 2500→無制限で約 1970 ページを 1 フレームで戻すとき、
+    copy はマップ直後のディスクで 5.8〜7.0ms、RAM で 1.0ms、同じマップで 2 回目以降は 1.3〜1.5ms。起動時の全ロード 2845 ページの copy は 10.8〜12.4ms。
+    OS のファイルキャッシュに無い（本当にディスクから読む）状態は測っていない。
+  - **Phase 4b-3 (c) ページ読み込みの非同期化（2026-11-18）**: マップしたページ本体は、GPU プールへコピーする前に JobSystem のワーカーが一度読む
+    （`ClusterPageStore::RequestPrefetch`。約 1MB ごとに 1 ジョブで、`PrefetchVirtualMemory` を出してから 4KB ごとに 1 バイト読む）。
+    `ClusterPagePool::ApplyResidency` は `IsPageReady` が偽のページをそのフレームでは載せず、先読みを頼んで後のフレームに回す。
+    待っている間は GPU 側のオフセット表が非常駐のままなので、選択 CS は常駐している親グループを描く（Nanite が IO 完了後のフレームでページを入れるのと同じ考え方）。
+    RAM のとき、`render.pagestore async 0` のとき、JobSystem のワーカーが無いときは従来どおり描画スレッドで読む。
+    `render.pagestore` に async / prefetched / jobs / inFlight / prefetchMs、`render.poolstats` に awaitingPrefetch（先読み待ちで見送ったページ数。deferred には数えない）を出す。
+    マップを外す処理（Unmap、つまり Release / MoveToRam / デストラクタ）は実行中のジョブを待ってから外す。
+    実測（FluidApp Release / Bistro 7167 ページ、予算 2500 → マップし直し → 無制限で 2075 ページを 1 フレームで戻す、各 2 回）:
+    描画スレッドの copy は async 0 で 5.6 / 6.1ms、async 1 で 1.3 / 1.1ms（ApplyResidency 全体 6.4 / 7.0ms → 2.2 / 2.2ms）。
+    先読みは 4667 ページを 39 ジョブ、ワーカー時間の合計 38ms。OS のファイルキャッシュに無い状態は今回も測っていない。
 - **Phase 4b-2b（2026-09-06）: GPU ページプール**（`ClusterPagePool`）。可変長ページ用の first-fit フリーリスト（16B 粒度、隣接ブロック結合）を持つ 96MB の ByteAddressBuffer プールに、常駐集合（`ClusterResidencyManager`）との差分でページを載せ替える: 不要になったページは解放（GPU が使い終わるまで `frameCount` フレーム再利用を遅延）、必要なページはフレームごとの 16MB アップロードリングに memcpy → `CopyBufferRegion`。リングかプールが尽きた分は翌フレームに繰り越し（deferred）。
   - グループ→ページオフセット表（uint/グループ、非常駐は 0xFFFFFFFF）をフレームスロットごとにアップロードし、これが GPU 側の常駐判定になる（常駐ビットセットは廃止）。選択 CS はページからクラスタ記述子を読み、可視リストの要素は `(instance, pageOffset>>4 | clusterInPage<<27)`。間接 MS はページヘッダからセクション位置を求めて頂点 id と三角形を読む（頂点座標はバインドレスのメッシュ VB のまま）。ルートシグネチャは 5 パラメータに整理。
   - 実測（Bistro, 4 カスケード, 1px）: 無制限 = 8023 ページ / 51.9MB 常駐（初回は 16MB/フレームで約 4 フレームかけて載る）、可視クラスタは従来どおり 30.9k。予算 2500 = 2500 ページ / 5.9MB、可視 11.6k、粗い LOD で穴なし、deferred 0。Shadow パス定常: プール経由（無制限）9〜11 ms / CPU 駆動 15 ms / VS 62〜67 ms（同一実行内の相対値。予算 2500 では 2.5〜5 ms）。
@@ -959,7 +1015,7 @@ Nanite 型の仮想ジオメトリを段階的に導入しています。2026-09
   唯一の GPU 駆動ビューに対しては偶然成立していただけで、CPU 駆動経路やシャドウ無効時には前提が崩れる（メインビューを GPU 駆動化する前に外す必要がある）。
   現在は単一責務のクラス `ClusterFrameUpdate`（`Source/Renderer/VirtualGeometry/ClusterFrameUpdate.{h,cpp}`）に切り出し、
   `Renderer::BeginClusterFrameUpdate` / `EndClusterFrameUpdate`（`Source/Renderer/Runtime/RendererClusterFrame.cpp`）経由で
-  `Renderer::Render` がフレームごとに 1 回だけ呼ぶ。`Begin` はパス登録の直前（ページプールへのコピーを記録するため、プールを読む最初のパスより前）、
+  `Renderer::Runtime::RenderEngine::Render` がフレームごとに 1 回だけ呼ぶ。`Begin` はパス登録の直前（ページプールへのコピーを記録するため、プールを読む最初のパスより前）、
   `End` は `RenderGraph::Execute` の直後（フィードバックを報告したビューは実行済みなので、後段のパスが 1 つ失敗した frame でも常駐判断を止めない）。
   残った条件は「クラスタ経路自体が有効か（`RenderPassExecutionPolicy::useMeshShader`）」と「バッファが初期化済みか（`IsValid`）」だけで、
   カリング方式やカスケード番号には依存しない。オフセット表 VA は `ClusterFrameUpdate::GetPageOffsetTableVA()` が公開し、`Renderer` から
@@ -1067,7 +1123,7 @@ GPU 版を作る前の正解として、CPU 側で計算を確かめるための
     外側 20% でフェードする（GGXrd の proxy 形状による法線編集（Motomura, GDC 2015）を、ライティング時に近似したもの）。GBuffer の法線は変えない。
     既定値 center=0,1.45,0 radius=0.13 blend=0.8 は VRoid サンプルを原点に置いたときの実測値。
   - 頭の中心・up は固定値でボーンに追従しない。ネイティブ DX11/Vulkan/GL 経路は未対応。
-- トゥーン系の確認は ToonApp（`Tools/Debug/run-toon-release.bat`）で行い、PBRApp は PBR の物理表現専用とする。トゥーン機能はマテリアル単位のオプトインなので PBRApp の既定表示は変わらない。
+- トゥーン系の確認は ToonApp（`Source/NativeTools/Debug/run-toon-release.bat`）で行い、PBRApp は PBR の物理表現専用とする。トゥーン機能はマテリアル単位のオプトインなので PBRApp の既定表示は変わらない。
 - HZB（`Source/Renderer/Culling/HzbPyramid`、`HzbSelfTest`）: reverse-Z の深度で、各ミップに min を格納する。
   - 奇数サイズのレベルは floor 規約で作り、端の texel が 3 つのソースを吸収する（RasterGrid 2010）。
   - 判定には、矩形が 2x2 texel に収まるレベルを選ぶ（Nießner & Loop 2012）。
@@ -1089,7 +1145,7 @@ GPU 版を作る前の正解として、CPU 側で計算を確かめるための
 
 既存の `AnimationController`（クリップ再生のみ）に足りなかった「ゲームのキャラクターを動かす」ための部品群。描画（GPU スキニング）にはまだ接続していない。
 
-- `Source/Renderer/Animation/`（namespace `SasamiEngine::Render::Anim`）
+- `Source/Renderer/Animation/`（namespace `SasamiEngine::Renderer::Anim`）
   - 基礎: `AnimMath`（Vec3/Quat/Transform/Mat4）、`ClipSampler`（`SkeletonAnimation` をローカル姿勢へ）、`PoseModelSpace`（ローカル→モデル→スキン行列。`GetBoneMatrices` と同じレイアウト）。
   - ブレンド: `PoseBlend`（線形・ボーンマスク付き・加算）、`BoneMask`（骨名の部分一致で上半身などを選ぶ）、`BlendSpace1D`（位相同期。UE の Sync Groups）、`BlendSpace2D`（勾配バンド補間＝Johansen 2009／Unity 2D Freeform。Cartesian と Directional を切替）。
   - クリップイベント: `AnimNotifyTrack`（点通知と区間通知 Begin/End。ループ跨ぎで一度だけ発火。2026-10-19 追加・未ビルド）。`AnimStateMachine` の状態に `blendSpace2D` と `notifies` を指定でき、発火したイベントは `ConsumeNotifyEvents()` で取得する。
@@ -1097,10 +1153,11 @@ GPU 版を作る前の正解として、CPU 側で計算を確かめるための
   - ルートモーション: `RootMotion`（ルート骨の XZ と yaw を抽出・除去する。ループ境界をまたげる）。
   - IK: `TwoBoneIk`（ozz-animation IKTwoBoneJob）、`AimIk`（ozz IKAimJob と関節チェーンの LookAt）、`FootIk`（地面を調べ、骨盤を下げ、脚を IK で合わせ、足首を法線に揃える）。
   - 統合: `CharacterAnimator`（状態機械 → ルートモーション → LookAt → FootIk → スキン行列）。`AutoConfigureHumanoid` が骨名から頭・首・脚を推定する。
-- `Source/AppFramework/Gameplay/`（namespace `SasamiEngine::App::Gameplay`）
+- `Source/Application/Gameplay/`（namespace `SasamiEngine::Application::Gameplay`）
   - `CharacterMovement`（速度をばねで追従、ジャンプ、コヨーテタイム、先行入力）、`FollowCamera`（ばねアーム）、`CameraShake`（Eiserloh GDC 2016 の trauma 方式）。
-- デバッグコマンド: `anim.selftest`、`gameplay.selftest`、`anim.fox`（Fox.glb で状態機械と IK を回す）。
-- 未完: 描画への接続（`SkinnedMeshComponent`）、モーションマッチング、ラグドール、ナビメッシュ（TODO.md「ゲーム・アニメーション機能追加」）。
+  - `TriangleBvh`（静的モデルの三角形の CPU BVH）と `CapsuleCharacterController`（直立カプセルの collide-and-slide、斜面の角度制限、段差の上り、地面へのスナップ）。2026-11-25 追加、CrowdApp Release で確認。カプセルは描画しない。
+- デバッグコマンド: `anim.selftest`、`gameplay.selftest`、`anim.fox`（Fox.glb で状態機械と IK を回す）、`gameplay.capsule build|spawn|move|jump|status|selftest`。
+- 未完: 描画への接続（`SkinnedMeshComponent`）、モーションマッチング、XPBD ソルバとラグドール（タスク 20261125-xpbd-solver / 20261125-ragdoll）、ナビメッシュ（TODO.md「ゲーム・アニメーション機能追加」）。
 
 ## Asset Formats
 
@@ -1125,7 +1182,7 @@ FBX/DDS 対応は Amazon Lumberyard Bistro（`Assets/Models/Bistro/`）を読み
 
 ## Sample Apps
 
-`Samples/` 配下、各アプリは `.vcxproj` を repo root に持ち、`SasamiRenderer.sln` からスタートアッププロジェクトとして選択できます。
+`Sample/` 配下、各アプリは `.vcxproj` を repo root に持ち、`SasamiRenderer.sln` からスタートアッププロジェクトとして選択できます。
 
 | App | 内容 |
 | --- | --- |
@@ -1246,7 +1303,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `DebugCaptureCommands` | スクリーンショット系のコマンド定義。シーン操作とは責務が別なので分離 |
 | `DebugRenderCommands` | レンダラーの機能設定（GBuffer デバッグ表示、露出、IBL、AO、レンダーパス、クリップ面）のコマンド定義 |
 | `DebugLightCommands` | 平行光源そのものの状態（向き、強度、シャドウ投影範囲、バイアス、カスケード）のコマンド定義。`DebugRenderCommands` が「レンダラーの設定」を触るのに対し、こちらは「シーンのライト」を触るため分離 |
-| `DebugAppCommands` | アプリ本体の実行制御（固定 dt、UI 表示、シーンフレーム数、起動完了）のコマンド定義。決定論キャプチャ（`Tools/Debug/golden.ps1`）が使う |
+| `DebugAppCommands` | アプリ本体の実行制御（固定 dt、UI 表示、シーンフレーム数、起動完了）のコマンド定義。決定論キャプチャ（`Source/NativeTools/Debug/golden.ps1`）が使う |
 
 現在のコマンド:
 
@@ -1294,6 +1351,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `render.clustergpucull` | `<0|1>` クラスタ経路のシャドウで GPU 駆動選択（CS の BVH 走査＋ExecuteIndirect）を使う。0 で CPU 駆動（per-item DispatchMesh）にフォールバック。引数なしで現在値 |
 | `render.clustergpumain` | `<0|1>` メインビュー（GBuffer）のクラスタ描画で GPU 駆動選択（ビュースロット 4 の CS 選択＋ExecuteIndirect、テクスチャは SM6.6 bindless）を使う。既定 1。0 または PSO 未初期化時は CPU 駆動（per-item DispatchMesh）。引数なしで現在値 |
 | `render.streamstats` | 直近の完了フレームの GPU クラスタ選択フィードバック: ビュー数、可視クラスタ合計/最大、走査オーバーフローのビュー数、要求グループ数/総数（率）、前フレーム比の増減。ストリーミング（Phase 4b）の要求集合 |
+| `render.pagestore` | `[ram\|disk\|verify\|async 0\|1]` 仮想ジオメトリのページ本体の置き場所（RAM か、DAG キャッシュ横のメモリマップしたページファイル）。引数なしは `render.pagestats` と同じ報告に backing / file / reused / hashMs / writeMs / mapMs と先読みの async / prefetched / jobs / inFlight / prefetchMs を付けたもの。`verify` は本体を再ハッシュしてファイルと照合する。`async 0` はマップしたページの先読みを止め、初回の読み込みを描画スレッドで行う（A/B 用、既定 1） |
 | `render.streambudget` | `<groups>` 仮想ジオメトリの常駐予算（DAG グループ数、0 = 無制限）。予算内に収まらない細かい階層は粗いクラスタで代替される。`render.streamstats` の末尾に常駐統計（resident/pinned/budget/loads/evictions/missing）が付く |
 | `render.streamretention` | `<frames>` 直近この数フレーム以内に要求されたグループを追い出さない（既定 60、0 で従来どおり最終要求順のみ）。予算超過時のスラッシング抑制用 |
 | `render.pagestats` | 仮想ジオメトリのグループページ（ストリーミング単位）の統計: ページ数、総バイト、最小/最大/平均サイズ、ページ内最大クラスタ数、セクション別バイト数 |
@@ -1304,6 +1362,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `smoke.buoyancymode` | 煙の浮力モデル: `<0|1>`。0=密度駆動（旧来）、1=温度場（Fedkiw et al. 2001 式8、Boussinesq） |
 | `smoke.temperature` | 温度浮力のパラメータ: `<β> <α> <emitterT> <cooling>`（すべて ≥0）。引数なしで現在値を返す |
 | `smoke.volume` | シミュレーション箱の位置とセルサイズ: `<originX> <originY> <originZ> <cellSize>` |
+| `smoke.look` | 煙の大きさと濃さ: `[status|reset] [opacity= density= speed= radius= dissipation= buoyancy= size= cells=]`。opacity は描画の濃さの倍率（1 = 従来）、size/cells は立方体の箱（中心と床を保つ、変更で煙はリセット）。FluidApp の Smoke タブ「Size / density」でも同じ操作ができる |
 | `fluid.refraction` | 水面の画面空間屈折の強さ: `<strength>`。0 で歪みなし（A/B 用） |
 | `fluid.splash` | 高さ場シムに水しぶきを注入: `<x> <z> [radius] [strength]`。サンプルの注入 UI は ImGui ボタンでデバッグパイプから押せないため、foam の検証用に追加 |
 | `render.lensflare.mode` | レンズフレアの方式: `<0|1|2>`。0 = 手書きスプライト表、1 = シリコンスタジオ手続き（CEDEC 2019）、2 = ray-traced ghost 配置（Capcom RE:2023 方式、実装済み） |
@@ -1312,8 +1371,8 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `render.poolstats` | GPU ページプールの状態: 容量/使用量、常駐ページ数、フレーム内および累計のロード/追い出し、繰り越し（`deferred=N(ring=/full=/pending=/frag=)` と原因の内訳）、リング容量、空きリストの内訳（`free=..MB in N blocks (largest=..KB)`）、解放待ちバイト数（`pendingFree=`） 、入替フレームの CPU 時間と内訳（`cpu=A(copy=B)`）、最大ロードフレームのピーク記録（`peakLoad=N pages in A(copy=B)`）。`render.poolstats reset` でピーク記録を消せる。起動時フィルは run 中で最大かつ最もばらつく入替なので、安定後の入替を測るにはリセットしてから行う |
 | `render.giprobes [spacing] [budget]` | GI プローブ格子の間隔（m）。引数なしで現在の間隔・格子数・総プローブ数・推定VRAM。設定すると格子を張り直して再ベイクする |
 | `render.gibake [start]` | GI ベイクの進捗（完了フラグ・進捗率・完了/総プローブ数・残フレーム・停滞フレーム数・フェーズ）。`start` で再ベイク。**画の一致でベイク完了を判定してはいけない** — 進んでいない状態も同じ画になるため |
-| `render.indirect [specular] [diffuse]` | 間接光のソースを選ぶ。鏡面 `none|ssr|swrt|hwrt` / 拡散 `none|gi|swrt|hwrt`。実装が無い値（hwrt 鏡面、swrt・hwrt 拡散）は黙って無視せず `ERR` と理由を返す |
-| `render.gputime` | パス単位の GPU 実行時間（ミリ秒）と合計を取得。結果は `kFrameLatency`(=3) フレーム遅れる |
+| `render.indirect [gi|ssr|swrt|hwrt|none]` | 間接光の手法を 1 つだけ選ぶ（既定 gi）。GI プローブ・SSR・SWRT 反射・HWRT（DXR パス全体、`render.path 1` と同じ）は排他で、反射手法を選ぶと GI プローブが切れて拡散は IBL / sky ambient に戻る。`render.gi on`・`render.ssr 1`・`render.swrtreflection 1` も同じ排他を守る。none は全部オフ（A/B 用、UI には出さない）。DXR 非対応で hwrt は `ERR` |
+| `render.gputime [detail 0\|1]` | パス単位の GPU 実行時間（ミリ秒）と合計を取得。結果は `kFrameLatency`(=3) フレーム遅れる。`detail 1` でパス内の小区間（今はシャドウのみ）も出す |
 | `light.get` | 平行光源の全状態（向き・強度・投影範囲・バイアス・カスケード）を1行で取得 |
 | `light.dir <yawDeg> <pitchDeg>` | 太陽の向き。**単位は度**（`camera.setYawPitch` のラジアンとは異なるため、応答は度とラジアンを併記する）。pitch は `[-90°, +90°]` に正規化されて返る（下記） |
 | `light.intensity <f>` | 平行光源の強度 |
@@ -1328,7 +1387,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 
 `SASAMI_VERTEX_CACHE_OPT=1` を設定して起動すると、静的メッシュの読み込み時に
 `meshopt_optimizeVertexCache` と `meshopt_optimizeVertexFetch` を適用します
-（`Source/AppFramework/Loader/MeshVertexCacheOptimizer.h`）。インデックスと頂点の並べ替えのみで、
+（`Source/Application/Loader/MeshVertexCacheOptimizer.h`）。インデックスと頂点の並べ替えのみで、
 描画される三角形も頂点データも変わりません。`StaticMeshCache` への保存**後**に適用するため、
 キャッシュには最適化前のジオメトリが残り、環境変数だけを変えた A/B が成立します。
 
@@ -1350,7 +1409,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 
 TCP実装は `IDebugTransport` を実装したクラスを1つ足すだけで追加できます（キュー・レジストリ・コマンド層の変更は不要）。
 
-`light.*` 系のうち `light.gizmo` / `light.gizmos` だけはフレームワーク側ではなくサンプル（`Samples/PBRApp/RenderingAppUI.cpp`）から登録しています。`ApplicationCore::GetDebugCommandRegistry()` がレジストリを返すため（`SASAMI_DEBUG_REMOTE` 未設定時は `nullptr`）、アプリ固有の状態を `ApplicationCore` に押し込まずにスクリプトから操作できます。レジストリは同期機構を持たないので、登録は初期化時のメインスレッドからのみ行ってください（受信スレッドは行をキューに積むだけで、レジストリを読むのはメインスレッドの `DrainPendingCommands` です）。
+`light.*` 系のうち `light.gizmo` / `light.gizmos` だけはフレームワーク側ではなくサンプル（`Sample/PBRApp/RenderingAppUI.cpp`）から登録しています。`ApplicationCore::GetDebugCommandRegistry()` がレジストリを返すため（`SASAMI_DEBUG_REMOTE` 未設定時は `nullptr`）、アプリ固有の状態を `ApplicationCore` に押し込まずにスクリプトから操作できます。レジストリは同期機構を持たないので、登録は初期化時のメインスレッドからのみ行ってください（受信スレッドは行をキューに積むだけで、レジストリを読むのはメインスレッドの `DrainPendingCommands` です）。
 
 検証状況: 実機で名前付きパイプ越しにコマンドを送り、応答とスクリーンショットの出力まで確認済みです。
 
@@ -1382,6 +1441,14 @@ GPU はコマンドを非同期に実行するので、結果は**記録中の�
 「レイテンシ窓が埋まっていないだけ」なのかを推測せずに切り分けられます。初期化自体に失敗した場合は
 `PENDING` ではなく `ERR` を返します（プロファイラが無効でも描画には影響しません）。
 
+`render.gputime detail 1`（2026-11-07）はパスの中の小区間も測ります。パスのスコープの内側に 1 段だけ
+入れ子にできる「詳細スコープ」（`GpuTimestampProfiler::BeginDetailScope`）で、結果は `GetDetailResults()` に分けて
+返すため、パス一覧と `total=` には足されません。応答の `| detail:` に区間ごと、`| sums:` に `_c<カスケード>` を
+除いた種類ごとの合計が並びます。今計っているのは指向性シャドウだけです（`Shadow.ClearPre`、
+`Shadow.Clear/Reset/Select/Args/Draw/Tail_c<N>`。Reset〜Args は GPU 駆動のクラスタ経路のみ）。
+タイムスタンプの間でコマンドが重なって実行されると時間が隣の区間に入ることがあるので、区間の値は目安として扱います
+（Bistro では内訳の合計が Shadow スコープとほぼ一致し、オンにしても Shadow の値は変わらなかった）。既定はオフです。
+
 ## Screenshot / Headless（描画結果の外部確認）
 
 **入力はフォーカス時のみカメラに届く（2026-09-06 修正）**: 生入力は `RIDEV_INPUTSINK` で登録しているため非フォーカス時にも届く。
@@ -1390,19 +1457,19 @@ GPU はコマンドを非同期に実行するので、結果は**記録中の�
 ImGui にもカメラにも渡さない。フォーカスを失った瞬間には移動キーと右ボタンを解放する（キーアップが他ウィンドウへ行くため）。
 なお同一状態の連続キャプチャにはまだ 0.5% 未満の差が残る。これは ImGui パネルの数値と時間方向のフィルタによるもので、比較時はパネル領域を除外する。
 
-ウィンドウの配置・重なり・他アプリの状態に影響されずに、**実際に描画された絵**を PNG で取り出す仕組みです。`Tools/Debug/ss.ps1` の `PrintWindow` 方式と違い、ウィンドウ枠もタイトルバーも入らず、DWM 合成やウィンドウの重なりの影響も受けません。
+ウィンドウの配置・重なり・他アプリの状態に影響されずに、**実際に描画された絵**を PNG で取り出す仕組みです。`Source/NativeTools/Debug/ss.ps1` の `PrintWindow` 方式と違い、ウィンドウ枠もタイトルバーも入らず、DWM 合成やウィンドウの重なりの影響も受けません。
 
 ```powershell
 # 起動（デバッグパイプを有効化）
-Tools\Debug\run-debug.bat
+Source\NativeTools\Debug\run-debug.bat
 # ヘッドレス（ウィンドウを一切表示しない）
-Tools\Debug\run-debug.bat 1
+Source\NativeTools\Debug\run-debug.bat 1
 
 # 撮影（予約→ポーリング→パス出力までを1コマンドで隠蔽）
-powershell -ExecutionPolicy Bypass -File Tools\Debug\screenshot.ps1 -Path Tools\Debug\Screenshots\shot.png
+powershell -ExecutionPolicy Bypass -File Source\NativeTools\Debug\screenshot.ps1 -Path Source\NativeTools\Debug\Screenshots\shot.png
 
 # CLI スモークテスト（必要ならヘッドレス PBRApp も自動起動）
-powershell -ExecutionPolicy Bypass -File Tools\Debug\test-cli.ps1
+powershell -ExecutionPolicy Bypass -File Source\NativeTools\Debug\test-cli.ps1
 ```
 
 Codex から実行時描画を検証する場合は、プロジェクト固有スキル
@@ -1413,16 +1480,16 @@ Codex から実行時描画を検証する場合は、プロジェクト固有�
 | --- | --- |
 | `Renderer/Capture/BackBufferCapture` | リードバックへの `CopyTextureRegion` と WIC による PNG エンコード |
 | `Renderer/Runtime/RendererScreenshot.cpp` | 予約状態の管理と、フレーム送信の前後へのフック |
-| `AppFramework/.../DebugCaptureCommands` | `debug.screenshot` / `debug.screenshot.status` の定義 |
-| `Tools/Debug/screenshot.ps1` | 予約とポーリングを隠す CLI ラッパ |
-| `Tools/Debug/test-cli.ps1` | 疎通・状態読取・GPU 時間・PNG 出力のスモークテスト |
-| `Tools/Debug/run-debug.bat` | デバッグパイプ有効（＋任意でヘッドレス）での起動 |
-| `Tools/Debug/run-wsl.ps1` | WSL interop から Windows CIM 経由で切り離して起動 |
+| `Application/.../DebugCaptureCommands` | `debug.screenshot` / `debug.screenshot.status` の定義 |
+| `Source/NativeTools/Debug/screenshot.ps1` | 予約とポーリングを隠す CLI ラッパ |
+| `Source/NativeTools/Debug/test-cli.ps1` | 疎通・状態読取・GPU 時間・PNG 出力のスモークテスト |
+| `Source/NativeTools/Debug/run-debug.bat` | デバッグパイプ有効（＋任意でヘッドレス）での起動 |
+| `Source/NativeTools/Debug/run-wsl.ps1` | WSL interop から Windows CIM 経由で切り離して起動 |
 
 **WSL から起動する場合の注意**: WSL の interop 経由で起動したプロセスは、**起動元のコマンドが終了した時点でツリーごと終了させられます**。`cmd.exe` の `start` や `Start-Process` では切り離せません。WSL 側から常駐させたい場合は、interop のツリーに属さない形で作る必要があります:
 
 ```bash
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w Tools/Debug/run-wsl.ps1)" -Headless
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w Source/NativeTools/Debug/run-wsl.ps1)" -Headless
 ```
 
 Windows 側から直接 `run-debug.bat` を叩く場合はこの問題は起きません。
@@ -1493,7 +1560,7 @@ DX12 feature path は directional / spot / point のラスタシャドウと、�
 - CSM の light-space 深度スラブはライト平面を起点に、`maxZ = lightOffset + frustumRadius + depthMargin` まで張ります。ライトとカスケード境界球の間にある caster（街路に影を落とす上階や庇）も必ずスラブに含める必要があるためです。両端が frustumRadius と depthMargin だけの関数、つまりカメラ姿勢に依存しない定数になるので、深度方向のスナップは不要です
 - 法線オフセットバイアス `m_shadowNormalBias` はカスケード0のテクセルサイズを基準に、各カスケードのテクセルサイズ比でスケールします。世界座標の定数のままだと、テクセルが桁違いに粗い遠方カスケードでサンプルを表面から十分に浮かせられません
 
-検証状況: 全プロジェクトのビルドと単一シーンの連続描画は確認済みです。directional CSM は同一カメラポーズでの変更前後 A/B 撮影（`Tools/Debug/verify-shadow-slab.ps1`、比較先は `Tools/Debug/Screenshots/`）で確認済みです。複数の spot/point light を同時配置した最終的な影の目視比較は未実施です。
+検証状況: 全プロジェクトのビルドと単一シーンの連続描画は確認済みです。directional CSM は同一カメラポーズでの変更前後 A/B 撮影（`Source/NativeTools/Debug/verify-shadow-slab.ps1`、比較先は `Source/NativeTools/Debug/Screenshots/`）で確認済みです。複数の spot/point light を同時配置した最終的な影の目視比較は未実施です。
 
 ## Render Pipeline
 
@@ -1631,52 +1698,57 @@ Microsoft 系ツールは以下の役割で使います。
 
 #### 層と名前空間
 
-ルート名前空間は **`SasamiEngine`**、その直下に層を置きます。
+レビューでは `SasamiEngine` の直下にある5つのレイヤーから入り、機能名で次のノードを選びます。
 
-| 層 | 名前空間 | 宣言数 |
-|---|---|---|
-| `Source/Foundation` | `SasamiEngine::Foundation` | 23 |
-| `Source/Renderer` | `SasamiEngine::Render` | 231 |
-| `Source/AppFramework` | `SasamiEngine::App`（`App::UI` 42 / `App::Debug` 13） | 62 |
+| レイヤー | 主な機能ノードと宣言元 |
+|---|---|
+| `Sample` | [PBR](Sample/PBRApp)、[Fluid](Sample/FluidApp)、[Wave](Sample/WaveApp)、[Cinema](Sample/CinemaApp)、[Crowd](Sample/CrowdApp)、[NeuralShader](Sample/NeuralShaderApp)、[PerfLab](Sample/PerfLabApp)、[RayMarch](Sample/RayMarchApp)、[Toon](Sample/ToonApp) |
+| `Application` | [Runtime](Source/Application/ApplicationCore.h)、[Boot](Source/Application/Boot/StartupCoordinator.h)、[Editor](Source/Application/Editor)、[Input](Source/Application/Input)、[Loader](Source/Application/Loader)、[UI](Source/Application/UI)、[Debug](Source/Application/Debug)、[Viewport](Source/Application/Viewport)、[Config](Source/Application/Config)、[Placement](Source/Application/Placement)、[ECS](Source/Application/ECS)、[Gameplay](Source/Application/Gameplay)、[BootProgressWindow](Source/Application/UI/BootProgressWindow.h)、[Crowd](Source/Application/Crowd)、[Diagnostics](Source/Application/Diagnostics) |
+| `Renderer` | [Runtime](Source/Renderer/Runtime/Renderer.h)、[RHI](Source/Renderer/RHI)、[Backends](Source/Renderer/Backends)、[Graph](Source/Renderer/RenderGraph)、[Config](Source/Renderer/Config)、[Frame](Source/Renderer/Frame)、[Capture](Source/Renderer/Capture)、[Diagnostics](Source/Renderer/Diagnostics)、[Particles](Source/Renderer/Particles)、[Voxel](Source/Renderer/Voxel)、[Fluid](Source/Renderer/Fluid)、[Anim](Source/Renderer/Animation)、[Clouds](Source/Renderer/Clouds)、[Crowd](Source/Renderer/Crowd)、[Culling](Source/Renderer/Culling)、[Geometry](Source/Renderer/Geometry)、[Lightmap](Source/Renderer/Lightmap)、[ParticleCharacter](Source/Renderer/ParticleCharacter)、[SurfaceCache](Source/Renderer/SurfaceCache)、[Toon](Source/Renderer/Toon)、[VirtualShadow](Source/Renderer/VirtualShadow)、[ReflectionProbeMath](Source/Renderer/GI/ReflectionProbeMath.h)、[ShaderCompilationService](Source/Renderer/Resources/ShaderCompilationService.h)、[Resources](Source/Renderer/Resources)、[Scene](Source/Renderer/Scene) |
+| `Common` | [Boot](Source/Common/Boot)、[Math](Source/Common/Math)、[JobSystem](Source/Common/Jobs)、[Profiler](Source/Common/Profiling)、[Logging](Source/Common/Tools/DebugOutput.h)、[Performance](Source/Common/Tools/ScopedPerfTimer.h)、[Meshes](Source/Common/Meshes)、[Materials](Source/Common/Materials)、[Simulation](Source/Common/Simulation)、[Effects](Source/Common/Effects)、[Graphics](Source/Common/Graphics)、[Ocean](Source/Common/Ocean) |
+| `NativeTools` | [Logging](Source/NativeTools/Logging/LogSinks.inl) の内部ファイル出力、ローテーション、時刻整形、[Build](Source/NativeTools/Build)、[Debug](Source/NativeTools/Debug)、[DXC](Source/NativeTools/DXC) |
 
-目標は 層＝名前空間 の対応で、依存の向き（Foundation ← Render ← App ← Samples）を
-コンパイラに検出させることです。**旧 `namespace SasamiRenderer` からの移行は 2026-09-13 に完了**し、
-同日ルートを `Sasami` から `SasamiEngine` に改めました。改名は 391 ファイル・811 箇所に及ぶため、4 構成のビルドに加えて**DX12 / DirectX11 / Vulkan / OpenGL の 4 バックエンドすべてで実際に起動することを確認済み**です（ウィンドウクラス名 `"Sasami Engine App Window"` での `RegisterClass` と、Vulkan の `pApplicationName` / `pEngineName` は実行時にしか効かないため）。ルートを層の名前（`SasamiRenderer`）にしないのは、
-Render が3つある層のうちの1つにすぎず、`SasamiRenderer::Foundation::JobSystem` が成り立たないためです。
+`Renderer::Backends` の下には `DirectX12`、`DirectX11`、`Vulkan`、`OpenGL` があります。
+外部やサンプルが使う共通 API は `Common` に置きます。`NativeTools` のコードは実装ファイル内に閉じています。
 
-各ヘッダ末尾の `namespace SasamiEngine { using namespace <層>; }` は、
-上の層が `Foundation::` / `Render::` を明示修飾せずに済ませるための指示です（Render 119 / App 56 / Foundation 18 箇所）。
-外すには約 76 ファイルの未修飾参照を修飾し直す必要があり、機械的な変換にはならないため据え置いています。
+機能別の静的ライブラリはビルド出力の `Features/` に生成します（例 `Common.JobSystem.lib`、`Application.Editor.lib`、`Renderer.RHI.lib`）。
+既存の `SasamiRenderer.lib` と `SasamiAppFramework.lib` は、対応する機能別ライブラリと残りのオブジェクトをまとめます。
+サンプルの Visual Studio プロジェクト参照は AppFramework に向け、Renderer は AppFramework の推移的なリンク依存にしています。
+Sample の描画操作は Application の API を通し、設定値や計測結果は Common の型でやり取りします。Renderer へアクセスする入口は Application の内部ヘッダーにあります。
+Sample と Renderer の直接インクルード、名前空間参照、プロジェクト参照はビルドで検査します。ソース検査は [check-layer-dependencies.ps1](Source/NativeTools/Build/check-layer-dependencies.ps1) から単独でも実行できます。
+サンプル同士の直接参照もビルドで検査します。CinemaApp と WaveApp の波シミュレーションは `Common::Ocean` を使います。
+レイヤーごとの Unit / E2E テストの配置は [Tests/README.md](Tests/README.md) を参照してください。
+
+既存の短い呼び出し名は `using` 宣言やディレクティブで維持しています。定義元を確認すると、レビュー対象の機能ノードが分かります。
 
 **意図的に旧名のまま残しているもの**（互換性の契約であり、名前空間とは無関係）:
-`\\.\pipe\SasamiRenderer.Debug`（`Tools/Debug/*.ps1` が接続する）、
+`\\.\pipe\SasamiRenderer.Debug`（`Source/NativeTools/Debug/*.ps1` が接続する）、
 `# SasamiRenderer Scene v1`（`PBRApp.scene` のヘッダ）。
 `PBRApp.settings.ini` のバージョン表記は 2026-10-07 にコメント行 `# SasamiRenderer PBRApp settings v1` から
 読み取り可能なキー `[meta] version` へ移しました（コメントはパーサが捨てるため不活性だった）。
 
-既知の逆流: `Source/Foundation/Profiling/Profiler.h` が Render 層の `CommandList` を参照しています。
-分割によって初めてコンパイルエラーとして表面化したもので、現在は `SasamiEngine::Render::CommandList` と
-明示修飾して可視化してあります。詳細と対応案は TODO.md。
+GPU イベント (PIX マーカー) は `CommandList` を受け取るため、2026-12-01 に `Profiler.h` から
+`Source/Renderer/Profiling/ScopedGpuEvent.h` (`SasamiEngine::Renderer::ScopedGpuEvent`) へ移し、Common から RHI への逆流を無くしました。
 
-- `Source/Foundation/Profiling/Profiler.*`
+- `Source/Common/Profiling/Profiler.*`
 - `ApplicationCore` で `SasamiRenderer` TraceLogging provider を register/unregister
-- `Renderer::Render` を CPU event として記録
+- `Renderer::Runtime::RenderEngine::Render` を CPU event として記録
 - `RenderGraph::Execute` と各 render pass / phase completion node を CPU event として記録
 - `pix3.h` が include path に存在する構成では、同じ render pass 名で DX12 command list に PIX GPU event を記録
 - `pix3.h` がない構成では GPU event は no-op。ETW/TraceLogging は Windows SDK のみで動作します。
 
 ## Job System
 
-`Source/Foundation/Jobs/` にスレッドベースのワークスティーリング型ジョブシステムを実装しています。ファイバーは使わず、Chase-Lev 循環デック + カウンタベースの fork-join 同期という構成です。現在は Progressive Boot の worker task、`AsyncAssetLoadService` のモデル/skybox decode、SWRT BVH の非同期構築、メッシュ単位の SAH `ParallelFor` で実運用されています。
+`Source/Common/Jobs/` にスレッドベースのワークスティーリング型ジョブシステムを実装しています。ファイバーは使わず、Chase-Lev 循環デック + カウンタベースの fork-join 同期という構成です。現在は Progressive Boot の worker task、`AsyncAssetLoadService` のモデル/skybox decode、SWRT BVH の非同期構築、メッシュ単位の SAH `ParallelFor` で実運用されています。
 
 実装ファイル:
 
-- `Source/Foundation/Jobs/JobTypes.h`: POD な `Job`(関数ポインタ + userdata + `JobCounter*`、ヒープ確保なし)。
-- `Source/Foundation/Jobs/JobCounter.h`: C++20 `std::atomic::wait`/`notify_all` による fork-join カウンタ。
-- `Source/Foundation/Jobs/WorkStealingDeque.h`: Chase-Lev ロックフリー循環ワークスティーリングデック。`Steal()` は所有ワーカー以外のスレッドからロックフリーに呼べますが、`PushBottom()`/`PopBottom()` はジョブを投入するスレッド(kick 元。ワーカー自身とは限らない)とキュー所有ワーカーのポップ側が異なるスレッドから同時に呼ばれうるため、両者を同一 `std::mutex` で直列化しています(教科書通りの Chase-Lev は Push/Pop を単一の所有スレッドに限定しますが、このジョブシステムでは Kick を任意スレッドから呼べる設計上、素の非アトミック load+store での `m_bottom` 競合がジョブロスト → `JobCounter::Wait()` の永久ハングを引き起こすため)。
-- `Source/Foundation/Jobs/JobWorker.h`/`.cpp`: 1 ワーカースレッドのラッパー(`std::jthread`/`std::stop_token`)。自キュー pop → 他ワーカーからの steal → 共有 `std::counting_semaphore` でアイドル待機。
-- `Source/Foundation/Jobs/JobSystem.h`/`.cpp`: 公開 API(`namespace SasamiRenderer::JobSystem` のフリー関数)。`Initialize`/`Shutdown`/`Kick`/`KickN`/`Wait`/`KickAndWait`/`GetWorkerCount`。`ApplicationCore` のコンストラクタ/デストラクタで `Profiler` と同様にライフサイクル管理されます。
-- `Source/Foundation/Jobs/ParallelFor.h`: `KickAndWait` の上に構築する範囲分割ヘルパー。
+- `Source/Common/Jobs/JobTypes.h`: POD な `Job`(関数ポインタ + userdata + `JobCounter*`、ヒープ確保なし)。
+- `Source/Common/Jobs/JobCounter.h`: C++20 `std::atomic::wait`/`notify_all` による fork-join カウンタ。
+- `Source/Common/Jobs/WorkStealingDeque.h`: Chase-Lev ロックフリー循環ワークスティーリングデック。`Steal()` は所有ワーカー以外のスレッドからロックフリーに呼べますが、`PushBottom()`/`PopBottom()` はジョブを投入するスレッド(kick 元。ワーカー自身とは限らない)とキュー所有ワーカーのポップ側が異なるスレッドから同時に呼ばれうるため、両者を同一 `std::mutex` で直列化しています(教科書通りの Chase-Lev は Push/Pop を単一の所有スレッドに限定しますが、このジョブシステムでは Kick を任意スレッドから呼べる設計上、素の非アトミック load+store での `m_bottom` 競合がジョブロスト → `JobCounter::Wait()` の永久ハングを引き起こすため)。
+- `Source/Common/Jobs/JobWorker.h`/`.cpp`: 1 ワーカースレッドのラッパー(`std::jthread`/`std::stop_token`)。自キュー pop → 他ワーカーからの steal → 共有 `std::counting_semaphore` でアイドル待機。
+- `Source/Common/Jobs/JobSystem.h`/`.cpp`: 公開 API(`namespace SasamiRenderer::JobSystem` のフリー関数)。`Initialize`/`Shutdown`/`Kick`/`KickN`/`Wait`/`KickAndWait`/`GetWorkerCount`。`ApplicationCore` のコンストラクタ/デストラクタで `Profiler` と同様にライフサイクル管理されます。
+- `Source/Common/Jobs/ParallelFor.h`: `KickAndWait` の上に構築する範囲分割ヘルパー。
 
 検証: `_DEBUG` ビルドでは `ApplicationCore` 初期化直後に `JobSystem::RunSelfTest()` が自動実行され、約1万ジョブの fan-out/fan-in カウンタ検証と `ParallelFor` の書き込み正当性検証を行い、結果を `PBRApp.exe.log` に `[JobSystemSelfTest] ... PASS/FAIL` として記録します。恒久的なリグレッション検知用で、使い捨てのテストコードではありません。
 
@@ -1711,8 +1783,8 @@ Render が3つある層のうちの1つにすぎず、`SasamiRenderer::Foundatio
 
 **VS/PS のシグネチャ整合はビルドでは検出できません。** 検査されるのは PSO 作成時、つまり実行時だけです:
 
-- `Shaders/Debug/Meshlet/MeshletDebug_PS.hlsl` は通常の頂点シェーダとペアの PSO（`RenderPipelineStateCache` の "MeshletDebug"）で使われます。メッシュシェーダ系 PSO の PS は専用の `Shaders/Raster/Geometry/MeshShader/MeshShaderGBuffer_PS.hlsl`（GBuffer 5 MRT 出力）です。**VS は per-primitive 属性を供給できない**ため、この PS に `MESHLET_INDEX` のような属性入力を足すと `CreateGraphicsPipelineState` が `E_INVALIDARG` を返し、`RenderPipelineStateCache::Initialize` の失敗＝起動不能になります。
-- メッシュレット index は `SV_PrimitiveID / kMaxTrianglesPerMeshlet` で求めます。除数は `Shaders/Shared/Common/MeshletConstants.hlsli` にあり、CPU 側 `MeshletBuffer::kMaxTrianglesPerMeshlet` と対になる唯一の定義です。この導出が正しいのは、ビルダーが index buffer を連番のチャンクに切っている間だけです。
+- 頂点シェーダと組む PS に per-primitive 属性（`MESHLET_INDEX` など）を足してはいけません。**VS は per-primitive 属性を供給できない**ため `CreateGraphicsPipelineState` が `E_INVALIDARG` を返し、`RenderPipelineStateCache::Initialize` が失敗して起動できなくなります。メッシュシェーダ系 PSO の PS は専用の `Shaders/Raster/Geometry/MeshShader/MeshShaderGBuffer_PS.hlsl`（GBuffer 5 MRT 出力）です。旧 `MeshletDebug_PS` / "MeshletDebug" PSO / `MeshletConstants.hlsli` は 2026-09-06 に `MeshletBuffer` と一緒に削除済みです。
+- Tessellation の GBuffer 用デバッグ PSO（"TessellationGBufferDebug"）は `Tessellation_Debug_DS` と `Tessellation_Debug_GBuffer_PS` の組です。DS の出力構造体を変えたら、forward 用の `Tessellation_Debug_PS` と GBuffer 用 PS の両方の入力をそろえてください。
 - 64 本のシェーダのうち 13 本は vcxproj に CustomBuild 登録が無く**実行時コンパイル**です。ビルドが緑でもシェーダが壊れている場合があります。加えて、仮に CustomBuild を足しても dxc の単体コンパイルではステージ間リンケージは検証されません。
 
 ## Implementation Policy
@@ -1775,11 +1847,11 @@ Status as of 2026-09-23:
 - Remaining limitation: several DX12 feature-path systems still expose GPU virtual addresses for constant buffers, shader resource buffers, and ray tracing structures. SWRT/DXR BVH, acceleration structure, scratch/result buffers, and upload-helper staging resources remain direct DX12 allocations where the current RHI contract does not yet represent the required build/copy/state semantics. Future work should move these resource owners to RHI handles where the backend contract can represent the required binding type and synchronization requirements.
 - Debug probe-grid visualization ("Show Probe Spheres") fix: `IDevice::CreateRhiPipelineLayout()` / `CreateRhiGraphicsPipeline()` return handles whose id is an internal map key, but command-encoder binding (`SetGraphicsPipelineLayout`/`SetGraphicsPipeline`) treats `handle.id` as the raw native `ID3D12RootSignature*`/`ID3D12PipelineState*` (matching `RenderPipelineStateCache::MakeLayoutHandle`/`MakePipelineHandle`). `DebugProbeGridRenderPass` was the only pass creating its pipeline via the device path, so binding its create-handles dereferenced a small integer as a pointer and crashed. Added `IRHIDevice::GetBindablePipelineLayoutHandle()` / `GetBindablePipelineHandle()` (DX12 resolves the map entry to the native pointer; default identity for other backends); the pass now caches and binds the bindable forms.
 - Debug probe-grid pass insertion fix: `Renderer::UseDefaultRenderNodePreset()` ("Reset Passes") re-inserted the volumetric-cloud pass but not the probe-grid pass, and `SetDebugProbeGridEnabled(true)` only set a flag without ensuring the pass was in the graph. Consolidated insertion into `Renderer::EnsureDebugProbeGridPassInserted()` (idempotent), now called from `UseDefaultRenderNodePreset()`, `SetRenderPassSequence()`, `ReinsertDebugProbeGrid()`, init, and on enable — so probes survive a preset reset and appear as soon as the toggle is checked.
-- GI probe grid light-leak fix: `GI_SampleProbeGrid` (`Shaders/RayTracing/GI/GI_Common.hlsli`) previously blended the 8 surrounding probes with pure trilinear interpolation, so a probe's irradiance could bleed straight through floor/ceiling slabs and walls into adjacent rooms/floors with no occlusion awareness. Real-time ray-traced probe-to-point visibility was ruled out (the deferred/forward lighting PS root signatures have no spare BVH/TLAS slots, and a per-pixel SWRT walk in a full-screen pass is too costly), so occlusion is instead baked at probe-update time: each of the 64 rays traced per probe (`GI_ProbeUpdate_CS.hlsl`) now also projects its hit distance onto the same L2 SH basis (new scalar `ProjectOntoSH` overload in `GI_ProbeTracing.hlsli`), stored in the previously-unused `.w` component of the existing 9×float4 probe buffer — no new GPU storage, root-signature, or binding changes. At sample time, `GI_EvaluateProbeDistanceSH` reconstructs this directional "how far can I see" field with bare (non-cosine-convolved) SH basis constants — distinct from `GI_EvaluateProbeSH`'s convolved constants, which must not be reused for a non-radiance scalar — and `GI_ProbeVisibilityWeight` combines a smoothstep occlusion test against that field with a normal-based backface weight. `GI_SampleProbeGrid` now does an explicit 8-corner weighted sum (trilinear weight × visibility weight, renormalized) instead of a lerp chain. This is a mean-distance-only approximation (not full two-moment Chebyshev visibility), which is expected to still show some residual leak/over-darkening near small partial occluders like doorways. `kGIProbeCacheVersion` (`Source/Renderer/Runtime/Renderer.cpp`) was bumped from 1 to 2 so probe-cache files saved before this change are rejected and rebaked instead of silently importing with `.w = 0` (which would read as maximally occluded).
+- GI probe grid light-leak fix: `GI_SampleProbeGrid` (`Shaders/RayTracing/GI/GI_Common.hlsli`) previously blended the 8 surrounding probes with pure trilinear interpolation, so a probe's irradiance could bleed straight through floor/ceiling slabs and walls into adjacent rooms/floors with no occlusion awareness. Real-time ray-traced probe-to-point visibility was ruled out (the deferred/forward lighting PS root signatures have no spare BVH/TLAS slots, and a per-pixel SWRT walk in a full-screen pass is too costly), so occlusion is instead baked at probe-update time: each of the 64 rays traced per probe (`GI_ProbeUpdate_CS.hlsl`) now also projects its hit distance onto the same L2 SH basis (new scalar `ProjectOntoSH` overload in `GI_ProbeTracing.hlsli`), stored in the previously-unused `.w` component of the existing 9×float4 probe buffer — no new GPU storage, root-signature, or binding changes. At sample time, `GI_EvaluateProbeDistanceSH` reconstructs this directional "how far can I see" field with bare (non-cosine-convolved) SH basis constants — distinct from `GI_EvaluateProbeSH`'s convolved constants, which must not be reused for a non-radiance scalar — and `GI_ProbeVisibilityWeight` combines a smoothstep occlusion test against that field with a normal-based backface weight. `GI_SampleProbeGrid` now does an explicit 8-corner weighted sum (trilinear weight × visibility weight, renormalized) instead of a lerp chain. This is a mean-distance-only approximation (not full two-moment Chebyshev visibility), which is expected to still show some residual leak/over-darkening near small partial occluders like doorways. `kGIProbeCacheVersion` (`Source/Renderer/Runtime/Renderer.cpp`) was bumped from 1 to 2 so probe-cache files saved before this change are rejected and rebaked instead of silently importing with `.w = 0` (which would read as maximally occluded). **Superseded 2026-11-08:** the SH distance field and its smoothstep drew hard-edged arcs on walls, cut at every probe cell; visibility is now DDGI's two-moment Chebyshev test on an 8x8 octahedral distance map per probe (`GI_ProbeVisibility.hlsli`, stored after the SH block, cache v4). See the "Probe visibility" note in AGENTS.md.
 - Binary glTF (`.glb`) loading support: `LoadGLTFStatic` (`ModelLoader.cpp`) and `LoadGLTFSkinned` (`ModelLoaderSkinned.cpp`) share `ParseGlbContainer` in `ModelLoaderGlb.h`/`.cpp`, which reads the 12-byte GLB header, mandatory JSON chunk, and optional BIN chunk. Format detection sniffs the first 4 bytes for the `glTF` magic rather than trusting the extension, and a glTF `buffer` without `uri` resolves to the embedded BIN data. Skinned meshes loaded this way are submitted to DX12 and all three native fallback backends; their shading feature sets still differ as described above.
 - OpenGL native fallback now renders skinned meshes. `RhiBackendMeshFrameDesc` gained a `skinnedDraws`/`skinnedDrawCount` array (`RhiBackendSkinnedMeshDrawDesc`, mirroring the existing static-mesh draw-desc convention) carrying a per-draw bone-matrix palette pointer. `SceneSubmitter::SubmitSkinnedRenderProxies` now branches on whether a `RendererFrameCoordinator`/`FrameContext` pair is supplied: the DX12 path still pushes bone matrices into a constant buffer (`EnsureBoneBuffers`/`PushBoneCB`), while native backends instead store the full `Skeleton::kMaxBones`-sized palette directly on the draw item (`SkinnedDrawItem::boneMatricesNative`). `OpenGLGraphicsDevice` gained a dedicated GLSL 120 skinning vertex shader (`EnsureSkinnedMeshFrameResources` / `RenderSkinnedMeshFrame`) that performs bone-palette linear-blend skinning of position and normal in the vertex stage and reuses the existing static-mesh fragment shader unchanged. This mirrors the static native path's existing simplification (no world-matrix normal transform, no shadows/IBL). `Dx11GraphicsDevice` gained the equivalent HLSL skinning vertex shader (`EnsureSkinnedMeshFrameResources` / `RenderSkinnedMeshFrame`), using `row_major` cbuffer matrices and true `uint4 JOINTS_0`/`float4 WEIGHTS_0` vertex attributes (`DXGI_FORMAT_R8G8B8A8_UINT`), and reuses the static path's pixel shader, sampler, and render states; `RenderSkinnedMeshFrame` only clears depth when the static mesh pass did not already run this frame, to avoid erasing its depth results.
 - Vulkan native fallback now renders skinned meshes too, completing skinned-mesh support across all three non-DX12 backends. `VulkanGraphicsDevice` gained `EnsureNativeSkinnedMeshResources`/`DestroyNativeSkinnedMeshResources` and a dedicated `NativeMeshSkinned.hlsl` (4-bone linear-blend skinning in the vertex stage; the pixel shader is a verbatim duplicate of `NativeMesh.hlsl`'s, required because Vulkan pipelines bake VS+PS into one monolithic `VkPipeline` object). Bone matrices live in HLSL `register(b0, space1)`, which DXC's Vulkan register-shift table (only space0 is remapped) passes through unshifted to Vulkan `set=1, binding=0`; the set is a single `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC` binding backed by one persistently-mapped host-coherent buffer sized for up to 16 simultaneous skinned draws per frame (`Skeleton::kMaxBones`-sized palette per slot, `minUniformBufferOffsetAlignment`-rounded stride), following the same single-buffer-no-per-frame-duplication pattern already used by the existing native RayMarch UBO. Skinned draws are recorded in the same render pass and framebuffer as static draws (`RenderMeshFrame`), immediately after the static-draw loop; texture descriptor-set lookup/creation/caching was factored out of the static loop into a shared `GetOrCreateNativeMeshTextureDescriptorSet` helper reused by both loops.
-- Debug system decoupling: the previously tightly-coupled "Debug" functionality was split into two loosely-coupled, single-responsibility classes instead of one monolithic manager, to respect the Foundation→Renderer layering (Foundation must not depend on Renderer types). `DebugLogSystem` (new, `Source/Foundation/Tools/DebugLogSystem.h`/`.cpp`, Meyers singleton like `InputSystem`) owns a swappable sink list with per-sink `DebugLogLevel` (`Info`/`Warning`/`Error`) filtering; its constructor registers the original `OutputDebugString` + `<exe>.log` file sinks at `Info` level by default, so all ~466 existing `DebugLog(...)` call sites keep identical behavior unchanged. `DebugOutput.h`'s `DebugLog()` is now a thin wrapper delegating to `DebugLogSystem::Instance().Log(...)`. `DebugVisualizationSystem` (new, `Source/Renderer/Passes/Debug/DebugVisualizationSystem.h`/`.cpp`, value-member "System" pattern like `LightSystem`) consolidates the probe-grid debug visualization state/toggle/radius that used to be duplicated across `Renderer.h` and `ApplicationCoreProperties.cpp`; since only `Renderer` has render-graph pass-insertion authority, it holds an `EnsureInsertedCallback` bound by `Renderer` to `EnsureDebugProbeGridPassInserted()` rather than inserting passes itself. `Renderer::GetDebugVisualization()` replaces the old 4 duplicated accessors + private field. Public `ApplicationCore` API (`GetDebugProbeGridEnabled()` etc.) is unchanged; only its implementation now routes through `m_renderer->GetDebugVisualization()`.
+- Debug system decoupling: the previously tightly-coupled "Debug" functionality was split into two loosely-coupled, single-responsibility classes instead of one monolithic manager, to respect the Foundation→Renderer layering (Foundation must not depend on Renderer types). `DebugLogSystem` (new, `Source/Common/Tools/DebugLogSystem.h`/`.cpp`, Meyers singleton like `InputSystem`) owns a swappable sink list with per-sink `DebugLogLevel` (`Info`/`Warning`/`Error`) filtering; its constructor registers the original `OutputDebugString` + `<exe>.log` file sinks at `Info` level by default, so all ~466 existing `DebugLog(...)` call sites keep identical behavior unchanged. `DebugOutput.h`'s `DebugLog()` is now a thin wrapper delegating to `DebugLogSystem::Instance().Log(...)`. `DebugVisualizationSystem` (new, `Source/Renderer/Passes/Debug/DebugVisualizationSystem.h`/`.cpp`, value-member "System" pattern like `LightSystem`) consolidates the probe-grid debug visualization state/toggle/radius that used to be duplicated across `Renderer.h` and `ApplicationCoreProperties.cpp`; since only `Renderer` has render-graph pass-insertion authority, it holds an `EnsureInsertedCallback` bound by `Renderer` to `EnsureDebugProbeGridPassInserted()` rather than inserting passes itself. `Renderer::GetDebugVisualization()` replaces the old 4 duplicated accessors + private field. Public `ApplicationCore` API (`GetDebugProbeGridEnabled()` etc.) is unchanged; only its implementation now routes through `m_renderer->GetDebugVisualization()`.
 
 ## セッション永続化 (PBRApp)
 

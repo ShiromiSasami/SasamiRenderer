@@ -30,7 +30,7 @@ cbuffer SmokeCameraCB : register(b0)
     row_major float4x4 u_viewProj;
     float4             u_camPos;  // xyz = camera world position
     float4             u_extra1;  // xyz = directional light direction (light-to-surface), w = intensity
-    float4             u_extra2;  // rgb = directional light colour
+    float4             u_extra2;  // rgb = directional light colour, w = opacity multiplier (1 = default)
 };
 
 // Mirrors SmokeVolumeSim::SmokeUpdateCBData byte-for-byte; only the grid geometry fields
@@ -215,7 +215,9 @@ PSOutput PSMain(PSInput input)
     }
 
     const int   kSteps = 56; // within the spec's 48-64 range
-    const float kAbsorption = 1.5f; // extinction coefficient scale; tuned by eye, not simulated
+    // Extinction coefficient scale; 1.5 tuned by eye, not simulated. u_extra2.w is the user's
+    // opacity multiplier (FluidApp Smoke tab / smoke.look opacity=); <= 0 falls back to 1.
+    const float kAbsorption = 1.5f * (u_extra2.w > 0.0f ? u_extra2.w : 1.0f);
 
     // Self-shadowing: at every lit step, march a short way toward the sun and accumulate the
     // density in the way. Without it the plume is uniformly grey and reads as fog rather than a

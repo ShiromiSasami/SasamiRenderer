@@ -3,7 +3,7 @@
 
 // Analytic two-bone IK (law of cosines + pole vector), following ozz-animation's IKTwoBoneJob
 // (ozz/animation/runtime/ik_two_bone_job.cc, MIT). All inputs are in model space.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     struct TwoBoneIkInput
     {
@@ -36,4 +36,4 @@ namespace SasamiEngine::Render::Anim
                         const Vec3& fallbackModel = { 1.0f, 0.0f, 0.0f });
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -8,8 +8,8 @@
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -33,7 +33,7 @@
 using Microsoft::WRL::ComPtr;
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -397,47 +397,8 @@ namespace SasamiEngine::Render
 #endif
         if (m_lightDataMapped && m_lightDataBuffer.IsValid())
         {
-            if (desc.frameDesc.pointLights)
-            {
-                const uint32_t nPt = std::min((uint32_t)desc.frameDesc.pointLights->size(), kMaxPointLights);
-                auto* dst = reinterpret_cast<GpuPointLightRT*>(m_lightDataMapped);
-                for (uint32_t i = 0; i < nPt; ++i)
-                {
-                    const auto& src = (*desc.frameDesc.pointLights)[i];
-                    dst[i].pos[0] = src.pos[0];
-                    dst[i].pos[1] = src.pos[1];
-                    dst[i].pos[2] = src.pos[2];
-                    dst[i].range  = src.range;
-                    dst[i].colorIntensity[0] = src.color[0] * src.intensity;
-                    dst[i].colorIntensity[1] = src.color[1] * src.intensity;
-                    dst[i].colorIntensity[2] = src.color[2] * src.intensity;
-                    dst[i].pad = 0.0f;
-                }
-            }
-            if (desc.frameDesc.spotLights)
-            {
-                const uint32_t nSp = std::min((uint32_t)desc.frameDesc.spotLights->size(), kMaxSpotLights);
-                uint8_t* spotBase = m_lightDataMapped + kMaxPointLights * sizeof(GpuPointLightRT);
-                auto* dst = reinterpret_cast<GpuSpotLightRT*>(spotBase);
-                for (uint32_t i = 0; i < nSp; ++i)
-                {
-                    const auto& src = (*desc.frameDesc.spotLights)[i];
-                    dst[i].pos[0] = src.pos[0];
-                    dst[i].pos[1] = src.pos[1];
-                    dst[i].pos[2] = src.pos[2];
-                    dst[i].range  = src.range;
-                    float dir[3]{};
-                    Math::DirectionFromYawPitch(src.yaw, src.pitch, dir);
-                    dst[i].dir[0] = dir[0];
-                    dst[i].dir[1] = dir[1];
-                    dst[i].dir[2] = dir[2];
-                    dst[i].cosInner = std::cos(src.innerAngle);
-                    dst[i].colorIntensity[0] = src.color[0] * src.intensity;
-                    dst[i].colorIntensity[1] = src.color[1] * src.intensity;
-                    dst[i].colorIntensity[2] = src.color[2] * src.intensity;
-                    dst[i].cosOuter = std::cos(src.outerAngle);
-                }
-            }
+            uint32_t nPt = 0, nSp = 0;
+            UploadReSTIRLights(desc, nPt, nSp);
 
             const D3D12_GPU_VIRTUAL_ADDRESS ptLightsVA = m_lightDataBuffer.GetGPUVirtualAddress();
             const D3D12_GPU_VIRTUAL_ADDRESS spLightsVA =
@@ -478,47 +439,8 @@ namespace SasamiEngine::Render
         // -----------------------------------------------------------------------
         if (desc.denoiserEnabled && m_reflTemporalPso && desc.updatePhaseCount == 1u)
         {
-            bool firstFrame = (m_reflHistoryWidth  != desc.width ||
-                               m_reflHistoryHeight != desc.height);
-
-                // Lazily allocate / reallocate ping-pong history textures on size change
-                if (firstFrame)
-                {
-                    const auto kSrv = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-                    m_reflHistoryA.Reset();
-                    m_reflHistoryB.Reset();
-                    m_reflHistoryMetaA.Reset();
-                    m_reflHistoryMetaB.Reset();
-                    m_reflHistoryMaterialA.Reset();
-                    m_reflHistoryMaterialB.Reset();
-                    m_reflAtrousScratch.Reset();
-                    const bool allocOk =
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryA) &&
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryB) &&
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMetaA) &&
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMetaB) &&
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMaterialA) &&
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMaterialB) &&
-                        CreateUavTexture2D(device, desc.width, desc.height,
-                                       DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflAtrousScratch);
-                if (allocOk)
-                {
-                    m_reflHistoryWidth  = desc.width;
-                    m_reflHistoryHeight = desc.height;
-                    m_reflHistoryPingA  = true;
-                }
-                else
-                {
-                    firstFrame = false;  // prevent temporal dispatch below
-                    m_reflHistoryWidth = m_reflHistoryHeight = 0;
-                }
-            }
+            bool firstFrame = false;
+            EnsureReflectionHistory(device, desc.width, desc.height, false, firstFrame);
 
             if (m_reflHistoryA.IsValid() && m_reflHistoryB.IsValid() &&
                 m_reflHistoryMetaA.IsValid() && m_reflHistoryMetaB.IsValid() &&
@@ -814,5 +736,45 @@ namespace SasamiEngine::Render
         return true;
     }
 
+    bool GpuSoftwareRayTracer::EnsureReflectionHistory(IRHIDevice& device, uint32_t w, uint32_t h,
+                                                       bool fromReSTIR, bool& outFirstFrame)
+    {
+        const ReflectionHistoryOwner owner =
+            fromReSTIR ? ReflectionHistoryOwner::ReSTIR : ReflectionHistoryOwner::Legacy;
+        outFirstFrame = (m_reflHistoryWidth != w || m_reflHistoryHeight != h ||
+                         m_reflHistoryOwner != owner);
+        m_reflHistoryOwner = owner;
+        if (m_reflHistoryWidth == w && m_reflHistoryHeight == h && m_reflHistoryA.IsValid()) {
+            return true;
+        }
 
-} // namespace SasamiEngine::Render
+        // Lazily allocate / reallocate ping-pong history textures on size change
+        const auto kSrv = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        m_reflHistoryA.Reset();
+        m_reflHistoryB.Reset();
+        m_reflHistoryMetaA.Reset();
+        m_reflHistoryMetaB.Reset();
+        m_reflHistoryMaterialA.Reset();
+        m_reflHistoryMaterialB.Reset();
+        m_reflAtrousScratch.Reset();
+        const bool allocOk =
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryA) &&
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryB) &&
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMetaA) &&
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMetaB) &&
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMaterialA) &&
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflHistoryMaterialB) &&
+            CreateUavTexture2D(device, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, kSrv, m_reflAtrousScratch);
+        if (!allocOk) {
+            m_reflHistoryA.Reset();  // callers test IsValid() before dispatching
+            m_reflHistoryWidth = m_reflHistoryHeight = 0;
+            return false;
+        }
+        m_reflHistoryWidth  = w;
+        m_reflHistoryHeight = h;
+        m_reflHistoryPingA  = true;
+        return true;
+    }
+
+
+} // namespace SasamiEngine::Renderer

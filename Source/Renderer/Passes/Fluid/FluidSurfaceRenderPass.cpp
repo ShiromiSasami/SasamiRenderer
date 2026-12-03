@@ -1,16 +1,16 @@
 #define NOMINMAX
 #include "Renderer/Scene/LightSystem.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Passes/Fluid/FluidSurfaceRenderPass.h"
 
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -399,4 +399,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

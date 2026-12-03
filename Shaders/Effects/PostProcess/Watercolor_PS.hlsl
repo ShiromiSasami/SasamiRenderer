@@ -66,9 +66,14 @@ float3 SampleColor(float2 uv)
 // Reverse-Z device depth (near 1, far/sky 0). 1/d is proportional to view distance for an
 // infinite far plane and close to it otherwise, so relative differences of d stand in for
 // relative distance differences without camera parameters.
+// The depth stays at render size, which is smaller than the output when render.upscale scale < 1,
+// so the texel comes from the depth texture's own size rather than the output size.
 float LoadDepth(float2 uv, float2 size)
 {
-    const int2 p = clamp(int2(uv * size), int2(0, 0), int2(size) - 1);
+    uint depthW, depthH;
+    SceneDepthTex.GetDimensions(depthW, depthH);
+    const float2 depthSize = float2(depthW, depthH);
+    const int2 p = clamp(int2(uv * depthSize), int2(0, 0), int2(depthSize) - 1);
     return SceneDepthTex.Load(int3(p, 0)).r;
 }
 

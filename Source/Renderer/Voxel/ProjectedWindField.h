@@ -4,7 +4,7 @@
 #include "Renderer/Voxel/StaggeredVelocityGrid.h"
 #include "Renderer/Voxel/WindVelocityField.h"
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class OccupancyBitGrid;
     class SignedDistanceGrid;
@@ -13,6 +13,42 @@ namespace SasamiEngine::Render::Voxel
     {
         float wind[3] = { 3.0f, 0.0f, 0.0f };  // m/s, the uniform wind before projection
         PressureProjectionSettings projection;
+    };
+
+    // The three unit-wind solutions of one occupancy grid (2026-11-21). The projection is linear in its
+    // input velocity: the cell classes, the zeroed faces and the Poisson matrix depend on the occupancy
+    // and settings only (ProjectDivergenceFree), so the projected uniform wind w equals
+    // w.x * B_x + w.y * B_y + w.z * B_z, each B solved once with a unit wind along one axis. Each basis
+    // solve stops at its own relative tolerance (relative to the unit wind's divergence), so the composed
+    // faces carry about sum |w_a| * (truncation error of B_a); a direct solve has its own. Three solves up front pay off once the wind
+    // direction changes more than twice on the same grid. Gusts (GustedWindField) are not part of it.
+    class ProjectedWindBasis
+    {
+    public:
+        // warmStartPressure[a], when given and non-null, is the initial pressure guess of axis a
+        // (e.g. AxisPressure(a) of a basis on an overlapping window, shifted by ShiftWindowPressure).
+        ProjectedWindBasis(const OccupancyBitGrid& occupancy, const PressureProjectionSettings& settings,
+                           const std::vector<float>* const* warmStartPressure = nullptr);
+
+        bool Valid() const { return m_stats[0].valid && m_stats[1].valid && m_stats[2].valid; }
+        bool Converged() const { return m_stats[0].converged && m_stats[1].converged && m_stats[2].converged; }
+        // axis 0..2 = x, y, z.
+        const PressureProjectionStats& AxisStats(int axis) const { return m_stats[axis]; }
+        const StaggeredVelocityGrid& AxisGrid(int axis) const { return m_grids[axis]; }
+        const std::vector<float>& AxisPressure(int axis) const { return m_pressure[axis]; }
+
+        // Wall time of the three solves in the constructor.
+        double BuildMs() const { return m_buildMs; }
+
+        // outVelocity = sum_a wind[a] * AxisGrid(a), outPressure (optional) likewise. z slices run in
+        // ParallelFor; every face is one independent expression, so the result does not depend on it.
+        void Compose(const float wind[3], StaggeredVelocityGrid& outVelocity, std::vector<float>* outPressure = nullptr) const;
+
+    private:
+        StaggeredVelocityGrid m_grids[3];
+        PressureProjectionStats m_stats[3];
+        std::vector<float> m_pressure[3];
+        double m_buildMs = 0.0;
     };
 
     // Steady inviscid wind that goes around the solids (6a-3): the uniform wind is put on a MAC grid
@@ -27,6 +63,13 @@ namespace SasamiEngine::Render::Voxel
         // given, is the initial pressure guess (e.g. Pressure() of an earlier field on the same grid).
         ProjectedWindField(const OccupancyBitGrid& occupancy, const SignedDistanceGrid& field, const VoxelGridDesc& desc,
                            const ProjectedWindSettings& settings, const std::vector<float>* warmStartPressure = nullptr);
+        // Composes the field for `wind` from a basis of the same grid instead of solving (no PCG). basis, field
+        // and desc must have the same dims (valid = false otherwise). Stats():
+        // valid / cell counts of the basis, converged and iterations over the axes with wind[a] != 0,
+        // initial/finalMaxDivergence = sum_a |wind[a]| * axis value (upper bounds, not recomputed),
+        // solveMs = the time of the composition only.
+        ProjectedWindField(const ProjectedWindBasis& basis, const SignedDistanceGrid& field, const VoxelGridDesc& desc,
+                           const float wind[3]);
 
         const VoxelGridDesc& Desc() const override { return m_desc; }
         // Same as SdfWindField::Distance: trilinear SDF, world units.
@@ -49,4 +92,4 @@ namespace SasamiEngine::Render::Voxel
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

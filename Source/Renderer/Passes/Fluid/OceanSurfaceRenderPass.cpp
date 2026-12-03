@@ -1,8 +1,8 @@
 #define NOMINMAX
 #include "Renderer/Passes/Fluid/OceanSurfaceRenderPass.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Scene/LightSystem.h"
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void OceanSurfaceRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -40,7 +40,8 @@ namespace SasamiEngine::Render
     //   extra6 = foam colour, shore fade depth
     //   world  = ripple params (the VS ignores it): row0 = active, patch size, strength, slope variance;
     //            row1 = second-tap scale, second-tap weight, field resolution, 0
-    //            row2 = caustics on, strength * direct share, max gain, depth fade (m)
+    //            row2 = underside mode, depth scattering on, HG g, max in-water path (m)
+    //            row3 = scattering sigma_s rgb (1/m), 0
     bool OceanSurfaceRenderPass::Execute(const RenderPassContextView& context) const
     {
         if (!m_initialized || m_indexCount == 0 || !m_ring.Current().IsValid()) {
@@ -65,8 +66,9 @@ namespace SasamiEngine::Render
         const float rippleCb[16] = {
             ripplesActive ? 1.0f : 0.0f, rp.patchSize, rp.strength, rp.slopeVariance,
             rp.secondScale, rp.secondWeight, static_cast<float>(m_rippleResolution), 0.0f,
-            m_shading.undersideWindow ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f,   // [2].x underside mode (4g-2)
-            0.0f, 0.0f, 0.0f, 0.0f,
+            m_shading.undersideWindow ? 1.0f : 0.0f,                     // [2].x underside mode (4g-2)
+            m_shading.depthScattering ? 1.0f : 0.0f, m_shading.phaseG, m_shading.maxPath,
+            m_shading.scattering[0], m_shading.scattering[1], m_shading.scattering[2], 0.0f,
         };
         // Reflect the cubemap the Skybox pass drew, so sky and reflection agree; without it the shader falls
         // back to the analytic ProceduralSky colour.
@@ -154,7 +156,8 @@ namespace SasamiEngine::Render
             vertexCount * sizeof(Vertex) > UINT32_MAX || indexCount * sizeof(uint32_t) > UINT32_MAX) {
             return false;
         }
-        if (!m_ring.Create(device, vertices, vertexCount, kVertexSlots)) {
+        // gpuCopy: Renderer::Render records the staging copies (RecordVertexCopies) before the frame's draws.
+        if (!m_ring.Create(device, vertices, vertexCount, kVertexSlots, true)) {
             DebugLog("OceanSurfaceRenderPass::SetMesh: vertex ring creation failed.\n");
             return false;
         }

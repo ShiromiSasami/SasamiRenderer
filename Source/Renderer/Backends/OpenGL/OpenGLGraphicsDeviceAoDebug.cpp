@@ -13,7 +13,7 @@
 
 #if RHI_OPENGL
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     namespace
     {
@@ -88,5 +88,5 @@ namespace SasamiEngine::Render
         m_aoDebugProgram      = 0;
         m_aoDebugLocAoTexture = -1;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif

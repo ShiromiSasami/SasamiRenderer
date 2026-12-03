@@ -8,7 +8,7 @@
 #include <cstring>
 #include <string>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     namespace
     {

@@ -2,7 +2,7 @@
 
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     GpuBufferReadbackRing::~GpuBufferReadbackRing()
     {

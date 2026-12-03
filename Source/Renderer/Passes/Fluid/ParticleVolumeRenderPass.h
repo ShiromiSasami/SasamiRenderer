@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Shading parameters of ParticleVolumeRenderPass (all in world units / linear radiance).
     struct ParticleVolumeStyle
@@ -98,4 +98,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     // Integer helpers for clipmap level selection, written so the GPU twin
     // (Shaders/Compute/Shadow/VirtualShadowPages_CS.hlsl) computes the same level bit for bit:
@@ -33,4 +33,4 @@ namespace SasamiEngine::Render::VirtualShadow
     }
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

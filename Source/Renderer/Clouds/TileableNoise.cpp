@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render::Clouds
+namespace SasamiEngine::Renderer::Clouds
 {
     namespace
     {

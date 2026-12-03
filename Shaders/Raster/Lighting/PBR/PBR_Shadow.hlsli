@@ -17,7 +17,12 @@ static const float2 kPoisson16[16] =
     float2( 0.19984126f,  0.78641367f), float2( 0.14383161f, -0.14100790f),
 };
 
-float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int cascadeIndex, float NdotL)
+// beyondLastSplit: the pixel lies past the last cascade split and borrows the last cascade (see
+// ShadowVisibility). Inside the splits the cascade's depth slab encloses the receiver by
+// construction (LightSystem::BuildDirectionalShadowPassContext), but past them a receiver can
+// project outside it, and a reverse-Z depth below 0 would compare as shadowed everywhere.
+float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int cascadeIndex, float NdotL,
+                          bool beyondLastSplit)
 {
     // u_shadowCascadeParams.z (m_shadowNormalBias) is a world-space offset, and it was applied
     // identically to every cascade. Each further cascade covers more world per shadow texel, so
@@ -33,6 +38,7 @@ float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int c
     float2 suv = float2(sc.x * 0.5 + 0.5, -sc.y * 0.5 + 0.5);  // NDC->UV (Y flipped)
     float  sdepth = sc.z;
     if (any(suv < 0.0) || any(suv > 1.0)) return 1.0;
+    if (beyondLastSplit && (sdepth < 0.0 || sdepth > 1.0)) return 1.0;
 
     const float bias  = u_shadowCascadeTexelSize[cascadeIndex].z +
                         u_shadowCascadeTexelSize[cascadeIndex].w * (1.0 - saturate(NdotL));
@@ -66,7 +72,8 @@ float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int c
     return acc / 16.0;
 }
 
-float SampleShadowVSMCascade(float3 worldPos, float3 normal, int cascadeIdx)
+// beyondLastSplit: as in SampleShadowCascade.
+float SampleShadowVSMCascade(float3 worldPos, float3 normal, int cascadeIdx, bool beyondLastSplit)
 {
     // Scaled per cascade for the same reason as SampleShadowCascade above: a constant world
     // offset that clears cascade 0's texel barely clears the far cascade's much larger one.
@@ -79,6 +86,7 @@ float SampleShadowVSMCascade(float3 worldPos, float3 normal, int cascadeIdx)
     float2 uv = float2(sc.x * 0.5 + 0.5, -sc.y * 0.5 + 0.5);
     float  depth = sc.z;
     if (any(uv < 0.0) || any(uv > 1.0)) return 1.0;
+    if (beyondLastSplit && (depth < 0.0 || depth > 1.0)) return 1.0;
 
     float2 moments = ShadowVSMTex.SampleLevel(LinearWrap, float3(uv, cascadeIdx), 0);
     // Reverse-Z: lit when the receiver is at or in front of the stored mean depth.
@@ -130,21 +138,25 @@ float ShadowVisibilityVSM(float3 worldPos, float3 normal, float NdotL)
             break;
         }
     }
-    if (cascadeIndex < 0) return 1.0;
+    // Past the last split: borrow the last cascade, as ShadowVisibility does.
+    const bool beyondLastSplit = cascadeIndex < 0;
+    if (beyondLastSplit) {
+        cascadeIndex = min(cascadeCount, DIRECTIONAL_SHADOW_CASCADE_COUNT) - 1;
+    }
 
-    float visibility = SampleShadowVSMCascade(worldPos, normal, cascadeIndex);
-    if (cascadeIndex >= cascadeCount - 1) return visibility;
+    float visibility = SampleShadowVSMCascade(worldPos, normal, cascadeIndex, beyondLastSplit);
+    if (beyondLastSplit || cascadeIndex >= cascadeCount - 1) return visibility;
 
     const float t = ComputeCascadeBlendFactor(worldPos, cascadeIndex);
     if (t <= 0.0) return visibility;
 
-    const float nextVis = SampleShadowVSMCascade(worldPos, normal, cascadeIndex + 1);
+    const float nextVis = SampleShadowVSMCascade(worldPos, normal, cascadeIndex + 1, false);
     return lerp(visibility, nextVis, t);
 }
 
 // Cascade choice, split out of ShadowVisibility so the ShadowCascadeIndex debug view can
-// report exactly which cascade a pixel samples without restating the selection rule. Returns
-// -1 when the pixel falls past the last cascade, which ShadowVisibility treats as fully lit.
+// report which cascade a pixel samples without restating the selection rule. Returns -1 when
+// the pixel falls past the last split; ShadowVisibility then borrows the last cascade.
 // cameraDepth is handed back because the cascade-blend below needs the same value.
 int SelectShadowCascade(float3 worldPos, out float cameraDepth)
 {
@@ -173,7 +185,7 @@ int SelectShadowCascade(float3 worldPos)
 
 // Flat per-cascade colours for the ShadowCascadeIndex debug view. Kept beside the selection
 // rule so the two cannot drift: red/green/blue/yellow for cascades 0..3, magenta for a pixel
-// past the last cascade (which ShadowVisibility renders fully lit).
+// past the last split (ShadowVisibility samples the last cascade there, lit where it has no data).
 float3 ShadowCascadeDebugColor(float3 worldPos)
 {
     const int cascadeIndex = SelectShadowCascade(worldPos);
@@ -202,14 +214,20 @@ float ShadowVisibility(float3 worldPos, float3 normal, float3 lightDir, float Nd
     }
 
     float cameraDepth;
-    const int cascadeIndex = SelectShadowCascade(worldPos, cameraDepth);
+    int cascadeIndex = SelectShadowCascade(worldPos, cameraDepth);
     const int cascadeCount = max((int)(u_shadowCascadeParams.w + 0.5), 1);
-    if (cascadeIndex < 0) {
-        return 1.0;
+    // Past the last split the pixel used to return fully lit, so a surface lit up the moment the
+    // camera moved it across that camera-relative boundary. The last cascade is fitted to the
+    // bounding sphere of its frustum slice, so it still covers some of the ground past the split:
+    // sample it there instead (user decision 2026-11-08, task 20260830-todo116 option a). Where
+    // the receiver falls outside its square or depth slab the result stays 1.0 (no data).
+    const bool beyondLastSplit = cascadeIndex < 0;
+    if (beyondLastSplit) {
+        cascadeIndex = min(cascadeCount, DIRECTIONAL_SHADOW_CASCADE_COUNT) - 1;
     }
 
-    float visibility = SampleShadowCascade(worldPos, normal, lightDir, cascadeIndex, NdotL);
-    if (cascadeIndex >= cascadeCount - 1) {
+    float visibility = SampleShadowCascade(worldPos, normal, lightDir, cascadeIndex, NdotL, beyondLastSplit);
+    if (beyondLastSplit || cascadeIndex >= cascadeCount - 1) {
         return visibility;
     }
 
@@ -218,7 +236,7 @@ float ShadowVisibility(float3 worldPos, float3 normal, float3 lightDir, float Nd
         return visibility;
     }
 
-    const float nextVisibility = SampleShadowCascade(worldPos, normal, lightDir, cascadeIndex + 1, NdotL);
+    const float nextVisibility = SampleShadowCascade(worldPos, normal, lightDir, cascadeIndex + 1, NdotL, false);
     return lerp(visibility, nextVisibility, t);
 }
 

@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Round-trips `dense` through BrickOccupancyGrid and compares every voxel. Appends a
     // "dense=..B sparse=..B ratio=.. full/mixed/empty bricks diffBits=.." summary to `out` and
@@ -17,4 +17,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunBrickOccupancySelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

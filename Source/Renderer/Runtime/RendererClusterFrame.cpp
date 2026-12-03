@@ -14,9 +14,9 @@
 
 #include "Renderer/VirtualGeometry/ClusterDagGpuBuffer.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    void Renderer::BeginClusterFrameUpdate(CommandList* cmdList, UINT backIndex, bool clusterPathActive)
+    void RenderEngine::BeginClusterFrameUpdate(CommandList* cmdList, UINT backIndex, bool clusterPathActive)
     {
         // clusterPathActive is the cluster path's own gate (RenderPassExecutionPolicy::useMeshShader):
         // with no mesh-shader pipeline nothing draws clusters at all, and EnsureClusterDagGpuBuilt
@@ -48,7 +48,7 @@ namespace SasamiEngine::Render
         m_clusterFrameUpdate.Begin(in);
     }
 
-    void Renderer::EndClusterFrameUpdate()
+    void RenderEngine::EndClusterFrameUpdate()
     {
         m_clusterFrameUpdate.End(m_clusterStreamingFeedback, m_clusterResidency, m_gpuProfilerFrameCounter);
     }

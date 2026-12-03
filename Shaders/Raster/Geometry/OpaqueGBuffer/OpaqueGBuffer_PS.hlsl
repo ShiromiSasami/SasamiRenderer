@@ -25,6 +25,7 @@ SamplerState LinearWrap : register(s0);
 
 #include "Shared/Common/LightCB.hlsli"
 #include "Raster/Lighting/PBR/PBR_BRDF.hlsli"
+#define GBUFFER_MIP_BIAS u_temporalParams.x
 #include "Raster/Geometry/OpaqueGBuffer/GBufferEncode.hlsli"
 #include "Raster/Geometry/OpaqueGBuffer/ToonFaceShadow.hlsli"
 

@@ -5,11 +5,13 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
-    class MeshBuffer;
+    namespace Scene { class MeshBuffer; }
+    using Scene::MeshBuffer;
     class ClusterDagGpuBuffer;
-    class SrvDescriptorAllocator;
+    namespace Resources { class SrvDescriptorAllocator; }
+    using Resources::SrvDescriptorAllocator;
 
     struct GpuClusterInstance
     {
@@ -93,7 +95,11 @@ namespace SasamiEngine::Render
         std::vector<uint32_t> m_vertexSrvIndex;
         // RhiBufferHandle id each cached SRV was created for (0 = none).
         std::vector<uint64_t> m_vertexSrvBufferId;
+        // Heap slot owned by each mesh index once allocated (kept across buffer changes and
+        // rewritten in place, because the allocator never frees), with its CPU handle.
+        std::vector<uint32_t>            m_vertexSrvSlot;
+        std::vector<CpuDescriptorHandle> m_vertexSrvSlotCpu;
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

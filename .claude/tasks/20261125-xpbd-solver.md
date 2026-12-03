@@ -1,12 +1,12 @@
 ---
 title: XPBD ソルバ（粒子、距離制約、関節の角度制限、静的メッシュとの衝突）
-status: verify
+status: done
 agent: any
 model: 
 auto: false
 priority: 2
 created: 2026-11-25
-updated: 2026-11-28
+updated: 2026-12-01
 source: 20261123-ragdoll-pbd-capsule-controller から分割 (2026-11-25)
 ---
 
@@ -108,3 +108,18 @@ Work Hub の自動実行 (セッション 1983b76b5585、完了) が終わりま
   ERR を見る。CrowdApp Release のビルドが要る (`Tools/Build/build-app.ps1 -App CrowdApp -Configuration Release`)。
   2026-11-28 に一度流して PASS。
 - Debug ビルドはしていない。`--config Debug` でも流せる。
+
+## 動作確認の結果
+
+2026-12-01 に確認した。
+
+- `Source/NativeTools/Build/build-app.ps1 -App CrowdApp -Configuration Release`: OK (4.5 s)。
+- `python -I .claude/scenarios/20261125-xpbd-solver.py`: 終了コード 0、PASS。
+  - selftest 7/7 (pendulum_period、chain_length、compliant_stretch、ground、plate_20、plate_60、slope)。
+  - 範囲外の引数 (chain 前の step、count=1、compliance=-1、seconds=0) はすべて ERR。
+  - build で地面の三角形 12 枚、chain count=10 で粒子 10 / 距離制約 9。
+  - step seconds=3 で鎖が地面に垂れ、沈まず、リンクの長さが保たれる。
+  - 地面の外 (x=300) の鎖は step seconds=1 で固定点の下に振れ、接触なし、長さ保存。
+  - アプリは close-app で wm_close により閉じた。
+- 関節の角度制限 (やること 3) は `20261128-xpbd-rigid-joint-limits.md` に分けたため、この確認の対象外。
+- 未確認: Debug ビルドでの実行 (描画はしないので見た目の確認はない)。

@@ -11,12 +11,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\NeuralShaderApp\NeuralShaderApp.h">
+    <ClInclude Include="Sample\NeuralShaderApp\NeuralShaderApp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\NeuralShaderApp\NeuralShaderApp.cpp">
+    <ClCompile Include="Sample\NeuralShaderApp\NeuralShaderApp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

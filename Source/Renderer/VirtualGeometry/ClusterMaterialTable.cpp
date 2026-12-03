@@ -5,13 +5,13 @@
 #include "Renderer/Structures/Texture.h"
 #include "Renderer/Scene/MaterialConstants.h"
 #include "Renderer/VirtualGeometry/ClusterInstanceBuffer.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

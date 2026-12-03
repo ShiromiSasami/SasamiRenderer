@@ -1,7 +1,7 @@
 #include "Renderer/Fluid/GpuIsoSurfaceExtractor.h"
 
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <algorithm>
 #include <cstring>
@@ -9,11 +9,11 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {
-        using namespace Voxel::GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kBindingCount = 4;
         constexpr uint32_t kExtractThreadsPerAxis = 4;

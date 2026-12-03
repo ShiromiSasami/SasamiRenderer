@@ -14,16 +14,18 @@
 
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Scene/ShadowMapManager.h"
+#include "Renderer/Profiling/GpuTimestampProfiler.h"
 
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <string>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Scene/LightCBData.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 #include "d3dx12.h"
 
 namespace
@@ -55,15 +57,15 @@ namespace
         float params[4];         // x: コーン外角のコサイン値, y: shadowIndex（負値 = 影なし）, zw: 未使用
     };
 
-    using SasamiEngine::Foundation::Math::Dot3;
-    using SasamiEngine::Foundation::Math::TransformPoint;
-    using SasamiEngine::Foundation::Math::RoundToMultiple;
-    using SasamiEngine::Foundation::Math::Clamp01;
-    using SasamiEngine::Foundation::Math::Lerp3;
+    using SasamiEngine::Common::Math::Dot3;
+    using SasamiEngine::Common::Math::TransformPoint;
+    using SasamiEngine::Common::Math::RoundToMultiple;
+    using SasamiEngine::Common::Math::Clamp01;
+    using SasamiEngine::Common::Math::Lerp3;
 }
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     namespace
     {
@@ -523,6 +525,11 @@ namespace SasamiEngine::Render
         cb.lightCounts[0] = static_cast<float>(pointCount);
         cb.lightCounts[1] = static_cast<float>(spotCount);
         cb.lightCounts[2] = m_contactShadowMaskActive ? 1.0f : 0.0f;
+        // Bits 1/2: BRDF-1 directional approximations; bit 4: sky-ambient specular (SA-2);
+        // bit 8: point / spot lights from the SWRT ReSTIR texture (DeferredLighting t23);
+        // bit 16: neural directional specular (BRDF-1 `render.brdf neural`).
+        cb.lightCounts[3] = static_cast<float>(m_directionalBrdfApprox | (m_skyAmbientSpecular ? 4u : 0u) |
+                                               (m_restirPunctualLightingActive ? 8u : 0u));
 
         cb.cameraPos[0] = cameraPos[0];
         cb.cameraPos[1] = cameraPos[1];
@@ -703,6 +710,18 @@ namespace SasamiEngine::Render
         cb.toonOutline2[1] = (std::max)(m_toonOutlineScale.maxWorldWidth, 0.0f);
         cb.toonOutline2[2] = 0.0f;
         cb.toonOutline2[3] = 0.0f;
+        cb.toonShadowTint[0] = m_toonShadowTint[0];
+        cb.toonShadowTint[1] = m_toonShadowTint[1];
+        cb.toonShadowTint[2] = m_toonShadowTint[2];
+        cb.toonShadowTint[3] = 0.0f;
+        cb.toonHalftone[0] = m_toonHalftoneStrength;
+        cb.toonHalftone[1] = m_toonHalftoneCellPx;
+        cb.toonHalftone[2] = m_toonHalftoneAngleDeg * (3.14159265f / 180.0f);
+        cb.toonHalftone[3] = m_toonHalftoneMode;
+        cb.temporalParams[0] = m_textureMipBias;
+        cb.temporalParams[1] = 0.0f;
+        cb.temporalParams[2] = 0.0f;
+        cb.temporalParams[3] = 0.0f;
         for (int i = 0; i < 3; ++i) {
             cb.toonHeadSphere[i] = m_toonHeadNormal.center[i];
         }
@@ -874,7 +893,16 @@ namespace SasamiEngine::Render
         // --- ステップ5: 深度バッファをクリアして描画コールバックを呼ぶ ---
         auto dsv = m_shadowMapManager.GetDirectionalCascadeDsv(0);
         cmdList->OMSetRenderTargets(0, nullptr, FALSE, &dsv); // カラーターゲットなし（深度のみ）
+        // Cascade 0 is cleared again inside the cascade loop below; this one is timed on its own
+        // ("Shadow.ClearPre") so its share can be read before deciding whether to drop it.
+        const bool detailPre = m_detailProfiler && m_detailProfiler->IsDetailEnabled();
+        if (detailPre) {
+            m_detailProfiler->BeginDetailScope(cmdList->Get(), "Shadow.ClearPre");
+        }
         cmdList->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
+        if (detailPre) {
+            m_detailProfiler->EndDetailScope(cmdList->Get());
+        }
 
         ShadowPassContext shadowContext{};
         BuildShadowPassContext(shadowContext, cameraPos, cameraPV, shadowMapWidth, shadowMapHeight);
@@ -925,6 +953,22 @@ namespace SasamiEngine::Render
             restoreDirectionalShadowState(useD16Dsv);
         };
 
+        // `render.gputime detail 1`: per-cascade detail scopes inside the Shadow pass scope
+        // (Clear / Static = the static draw callback incl. the cluster select CS, which records
+        // its own finer scopes / Tail = state restore, dynamic and skinned draws).
+        const bool detailTiming = m_detailProfiler && m_detailProfiler->IsDetailEnabled();
+        const auto beginDetail = [&](const char* what, uint32_t cascadeIndex) {
+            if (detailTiming) {
+                const std::string name = std::string("Shadow.") + what + "_c" + std::to_string(cascadeIndex);
+                m_detailProfiler->BeginDetailScope(cmdList->Get(), name);
+            }
+        };
+        const auto endDetail = [&]() {
+            if (detailTiming) {
+                m_detailProfiler->EndDetailScope(cmdList->Get());
+            }
+        };
+
         if (drawCallback || drawClusterCallback) {
             for (uint32_t cascadeIndex = 0; cascadeIndex < shadowContext.cascadeCount; ++cascadeIndex) {
                 ShadowPassContext cascadeContext = shadowContext;
@@ -935,12 +979,15 @@ namespace SasamiEngine::Render
                             sizeof(cascadeContext.lightViewProjection));
                 auto cascadeDsv = m_shadowMapManager.GetDirectionalCascadeDsv(cascadeIndex);
                 cmdList->OMSetRenderTargets(0, nullptr, FALSE, &cascadeDsv);
+                beginDetail("Clear", cascadeIndex);
                 cmdList->ClearDepthStencilView(cascadeDsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
+                endDetail();
                 if (drawClusterCallback) {
                     // The cluster callback sets the mesh-shader root signature/PSO itself; static
                     // opaque items must not also go through drawCallback or they would be
-                    // rasterized twice.
+                    // rasterized twice. Its select / draw detail scopes are recorded inside it.
                     drawClusterCallback(cascadeContext);
+                    beginDetail("Tail", cascadeIndex);
                     restoreDirectionalShadowState(false);
                     if (drawCallback) {
                         ShadowPassContext dynamicContext = cascadeContext;
@@ -948,9 +995,13 @@ namespace SasamiEngine::Render
                         drawCallback(dynamicContext);
                     }
                 } else {
+                    beginDetail("Static", cascadeIndex);
                     drawCallback(cascadeContext);
+                    endDetail();
+                    beginDetail("Tail", cascadeIndex);
                 }
                 invokeSkinnedShadowDraw(cascadeContext, false);
+                endDetail();
             }
             if (false) {
             drawCallback(shadowContext); // 呼び出し元がメッシュを描画する
@@ -1026,8 +1077,8 @@ namespace SasamiEngine::Render
             }
 
             if (vsmBlurEnabled &&
-                pipelineStateCache.GetShadowVsmBlurHPipelineState().Get() &&
-                pipelineStateCache.GetShadowVsmBlurVPipelineState().Get())
+                pipelineStateCache.GetShadowVsmBlurHPipelineState() &&
+                pipelineStateCache.GetShadowVsmBlurVPipelineState())
             {
                 DescriptorHeap& vsmBlurDescHeap = m_shadowMapManager.GetVsmBlurDescHeap();
                 ID3D12DescriptorHeap* blurHeap = vsmBlurDescHeap.Get();
@@ -1044,8 +1095,8 @@ namespace SasamiEngine::Render
                 const UINT dispatchCount = (shadowMapSize + 7u) / 8u;
 
                 // H-blur: vsmMap → vsmMapTemp
-                cmdList->SetComputeRootSignature(pipelineStateCache.GetShadowVsmBlurRootSignature().Get());
-                cmdList->SetPipelineState(pipelineStateCache.GetShadowVsmBlurHPipelineState().Get());
+                cmdList->SetComputeRootSignature(pipelineStateCache.GetShadowVsmBlurRootSignature());
+                cmdList->SetPipelineState(pipelineStateCache.GetShadowVsmBlurHPipelineState());
                 for (uint32_t ci = 0; ci < shadowContext.cascadeCount; ++ci) {
                     uint32_t constants[4] = { shadowMapSize, shadowMapSize, ci, 0u };
                     cmdList->SetComputeRoot32BitConstants(0, 4, constants, 0);
@@ -1071,7 +1122,7 @@ namespace SasamiEngine::Render
                 }
 
                 // V-blur: vsmMapTemp → vsmMap
-                cmdList->SetPipelineState(pipelineStateCache.GetShadowVsmBlurVPipelineState().Get());
+                cmdList->SetPipelineState(pipelineStateCache.GetShadowVsmBlurVPipelineState());
                 for (uint32_t ci = 0; ci < shadowContext.cascadeCount; ++ci) {
                     uint32_t constants[4] = { shadowMapSize, shadowMapSize, ci, 0u };
                     cmdList->SetComputeRoot32BitConstants(0, 4, constants, 0);
@@ -1284,4 +1335,4 @@ namespace SasamiEngine::Render
     // ImGui UI から呼ばれる。
     // =========================================================================
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Scene

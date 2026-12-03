@@ -2,7 +2,7 @@
 
 #include "Renderer/Structures/SkinnedVertex.h"
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     // CPU mirror of SkinnedMesh_VS.hlsl SkinPosition/SkinNormal: 4-influence linear blend skinning in
     // model space. `boneMatrices` holds column-major float4x4 skinning matrices (global * inverseBind),
@@ -18,4 +18,4 @@ namespace SasamiEngine::Render::Crowd
     void ColumnMajorToBoneRows(const float* columnMajor16, float outRows12[12]);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

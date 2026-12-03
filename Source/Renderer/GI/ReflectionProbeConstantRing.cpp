@@ -2,13 +2,13 @@
 // RP-2: upload ring for the reflection probe constants.
 #include "Renderer/GI/ReflectionProbeConstantRing.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "d3dx12.h"
 
 #include <cstring>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     bool ReflectionProbeConstantRing::Initialize(IRHIDevice& device)
     {

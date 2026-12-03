@@ -7,23 +7,16 @@ Checks that only need files and dxc (no app run):
      linearly with dry), bare pixels keep pigment (bare * 0.85).
 Exit code 0 when all pass.
 """
-import glob
 import os
 import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sasami_lib as lib  # noqa: E402
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SHADER = os.path.join(REPO, "Shaders", "Effects", "PostProcess", "Watercolor_PS.hlsl")
-
-
-def find_dxc():
-    # Same order as the build (Tools/DXC/README.md): DXC_EXECUTABLE, the bundled dxc, then the SDKs.
-    cands = [p for p in [os.environ.get("DXC_EXECUTABLE"),
-                         os.path.join(REPO, "Tools", "DXC", "bin", "x64", "dxc.exe")] if p and os.path.exists(p)]
-    cands += sorted(glob.glob(r"C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\dxc.exe"), reverse=True)
-    cands += glob.glob(r"C:\VulkanSDK\*\Bin\dxc.exe")
-    return cands[0] if cands else None
 
 
 def share_curve_ok():
@@ -52,14 +45,10 @@ def share_curve_ok():
 
 
 def main():
-    ok = True
+    rep = lib.Reporter()
+    report = rep.report
 
-    def report(name, passed, detail=""):
-        nonlocal ok
-        ok &= passed
-        print(f"{'OK' if passed else 'NG'} {name}" + (f" ({detail})" if detail and not passed else ""))
-
-    dxc = find_dxc()
+    dxc = lib.find_dxc()
     if dxc is None:
         report("dxc found", False, "expected dxc.exe under Windows Kits or VulkanSDK")
     else:
@@ -84,7 +73,7 @@ def main():
     report("old hDry threshold removed", "lerp(0.04f, 0.35f, edge)" not in src, "old threshold still present")
     report("bare keeps pigment", "bare * 0.85f" in src, "bare * 0.85f missing")
     report("dry share grows with dry (CPU replica)", share_curve_ok(), "share curve off")
-    return 0 if ok else 1
+    return rep.finish()
 
 
 if __name__ == "__main__":

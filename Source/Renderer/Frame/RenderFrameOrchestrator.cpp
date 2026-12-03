@@ -10,10 +10,10 @@
 #include <wrl/client.h>
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Frame/RendererFrameCoordinator.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Frame
 {
 #if defined(_DEBUG)
     namespace

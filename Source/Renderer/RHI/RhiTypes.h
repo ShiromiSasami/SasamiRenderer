@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::RHI
 {
     using RhiGpuAddress = uint64_t;
 
@@ -28,6 +28,8 @@ namespace SasamiEngine::Render
         // has to be created with this -- not created as UNorm and viewed as sRGB.
         R8G8B8A8UNormSrgb,
         B8G8R8A8UNorm,
+        // HDR10 swap-chain back buffer. OpenGL has no mapping yet (falls back to RGBA8).
+        R10G10B10A2UNorm,
         R16G16B16A16Float,
         R32G32B32Float,
         R32G32Float,
@@ -51,6 +53,55 @@ namespace SasamiEngine::Render
         BC7UNorm,
         BC7UNormSrgb,
     };
+
+    // Bytes per 4x4 block of a BC format; 0 for every other format.
+    inline uint32_t RhiBcBlockBytes(RhiFormat format)
+    {
+        switch (format) {
+        case RhiFormat::BC1UNorm:
+        case RhiFormat::BC1UNormSrgb:
+        case RhiFormat::BC4UNorm: return 8;
+        case RhiFormat::BC3UNorm:
+        case RhiFormat::BC3UNormSrgb:
+        case RhiFormat::BC5UNorm:
+        case RhiFormat::BC7UNorm:
+        case RhiFormat::BC7UNormSrgb: return 16;
+        default: return 0;
+        }
+    }
+
+    // Checks the arguments of IRhiDevice::CreateRhiTexture2DFromData the way the DX12 backend
+    // does: R8G8B8A8UNorm[Srgb] or a BC format, 1..16 mips, a BC top mip that is a multiple of 4,
+    // and every mip present with a row pitch of at least one row. Writes the row count of each
+    // mip (texel rows, or 4x4 block rows for BC) to rowsOut[mip]. Returns false otherwise.
+    inline bool RhiCheckTexture2DMipData(uint32_t width,
+                                         uint32_t height,
+                                         uint32_t mipLevels,
+                                         const void* const* mipData,
+                                         const uint32_t* rowPitchBytes,
+                                         RhiFormat format,
+                                         uint32_t* rowsOut)
+    {
+        const uint32_t blockBytes = RhiBcBlockBytes(format);
+        const bool rgba8 = format == RhiFormat::R8G8B8A8UNorm || format == RhiFormat::R8G8B8A8UNormSrgb;
+        if ((blockBytes == 0 && !rgba8) || width == 0 || height == 0 || mipLevels == 0 || mipLevels > 16 ||
+            !mipData || !rowPitchBytes || !rowsOut) {
+            return false;
+        }
+        if (blockBytes != 0 && ((width % 4) != 0 || (height % 4) != 0)) {
+            return false;
+        }
+        for (uint32_t mip = 0; mip < mipLevels; ++mip) {
+            const uint32_t mipWidth = (width >> mip) > 0 ? (width >> mip) : 1u;
+            const uint32_t mipHeight = (height >> mip) > 0 ? (height >> mip) : 1u;
+            const uint32_t columns = blockBytes != 0 ? (mipWidth + 3) / 4 : mipWidth;
+            rowsOut[mip] = blockBytes != 0 ? (mipHeight + 3) / 4 : mipHeight;
+            if (!mipData[mip] || rowPitchBytes[mip] < columns * (blockBytes != 0 ? blockBytes : 4u)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     enum class RhiResourceState : uint32_t
     {
@@ -455,7 +506,17 @@ namespace SasamiEngine::Render
         uint32_t registerSpace = 0;
         bool linearFilter = true;
         bool clamp = false;
+        // With linearFilter: anisotropic filtering up to this many samples (0 or 1 = off).
+        // Vulkan falls back to plain linear when the device lacks samplerAnisotropy; OpenGL ignores it.
+        uint32_t maxAnisotropy = 0;
+        // Comparison sampler for SampleCmp (shadow PCF): linear min/mag, point mip, compared with compareOp.
+        bool comparison = false;
+        RhiCompareOp compareOp = RhiCompareOp::GreaterEqual;
+        // Highest mip the sampler may read. 0 reads mip 0 only (the zero-initialised D3D12 static
+        // sampler); RHI_SAMPLER_LOD_UNCLAMPED opens the whole chain. OpenGL always reads mip 0.
+        float maxLod = 0.0f;
     };
+    constexpr float RHI_SAMPLER_LOD_UNCLAMPED = 1000.0f; // VK_LOD_CLAMP_NONE
 
     struct RhiPipelineLayoutDesc
     {
@@ -506,6 +567,13 @@ namespace SasamiEngine::Render
         RhiCompareOp depthCompare = RhiCompareOp::GreaterEqual;
     };
 
+    enum class RhiBlendAlphaMode : uint32_t
+    {
+        Source,   // src (ONE / ZERO)
+        KeepDest, // dst unchanged (ZERO / ONE)
+        Over,     // src + dst * (1 - src alpha) (ONE / INV_SRC_ALPHA)
+    };
+
     struct RhiBlendStateDesc
     {
         // Colour = src * SRC_ALPHA + dst * (1 - SRC_ALPHA); alpha = src.
@@ -514,9 +582,18 @@ namespace SasamiEngine::Render
         // colour source factor is ONE (src + dst * (1 - SRC_ALPHA)). Lets emission exceed the coverage it
         // comes with, which the straight-alpha form cannot express.
         bool premultipliedAlpha = false;
-        // With alphaBlendEnabled: colour and alpha = src + dst (ONE / ONE). Accumulates, e.g. a thickness
-        // target; overrides premultipliedAlpha.
+        // With alphaBlendEnabled: colour = src + dst (ONE / ONE). Accumulates, e.g. a thickness target or
+        // light added onto the image; overrides premultipliedAlpha. Alpha follows alphaMode.
         bool additive = false;
+        // With alphaBlendEnabled: what lands in the target's alpha. DX12 / DX11 / Vulkan only;
+        // the OpenGL RHI pipeline ignores the whole blend state for now.
+        RhiBlendAlphaMode alphaMode = RhiBlendAlphaMode::Source;
+        // With alphaBlendEnabled and not additive: colour = src + dst * SRC_ALPHA (ONE / SRC_ALPHA). The shader
+        // writes in-scattered light in rgb and transmittance in a, so the target becomes scene * T + S.
+        bool transmittance = false;
+        // false masks every colour channel (a pass that only writes UAVs but draws into a bound target).
+        // DX12 / DX11 / Vulkan only, like the rest of the blend state.
+        bool colorWriteEnabled = true;
     };
 
     struct RhiGraphicsPipelineDesc
@@ -560,8 +637,10 @@ namespace SasamiEngine::Render
         float fluidMode = 0.0f;
         float cloudDensity = 2.0f;
         float debugMode = 0.0f;
+        // Half extents of the frustum at view depth 1, read from the camera projection
+        // (Common::Math::PerspectiveTanHalfFov).
+        float tanHalfFovX = 0.577350269f;
         float tanHalfFovY = 0.577350269f;
-        float aspectRatio = 1.0f;
         float cameraRight[3] = { 1.0f, 0.0f, 0.0f };
         float cameraUp[3] = { 0.0f, 1.0f, 0.0f };
         bool explicitCameraBasis = false;
@@ -940,4 +1019,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace RHI; }

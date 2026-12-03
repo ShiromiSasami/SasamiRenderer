@@ -1,7 +1,7 @@
 #include "Renderer/Scene/DrawCommandBuilder.h"
 #include "Renderer/Scene/Material.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     void DrawCommandBuilder::RecordAll(IRhiCommandEncoder* enc, MeshBuffer& buffer) const
     {

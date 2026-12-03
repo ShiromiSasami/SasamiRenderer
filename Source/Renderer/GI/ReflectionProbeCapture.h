@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <functional>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Reflection probes RP-1/RP-2: GPU resources of the probe cubes and the capture sequence of one probe.
     //
@@ -88,4 +88,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

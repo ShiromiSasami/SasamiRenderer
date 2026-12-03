@@ -4,15 +4,15 @@
 #include "Renderer/RayTracing/GpuSoftwareRayTracerResourceUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #include <algorithm>
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

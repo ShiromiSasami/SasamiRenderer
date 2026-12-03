@@ -8,7 +8,7 @@
 
 struct ID3D12Device;
 
-namespace SasamiEngine::Render::ShaderCompilationService
+namespace SasamiEngine::Renderer::Resources::ShaderCompilationService
 {
     std::string GetConfiguredShaderModel();
     std::string ResolveEffectiveShaderModel(ID3D12Device* device, const std::string& requestedModel);
@@ -49,4 +49,6 @@ namespace SasamiEngine::Render::ShaderCompilationService
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { namespace ShaderCompilationService = Resources::ShaderCompilationService; }

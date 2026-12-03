@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Smoke simulation grid. Cell (i,j,k) is the axis-aligned box of side `cellSize` CENTRED at
     // origin + (i,j,k) * cellSize; the centre is not offset by half a cell. This matches
@@ -41,4 +41,4 @@ namespace SasamiEngine::Render::Voxel
                                    std::vector<uint32_t>& outWords);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

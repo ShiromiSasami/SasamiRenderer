@@ -9,14 +9,14 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
 
     // -------------------------------------------------------------------------
@@ -421,5 +421,5 @@ namespace SasamiEngine::Render
         m_rhiDescriptors[dest.ptr]     = descriptor;
         return true;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

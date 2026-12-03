@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     namespace
     {

@@ -1,14 +1,14 @@
 #include "Renderer/Passes/PostProcess/LensFlareRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Scene/LightSystem.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -228,7 +228,7 @@ namespace SasamiEngine::Render
         const RenderPassFrameInputs& inputs = context.Inputs();
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
-        if (!cmdList || !pipelineStateCache || !inputs.execution.viewport || !inputs.execution.scissorRect ||
+        if (!cmdList || !pipelineStateCache || !inputs.execution.outputViewport || !inputs.execution.outputScissorRect ||
             !inputs.execution.frameCoordinator || !inputs.execution.frame) {
             return false;
         }
@@ -279,8 +279,8 @@ namespace SasamiEngine::Render
                      : pipelineStateCache->GetLensFlareRayTracedPipelineState())
             : (hdr10 ? pipelineStateCache->GetLensFlareHdr10PipelineState()
                      : pipelineStateCache->GetLensFlarePipelineState()));
-        cmdList->RSSetViewports(1, inputs.execution.viewport);
-        cmdList->RSSetScissorRects(1, inputs.execution.scissorRect);
+        cmdList->RSSetViewports(1, inputs.execution.outputViewport);
+        cmdList->RSSetScissorRects(1, inputs.execution.outputScissorRect);
 
         // No SetDescriptorHeaps: the SRV is in the main heap the frame already has bound.
         cmdList->SetGraphicsRootDescriptorTable(0, m_inputCopySrv);
@@ -306,8 +306,12 @@ namespace SasamiEngine::Render
             static_cast<float>(kGhostPathCount),
             0.0f,
         };
+        const float flareRandom[4] = {
+            m_randomness.rotate, m_randomness.deform, m_randomness.ringDirection, m_randomness.ringEdge,
+        };
+        const float flareRandom2[4] = { m_randomness.chromatic, 0.0f, 0.0f, 0.0f };
         const D3D12_GPU_VIRTUAL_ADDRESS flareCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, kIdentity, kIdentity, flareParams, flareTint, flareMode);
+            *inputs.execution.frame, kIdentity, kIdentity, flareParams, flareTint, flareMode, flareRandom, flareRandom2);
         if (flareCbGpu != 0) {
             cmdList->SetGraphicsRootConstantBufferView(2, flareCbGpu);
         }

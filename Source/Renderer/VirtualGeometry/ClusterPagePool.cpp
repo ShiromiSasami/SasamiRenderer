@@ -9,7 +9,7 @@
 #include <numeric>
 
 #include "d3dx12.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/VirtualGeometry/ClusterPageStore.h"
 
 namespace
@@ -17,7 +17,7 @@ namespace
     constexpr uint64_t kDeferralLogIntervalFrames = 300ull;
 }
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     ClusterPagePool::~ClusterPagePool()
     {
@@ -231,6 +231,7 @@ namespace SasamiEngine::Render
 
         m_offsetTableCpu.assign(groupCount, kInvalidOffset);
         m_lastDesiredBits.clear();
+        m_pagesAwaitingPrefetch = 0u;
         ++m_tableGeneration;
         m_residentBits.assign((groupCount + 31u) / 32u, 0u);
 
@@ -290,6 +291,7 @@ namespace SasamiEngine::Render
         m_stats.deferredByPoolFull = 0u;
         m_stats.deferredByPendingFree = 0u;
         m_stats.deferredByFragmentation = 0u;
+        m_stats.awaitingPrefetch = 0u;
     }
 
     bool ClusterPagePool::AllocateFromPool(uint32_t sizeBytes, uint32_t& outOffset)
@@ -404,7 +406,8 @@ namespace SasamiEngine::Render
         // current table: the scan below walks every group, which is pure overhead once residency
         // settles (the common case at an unlimited budget).
         OffsetTableSlot& earlyTable = m_offsetTables[frameIndex];
-        if (desiredResidentBits == m_lastDesiredBits && earlyTable.generation == m_tableGeneration) {
+        if (desiredResidentBits == m_lastDesiredBits && earlyTable.generation == m_tableGeneration &&
+            m_pagesAwaitingPrefetch == 0u) {
             ResetPerFrameStats();
             m_stats.copyMilliseconds = 0.0;
             m_stats.applyMilliseconds =
@@ -445,6 +448,7 @@ namespace SasamiEngine::Render
         ring.cursor = 0;
 
         std::vector<PendingCopy> copies;
+        std::vector<uint32_t> awaitingPrefetch;
 
         bool stopped = false;
         for (uint32_t group = 0; group < groupCount; ++group) {
@@ -453,6 +457,13 @@ namespace SasamiEngine::Render
             }
             if (group >= pages.GetPageCount()) {
                 continue;   // no page data built for this group
+            }
+            // Copying a body that is not in memory yet would fault it in from the page file right here, on the
+            // render thread. Leave it absent (the selection keeps drawing its resident parent) until a worker
+            // has read it.
+            if (!pages.IsPageReady(group)) {
+                awaitingPrefetch.push_back(group);
+                continue;
             }
             if (stopped) {
                 ++m_stats.deferredLoads;   // cause already recorded by the load that stopped the frame
@@ -500,6 +511,10 @@ namespace SasamiEngine::Render
             m_stats.usedBytes += alignedSize;
             m_stats.totalBytesUploaded += entry.size;
         }
+
+        pages.RequestPrefetch(awaitingPrefetch);
+        m_stats.awaitingPrefetch = static_cast<uint32_t>(awaitingPrefetch.size());
+        m_pagesAwaitingPrefetch = m_stats.awaitingPrefetch;
 
         // Copies are issued serially, and an A/B on 2026-09-13 says they should stay that way.
         // Steady-state swaps are capped at 256 pages per frame by ClusterResidencyManager, and at that
@@ -601,14 +616,14 @@ namespace SasamiEngine::Render
         char buffer[512];
         std::snprintf(buffer, sizeof(buffer),
             "pool=%.1fMB used=%.1fMB (%.1f%%) pages=%u loads=%u(+%llu) evictions=%u(+%llu) "
-            "deferred=%u(ring=%u full=%u pending=%u frag=%u) ring=%.1fMB "
+            "deferred=%u(ring=%u full=%u pending=%u frag=%u) awaitingPrefetch=%u ring=%.1fMB "
             "free=%.1fMB in %u blocks (largest=%.1fKB) pendingFree=%.1fMB cpu=%.3fms(copy=%.3fms) "
             "peakLoad=%u pages in %.3fms(copy=%.3fms)",
             poolMB, usedMB, usedPct, m_stats.residentPages,
             m_stats.loadsThisFrame, static_cast<unsigned long long>(m_stats.totalLoads),
             m_stats.evictionsThisFrame, static_cast<unsigned long long>(m_stats.totalEvictions),
             m_stats.deferredLoads, m_stats.deferredByRing, m_stats.deferredByPoolFull,
-            m_stats.deferredByPendingFree, m_stats.deferredByFragmentation, ringMB,
+            m_stats.deferredByPendingFree, m_stats.deferredByFragmentation, m_stats.awaitingPrefetch, ringMB,
             freeMB, m_stats.freeBlocks, largestKB, pendingMB, m_stats.applyMilliseconds,
             m_stats.copyMilliseconds,
             m_stats.peakLoadPages, m_stats.peakLoadApplyMs, m_stats.peakLoadCopyMs);

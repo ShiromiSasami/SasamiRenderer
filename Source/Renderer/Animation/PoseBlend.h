@@ -1,7 +1,7 @@
 #pragma once
 #include "Renderer/Animation/AnimPose.h"
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     // All functions here work bone by bone, so `out` may alias any input.
     // Rotations use shortest-path nlerp (ozz/UE style; cheap and commutative enough for blending).
@@ -26,4 +26,4 @@ namespace SasamiEngine::Render::Anim
                                  LocalPose& out);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // CPU-only checks of ExtractSdfIsoSurface on synthetic occupancy: a voxelized sphere (closed mesh,
     // outward normals, volume against the voxel count and the analytic sphere, vertices within half a
@@ -11,4 +11,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunSdfIsoSurfaceSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

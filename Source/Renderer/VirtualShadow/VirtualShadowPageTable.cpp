@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     void VirtualShadowPageTable::Reset(int levelCount, uint32_t poolPageCount)
     {

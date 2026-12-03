@@ -13,7 +13,7 @@
 #include "Renderer/Backends/Vulkan/VulkanAmbientOcclusion.h"
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
 #if RHI_VULKAN
     class VulkanGraphicsDevice final : public IRHIDevice
@@ -53,6 +53,12 @@ namespace SasamiEngine::Render
                                                     const void* texels,
                                                     uint32_t rowPitchBytes,
                                                     uint32_t slicePitchBytes,
+                                                    RhiFormat format) override;
+        RhiTextureHandle CreateRhiTexture2DFromData(uint32_t width,
+                                                    uint32_t height,
+                                                    uint32_t mipLevels,
+                                                    const void* const* mipData,
+                                                    const uint32_t* rowPitchBytes,
                                                     RhiFormat format) override;
         RhiTextureHandle CreateRhiTexture(const RhiTextureDesc& desc) override;
         RhiBufferHandle CreateRhiBuffer(const RhiBufferDesc& desc, const void* initialData = nullptr) override;
@@ -206,10 +212,13 @@ namespace SasamiEngine::Render
                                                 RhiFormat format,
                                                 bool cubeCompatible,
                                                 uint32_t volumeDepth = 0);
-        // The image part of UploadRhiTextureLayers (VulkanGraphicsDeviceResource.cpp): single mip,
-        // DEVICE_LOCAL, staging upload with a queue wait, left in SHADER_READ_ONLY_OPTIMAL. Returns
-        // nullptr on success, else the failed step (" image create failed.\n" ...); on failure
-        // nothing is left alive and image / memory are VK_NULL_HANDLE.
+        // The image part of UploadRhiTextureLayers (VulkanGraphicsDeviceResource.cpp): DEVICE_LOCAL,
+        // staging upload with a queue wait, left in SHADER_READ_ONLY_OPTIMAL. Returns nullptr on
+        // success, else the failed step (" image create failed.\n" ...); on failure nothing is
+        // left alive and image / memory are VK_NULL_HANDLE.
+        // mipLevels > 1: layerPixels[mip * layerCount + layer], mip m has mipRowPitchBytes[m] /
+        // mipRows[m] (rows = block rows for BC; nullptr = rowPitchBytes / height). blockBytes > 0
+        // marks a BC format (4x4 blocks of that size; bytesPerPixel is then ignored).
         const char* CreateUploadedImage(uint32_t width,
                                         uint32_t height,
                                         uint32_t depth,
@@ -221,7 +230,11 @@ namespace SasamiEngine::Render
                                         VkImageType imageType,
                                         bool cubeCompatible,
                                         VkImage& image,
-                                        VkDeviceMemory& memory);
+                                        VkDeviceMemory& memory,
+                                        uint32_t mipLevels = 1,
+                                        const uint32_t* mipRowPitchBytes = nullptr,
+                                        const uint32_t* mipRows = nullptr,
+                                        uint32_t blockBytes = 0);
         // A 1x1 RGBA8 white image (layerCount 1 = 2D, 6 = cube) with its view, used as the native
         // mesh albedo / ambient-cube fallback and the sky's dummy cube. Failure lines read
         // "<logPrefix><label><what>"; the caller destroys whatever is left in the out parameters.
@@ -334,6 +347,8 @@ namespace SasamiEngine::Render
         bool m_hasVkKhrRayQuery              = false;
         bool m_hasVkKhrBufferDeviceAddress   = false;
         bool m_hasVkKhrDeferredHostOps       = false;
+        // samplerAnisotropy feature: enabled at CreateDevice when supported; 0 = unavailable.
+        float m_maxSamplerAnisotropy         = 0.0f;
 
         // RT function pointers (loaded after vkCreateDevice when extensions are available)
         PFN_vkGetAccelerationStructureBuildSizesKHR    m_pfnGetAsBuildSizes  = nullptr;
@@ -545,4 +560,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

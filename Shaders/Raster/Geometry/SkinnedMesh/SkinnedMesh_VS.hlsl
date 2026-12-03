@@ -8,7 +8,7 @@ cbuffer CameraCB : register(b0)
 
 cbuffer BoneCB : register(b3)
 {
-    row_major float4x4 u_boneMatrices[128];
+    row_major float4x4 u_boneMatrices[256];   // = Skeleton::kMaxBones
 }
 
 struct VSInput

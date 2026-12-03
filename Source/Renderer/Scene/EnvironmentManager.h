@@ -6,7 +6,7 @@
 #include <vector>
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     class EnvironmentManager
     {
@@ -22,7 +22,9 @@ namespace SasamiEngine::Render
         // Worker-pregenerated IBL data (see IblSystem::AdoptPregeneratedIblData).
         void AdoptPregeneratedIblData(IblSystem::GeneratedIblData&& data);
         void RefreshEnvironmentAssets();
-        void EnsureTexturesUploaded(CommandList* cmdList);
+        // Records any pending sky / IBL upload into cmdList. The staging resources those copies read
+        // are appended to outTransientUploads; keep them until cmdList has run on the GPU.
+        void EnsureTexturesUploaded(CommandList* cmdList, std::vector<Resource>& outTransientUploads);
 
     private:
         Skybox& m_skybox;
@@ -32,4 +34,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

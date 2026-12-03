@@ -9,7 +9,7 @@
 #include <sstream>
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

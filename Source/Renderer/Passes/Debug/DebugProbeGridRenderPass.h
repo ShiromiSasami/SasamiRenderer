@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Renders each irradiance probe as a sphere coloured by its accumulated SH irradiance.
     // Each sphere fragment evaluates GI_EvaluateProbeSH for its surface normal, producing
@@ -59,4 +59,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

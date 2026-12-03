@@ -9,13 +9,13 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <cstring>
 #include <filesystem>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     namespace
     {

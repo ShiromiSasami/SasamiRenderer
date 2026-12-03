@@ -8,7 +8,7 @@
 #include <d3d11.h>
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     // One shadow caster, already resolved by the caller. The device owns the handle->resource map,
@@ -83,4 +83,4 @@ namespace SasamiEngine::Render
 #endif
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

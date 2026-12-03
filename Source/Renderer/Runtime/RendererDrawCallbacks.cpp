@@ -19,8 +19,8 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros, which
 // breaks std::max and std::numeric_limits<T>::max(). Same guard as RendererFrameGraph.cpp.
@@ -32,7 +32,7 @@
 #endif
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     namespace
     {
@@ -82,7 +82,7 @@ namespace SasamiEngine::Render
 
     using Math::Mul4x4;
 
-    void Renderer::BindShadowAlphaMaskAlbedo(D3D12CommandListRhiEncoder& enc, Texture* texture)
+    void RenderEngine::BindShadowAlphaMaskAlbedo(D3D12CommandListRhiEncoder& enc, Texture* texture)
     {
         if (texture) {
             enc.SetGraphicsDescriptorTable(0, { texture->srv.ptr });
@@ -93,7 +93,7 @@ namespace SasamiEngine::Render
         }
     }
 
-    void Renderer::PrepareFrameDrawCallbacks(FrameRenderContext& context)
+    void RenderEngine::PrepareFrameDrawCallbacks(FrameRenderContext& context)
     {
         CommandList* const cmdList = *context.cmdList;
         auto* const frame = context.frame;
@@ -162,9 +162,9 @@ namespace SasamiEngine::Render
 
             // Bind GI probe grid CB (b2) and probe SH data (t10) as inline root descriptors.
             // These are always bound so PBR_PS can read g_giEnabled to decide whether to use probes.
-            if (m_readyState.IsFeatureReady(m_readyState.giReady) && m_probeGrid.IsInitialized()) {
-                const RhiGpuAddress probeCbGpu = m_probeGrid.GetProbeGridCbGpuAddress();
-                const RhiGpuAddress probeVA    = m_probeGrid.GetProbeDataGpuVA();
+            if (m_readyState.IsFeatureReady(m_readyState.giReady) && m_gi.ProbeGrid().IsInitialized()) {
+                const RhiGpuAddress probeCbGpu = m_gi.ProbeGrid().GetProbeGridCbGpuAddress();
+                const RhiGpuAddress probeVA    = m_gi.ProbeGrid().GetProbeDataGpuVA();
                 if (probeCbGpu != 0) enc->SetGraphicsConstantBufferView(9, probeCbGpu);
                 if (probeVA    != 0) enc->SetGraphicsShaderResourceView(10, probeVA);
             }
@@ -353,7 +353,7 @@ namespace SasamiEngine::Render
             (m_defaultOcclusionTexture != nullptr) ? m_defaultOcclusionTexture->srv : m_nullTextureSrv;
 
         context.partialBehavior =
-            m_swrtExecutor.ResolveBehavior(m_settings.rayTracingPerformancePreset);
+            m_rayTracing.Executor().ResolveBehavior(m_settings.rayTracingPerformancePreset);
         const SWRTExecutor::PartialBehavior& partialBehavior = context.partialBehavior;
         const bool swrtReadyForFrame = m_readyState.IsFeatureReady(m_readyState.swrtReady);
         const bool useSoftwareRayTracedDirectionalShadow =
@@ -370,15 +370,25 @@ namespace SasamiEngine::Render
             m_settings.runtimeAoEnabled &&
             UsesRayTracedRuntimeAmbientOcclusion(m_settings.ambientOcclusionMode,
                                                  m_settings.runtimeAoMethod);
+        context.useSoftwareRayTracedReSTIRLighting =
+            swrtReadyForFrame &&
+            (m_settings.renderPathMode == RenderPathMode::Raster) &&
+            m_settings.rasterSoftwareRayTracedReSTIRLightingEnabled;
         const bool useSoftwareRayTracedReflections = context.useSoftwareRayTracedReflections;
         const bool useSoftwareRayTracedAmbientOcclusion = context.useSoftwareRayTracedAmbientOcclusion;
+        const bool useSoftwareRayTracedReSTIRLighting = context.useSoftwareRayTracedReSTIRLighting;
+        if (!useSoftwareRayTracedReSTIRLighting) {
+            // Not traced this frame: forget the old result so turning it back on never shades
+            // with lights picked for another camera / scene (BuildRenderPassExecutionPolicy reads this).
+            m_rayTracing.Executor().OnReSTIRLightingTextureReallocated();
+        }
         if (useSoftwareRayTracedDirectionalShadow) {
             bool cacheInvalidated = false;
             if (!m_renderTargetPool.EnsureSWRTShadow(*m_device, partialBehavior.shadowMapSize, cacheInvalidated)) {
                 DebugLog("Renderer::Render: failed to prepare software directional shadow resources. Falling back to raster shadow map.\n");
             }
             if (cacheInvalidated) {
-                m_swrtExecutor.OnShadowResourcesReallocated();
+                m_rayTracing.Executor().OnShadowResourcesReallocated();
             }
         }
         if (useSoftwareRayTracedReflections) {
@@ -394,7 +404,7 @@ namespace SasamiEngine::Render
                 DebugLog("Renderer::Render: failed to prepare software reflection resources. Disabling SWRT reflections for this frame.\n");
             }
             if (reflCacheInvalidated) {
-                m_swrtExecutor.OnReflectionResourcesReallocated();
+                m_rayTracing.Executor().OnReflectionTextureReallocated();
             }
         }
         if (useSoftwareRayTracedAmbientOcclusion) {
@@ -405,23 +415,27 @@ namespace SasamiEngine::Render
                                                                aoCacheInvalidated)) {
                 DebugLog("Renderer::Render: failed to prepare ray-traced runtime AO resources. Falling back to default AO.\n");
             }
+            if (aoCacheInvalidated) {
+                m_rayTracing.Executor().OnAmbientOcclusionTextureReallocated();
+            }
         }
-        if (useSoftwareRayTracedDirectionalShadow || useSoftwareRayTracedReflections || useSoftwareRayTracedAmbientOcclusion) {
-            m_rayTracingStats = {};
-            m_rayTracingStats.hardwareSupported     = IsHardwareRayTracingSupported();
-            m_rayTracingStats.instanceCount         = static_cast<uint32_t>(m_rayTracingScene.instances.size());
-            m_rayTracingStats.triangleCount         = m_rayTracingScene.TriangleCount();
-            m_rayTracingStats.shadowMapSize         = partialBehavior.shadowMapSize;
-            m_rayTracingStats.reflectionWidth       = m_renderTargetPool.GetSWRTReflectionWidth();
-            m_rayTracingStats.reflectionHeight      = m_renderTargetPool.GetSWRTReflectionHeight();
-            m_rayTracingStats.shadowUpdateInterval  = partialBehavior.shadowUpdateInterval;
-            m_rayTracingStats.reflectionUpdateInterval = partialBehavior.reflectionUpdateInterval;
-            m_rayTracingStats.reflectionPhaseCount  = partialBehavior.reflectionPhaseCount;
-            m_rayTracingStats.reflectionPhaseIndex  = m_swrtExecutor.GetReflectionPhaseIndex();
-            m_rayTracingStats.reflectionResolutionScale = partialBehavior.reflectionResolutionScale;
-            m_rayTracingStats.reflectionMaxRoughness = partialBehavior.reflectionMaxRoughness;
-            m_rayTracingStats.reflectionMinEnergy   = partialBehavior.reflectionMinEnergy;
-            m_rayTracingStats.reflectionMaxDistance = partialBehavior.reflectionMaxTraceDistance;
+        if (useSoftwareRayTracedDirectionalShadow || useSoftwareRayTracedReflections || useSoftwareRayTracedAmbientOcclusion ||
+            useSoftwareRayTracedReSTIRLighting) {
+            m_rayTracing.Stats() = {};
+            m_rayTracing.Stats().hardwareSupported     = IsHardwareRayTracingSupported();
+            m_rayTracing.Stats().instanceCount         = static_cast<uint32_t>(m_rayTracing.Scene().instances.size());
+            m_rayTracing.Stats().triangleCount         = m_rayTracing.Scene().TriangleCount();
+            m_rayTracing.Stats().shadowMapSize         = partialBehavior.shadowMapSize;
+            m_rayTracing.Stats().reflectionWidth       = m_renderTargetPool.GetSWRTReflectionWidth();
+            m_rayTracing.Stats().reflectionHeight      = m_renderTargetPool.GetSWRTReflectionHeight();
+            m_rayTracing.Stats().shadowUpdateInterval  = partialBehavior.shadowUpdateInterval;
+            m_rayTracing.Stats().reflectionUpdateInterval = partialBehavior.reflectionUpdateInterval;
+            m_rayTracing.Stats().reflectionPhaseCount  = partialBehavior.reflectionPhaseCount;
+            m_rayTracing.Stats().reflectionPhaseIndex  = m_rayTracing.Executor().GetReflectionPhaseIndex();
+            m_rayTracing.Stats().reflectionResolutionScale = partialBehavior.reflectionResolutionScale;
+            m_rayTracing.Stats().reflectionMaxRoughness = partialBehavior.reflectionMaxRoughness;
+            m_rayTracing.Stats().reflectionMinEnergy   = partialBehavior.reflectionMinEnergy;
+            m_rayTracing.Stats().reflectionMaxDistance = partialBehavior.reflectionMaxTraceDistance;
         }
 
         const bool hasLightingPass =

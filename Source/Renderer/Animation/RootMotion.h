@@ -6,7 +6,7 @@
 // Root motion: the clip's own root-bone travel drives the character, instead of a script speed,
 // so feet do not slide (UE "Root Motion", Unity "Apply Root Motion").
 // The model is Y-up with +Z forward; motion is reported in the character's heading frame.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     struct RootMotionDelta
     {
@@ -37,4 +37,4 @@ namespace SasamiEngine::Render::Anim
     RootMotionDelta BlendRootMotion(const RootMotionDelta& a, const RootMotionDelta& b, float t);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

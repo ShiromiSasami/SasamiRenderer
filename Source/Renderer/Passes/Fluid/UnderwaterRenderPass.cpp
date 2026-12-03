@@ -1,8 +1,8 @@
 #define NOMINMAX
 #include "Renderer/Passes/Fluid/UnderwaterRenderPass.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Passes/Fluid/OceanSurfaceRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void UnderwaterRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

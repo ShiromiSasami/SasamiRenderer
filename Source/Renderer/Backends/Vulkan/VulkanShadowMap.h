@@ -20,7 +20,7 @@
 #include <vulkan/vulkan.h>
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     // Mirrors Dx11ShadowCaster: one draw call's worth of geometry to render into the shadow map.
     // Pointers are caller-owned for the duration of the synchronous Render() call, same contract
@@ -120,5 +120,5 @@ namespace SasamiEngine::Render
         uint32_t m_resolution = 0;
         bool m_valid = false;
     };
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

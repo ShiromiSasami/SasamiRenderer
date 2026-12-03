@@ -11,14 +11,14 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     RhiTextureHandle OpenGLGraphicsDevice::CreateRhiTexture2DFromRgba8(uint32_t width,
                                                                        uint32_t height,
@@ -223,6 +223,90 @@ namespace SasamiEngine::Render
                    uploadTexels);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glBindTexture(GL_TEXTURE_3D, 0);
+
+        const uint64_t id = m_nextRhiResourceHandle++;
+        m_rhiTextures[id] = texture;
+        return RhiTextureHandle{ id };
+    }
+
+    RhiTextureHandle OpenGLGraphicsDevice::CreateRhiTexture2DFromData(uint32_t width,
+                                                                      uint32_t height,
+                                                                      uint32_t mipLevels,
+                                                                      const void* const* mipData,
+                                                                      const uint32_t* rowPitchBytes,
+                                                                      RhiFormat format)
+    {
+        uint32_t rows[16] = {};
+        if (!RhiCheckTexture2DMipData(width, height, mipLevels, mipData, rowPitchBytes, format, rows)) {
+            return {};
+        }
+        const uint32_t blockBytes = RhiBcBlockBytes(format);
+        const GLenum compressedFormat = ToGlCompressedFormat(format);
+        if (!m_hdc || !m_context || (blockBytes != 0 && compressedFormat == 0)) {
+            return {};
+        }
+        if (!wglMakeCurrent(m_hdc, m_context)) {
+            return {};
+        }
+        const auto compressedTexImage2D = LoadGlProc<GlCompressedTexImage2DFn>("glCompressedTexImage2D");
+        if (blockBytes != 0 && !compressedTexImage2D) {
+            return {};
+        }
+
+        GLuint texture = 0;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipLevels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(mipLevels - 1));
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+        // GL takes tightly packed rows (UNPACK_ROW_LENGTH stays at its default), so padded
+        // rows are compacted first. For BC a row is one row of 4x4 blocks.
+        std::vector<uint8_t> compact;
+        for (uint32_t mip = 0; mip < mipLevels; ++mip) {
+            const uint32_t mipWidth = (width >> mip) > 0 ? (width >> mip) : 1u;
+            const uint32_t mipHeight = (height >> mip) > 0 ? (height >> mip) : 1u;
+            const size_t tightRow = blockBytes != 0 ? static_cast<size_t>((mipWidth + 3) / 4) * blockBytes
+                                                    : static_cast<size_t>(mipWidth) * 4;
+            const size_t mipBytes = tightRow * rows[mip];
+            const void* upload = mipData[mip];
+            if (rowPitchBytes[mip] != tightRow) {
+                compact.resize(mipBytes);
+                const auto* src = static_cast<const uint8_t*>(mipData[mip]);
+                for (uint32_t row = 0; row < rows[mip]; ++row) {
+                    std::memcpy(compact.data() + tightRow * row,
+                                src + static_cast<size_t>(rowPitchBytes[mip]) * row,
+                                tightRow);
+                }
+                upload = compact.data();
+            }
+            if (blockBytes != 0) {
+                compressedTexImage2D(GL_TEXTURE_2D,
+                                     static_cast<GLint>(mip),
+                                     compressedFormat,
+                                     static_cast<GLsizei>(mipWidth),
+                                     static_cast<GLsizei>(mipHeight),
+                                     0,
+                                     static_cast<GLsizei>(mipBytes),
+                                     upload);
+            } else {
+                glTexImage2D(GL_TEXTURE_2D,
+                             static_cast<GLint>(mip),
+                             ToGlInternalFormat(format),
+                             static_cast<GLsizei>(mipWidth),
+                             static_cast<GLsizei>(mipHeight),
+                             0,
+                             GL_RGBA,
+                             GL_UNSIGNED_BYTE,
+                             upload);
+            }
+        }
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glBindTexture(GL_TEXTURE_2D, 0);
 
         const uint64_t id = m_nextRhiResourceHandle++;
         m_rhiTextures[id] = texture;
@@ -461,6 +545,17 @@ namespace SasamiEngine::Render
             samplerParameteri(sampler.sampler, GL_TEXTURE_MAG_FILTER, source.linearFilter ? GL_LINEAR : GL_NEAREST);
             samplerParameteri(sampler.sampler, GL_TEXTURE_WRAP_S, source.clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT);
             samplerParameteri(sampler.sampler, GL_TEXTURE_WRAP_T, source.clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            // maxLod / maxAnisotropy are not applied: the min filter has no mip mode, so mip 0 is always read.
+            if (source.comparison) {
+                samplerParameteri(sampler.sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                samplerParameteri(sampler.sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                samplerParameteri(sampler.sampler, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+                // RhiCompareOp follows the GL order (GL_NEVER .. GL_ALWAYS).
+                static_assert(static_cast<uint32_t>(RhiCompareOp::GreaterEqual) == GL_GEQUAL - GL_NEVER &&
+                              static_cast<uint32_t>(RhiCompareOp::Always) == GL_ALWAYS - GL_NEVER);
+                samplerParameteri(sampler.sampler, GL_TEXTURE_COMPARE_FUNC,
+                                  static_cast<GLint>(GL_NEVER + static_cast<uint32_t>(source.compareOp)));
+            }
             layout.staticSamplers.push_back(sampler);
         }
         const uint64_t id = m_nextRhiPipelineLayoutHandle++;

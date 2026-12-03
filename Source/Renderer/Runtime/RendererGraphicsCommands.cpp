@@ -4,7 +4,7 @@
 #define NOMINMAX
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Runtime/NativeBackendFrame.h"
-#include "Foundation/Profiling/Profiler.h"
+#include "Common/Profiling/Profiler.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
 
@@ -30,16 +30,18 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
+#include "Renderer/Passes/PostProcess/MotionVectorRenderPass.h"
+#include "Renderer/Passes/PostProcess/TemporalUpscaler.h"
 #include "d3dx12.h"
 
 using namespace std;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     namespace
     {
@@ -49,7 +51,7 @@ namespace SasamiEngine::Render
             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     }
 
-    void Renderer::TransitionBackBufferToRenderTarget(CommandList* cmdList, UINT backIndex)
+    void RenderEngine::TransitionBackBufferToRenderTarget(CommandList* cmdList, UINT backIndex)
     {
         D3D12_RESOURCE_BARRIER barrier = {};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -62,14 +64,14 @@ namespace SasamiEngine::Render
         cmdList->ResourceBarrier(1, &barrier);
     }
 
-    void Renderer::BindMainTargets(CommandList* cmdList, UINT backIndex)
+    void RenderEngine::BindMainTargets(CommandList* cmdList, UINT backIndex)
     {
         auto rtvHandle = m_renderTargetPool.GetSwapChainBufferRtv(backIndex);
         auto dsvMain = m_renderTargetPool.GetDepthDsv();
         cmdList->OMSetRenderTargets(1, &rtvHandle, FALSE, &dsvMain);
     }
 
-    void Renderer::ClearAndBindMainTargets(CommandList* cmdList, UINT backIndex)
+    void RenderEngine::ClearAndBindMainTargets(CommandList* cmdList, UINT backIndex)
     {
         BindMainTargets(cmdList, backIndex);
         auto rtvHandle = m_renderTargetPool.GetSwapChainBufferRtv(backIndex);
@@ -81,7 +83,7 @@ namespace SasamiEngine::Render
 
     // SWRT execution methods moved to SWRTExecutor.cpp
 
-    Texture* Renderer::CreateTextureFromRgba8Data(const CpuTextureRgba8& src,
+    Texture* RenderEngine::CreateTextureFromRgba8Data(const CpuTextureRgba8& src,
                                                   CommandList* cmdList,
                                                   std::vector<Resource>& uploads)
     {
@@ -127,12 +129,12 @@ namespace SasamiEngine::Render
         return m_defaultTextures.back().get();
     }
 
-    bool Renderer::SupportsViewOutput() const
+    bool RenderEngine::SupportsViewOutput() const
     {
         return m_device && !UsesNativeBackendFrame(*m_device) && m_device->GetDevice() != nullptr;
     }
 
-    void Renderer::SetViewOutput(bool enabled, UINT width, UINT height, UINT slots)
+    void RenderEngine::SetViewOutput(bool enabled, UINT width, UINT height, UINT slots)
     {
         enabled = enabled && SupportsViewOutput() && width > 0 && height > 0;
         slots = slots >= 2 ? 2u : 1u;
@@ -186,7 +188,7 @@ namespace SasamiEngine::Render
         ApplyRenderSize(width, height);
     }
 
-    void Renderer::SelectViewOutputSlot(UINT slot)
+    void RenderEngine::SelectViewOutputSlot(UINT slot)
     {
         if (!m_viewOutputEnabled || slot >= m_viewOutputSlots || slot == m_viewOutputSlot) {
             return;
@@ -196,9 +198,10 @@ namespace SasamiEngine::Render
         // The histories hold the other view's last frame.
         m_sceneColorHistoryValid = false;
         m_ssaoTemporalHistoryValid = false;
+        m_motionVectorHistoryValid = false;
     }
 
-    void Renderer::TransitionBackBufferToPresent(CommandList* cmdList, UINT backIndex)
+    void RenderEngine::TransitionBackBufferToPresent(CommandList* cmdList, UINT backIndex)
     {
         D3D12_RESOURCE_BARRIER barrier = {};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -211,14 +214,18 @@ namespace SasamiEngine::Render
         cmdList->ResourceBarrier(1, &barrier);
     }
 
-    bool Renderer::CompositeSoftwareReflections(CommandList* cmdList,
+    bool RenderEngine::CompositeSoftwareReflections(CommandList* cmdList,
                                                 UINT backIndex,
                                                 D3D12_GPU_VIRTUAL_ADDRESS lightCbGpu)
     {
         if (!cmdList || lightCbGpu == 0) {
             return true;
         }
+        // Nothing traced into the reflection texture when this frame's policy was built (async
+        // BVH build still running): adding it would composite undefined data, or double the
+        // specular of a frame lit with reflectionMode 0.
         if (!m_renderTargetPool.GetSWRTReflectionTexture().IsValid() ||
+            !m_swrtReflectionReadable ||
             !m_renderTargetPool.GetGBufferAlbedo().IsValid() ||
             !m_renderTargetPool.GetGBufferNormal().IsValid() ||
             !m_renderTargetPool.GetGBufferMaterial().IsValid()) {
@@ -254,7 +261,7 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    bool Renderer::ToneMapSceneColor(CommandList* cmdList, UINT backIndex)
+    bool RenderEngine::ToneMapSceneColor(CommandList* cmdList, UINT backIndex)
     {
         if (!cmdList ||
             !m_renderTargetPool.GetSceneColorTexture().IsValid()) {
@@ -280,6 +287,33 @@ namespace SasamiEngine::Render
         //
         // Do not reintroduce a manual barrier here. If a different state is needed, express it
         // through the pass's Setup() declarations so the graph stays the single owner.
+
+        // Temporal upscaler (BeginTemporalUpscaleFrame decided whether it runs): SceneColor, depth
+        // (read by PostProcessRenderPass while active) and the motion vectors are all in
+        // PIXEL_SHADER_RESOURCE here, and the SDK returns them to it. It binds its own heaps and root
+        // signature, which the code below sets again. On success the tone map samples its output-size
+        // result instead of SceneColor; on failure it falls back to the bilinear upsample.
+        GpuDescriptorHandle toneMapInput = m_renderTargetPool.GetSceneColorSrv();
+        if (m_temporalUpscalerActive && m_temporalUpscaler && m_passes.motionVectorRenderPass &&
+            m_passes.motionVectorRenderPass->IsActive()) {
+            TemporalUpscalerDispatch inputs;
+            inputs.cmdList = cmdList->Get();
+            inputs.color = m_renderTargetPool.GetSceneColorTexture().Get();
+            inputs.depth = m_renderTargetPool.GetDepth().Get();
+            inputs.motionVectors = m_passes.motionVectorRenderPass->GetTexture();
+            inputs.renderWidth = static_cast<UINT>(m_viewport.Width);
+            inputs.renderHeight = static_cast<UINT>(m_viewport.Height);
+            inputs.jitterPixels[0] = m_jitterPixels[0];
+            inputs.jitterPixels[1] = m_jitterPixels[1];
+            inputs.frameTimeMs = m_deltaTime * 1000.0f;
+            inputs.nearClip = m_cameraState.GetNearClip();
+            inputs.farClip = m_cameraState.GetFarClip();
+            inputs.fovY = 2.0f * std::atan(m_cameraState.GetTanHalfFovY());
+            inputs.reset = m_temporalUpscalerReset;
+            if (m_temporalUpscaler->Record(inputs)) {
+                toneMapInput = m_temporalUpscaler->GetOutputSrv();
+            }
+        }
 
         cmdList->SetGraphicsRootSignature(m_pipelineStateCache.GetRootSignature());
         DescriptorHeap* heaps[] = { m_srvAllocator.GetHeap() };
@@ -312,13 +346,15 @@ namespace SasamiEngine::Render
         // m_hdrOutputActive / Renderer::ResizeViewport.
         cmdList->SetPipelineState(m_hdrOutputActive ? m_pipelineStateCache.GetToneMapHdr10PipelineState()
                                                      : m_pipelineStateCache.GetToneMapPipelineState());
-        cmdList->RSSetViewports(1, &m_viewport);
-        cmdList->RSSetScissorRects(1, &m_scissorRect);
+        // Output size: ToneMap_PS samples SceneColor by UV with LinearWrap, so a render scale below 1
+        // is upsampled bilinearly here unless the temporal upscaler above already made it output size.
+        cmdList->RSSetViewports(1, &m_outputViewport);
+        cmdList->RSSetScissorRects(1, &m_outputScissorRect);
 
         auto rtv = m_renderTargetPool.GetBackBufferRtv(backIndex);
         cmdList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
 
-        cmdList->SetGraphicsRootDescriptorTable(0, m_renderTargetPool.GetSceneColorSrv());
+        cmdList->SetGraphicsRootDescriptorTable(0, toneMapInput);
         // t1 (root 1, the shadow-map table in the scene passes) carries the bloom result. While
         // bloom is off it gets SceneColor again, so the table is never left unbound, and
         // u_toneMapParams.w = 0 makes ToneMap_PS skip it.
@@ -370,7 +406,7 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    bool Renderer::CopySceneColorForTransmission(CommandList* cmdList)
+    bool RenderEngine::CopySceneColorForTransmission(CommandList* cmdList)
     {
         if (!cmdList) {
             return true;
@@ -392,18 +428,19 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    void Renderer::CaptureSceneColorHistory(CommandList* cmdList, UINT backIndex)
+    void RenderEngine::CaptureSceneColorHistory(CommandList* cmdList, UINT backIndex)
     {
         if (!cmdList || !m_device ||
             m_settings.renderPathMode != RenderPathMode::Raster ||
             !m_settings.rasterScreenSpaceReflectionEnabled ||
-            m_viewport.Width <= 0.0f || m_viewport.Height <= 0.0f) {
+            m_outputWidth == 0u || m_outputHeight == 0u) {
             return;
         }
 
+        // The copy source is the back buffer, so the history has the output size, not the render size.
         const auto* backBuffer = m_renderTargetPool.GetBackBufferResource(backIndex);
-        const uint32_t width = static_cast<uint32_t>(m_viewport.Width);
-        const uint32_t height = static_cast<uint32_t>(m_viewport.Height);
+        const uint32_t width = m_outputWidth;
+        const uint32_t height = m_outputHeight;
         if (!backBuffer || !backBuffer->IsValid() ||
             !m_renderTargetPool.EnsureTransparentSceneColorCopy(*m_device, width, height)) {
             m_sceneColorHistoryValid = false;
@@ -443,7 +480,7 @@ namespace SasamiEngine::Render
         m_sceneColorHistoryValid = true;
     }
 
-    void Renderer::SubmitAndPresent(CommandList* cmdList, UINT frameIndex)
+    void RenderEngine::SubmitAndPresent(CommandList* cmdList, UINT frameIndex)
     {
         // Single choke point for every present path (main frame graph, the two graph-failure
         // fallbacks, and RenderBootFrame), so a queued screenshot is honoured no matter which
@@ -469,4 +506,4 @@ namespace SasamiEngine::Render
     }
 
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

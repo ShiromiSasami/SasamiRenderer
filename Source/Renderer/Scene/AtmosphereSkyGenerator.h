@@ -7,13 +7,15 @@
 #include <functional>
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // Stage TD-2: records the per-frame atmosphere (see AtmosphereSkySettings) into the frame's command list:
     //   1. transmittance LUT + multiple-scattering LUT, only when mieScale / groundAlbedo changed
     //   2. sky-view LUT (sun + moon), upper hemisphere only, absolute world azimuth (two lights, so not sun-relative)
     //   3. sky cube mip 0 from the sky-view LUT (+ stars, + ground below the horizon), then its mip chain
     //   4. irradiance cube (16^2) and GGX prefilter cube (64^2, kPrefilterMips mips) from the sky cube
+    //   4b. (AP-1) the aerial perspective froxel volume (kAerialSize^3, RGB in-scatter / A mean transmittance)
+    //      for the camera given to SetAerialCamera, while that camera is enabled
     //   5. (TD-3) mean luminance of the upper hemisphere of the sky cube into a 16-byte buffer, copied to a
     //      readback ring of kMeanReadbackSlots and read kMeanReadLag records later (no fence check, like the
     //      other readback rings; that kMeanReadLag records always suffice is assumed, not verified)
@@ -25,6 +27,18 @@ namespace SasamiEngine::Render
     //   s0 = linear clamp static sampler
     // Hillaire 2020 / UE SkyAtmosphere time-slice the cube convolution over frames; here everything runs
     // every frame because the whole chain is small (see AGENTS.md for the measured cost).
+    // AP-1: the camera the aerial perspective volume is built for (world basis, as in CameraState).
+    struct AerialPerspectiveCamera
+    {
+        bool enabled = false;
+        float forward[3] = { 0.0f, 0.0f, 1.0f };
+        float right[3] = { 1.0f, 0.0f, 0.0f };
+        float up[3] = { 0.0f, 1.0f, 0.0f };
+        float tanHalfFovY = 0.577350269f;
+        float aspectRatio = 1.0f;
+        float maxKm = 32.0f;   // atmosphere distance of the last slice
+    };
+
     class AtmosphereSkyGenerator
     {
     public:
@@ -42,6 +56,7 @@ namespace SasamiEngine::Render
         static constexpr UINT kPrefilterMips = 4;     // same as IblSystem's CPU prefilter (roughness = mip / 3)
         static constexpr UINT kMeanReadbackSlots = 4;
         static constexpr UINT kMeanReadLag = 3;
+        static constexpr UINT kAerialSize = 32;       // froxel columns per axis and depth slices (Hillaire 2020)
 
         // srvHeap: the shader-visible heap behind srvAlloc; bound before the dispatches.
         bool Initialize(IRHIDevice& device, const std::string& computeProfile, SrvAllocFn srvAlloc, DescriptorHeap* srvHeap);
@@ -55,6 +70,14 @@ namespace SasamiEngine::Render
         Resource& GetPrefilterCube() { return m_prefilterCube; }
         uint32_t GetRecordedFrames() const { return m_recordedFrames; }
         uint32_t GetLutBuilds() const { return m_lutBuilds; }
+
+        // AP-1: used by the next Record. A disabled camera skips the volume.
+        void SetAerialCamera(const AerialPerspectiveCamera& camera) { m_aerialCamera = camera; }
+        // Texture3D SRV of the aerial perspective volume; valid (and readable) after a Record that built it
+        // (IsAerialVolumeReady). The camera it was built for comes back from AerialVolumeCamera.
+        GpuDescriptorHandle GetAerialVolumeSrv() const { return m_aerialSrv; }
+        bool IsAerialVolumeReady() const { return m_aerialBuilt; }
+        const AerialPerspectiveCamera& AerialVolumeCamera() const { return m_aerialCamera; }
         uint32_t GetIblFacesPerFrame() const { return m_lastIblFacesPerFrame; }
         // Next Record convolves all six IBL faces (call when the atmosphere is switched back on).
         void RequestFullIbl() { m_iblFullPending = true; }
@@ -73,6 +96,7 @@ namespace SasamiEngine::Render
             Irradiance,
             Prefilter,
             SkyMean,
+            AerialPerspective,
             Count
         };
 
@@ -97,6 +121,7 @@ namespace SasamiEngine::Render
         Resource m_irradianceCube;  // x6, kIrradianceFaceSize, 1 mip
         Resource m_prefilterCube;   // x6, kPrefilterFaceSize, kPrefilterMips
         Resource m_skyMeanBuffer;   // one float4 (x = mean luminance), UAV
+        Resource m_aerialVolume;    // AP-1: Texture3D kAerialSize^3 RGBA16F
         Resource m_skyMeanReadback[kMeanReadbackSlots];
         const float* m_skyMeanMapped[kMeanReadbackSlots] = {};
 
@@ -112,6 +137,11 @@ namespace SasamiEngine::Render
         GpuDescriptorHandle m_irradianceUav{};
         GpuDescriptorHandle m_prefilterMipUav[kPrefilterMips] = {};
         GpuDescriptorHandle m_skyMeanUav{};
+        GpuDescriptorHandle m_aerialUav{};
+        GpuDescriptorHandle m_aerialSrv{};
+        AerialPerspectiveCamera m_aerialCamera;
+        bool m_aerialReadable = false;   // the volume is in kReadable (else UNORDERED_ACCESS)
+        bool m_aerialBuilt = false;      // the last Record built it
         UINT m_descriptorIncrement = 0;
         // False until the first Record: every resource starts in UNORDERED_ACCESS.
         bool m_outputsReadable = false;
@@ -129,4 +159,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

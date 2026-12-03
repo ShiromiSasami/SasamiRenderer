@@ -8,7 +8,7 @@
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     inline bool HasExtension(const std::vector<VkExtensionProperties>& extensions, const char* name)
     {
@@ -36,6 +36,7 @@ namespace SasamiEngine::Render
         case RhiFormat::R8G8B8A8UNorm: return VK_FORMAT_R8G8B8A8_UNORM;
         case RhiFormat::R8G8B8A8UNormSrgb: return VK_FORMAT_R8G8B8A8_SRGB;
         case RhiFormat::B8G8R8A8UNorm: return VK_FORMAT_B8G8R8A8_UNORM;
+        case RhiFormat::R10G10B10A2UNorm: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
         case RhiFormat::R16G16B16A16Float: return VK_FORMAT_R16G16B16A16_SFLOAT;
         case RhiFormat::R32G32B32Float: return VK_FORMAT_R32G32B32_SFLOAT;
         case RhiFormat::R32G32Float: return VK_FORMAT_R32G32_SFLOAT;
@@ -48,6 +49,14 @@ namespace SasamiEngine::Render
         case RhiFormat::D16UNorm: return VK_FORMAT_D16_UNORM;
         case RhiFormat::D32Float: return VK_FORMAT_D32_SFLOAT;
         case RhiFormat::D24UNormS8UInt: return VK_FORMAT_D24_UNORM_S8_UINT;
+        case RhiFormat::BC1UNorm: return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
+        case RhiFormat::BC1UNormSrgb: return VK_FORMAT_BC1_RGBA_SRGB_BLOCK;
+        case RhiFormat::BC3UNorm: return VK_FORMAT_BC3_UNORM_BLOCK;
+        case RhiFormat::BC3UNormSrgb: return VK_FORMAT_BC3_SRGB_BLOCK;
+        case RhiFormat::BC4UNorm: return VK_FORMAT_BC4_UNORM_BLOCK;
+        case RhiFormat::BC5UNorm: return VK_FORMAT_BC5_UNORM_BLOCK;
+        case RhiFormat::BC7UNorm: return VK_FORMAT_BC7_UNORM_BLOCK;
+        case RhiFormat::BC7UNormSrgb: return VK_FORMAT_BC7_SRGB_BLOCK;
         default: return VK_FORMAT_UNDEFINED;
         }
     }
@@ -327,4 +336,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

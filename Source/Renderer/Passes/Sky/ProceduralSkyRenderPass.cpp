@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Sky/ProceduralSkyRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     using Math::Mul4x4;
 
@@ -24,7 +24,8 @@ namespace SasamiEngine::Render
         builder.Read("SceneDepth");
         builder.Write("SceneColor");
         builder.UseColorTarget("SceneColor");
-        builder.UseDepthTarget("SceneDepth");
+        // Depth-tested without writes (the ProceduralSky PSO copies the skybox's DepthWriteMask ZERO).
+        builder.UseReadOnlyDepthTarget("SceneDepth");
         builder.DependsOnPrevious();
     }
 
@@ -52,7 +53,7 @@ namespace SasamiEngine::Render
         RenderPipelineStateCache& pso = *inputs.execution.pipelineStateCache;
 
         // --- Root signature / PSO ---
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pso.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pso.GetRootLayout());
         enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso.GetProceduralSkyPipelineState()));
 
         // --- Viewport / scissor ---

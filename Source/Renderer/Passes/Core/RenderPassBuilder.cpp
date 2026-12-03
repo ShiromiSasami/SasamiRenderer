@@ -22,7 +22,7 @@
 #include "Renderer/Passes/Transparency/TransparentSceneColorCopyRenderPass.h"
 #include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     bool IRenderPassBuilder::IsAvailable(const RenderPassBuildContext& context) const
     {

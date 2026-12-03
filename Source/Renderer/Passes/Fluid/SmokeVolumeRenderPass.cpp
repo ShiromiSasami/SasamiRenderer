@@ -3,15 +3,15 @@
 
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "Renderer/Scene/LightSystem.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // =========================================================================
     // Camera CB layout (PushCameraCB slots), mirrored byte-for-byte in
@@ -119,7 +119,8 @@ namespace SasamiEngine::Render
             lightIntensity = light.intensity;
         }
         const float extra1[4] = { lightDirection[0], lightDirection[1], lightDirection[2], lightIntensity };
-        const float extra2[4] = { lightColor[0], lightColor[1], lightColor[2], 0.0f };
+        // extra2.w = render opacity (extinction multiplier, SmokeVolumeSim::GetRenderOpacity; 1 = old look).
+        const float extra2[4] = { lightColor[0], lightColor[1], lightColor[2], m_smokeSim->GetRenderOpacity() };
 
         const RhiGpuAddress cameraCbGpu =
             inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
@@ -290,4 +291,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

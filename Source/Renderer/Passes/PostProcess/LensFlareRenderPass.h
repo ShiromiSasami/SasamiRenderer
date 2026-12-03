@@ -4,10 +4,11 @@
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
+#include "Renderer/Config/RenderSettings.h"
 
 #include <functional>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Ghost-based lens flare -- Kawase (Silicon Studio), "物理ベース？アート指向？
     // ～尤もらしさと自由度を両立するレンズフレア表現～", CEDEC 2019.
@@ -68,6 +69,7 @@ namespace SasamiEngine::Render
 
         void SetBladeCount(int blades) { m_bladeCount = blades; }
         int GetBladeCount() const { return m_bladeCount; }
+        void SetRandomness(const LensFlareRandomness& randomness) { m_randomness = randomness; }
 
         // The ray-traced mode draws a traced grid instead of a fullscreen triangle, so it needs
         // geometry. Built once on first use; the resolution is fixed because a finer grid costs
@@ -100,6 +102,7 @@ namespace SasamiEngine::Render
         // Aperture blade count. Odd counts give the doubled star pattern real
         // diaphragms show; 7 is the common photographic default.
         int m_bladeCount = 7;
+        LensFlareRandomness m_randomness{};
         LensFlareMode m_mode = LensFlareMode::SiliconStudio;
         Resource m_gridVertexBuffer;
         Resource m_gridIndexBuffer;
@@ -112,4 +115,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

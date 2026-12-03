@@ -16,7 +16,7 @@
 #include <vector>
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
@@ -124,9 +124,9 @@ namespace
     {
         const std::filesystem::path projectRoot = FindProjectRootWithShaders(GetExecutableDir());
         if (!projectRoot.empty()) {
-            return projectRoot / L"Tools" / L"DXC" / L"bin" / L"x64";
+            return projectRoot / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64";
         }
-        return GetExecutableDir() / L"Tools" / L"DXC" / L"bin" / L"x64";
+        return GetExecutableDir() / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64";
     }
 
     static std::optional<std::wstring> TryGetEnvironmentValue(const wchar_t* name)
@@ -360,7 +360,7 @@ namespace
 
 } // anonymous namespace
 
-namespace SasamiEngine::Render::ShaderCompilationService
+namespace SasamiEngine::Renderer::Resources::ShaderCompilationService
 {
     std::string GetConfiguredShaderModel()
     {
@@ -650,4 +650,4 @@ namespace SasamiEngine::Render::ShaderCompilationService
         return true;
     }
 
-} // namespace SasamiEngine::Render::ShaderCompilationService
+} // namespace SasamiEngine::Renderer::Resources::ShaderCompilationService

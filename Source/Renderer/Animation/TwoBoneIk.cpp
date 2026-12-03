@@ -6,7 +6,7 @@
 // Reference: ozz-animation IKTwoBoneJob (ozz/animation/runtime/ik_two_bone_job.cc, MIT).
 // Written independently against the same algorithm: soften, law of cosines at the mid joint,
 // start joint aim, then pole-plane alignment and twist around the start->target axis.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

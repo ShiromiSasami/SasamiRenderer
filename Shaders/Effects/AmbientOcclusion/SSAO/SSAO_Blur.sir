@@ -1,0 +1,114 @@
+// SSAO bilateral blur, written once for HLSL (DX12 / DX11 / Vulkan) and GLSL 330 (OpenGL).
+// Source/NativeTools/ShaderGen/ssao_shadergen.py turns this into SSAO_Blur_PS.hlsl and
+// Source/Renderer/Backends/OpenGL/Generated/SsaoBlurFS.glsl.inl. Edit this file, not those.
+//
+// Dialect of the @code section (HLSL spelling, translated for GLSL):
+//   float2/3/4, float4x4 -> vec2/3/4, mat4     float(x), uint(x) casts only (no (float)x)
+//   Sample_<texture>(uv) = point sample, lod 0 MulVM(v, M) = mul(v, M) (row vector)
+//   saturate(x) works in both                    LOOP on its own line = [loop] (dropped in GLSL)
+//   CONST_ARRAY type name[N] = { ... };          a constant array local
+//   const locals are fine (the keyword is dropped in GLSL); no f suffixes on literals.
+
+@output hlsl Shaders/Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl
+@output glsl Source/Renderer/Backends/OpenGL/Generated/SsaoBlurFS.glsl.inl
+
+@cbuffer BlurCB b0
+float4x4 u_cameraPV
+float4x4 u_cameraInvPV
+float4 u_ssaoParams
+float4 u_screenSize       // x: width, y: height, z: 1/width, w: 1/height
+float4 u_cameraPos
+float4 u_ssaoStability    // y: blur mode (SsaoBlurMode) 0 NDC 5x5 (old), 1 linear 5x5, 2 linear 4x4 box
+float4 u_ssaoStability2   // x: relative linear-depth tolerance
+
+// texture type, HLSL name, register, GLSL sampler uniform
+@texture float4 t_ssao t0 u_ssaoTexture
+@texture float t_depth t1 u_depthTexture
+@texture float4 t_normal t2 u_normalTexture
+@sampler s_point s0
+
+@code
+// Same remap as DecodeNormalFromEncoded in SSAO_NormalDecode.hlsli.
+float3 DecodeNormal(float2 uv)
+{
+    float3 normal = Sample_t_normal(uv).xyz * 2.0 - 1.0;
+    float lenSq = dot(normal, normal);
+    if (lenSq <= 1e-5)
+    {
+        return float3(0.0, 1.0, 0.0);
+    }
+    return normalize(normal);
+}
+
+// Linear view depth of a reverse-Z device depth: unprojecting (0, 0, z, 1) gives w = 1 / viewDepth
+// (same as LinearViewDepthFromNdcZ in PBR_Shadow.hlsli).
+float LinearViewDepth(float deviceDepth)
+{
+    const float invW = MulVM(float4(0.0, 0.0, deviceDepth, 1.0), u_cameraInvPV).w;
+    return 1.0 / max(invW, 1e-8);
+}
+
+float4 PSBody(float2 uv)
+{
+    const float2 texelSize = u_screenSize.zw;
+    const float centerDepth = Sample_t_depth(uv);
+
+    // Reverse-Z: far plane is depth == 0.0, so background/empty pixels satisfy depth <= 0.0.
+    if (centerDepth <= 0.0)
+    {
+        return float4(1.0, 1.0, 1.0, 1.0);
+    }
+
+    const float3 centerNormal = DecodeNormal(uv);
+    const uint blurMode = uint(u_ssaoStability.y + 0.5);
+    CONST_ARRAY float kernel[5] = { 0.0625, 0.25, 0.375, 0.25, 0.0625 };
+
+    // NDC depth differences shrink with distance (~near / z^2), so the old weight lets far taps through across
+    // silhouettes. The linear modes compare view depths relative to the centre instead.
+    const float centerLinear = (blurMode != 0u) ? LinearViewDepth(centerDepth) : 0.0;
+    const float invTolerance = 1.0 / max(u_ssaoStability2.x * centerLinear, 1e-5);
+
+    // Box: offsets -2..1 cover one period of the 4x4 noise tile wherever the window sits.
+    const int lo = -2;
+    const int hi = (blurMode == 2u) ? 1 : 2;
+
+    float result = 0.0;
+    float weightSum = 0.0;
+
+    LOOP
+    for (int y = lo; y <= hi; ++y)
+    {
+        LOOP
+        for (int x = lo; x <= hi; ++x)
+        {
+            const float2 sampleUv = uv + float2(float(x), float(y)) * texelSize;
+            const float sampleDepth = Sample_t_depth(sampleUv);
+            const float sampleAo = Sample_t_ssao(sampleUv).r;
+            const float3 sampleNormal = DecodeNormal(sampleUv);
+
+            float depthWeight;
+            if (blurMode == 0u)
+            {
+                const float depthDiff = abs(centerDepth - sampleDepth);
+                depthWeight = exp(-depthDiff * 32.0);
+            }
+            else
+            {
+                depthWeight = (sampleDepth > 0.0)
+                    ? exp(-abs(LinearViewDepth(sampleDepth) - centerLinear) * invTolerance)
+                    : 0.0;
+            }
+
+            const float normalDiff = 1.0 - saturate(dot(centerNormal, sampleNormal));
+            const float normalWeight = exp(-normalDiff * 24.0);
+
+            const float spatial = (blurMode == 2u) ? 1.0 : kernel[x + 2] * kernel[y + 2];
+            const float w = spatial * depthWeight * normalWeight;
+            result += sampleAo * w;
+            weightSum += w;
+        }
+    }
+
+    const float blurred = result / max(weightSum, 1e-4);
+    return float4(blurred, blurred, blurred, 1.0);
+}

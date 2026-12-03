@@ -1,6 +1,6 @@
 ---
 title: "Vulkan 検証シナリオでアプリが taskkill で閉じず、VUID 集計が空になるのを直す"
-status: verify
+status: done
 agent: claude
 model: 
 auto: true
@@ -60,3 +60,17 @@ python .claude/scenarios/20261122-vulkan-white-dummy-helper-placement.py --launc
 集計 `2 Error VUID-VkGraphicsPipelineCreateInfo-Input-07904` / `1 Error VUID-VkMappedMemoryRange-size-01390` / `total=3 ids=2`。
 2026-11-24 の実行 (white-dummy --launch): PASS、終了コード 0。CrowdApp `method=wm_close ms=161` (total=2 ids=1)、
 PBRApp `method=wm_close ms=875` (total=3 ids=2)。どちらもプロセスは残らなかった。
+
+## 動作確認の結果
+
+2026-11-24 に別セッションで確認した。完了条件はすべて満たしていたので done にした。
+
+- `python .claude/scenarios/verify-improve-vulkan-validation-launch.py --launch`: 終了コード 0、最後の行 `PASS`。
+  `-- close pid=33232 method=wm_close windows=1 ms=158`、`closed through WM_CLOSE (not forced)` と `no process left` が OK。
+  集計は exit=0 で `2 Error VUID-VkGraphicsPipelineCreateInfo-Input-07904` / `1 Error VUID-VkMappedMemoryRange-size-01390` / `total=3 ids=2`。
+- `python .claude/scenarios/20261122-vulkan-white-dummy-helper-placement.py --launch`: 終了コード 0、最後の行 `PASS`。
+  CrowdApp `method=wm_close ms=155`、PBRApp `method=wm_close ms=872`。どちらも not forced と no process left が OK、
+  集計は exit=0 で `total=3 ids=2`。
+- 2 本を流した後に `Get-Process CrowdApp,PBRApp` を実行し、何も返らなかった (プロセスは残っていない)。
+- `Build/bin/x64/Release/Vulkan/CrowdApp.exe.log:33` と `PBRApp.exe.log:41` に `[Exit] t=... WM_CLOSE received (posted ...)`、
+  CrowdApp.exe.log:36 と PBRApp.exe.log:44 に `[Exit] main loop ended: first reason="WM_CLOSE received ...` が出ていた。

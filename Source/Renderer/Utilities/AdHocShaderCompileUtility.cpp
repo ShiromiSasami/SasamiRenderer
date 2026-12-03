@@ -1,6 +1,6 @@
 #include "Renderer/Utilities/AdHocShaderCompileUtility.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <cstring>
 #include <filesystem>
@@ -11,7 +11,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace AdHocShaderCompileUtility
     {
@@ -19,7 +19,7 @@ namespace SasamiEngine::Render
         {
             static HMODULE mod = []() -> HMODULE {
                 const std::filesystem::path bundledDllPath =
-                    GetExeDir() / L"Tools" / L"DXC" / L"bin" / L"x64" / L"dxcompiler.dll";
+                    GetExeDir() / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64" / L"dxcompiler.dll";
                 if (HMODULE module = LoadLibraryW(bundledDllPath.c_str())) {
                     return module;
                 }

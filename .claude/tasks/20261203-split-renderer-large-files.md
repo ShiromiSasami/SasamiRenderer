@@ -1,12 +1,12 @@
 ---
 title: "1,000 行を超えたレンダラー周りのファイルを分ける (提案)"
-status: waiting
+status: todo
 agent: any
 model: 
 auto: false
 priority: 4
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 source: "20260823-todo198 の作業中に見つけた (AGENTS.md: ~1000 行を超えたら分ける)"
 ---
 ## 対象 (2026-12-03 時点の行数)
@@ -17,10 +17,15 @@ source: "20260823-todo198 の作業中に見つけた (AGENTS.md: ~1000 行を�
 
 ## 判断してほしいこと
 ### どのファイルから分けますか (複数可)
-- [ ] DebugRenderCommands.cpp
-- [ ] RenderPipelineStateCache.cpp
-- [ ] Renderer.cpp
-- [ ] Renderer.h
+- [x] DebugRenderCommands.cpp
+- [x] RenderPipelineStateCache.cpp
+- [x] Renderer.cpp
+- [x] Renderer.h
 ### 進め方
-- [ ] 選んだものを移動だけで分ける (挙動は変えない)
+- [x] 選んだものを移動だけで分ける (挙動は変えない)
 - [ ] 今は進めない (他の大きな未コミット作業が落ち着いてから)
+
+## 回答 (2026-12-04 00:11、Work Hub から)
+
+- どのファイルから分けますか (複数可): DebugRenderCommands.cpp、RenderPipelineStateCache.cpp、Renderer.cpp、Renderer.h
+- 進め方: 選んだものを移動だけで分ける (挙動は変えない)

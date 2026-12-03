@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     // CPU reference of the per-frame page bookkeeping: request flags per (level, page), then a
     // deterministic allocation (levels fine to coarse, pages in raster order) into the physical
@@ -44,4 +44,4 @@ namespace SasamiEngine::Render::VirtualShadow
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

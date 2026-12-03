@@ -18,7 +18,7 @@
 //   Crossfade        - both states are evaluated and lerped over `duration` (classic).
 //   Inertialization  - switch at once, hide the pop with decaying offsets (Bollo, GDC 2018);
 //                      `duration` is then used as 2x the spring halflife.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     enum class TransitionBlendMode
     {
@@ -171,4 +171,4 @@ namespace SasamiEngine::Render::Anim
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

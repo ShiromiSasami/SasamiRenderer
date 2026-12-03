@@ -3,7 +3,7 @@
 #include "Renderer/Voxel/NibbleGrid.h"
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     VoxelMaterialClass ClassifyVoxelMaterial(const SurfaceMaterial& material)
     {

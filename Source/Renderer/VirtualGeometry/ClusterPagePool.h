@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     class ClusterPageStore;
 
@@ -29,6 +29,11 @@ namespace SasamiEngine::Render
         uint32_t deferredByPoolFull = 0;       // not enough free bytes in the pool at all
         uint32_t deferredByPendingFree = 0;    // enough bytes, but they are still held for in-flight frames
         uint32_t deferredByFragmentation = 0;  // enough free bytes, no single block large enough
+
+        // Desired pages skipped this frame because their body is still being read from the page file on a
+        // worker (ClusterPageStore::RequestPrefetch). Not part of deferredLoads: it is the normal path of a
+        // mapped store, not a shortage, and the pages arrive in a later frame by themselves.
+        uint32_t awaitingPrefetch = 0;
 
         uint32_t freeBlocks = 0;         // allocator fragmentation indicator
         uint32_t largestFreeBlock = 0;   // bytes in the biggest contiguous free block
@@ -68,7 +73,8 @@ namespace SasamiEngine::Render
 
         // Diffs desiredResidentBits against the pool's own resident set: frees pages no longer desired, then loads
         // desired-but-absent pages (allocating in the pool, memcpy into this frame's upload ring, CopyBufferRegion
-        // into the pool) until the ring or the pool is exhausted. Records the transitions on cmdList
+        // into the pool) until the ring or the pool is exhausted. A page whose body is not ready yet
+        // (ClusterPageStore::IsPageReady) is skipped and handed to RequestPrefetch. Records the transitions on cmdList
         // (pool: NON_PIXEL_SHADER_RESOURCE -> COPY_DEST -> NON_PIXEL_SHADER_RESOURCE, only when there are copies)
         // and uploads the offset table into frame slot frameIndex. Returns the number of pages loaded.
         uint32_t ApplyResidency(CommandList& cmdList, uint32_t frameIndex, const std::vector<uint32_t>& desiredResidentBits,
@@ -183,6 +189,9 @@ namespace SasamiEngine::Render
         // once the resident set settles (measured 0.55-0.70 ms with zero page copies on Bistro).
         std::vector<uint32_t> m_lastDesiredBits;
         uint64_t m_tableGeneration = 1;   // bumped whenever m_offsetTableCpu changes
+        // Pages last frame left waiting on a prefetch: while nonzero an unchanged desired set must still be
+        // rescanned, or those pages would never load.
+        uint32_t m_pagesAwaitingPrefetch = 0;
 
         std::vector<uint32_t> m_residentBits;
 
@@ -197,4 +206,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

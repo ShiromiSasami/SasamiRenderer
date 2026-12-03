@@ -14,7 +14,7 @@
 // difference plus angle difference scaled by DIRECTIONAL_ANGLE_WEIGHT), which is what velocity-driven
 // locomotion wants: a sample at (0,0) acts as the idle centre and directions blend by angle.
 // Clips are phase-synchronized like BlendSpace1D.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     enum class BlendSpace2DMode
     {
@@ -64,4 +64,4 @@ namespace SasamiEngine::Render::Anim
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

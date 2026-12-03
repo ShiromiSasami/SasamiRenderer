@@ -1,12 +1,12 @@
 ---
 title: "BC アップロードのログにフォーマットごとの件数を出し、BC4/5 が UNORM で作られたことをシナリオで判定する"
-status: verify
+status: done
 agent: claude
 model: 
 auto: true
 priority: 3
 created: 2026-11-27
-updated: 2026-11-28
+updated: 2026-12-01
 source: "20260823-todo196 の動作確認"
 ---
 
@@ -57,3 +57,15 @@ Work Hub の自動実行 (セッション 9703773a92cf、完了) が終わりま
   - `-- Bistro loaded in this run: True` の行が出る
   - `OK BC5 UNORM (fmt83) uploaded at least once` の行が出る
 - 前提として、PBRApp Release の exe が SceneSubmitter の変更を含むビルドであること (2026-11-27 22:49 のビルドで確認済み)。
+
+## 動作確認の結果
+
+2026-12-01 に確認した。
+
+- `build-app.ps1 -App PBRApp -Configuration Release` は差分なしで 5.0 秒で終わった (exe は最新)。
+- `python -I .claude/scenarios/20260823-todo196.py` は終了コード 0 で、最後に `PASS` が出た。
+  - `-- BC upload totals: n=385 fmt71=3 fmt72=106 fmt77=128 fmt78=36 fmt83=112` (2026-11-28 の結果と同じ件数)
+  - `OK totals add up to n`、`OK no BC upload with a non-BC / non-existent sRGB DXGI value`
+  - `-- Bistro loaded in this run: True`、`OK BC5 UNORM (fmt83) uploaded at least once`
+  - アプリは close-app で閉じた (`method=wm_close`)。
+- 完了条件 (判定込みで PASS し、フォーマットごとの件数が出る) を満たす。

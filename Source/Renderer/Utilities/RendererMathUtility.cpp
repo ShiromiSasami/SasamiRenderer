@@ -1,6 +1,6 @@
 #include "Renderer/Utilities/RendererMathUtility.h"
 
-#include "Foundation/Math/Float3.h"
+#include "Common/Math/Float3.h"
 
 #include <array>
 #include <cmath>
@@ -11,10 +11,10 @@
 
 namespace
 {
-    using SasamiEngine::Foundation::Math::Float3;
-    using SasamiEngine::Foundation::Math::Cross;
-    using SasamiEngine::Foundation::Math::Dot;
-    using SasamiEngine::Foundation::Math::Normalize;
+    using SasamiEngine::Common::Math::Float3;
+    using SasamiEngine::Common::Math::Cross;
+    using SasamiEngine::Common::Math::Dot;
+    using SasamiEngine::Common::Math::Normalize;
 
     static float ClampFloat(float x, float minV, float maxV)
     {
@@ -342,7 +342,7 @@ namespace
     }
 }
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace RendererMathUtility
     {

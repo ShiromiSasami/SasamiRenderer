@@ -3,9 +3,9 @@
 
 // Box-projected reflection probes (parallax-corrected cubemaps), RP-1/RP-2.
 // Box projection: Lagarde & Zanuttini 2012, "Local Image-based Lighting With Parallax-corrected Cubemap".
-// EnvBRDFApprox: Karis 2014, "Physically Based Shading on Mobile". Used because the BRDF LUT is only
-// loaded together with an environment IBL.
-// Requires the includer to declare the LinearWrap sampler.
+// EnvBrdfApprox (Karis 2014) comes from PBR_IBL.hlsli, because the BRDF LUT is only loaded together
+// with an environment IBL.
+// Requires the includer to declare the LinearWrap sampler and include PBR_IBL.hlsli first.
 // Layout = ReflectionProbeGpuData (Source/Renderer/GI/ReflectionProbeSet.h): probes sorted smallest box
 // first; per probe boxMin.xyz + .w = cube array slot, boxMax.xyz + .w = fade distance (m),
 // position.xyz + .w = intensity. g_rpHeader.x = probe count (0 = off), .y = prefilter max mip.
@@ -49,17 +49,7 @@ float ReflectionProbeWeight(ReflectionProbeData probe, float3 p)
     return fade > 0.0 ? saturate(d / fade) : 1.0;
 }
 
-float3 EnvBrdfApprox(float3 F0, float roughness, float NdotV)
-{
-    const float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
-    const float4 c1 = float4(1.0, 0.0425, 1.04, -0.04);
-    const float4 r = roughness * c0 + c1;
-    const float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
-    const float2 AB = float2(-1.04, 1.04) * a004 + r.zw;
-    return F0 * AB.x + AB.y;
-}
-
-// Front-to-back composite of every probe covering worldPos, then `fallback` (the sky IBL specular) for
+// Front-to-back composite of every probe covering worldPos, then `fallback` (the sky IBL / sky-ambient specular) for
 // the weight that is left: each probe takes weight * remaining, as UE's reflection capture loop does.
 float3 EvaluateReflectionProbesSpecular(float3 worldPos, float3 N, float3 V, float3 F0, float roughness,
                                         float specularOcclusion, float3 fallback)

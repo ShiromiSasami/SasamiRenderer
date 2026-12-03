@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Transparency/TransparentCompositeRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void TransparentCompositeRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -37,7 +37,7 @@ namespace SasamiEngine::Render
         }
         RenderPipelineStateCache& pipelineStateCache = *inputs.execution.pipelineStateCache;
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
         enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTransparentOitCompositePipelineState()));
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(inputs.execution.scissorRect), 1);

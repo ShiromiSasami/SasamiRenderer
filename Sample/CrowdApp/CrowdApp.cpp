@@ -1,0 +1,126 @@
+#include "CrowdApp.h"
+#include "ApplicationCore.h"
+#include "ApplicationEntryPoint.h"
+#include "Input/CameraInputBinding.h"
+#include "Light/DefaultSunLight.h"
+#include "Object/StaticModel.h"
+#include "Common/Materials/SurfaceMaterial.h"
+#include "UI/ImGuiCoordinator.h"
+#include "UI/UIVolume.h"
+#include "Common/Tools/DebugOutput.h"
+#include "imgui.h"
+
+#include <windows.h>
+#include "Application/UI/UIText.h"
+#include "Application/UI/UILayout.h"
+
+namespace SasamiEngine::Sample::Crowd
+{
+    namespace
+    {
+        constexpr uint32_t kInitialAgents = 5000;
+        constexpr float kInitialHalfExtent = 30.0f;
+        // The ground covers the largest placement extent the tabs offer (200 m).
+        constexpr float kGroundSize = 420.0f;
+
+        SurfaceMaterial MakeGroundMaterial()
+        {
+            SurfaceMaterial material{};
+            material.baseColor[0] = 0.36f;
+            material.baseColor[1] = 0.42f;
+            material.baseColor[2] = 0.30f;
+            material.baseColor[3] = 1.0f;
+            material.roughness = 0.9f;
+            material.metallic = 0.0f;
+            material.reflectionStrength = 0.0f;
+            material.occlusionStrength = 1.0f;
+            return material;
+        }
+    }
+
+    void CrowdApp::OnInit(ApplicationCore& app)
+    {
+        m_app = &app;
+        m_camera = app.CreateCameraObject();
+        if (!m_camera || !app.SetMainCamera(m_camera)) {
+            DebugLog("CrowdApp: camera setup failed.\n");
+            app.RequestQuit();
+            return;
+        }
+        m_camera->SetTarget(0.0f, 8.0f, -42.0f);
+        m_camera->SetYawPitch(0.0f, 0.25f);
+        m_camera->SetMoveSpeed(12.0f);
+        m_sceneGeneration = app.GetSceneGeneration();
+
+        StaticModel* ground = app.CreateStaticModel();
+        if (!ground) {
+            DebugLog("CrowdApp: ground model creation failed.\n");
+            app.RequestQuit();
+            return;
+        }
+        StaticModel::BoxDesc groundDesc{};
+        groundDesc.width = kGroundSize;
+        groundDesc.height = 0.2f;
+        groundDesc.depth = kGroundSize;
+        groundDesc.material = MakeGroundMaterial();
+        ground->AddBox(groundDesc);
+        ground->SetTranslation(0.0f, -0.1f, 0.0f);
+
+        app.SetDirectionalLight(MakeDefaultSunLight());
+        m_crowdPanel.Configure(kInitialAgents, kInitialHalfExtent);
+
+        m_inputConnections = ConnectCameraInput([this]() { return m_camera; });
+
+        ImGuiCoordinator& ui = ImGuiCoordinator::Instance();
+        ui.RegisterTab("Crowd", "Crowd", "Crowd", [this]() {
+            UI::Text("FPS: %.1f", ImGui::GetIO().Framerate);
+            if (m_camera) {
+                float speed = m_camera->MoveSpeed();
+                if (UI::Volume("Move Speed", &speed, 0.5f, 60.0f)) {
+                    m_camera->SetMoveSpeed(speed);
+                }
+            }
+            UI::Separator();
+            m_crowdPanel.Draw(*m_app);
+        });
+        ui.RegisterTab("Crowd", "Crowd", "Instances", [this]() { m_instancePanel.Draw(*m_app); });
+        ui.RegisterTab("Crowd", "Crowd", "Particle Fox", [this]() { m_particlePanel.Draw(*m_app); });
+    }
+
+    void CrowdApp::RefreshCameraAfterSceneLoad(ApplicationCore& app)
+    {
+        if (app.GetSceneGeneration() == m_sceneGeneration) {
+            return;
+        }
+        m_sceneGeneration = app.GetSceneGeneration();
+        m_camera = app.GetMainCamera();
+        DebugLog("[CrowdApp] scene replaced; camera pointer refreshed\n");
+    }
+
+    void CrowdApp::OnUpdate(ApplicationCore& app, float deltaTime)
+    {
+        RefreshCameraAfterSceneLoad(app);
+        if (m_camera) {
+            m_camera->Update(deltaTime);
+        }
+        m_crowdPanel.Tick(app);
+    }
+
+    void CrowdApp::OnRender(ApplicationCore& app)
+    {
+        RefreshCameraAfterSceneLoad(app);
+        if (!app.IsRendererReady()) {
+            return;
+        }
+        app.RenderFrame();
+    }
+
+    void CrowdApp::OnShutdown(ApplicationCore& app)
+    {
+        m_inputConnections.clear();
+        app.ClearObjects();
+        m_camera = nullptr;
+    }
+}
+
+SASAMI_IMPLEMENT_APPLICATION(SasamiEngine::Sample::Crowd::CrowdApp, 1280, 720, L"Crowd Sample")

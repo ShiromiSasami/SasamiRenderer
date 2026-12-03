@@ -1,14 +1,15 @@
 #define NOMINMAX
 #include "Renderer/Fluid/FluidHeightfieldSim.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -22,7 +23,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -125,8 +126,9 @@ namespace SasamiEngine::Render
         ID3D12Device* dev = device.GetDevice();
         if (!dev) return false;
 
-        // ---- Persistently-mapped upload CB: single 256-byte slot for FluidUpdateCBData ----
-        constexpr UINT64 kCbSize = 256u;
+        // ---- Persistently-mapped upload CB: FluidUpdateCBData (b0), then WaterCurrentCBData (b1) ----
+        // One slot per substep (MAX_SUBSTEPS); slot 0 is the one GetUpdateCBGpuVA() exposes.
+        constexpr UINT64 kCbSize = static_cast<UINT64>(CB_SLOT_SIZE) * MAX_SUBSTEPS;
         if (device.GetCapabilities().supportsRhiResourceCreation) {
             RhiBufferDesc cbDesc{};
             cbDesc.sizeInBytes = kCbSize;
@@ -191,8 +193,26 @@ namespace SasamiEngine::Render
         // GetTotalCellCount() != m_bufferCapacity check), while a previous frame's
         // compute dispatch may still be reading/writing the old buffers on the GPU.
         // Flush before destroying to avoid freeing a resource still in flight.
-        if (m_bufferHandle[0].IsValid() || m_bufferHandle[1].IsValid()) {
+        if (m_bufferHandle[0].IsValid() || m_bufferHandle[1].IsValid() || m_currentBuffer.IsValid()) {
             device.WaitForGPU();
+        }
+
+        m_currentBuffer.Reset();
+        {
+            D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width     = bufSize;
+            desc.Height    = desc.DepthOrArraySize = desc.MipLevels = 1;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            desc.Flags  = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            if (FAILED(device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                                                       D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                                       nullptr, m_currentBuffer))) {
+                return false;
+            }
+            m_currentNeedsReset = true;
         }
 
         for (int i = 0; i < 2; ++i) {
@@ -315,7 +335,7 @@ namespace SasamiEngine::Render
         //  [1] Root SRV (t0): read (height, velocity) buffer
         //  [2] Root UAV (u0): write (height, velocity) buffer
 
-        D3D12_ROOT_PARAMETER params[3]{};
+        D3D12_ROOT_PARAMETER params[5]{};
 
         params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
@@ -332,8 +352,20 @@ namespace SasamiEngine::Render
         params[2].Descriptor.RegisterSpace  = 0;
         params[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
 
+        // b1: WaterCurrentCBData
+        params[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[3].Descriptor.ShaderRegister = 1;
+        params[3].Descriptor.RegisterSpace  = 0;
+        params[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+
+        // u1: per-cell current
+        params[4].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
+        params[4].Descriptor.ShaderRegister = 1;
+        params[4].Descriptor.RegisterSpace  = 0;
+        params[4].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+
         D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 3;
+        rsDesc.NumParameters = 5;
         rsDesc.pParameters   = params;
         rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
 
@@ -370,11 +402,90 @@ namespace SasamiEngine::Render
         return true;
     }
 
+    void FluidHeightfieldSim::SetCurrentSettings(const CurrentSettings& settings)
+    {
+        m_currentSettings = settings;
+        m_currentSettings.gain = (std::max)(settings.gain, 0.0f);
+        m_currentSettings.tau = (std::max)(settings.tau, 1e-3f);
+    }
+
+    float FluidHeightfieldSim::GetCurrentScale() const
+    {
+        return WIND_DRIFT_FACTOR * m_currentSettings.gain;
+    }
+
+    void FluidHeightfieldSim::SetWindWaveSettings(const WindWaveSettings& settings)
+    {
+        m_windWaveSettings = settings;
+        m_windWaveSettings.gain = (std::max)(settings.gain, 0.0f);
+        m_windWaveSettings.gust = (std::max)(settings.gust, 0.0f);
+    }
+
+    float FluidHeightfieldSim::WindPressureHeight(const DynamicWindSources& winds, const float ambientWind[3],
+                                                  const WindWaveSettings& settings, const float position[3])
+    {
+        if (!settings.enabled) {
+            return 0.0f;
+        }
+        float local[3];
+        float weight = 0.0f;
+        winds.Sample(position, local, weight);
+        const float down = (std::max)(-(ambientWind[1] + local[1]), 0.0f);
+        const float pressure = 0.5f * AIR_DENSITY * down * down;
+        return -settings.gain * pressure / (WATER_DENSITY * 9.81f);
+    }
+
+    void FluidHeightfieldSim::SetWind(const DynamicWindSources& winds, const float ambientWind[3])
+    {
+        m_currentCB.windCount = winds.PackGpu(m_currentCB.sources);
+        for (int i = 0; i < 3; ++i) {
+            m_currentCB.ambientWind[i] = ambientWind[i];
+        }
+        m_currentCB.ambientWind[3] = 0.0f;
+    }
+
+    void FluidHeightfieldSim::TargetCurrent(const DynamicWindSources& winds, const float ambientWind[3], float scale,
+                                            const float position[3], float outCurrent[2])
+    {
+        float local[3];
+        float weight = 0.0f;
+        winds.Sample(position, local, weight);
+        outCurrent[0] = scale * (ambientWind[0] + local[0]);
+        outCurrent[1] = scale * (ambientWind[2] + local[2]);
+    }
+
     // =========================================================================
     // FillUpdateCB
     // =========================================================================
 
-    void FluidHeightfieldSim::FillUpdateCB(float dt, FluidUpdateCBData& out) const
+    FluidHeightfieldSim::SubstepPlan FluidHeightfieldSim::PlanSubsteps(float dt, float waveSpeed,
+                                                                       float cellSize, float damping)
+    {
+        SubstepPlan plan;
+        const float safeDt = (std::max)(dt, 0.0f);
+        const float speed = (std::max)(waveSpeed, 0.0f);
+        // Largest substep that keeps waveSpeed * subDt / cellSize <= MAX_COURANT.
+        const float maxSubDt = (speed > 0.0f && cellSize > 0.0f)
+            ? MAX_COURANT * cellSize / speed
+            : safeDt;
+        if (safeDt > 0.0f && maxSubDt > 0.0f && safeDt > maxSubDt) {
+            const float needed = std::ceil(safeDt / maxSubDt);
+            plan.count = needed >= static_cast<float>(MAX_SUBSTEPS)
+                ? MAX_SUBSTEPS
+                : (std::max)(1u, static_cast<uint32_t>(needed));
+        }
+        plan.subDt = safeDt / static_cast<float>(plan.count);
+        if (plan.subDt > maxSubDt) {
+            plan.subDt = maxSubDt; // hitch longer than MAX_SUBSTEPS allow: simulate less time
+        }
+        plan.simulatedDt = plan.subDt * static_cast<float>(plan.count);
+        const float clampedDamping = (std::min)((std::max)(damping, 0.0f), 1.0f);
+        plan.stepDamping = std::pow(clampedDamping, plan.subDt * DAMPING_REFERENCE_RATE);
+        return plan;
+    }
+
+    void FluidHeightfieldSim::FillUpdateCB(float dt, float stepDamping, bool withSplash,
+                                           FluidUpdateCBData& out) const
     {
         out.originX       = m_originX;
         out.originZ       = m_originZ;
@@ -383,9 +494,9 @@ namespace SasamiEngine::Render
         out.countX         = m_countX;
         out.countZ         = m_countZ;
         out.waveSpeedSq     = m_waveSpeed * m_waveSpeed;
-        out.damping         = m_damping;
+        out.damping         = stepDamping;
         out.dt              = dt;
-        if (m_hasPendingSplash) {
+        if (withSplash && m_hasPendingSplash) {
             out.splashActive   = 1u;
             out.splashX        = m_pendingSplash.worldX;
             out.splashZ        = m_pendingSplash.worldZ;
@@ -431,57 +542,110 @@ namespace SasamiEngine::Render
         if (totalCells != m_bufferCapacity) return false;
         if (totalCells == 0) return true;
 
-        const int writeIndex = 1 - m_readIndex;
-
-        if (m_cbMapped) {
-            FluidUpdateCBData cb{};
-            FillUpdateCB(dt, cb);
-            memcpy(m_cbMapped, &cb, sizeof(cb));
-        }
-        m_hasPendingSplash = false; // consumed by this dispatch
-
         ID3D12GraphicsCommandList* cl = cmdList.Get();
         if (!cl) return false;
 
-        Resource* readBuffer  = GetBufferResource(m_readIndex);
-        Resource* writeBuffer = GetBufferResource(writeIndex);
-        Resource* cbBuffer    = GetConstantBufferResource();
-        if (!readBuffer || !readBuffer->IsValid() || !writeBuffer || !writeBuffer->IsValid() ||
-            !cbBuffer || !cbBuffer->IsValid()) {
+        Resource* cbBuffer = GetConstantBufferResource();
+        if (!GetBufferResource(0) || !GetBufferResource(0)->IsValid() ||
+            !GetBufferResource(1) || !GetBufferResource(1)->IsValid() ||
+            !cbBuffer || !cbBuffer->IsValid() || !m_currentBuffer.IsValid()) {
             return false;
         }
 
-        // ---- Transition write-target buffer: read state → UNORDERED_ACCESS ----
-        auto barToUAV = CD3DX12_RESOURCE_BARRIER::Transition(
-            writeBuffer->Get(), kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        cl->ResourceBarrier(1, &barToUAV);
+        // Keep the Courant number <= MAX_COURANT (symplectic Euler diverges past ~0.708).
+        const SubstepPlan plan = PlanSubsteps(dt, m_waveSpeed, m_cellSize, m_damping);
+        const float frameDt = (std::max)(dt, 0.0f);
+        const bool capped = plan.simulatedDt + 1e-6f < frameDt;
+        SubstepStats& stats = m_substepStats;
+        stats.lastSubsteps = plan.count;
+        stats.lastDt = frameDt;
+        stats.lastSubDt = plan.subDt;
+        stats.lastSimulatedDt = plan.simulatedDt;
+        stats.lastTruncatedSec = capped ? frameDt - plan.simulatedDt : 0.0f;
+        stats.maxSubsteps = (std::max)(stats.maxSubsteps, plan.count);
+        ++stats.updates;
+        if (capped) {
+            ++stats.capHits;
+            stats.totalTruncatedSec += stats.lastTruncatedSec;
+            // First hit, then every 100th, so a run of long frames does not flood <exe>.log.
+            if (stats.capHits == 1u || stats.capHits % 100u == 0u) {
+                char msg[256];
+                snprintf(msg, sizeof(msg),
+                         "[FluidWater] substep cap: dt %.4f s needs more than %u substeps at wave speed %.2f "
+                         "(cell %.3f m); simulated %.4f s, dropped %.4f s (capHits=%llu totalTruncated=%.3f s)",
+                         frameDt, MAX_SUBSTEPS, m_waveSpeed, m_cellSize, plan.simulatedDt, stats.lastTruncatedSec,
+                         static_cast<unsigned long long>(stats.capHits), stats.totalTruncatedSec);
+                Common::Logging::DebugLog(msg);
+            }
+        }
 
-        // ---- Dispatch ----
-        cl->SetPipelineState(m_pso.Get());
-        cl->SetComputeRootSignature(m_rootSig.Get());
-        cl->SetComputeRootConstantBufferView(0, cbBuffer->GetGPUVirtualAddress());
-        cl->SetComputeRootShaderResourceView(1, readBuffer->GetGPUVirtualAddress());
-        cl->SetComputeRootUnorderedAccessView(2, writeBuffer->GetGPUVirtualAddress());
+        const float currentRelax = 1.0f - std::exp(-plan.subDt / (std::max)(m_currentSettings.tau, 1e-3f));
+        const float currentScale = m_currentSettings.enabled ? GetCurrentScale() : 0.0f;
+        const float pressureScale = m_windWaveSettings.enabled ? m_windWaveSettings.gain / (WATER_DENSITY * 9.81f) : 0.0f;
 
         // [numthreads(8,8,1)] in FluidHeightfield_CS.hlsl
         const uint32_t groupsX = (m_countX + 7u) / 8u;
         const uint32_t groupsZ = (m_countZ + 7u) / 8u;
+
+        cl->SetPipelineState(m_pso.Get());
+        cl->SetComputeRootSignature(m_rootSig.Get());
+
+        for (uint32_t step = 0; step < plan.count; ++step) {
+            const bool first = (step == 0u);
+            const UINT64 slotOffset = static_cast<UINT64>(step) * CB_SLOT_SIZE;
+
+            if (m_cbMapped) {
+                FluidUpdateCBData cb{};
+                FillUpdateCB(plan.subDt, plan.stepDamping, first, cb);
+                memcpy(m_cbMapped + slotOffset, &cb, sizeof(cb));
+                m_currentCB.currentScale = currentScale;
+                m_currentCB.currentRelax = currentRelax;
+                m_currentCB.currentReset = (first && m_currentNeedsReset) ? 1u : 0u;
+                m_windTime = std::fmod(m_windTime + plan.subDt, 3600.0f);
+                m_currentCB.pressureScale = pressureScale;
+                m_currentCB.gustCoefficient = m_windWaveSettings.gust;
+                m_currentCB.time = m_windTime;
+                memcpy(m_cbMapped + slotOffset + sizeof(FluidUpdateCBData), &m_currentCB, sizeof(m_currentCB));
+            }
+
+            const int writeIndex = 1 - m_readIndex;
+            Resource* readBuffer  = GetBufferResource(m_readIndex);
+            Resource* writeBuffer = GetBufferResource(writeIndex);
+
+            // ---- Transition write-target buffer: read state → UNORDERED_ACCESS ----
+            auto barToUAV = CD3DX12_RESOURCE_BARRIER::Transition(
+                writeBuffer->Get(), kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            cl->ResourceBarrier(1, &barToUAV);
+
+            // ---- Dispatch ----
+            const D3D12_GPU_VIRTUAL_ADDRESS cbAddress = cbBuffer->GetGPUVirtualAddress() + slotOffset;
+            cl->SetComputeRootConstantBufferView(0, cbAddress);
+            cl->SetComputeRootShaderResourceView(1, readBuffer->GetGPUVirtualAddress());
+            cl->SetComputeRootUnorderedAccessView(2, writeBuffer->GetGPUVirtualAddress());
+            cl->SetComputeRootConstantBufferView(3, cbAddress + sizeof(FluidUpdateCBData));
+            cl->SetComputeRootUnorderedAccessView(4, m_currentBuffer.GetGPUVirtualAddress());
 #if defined(_DEBUG)
-        DebugIncrementDispatchCount();
+            DebugIncrementDispatchCount();
 #endif
-        cl->Dispatch(groupsX, groupsZ, 1);
+            cl->Dispatch(groupsX, groupsZ, 1);
 
-        // ---- UAV barrier (ensure writes are visible) ----
-        auto uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(writeBuffer->Get());
-        cl->ResourceBarrier(1, &uavBarrier);
+            // ---- UAV barrier (ensure writes are visible) ----
+            D3D12_RESOURCE_BARRIER uavBarriers[2] = {
+                CD3DX12_RESOURCE_BARRIER::UAV(writeBuffer->Get()),
+                CD3DX12_RESOURCE_BARRIER::UAV(m_currentBuffer.Get()),
+            };
+            cl->ResourceBarrier(2, uavBarriers);
 
-        // ---- Transition back: UNORDERED_ACCESS → read state ----
-        auto barToRead = CD3DX12_RESOURCE_BARRIER::Transition(
-            writeBuffer->Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadState);
-        cl->ResourceBarrier(1, &barToRead);
+            // ---- Transition back: UNORDERED_ACCESS → read state ----
+            auto barToRead = CD3DX12_RESOURCE_BARRIER::Transition(
+                writeBuffer->Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadState);
+            cl->ResourceBarrier(1, &barToRead);
 
-        m_readIndex = writeIndex;
+            m_readIndex = writeIndex;
+        }
+        m_currentNeedsReset = false;
+        m_hasPendingSplash = false; // consumed by the first substep
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

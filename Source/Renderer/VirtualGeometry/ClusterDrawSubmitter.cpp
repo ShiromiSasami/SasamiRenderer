@@ -1,15 +1,19 @@
 #define NOMINMAX
 #include "Renderer/VirtualGeometry/ClusterDrawSubmitter.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "d3dx12.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Culling/Frustum.h"
+#include "Renderer/Profiling/GpuTimestampProfiler.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Scene/MaterialConstants.h"
+#include "Renderer/VirtualGeometry/ClusterHzb.h"
 
 #include <cstring>
+#include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -130,29 +134,35 @@ namespace SasamiEngine::Render
     {
         ClusterDrawStats stats{};
 
-        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.frameCoordinator ||
-            !in.frame || !in.camera || !in.drawItems || !in.meshBuffer || !in.clusterBuffer) {
+        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.frameConstants ||
+            !in.camera || !in.drawItems || !in.meshBuffer || !in.clusterBuffer) {
             return stats;
         }
 
+        // render.vgraster cpu|compute: ClusterVertexRaster selects the clusters and ClusterVertex_VS
+        // draws them; the material / texture / camera bindings below are shared with the AS/MS path.
+        const bool vertexPath = in.rasterMode != ClusterRasterMode::MeshShader;
+        if (!in.clusterBuffer->IsValid() || (vertexPath && (!in.vertexRaster || !in.vertexRaster->IsValid()))) {
+            return stats;
+        }
         PipelineState& pso = in.pipelineStateCache->GetMeshShaderPipelineState();
         RootSignature& rootSig = in.pipelineStateCache->GetMeshShaderRootSignature();
-        if (!pso.Get() || !rootSig.Get() || !in.clusterBuffer->IsValid()) {
+        if (!vertexPath && (!pso.Get() || !rootSig.Get())) {
             return stats;
         }
 
         ComPtr<ID3D12GraphicsCommandList6> cmdList6;
-        const HRESULT hr = in.cmdList->Get()->QueryInterface(IID_PPV_ARGS(&cmdList6));
-        if (FAILED(hr) || !cmdList6) {
-            static bool loggedOnce = false;
-            if (!loggedOnce) {
-                DebugLog("ClusterDrawSubmitter::Draw: ID3D12GraphicsCommandList6 not available.\n");
-                loggedOnce = true;
+        if (!vertexPath) {
+            const HRESULT hr = in.cmdList->Get()->QueryInterface(IID_PPV_ARGS(&cmdList6));
+            if (FAILED(hr) || !cmdList6) {
+                static bool loggedOnce = false;
+                if (!loggedOnce) {
+                    DebugLog("ClusterDrawSubmitter::Draw: ID3D12GraphicsCommandList6 not available.\n");
+                    loggedOnce = true;
+                }
+                return stats;
             }
-            return stats;
         }
-
-        BindClusterPass(*in.encoder, *in.cmdList, rootSig, pso, in.srvHeap, in.viewport, in.scissorRect, *in.clusterBuffer);
 
         // `render.cull gbuffer=`: back = back-cull PSO + cone cull for every item; material = cull-none
         // PSO + cone cull for single-sided items only; none / front = no cone cull.
@@ -160,8 +170,6 @@ namespace SasamiEngine::Render
         const bool coneCullAll = gbufferCull == RasterCullSelection::Back;
         const bool coneCullSingleSided = gbufferCull == RasterCullSelection::Material;
 
-        // One shared camera CB slot (root [4]) for the whole draw list; extra0/extra1 match the
-        // CameraCB layout the amplification shader's CameraCBData expects (see MS_Meshlet/AS_Meshlet).
         const MainViewCamera view = ComputeMainViewCamera(*in.camera, in.viewport);
         const float* camPos = view.camPos;
         const float extra0[4] = { camPos[0], camPos[1], camPos[2], in.lodThresholdPx };
@@ -172,19 +180,21 @@ namespace SasamiEngine::Render
         const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f }; // PushCameraCB needs extra0..extra2 at minimum
         float faceExtra[3][4];
         PackToonFaceExtras(in.toonFace, faceExtra);
-        const RhiGpuAddress cameraCbGpu = in.frameCoordinator->PushCameraCB(
-            *in.frame, in.camera->GetPV(), in.camera->GetProj(), extra0, extra1, extra2,
-            faceExtra[0], faceExtra[1], faceExtra[2]);
-        if (cameraCbGpu != 0) {
-            in.encoder->SetGraphicsConstantBufferView(4, cameraCbGpu);
-        }
 
         // Same frustum-cull rule as the VS OpaqueGBuffer loop: items without world bounds are
         // always kept (a false negative would make geometry vanish), transparent items are
         // skipped entirely (the cluster path only replaces the static opaque draw).
         const Culling::FrustumPlanes cameraFrustum = Culling::ExtractFrustumPlanes(in.camera->GetPV());
-        std::vector<const SceneSubmitter::DrawItem*> drawList;
+        struct DrawEntry
+        {
+            const SceneSubmitter::DrawItem* item;
+            const ClusterDagGpuBuffer::MeshRange* meshRange;
+            D3D12_GPU_VIRTUAL_ADDRESS vertexBufferVA;
+            bool coneCull;
+        };
+        std::vector<DrawEntry> drawList;
         drawList.reserve(in.drawItems->size());
+        const size_t meshRangeCount = in.clusterBuffer->GetMeshRangeCount();
         for (const auto& item : *in.drawItems) {
             if (item.transparent) {
                 continue;
@@ -194,14 +204,6 @@ namespace SasamiEngine::Render
                 !Culling::IsAabbVisible(cameraFrustum, item.worldBoundsMin, item.worldBoundsMax)) {
                 continue;
             }
-            drawList.push_back(&item);
-        }
-
-        const size_t meshRangeCount = in.clusterBuffer->GetMeshRangeCount();
-
-        for (const SceneSubmitter::DrawItem* drawItem : drawList) {
-            const auto& item = *drawItem;
-
             if (item.meshIndex >= meshRangeCount) {
                 continue;
             }
@@ -215,10 +217,73 @@ namespace SasamiEngine::Render
             if (vertexBufferVA == 0) {
                 continue;
             }
+            drawList.push_back({ &item, &meshRange, vertexBufferVA,
+                                 coneCullAll || (coneCullSingleSided && !IsTwoSidedMaterial(item.material)) });
+        }
+
+        std::vector<ClusterVertexRaster::Selection> selection;
+        if (vertexPath) {
+            if (drawList.empty()) {
+                return stats;
+            }
+            // Selection first: the compute mode records its dispatch, which replaces the pipeline.
+            std::vector<ClusterVertexItem> selectItems;
+            selectItems.reserve(drawList.size());
+            for (const DrawEntry& entry : drawList) {
+                selectItems.push_back({ entry.item->model, entry.meshRange->clusterOffset,
+                                        entry.meshRange->clusterCount, entry.coneCull });
+            }
+            ClusterVertexView selectView{};
+            selectView.viewProjection = in.camera->GetPV();
+            std::memcpy(selectView.cameraPos, camPos, sizeof(selectView.cameraPos));
+            selectView.lodThresholdPx = in.lodThresholdPx;
+            selectView.projScale = view.projScale;
+            selectView.zNear = view.nearClip;
+            const uint32_t cullVariant = gbufferCull == RasterCullSelection::Back ? 1u
+                                       : gbufferCull == RasterCullSelection::Front ? 2u : 0u;
+            if (!in.vertexRaster->Select(in.rasterMode, *in.cmdList, in.frameIndex, in.frameFenceValue,
+                                         *in.clusterBuffer, selectView, selectItems, selection) ||
+                !in.vertexRaster->BindGraphics(*in.cmdList, cullVariant)) {
+                return stats;
+            }
+            if (in.srvHeap) {
+                in.encoder->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(*in.srvHeap));
+            }
+            if (in.viewport) {
+                in.encoder->SetViewports(reinterpret_cast<const RhiViewport*>(in.viewport), 1);
+            }
+            if (in.scissorRect) {
+                in.encoder->SetScissors(reinterpret_cast<const RhiRect*>(in.scissorRect), 1);
+            }
+            in.cmdList->SetGraphicsRootShaderResourceView(0, in.clusterBuffer->GetClusterDescGpuVA());
+            in.cmdList->SetGraphicsRootShaderResourceView(9, in.clusterBuffer->GetClusterTriangleGpuVA());
+            in.cmdList->SetGraphicsRootShaderResourceView(10, in.clusterBuffer->GetGroupDescGpuVA());
+        } else {
+            BindClusterPass(*in.encoder, *in.cmdList, rootSig, pso, in.srvHeap, in.viewport, in.scissorRect, *in.clusterBuffer);
+        }
+
+        // One shared camera CB slot (root [4]) for the whole draw list; extra0/extra1 match the
+        // CameraCB layout the amplification shader's CameraCBData expects (see MS_Meshlet/AS_Meshlet).
+        const RhiGpuAddress cameraCbGpu = in.frameConstants->PushCameraCB(
+            in.camera->GetPV(), in.camera->GetProj(), extra0, extra1, extra2,
+            faceExtra[0], faceExtra[1], faceExtra[2]);
+        if (cameraCbGpu != 0) {
+            in.encoder->SetGraphicsConstantBufferView(4, cameraCbGpu);
+        }
+
+        for (size_t drawIndex = 0; drawIndex < drawList.size(); ++drawIndex) {
+            const DrawEntry& entry = drawList[drawIndex];
+            const auto& item = *entry.item;
+            const ClusterDagGpuBuffer::MeshRange& meshRange = *entry.meshRange;
+            const D3D12_GPU_VIRTUAL_ADDRESS vertexBufferVA = entry.vertexBufferVA;
+            // CPU mode knows the visible count already: skip the material binding of empty items.
+            if (vertexPath && in.rasterMode == ClusterRasterMode::Cpu && selection[drawIndex].visibleCount == 0u) {
+                continue;
+            }
 
             const MaterialConstants mc = PackMaterialConstants(item, in.effectiveAoMode);
-            const RhiGpuAddress materialCbGpu = in.frameCoordinator->PushCameraCB(
-                *in.frame, item.model /* mvp unused by PS */, item.model,
+            const RhiGpuAddress materialCbGpu = in.frameConstants->PushCameraCB(
+                item.model /* mvp unused by PS */, item.model,
                 mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
             if (materialCbGpu != 0) {
                 in.encoder->SetGraphicsConstantBufferView(5, materialCbGpu);
@@ -265,17 +330,31 @@ namespace SasamiEngine::Render
             }
 
             float inverseModel[16];
-            if (!Foundation::Math::Invert4x4(item.model, inverseModel)) {
+            if (!Common::Math::Invert4x4(item.model, inverseModel)) {
                 // Degenerate (near-singular) model matrix: fall back to the model matrix itself
                 // rather than propagate garbage into the normal-transform math downstream.
                 std::memcpy(inverseModel, item.model, sizeof(inverseModel));
             }
-            DispatchItemClusters(*in.cmdList, *cmdList6.Get(), *in.clusterBuffer, vertexBufferVA,
-                                  item.model, inverseModel, meshRange,
-                                  coneCullAll || (coneCullSingleSided && !IsTwoSidedMaterial(item.material)));
-
+            if (vertexPath) {
+                in.cmdList->SetGraphicsRootShaderResourceView(1, vertexBufferVA);
+                in.cmdList->SetGraphicsRootShaderResourceView(2, in.clusterBuffer->GetClusterVertexGpuVA());
+                DrawCBData drawCb{};
+                std::memcpy(drawCb.model, item.model, sizeof(drawCb.model));
+                std::memcpy(drawCb.inverseModel, inverseModel, sizeof(drawCb.inverseModel));
+                drawCb.clusterOffset = selection[drawIndex].visibleBase; // ClusterVertex_VS: first entry in t10
+                drawCb.clusterCount = meshRange.clusterCount;
+                drawCb.groupOffset = meshRange.groupOffset;
+                drawCb.coneCull = entry.coneCull ? 1u : 0u;
+                (*in.cmdList)->SetGraphicsRoot32BitConstants(3, 36, &drawCb, 0);
+                in.vertexRaster->DrawItem(*in.cmdList, static_cast<uint32_t>(drawIndex), selection[drawIndex]);
+                stats.clustersDispatched += in.rasterMode == ClusterRasterMode::Cpu ? selection[drawIndex].visibleCount
+                                                                                   : meshRange.clusterCount;
+            } else {
+                DispatchItemClusters(*in.cmdList, *cmdList6.Get(), *in.clusterBuffer, vertexBufferVA,
+                                      item.model, inverseModel, meshRange, entry.coneCull);
+                stats.clustersDispatched += meshRange.clusterCount;
+            }
             ++stats.itemsDrawn;
-            stats.clustersDispatched += meshRange.clusterCount;
         }
 
         return stats;
@@ -285,8 +364,8 @@ namespace SasamiEngine::Render
     {
         ClusterDrawStats stats{};
 
-        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.frameCoordinator ||
-            !in.frame || !in.drawItems || !in.meshBuffer || !in.clusterBuffer || !in.lightViewProjection) {
+        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.frameConstants ||
+            !in.drawItems || !in.meshBuffer || !in.clusterBuffer || !in.lightViewProjection) {
             return stats;
         }
 
@@ -315,12 +394,12 @@ namespace SasamiEngine::Render
         // per world unit, z = orthographic flag. world (the model slot of the shared CB) is
         // unused by the shadow AS/MS and passed as identity for clarity.
         float identity[16];
-        Foundation::Math::Identity4x4(identity);
+        Common::Math::Identity4x4(identity);
         const float extra0[4] = { 0.0f, 0.0f, 0.0f, in.lodThresholdPx };
         const float extra1[4] = { in.texelsPerWorldUnit, 0.0f, 1.0f, 0.0f };
         const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        const RhiGpuAddress cameraCbGpu = in.frameCoordinator->PushCameraCB(
-            *in.frame, in.lightViewProjection, identity, extra0, extra1, extra2);
+        const RhiGpuAddress cameraCbGpu = in.frameConstants->PushCameraCB(
+            in.lightViewProjection, identity, extra0, extra1, extra2);
         if (cameraCbGpu != 0) {
             in.encoder->SetGraphicsConstantBufferView(4, cameraCbGpu);
         }
@@ -378,7 +457,7 @@ namespace SasamiEngine::Render
     {
         ClusterDrawStats stats{};
 
-        if (!in.cmdList || !in.pipelineStateCache || !in.frameCoordinator || !in.frame ||
+        if (!in.cmdList || !in.pipelineStateCache || !in.frameConstants ||
             !in.culling || !in.instances || !in.clusterBuffer || !in.lightViewProjection) {
             return stats;
         }
@@ -411,12 +490,12 @@ namespace SasamiEngine::Render
         // world unit, extra1.z is the orthographic flag. The model slot is unused by the
         // shadow AS/MS and passed as identity for clarity.
         float identity[16];
-        Foundation::Math::Identity4x4(identity);
+        Common::Math::Identity4x4(identity);
         const float extra0[4] = { 0.0f, 0.0f, 0.0f, in.lodThresholdPx };
         const float extra1[4] = { in.texelsPerWorldUnit, 0.0f, 1.0f, 0.0f };
         const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        const RhiGpuAddress cameraCbGpu = in.frameCoordinator->PushCameraCB(
-            *in.frame, in.lightViewProjection, identity, extra0, extra1, extra2);
+        const RhiGpuAddress cameraCbGpu = in.frameConstants->PushCameraCB(
+            in.lightViewProjection, identity, extra0, extra1, extra2);
 
         const uint32_t instanceCount = in.instances->GetInstanceCount();
 
@@ -434,6 +513,26 @@ namespace SasamiEngine::Render
         selectParams.pageOffsetTableVA = in.pageOffsetTableVA;
         selectParams.pagePoolVA = in.pagePoolVA;
         selectParams.collectStats = in.collectStats;
+        const std::string detailSuffix = "_c" + std::to_string(in.cascadeIndex);
+        GpuTimestampProfiler* detail = (in.detailProfiler && in.detailProfiler->IsDetailEnabled())
+            ? in.detailProfiler : nullptr;
+        selectParams.detailProfiler = detail;
+        selectParams.detailTag = "Shadow";
+        selectParams.detailSuffix = detailSuffix.c_str();
+
+        // VG-a for the cascade: pass 1 tests against this cascade's HZB of the previous frame, with
+        // the light VP it was built with (the cascade box moves with the camera, so the VP differs
+        // frame to frame; the test reprojects the world-space sphere through the old VP).
+        const bool occlusion = !in.selectOnly && in.hzb && in.hzb->IsInitialized() && in.shadowMapResource &&
+                               in.shadowArraySrv.ptr != 0 && in.shadowMapSize > 0 && in.srvHeap;
+        if (occlusion && in.hzb->IsValidFor(in.shadowMapSize, in.shadowMapSize)) {
+            selectParams.occlusion.enabled = true;
+            selectParams.occlusion.hzbViewProjection = in.hzb->ViewProjection();
+            selectParams.occlusion.hzbVA = in.hzb->GetPyramidVA();
+            selectParams.occlusion.hzbWidth = in.hzb->Width();
+            selectParams.occlusion.hzbHeight = in.hzb->Height();
+            selectParams.occlusion.hzbLevels = in.hzb->LevelCount();
+        }
 
         in.culling->RecordSelect(*in.cmdList, in.frameIndex, in.viewSlot, selectParams,
                                   in.clusterBuffer->GetClusterDescGpuVA(),
@@ -445,22 +544,69 @@ namespace SasamiEngine::Render
             DescriptorHeap* heaps[] = { in.srvHeap };
             in.cmdList->SetDescriptorHeaps(1, heaps);
         }
-        in.cmdList->SetGraphicsRootSignature(rootSig);
-        in.cmdList->SetPipelineState(pso);
-        if (cameraCbGpu != 0) {
-            in.cmdList->SetGraphicsRootConstantBufferView(0, cameraCbGpu);
-        }
-        in.cmdList->SetGraphicsRootShaderResourceView(1, in.pagePoolVA);
-        in.cmdList->SetGraphicsRootShaderResourceView(2, in.instances->GetGpuVA(in.frameIndex));
-        in.cmdList->SetGraphicsRootShaderResourceView(3, in.culling->GetVisibleListVA(in.frameIndex, in.viewSlot));
-        in.cmdList->SetGraphicsRootShaderResourceView(4, in.culling->GetCounterVA(in.frameIndex, in.viewSlot));
+        auto drawList = [&](D3D12_GPU_VIRTUAL_ADDRESS visibleVA, D3D12_GPU_VIRTUAL_ADDRESS counterVA, ID3D12Resource* args) {
+            in.cmdList->SetGraphicsRootSignature(rootSig);
+            in.cmdList->SetPipelineState(pso);
+            if (cameraCbGpu != 0) {
+                in.cmdList->SetGraphicsRootConstantBufferView(0, cameraCbGpu);
+            }
+            in.cmdList->SetGraphicsRootShaderResourceView(1, in.pagePoolVA);
+            in.cmdList->SetGraphicsRootShaderResourceView(2, in.instances->GetGpuVA(in.frameIndex));
+            in.cmdList->SetGraphicsRootShaderResourceView(3, visibleVA);
+            in.cmdList->SetGraphicsRootShaderResourceView(4, counterVA);
+            if (!in.selectOnly) {
+                cmdList6->ExecuteIndirect(in.culling->GetDispatchMeshCommandSignature(), 1, args, 0, nullptr, 0);
+            }
+        };
 
         // Everything above still runs when selectOnly is set -- the select dispatch, the root
         // bindings and the barriers -- so the difference this makes to the Shadow timing is the
         // cost of the draw alone.
-        if (!in.selectOnly) {
-            cmdList6->ExecuteIndirect(in.culling->GetDispatchMeshCommandSignature(), 1,
-                                       in.culling->GetArgsResource(in.frameIndex, in.viewSlot), 0, nullptr, 0);
+        if (detail) {
+            detail->BeginDetailScope(in.cmdList->Get(), "Shadow.Draw" + detailSuffix);
+        }
+        drawList(in.culling->GetVisibleListVA(in.frameIndex, in.viewSlot), in.culling->GetCounterVA(in.frameIndex, in.viewSlot),
+                 in.culling->GetArgsResource(in.frameIndex, in.viewSlot));
+        if (detail) {
+            detail->EndDetailScope(in.cmdList->Get());
+        }
+
+        if (occlusion) {
+            // Same steps as DrawMainIndirect: HZB of this cascade's depth so far (cleared + pass 1),
+            // retest, draw the survivors. The whole cascade array goes to NON_PIXEL_SHADER_RESOURCE
+            // for the build and back to DEPTH_WRITE; the cascade DSV stays bound, nothing draws meanwhile.
+            if (detail) {
+                detail->BeginDetailScope(in.cmdList->Get(), "Shadow.Hzb" + detailSuffix);
+            }
+            const D3D12_RESOURCE_BARRIER toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
+                in.shadowMapResource, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            in.cmdList->Get()->ResourceBarrier(1, &toSrv);
+            in.hzb->RecordArraySlice(*in.cmdList, in.shadowArraySrv, in.cascadeIndex, in.shadowMapSize, in.shadowMapSize,
+                                     in.hzbReduceShift, in.lightViewProjection);
+            const D3D12_RESOURCE_BARRIER toDepth = CD3DX12_RESOURCE_BARRIER::Transition(
+                in.shadowMapResource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            in.cmdList->Get()->ResourceBarrier(1, &toDepth);
+            if (detail) {
+                detail->EndDetailScope(in.cmdList->Get());
+                detail->BeginDetailScope(in.cmdList->Get(), "Shadow.Retest" + detailSuffix);
+            }
+
+            ClusterSelectParams retestParams = selectParams;
+            retestParams.occlusion.enabled = true;
+            retestParams.occlusion.hzbViewProjection = in.hzb->ViewProjection();
+            retestParams.occlusion.hzbVA = in.hzb->GetPyramidVA();
+            retestParams.occlusion.hzbWidth = in.hzb->Width();
+            retestParams.occlusion.hzbHeight = in.hzb->Height();
+            retestParams.occlusion.hzbLevels = in.hzb->LevelCount();
+            if (in.culling->RecordOcclusionRetest(*in.cmdList, in.frameIndex, in.viewSlot, retestParams,
+                                                  in.instances->GetGpuVA(in.frameIndex))) {
+                drawList(in.culling->GetRetestVisibleListVA(in.frameIndex, in.viewSlot),
+                         in.culling->GetRetestCounterVA(in.frameIndex, in.viewSlot),
+                         in.culling->GetRetestArgsResource(in.frameIndex, in.viewSlot));
+            }
+            if (detail) {
+                detail->EndDetailScope(in.cmdList->Get());
+            }
         }
 
         in.culling->RecordRelease(*in.cmdList, in.frameIndex, in.viewSlot);
@@ -480,8 +626,8 @@ namespace SasamiEngine::Render
     {
         ClusterDrawStats stats{};
 
-        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.srvHeap || !in.frameCoordinator ||
-            !in.frame || !in.camera || !in.viewport || !in.scissorRect || !in.culling || !in.instances ||
+        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.srvHeap || !in.frameConstants ||
+            !in.camera || !in.viewport || !in.scissorRect || !in.culling || !in.instances ||
             !in.materials || !in.clusterBuffer) {
             return stats;
         }
@@ -523,8 +669,8 @@ namespace SasamiEngine::Render
         std::memcpy(&extra2[0], &in.nullTextureSrvIndex, sizeof(uint32_t));
         float faceExtra[3][4];
         PackToonFaceExtras(in.toonFace, faceExtra);
-        const RhiGpuAddress cameraCbGpu = in.frameCoordinator->PushCameraCB(
-            *in.frame, in.camera->GetPV(), in.camera->GetProj(), extra0, extra1, extra2,
+        const RhiGpuAddress cameraCbGpu = in.frameConstants->PushCameraCB(
+            in.camera->GetPV(), in.camera->GetProj(), extra0, extra1, extra2,
             faceExtra[0], faceExtra[1], faceExtra[2]);
 
         const uint32_t instanceCount = in.instances->GetInstanceCount();
@@ -548,6 +694,20 @@ namespace SasamiEngine::Render
         selectParams.pagePoolVA = in.pagePoolVA;
         selectParams.collectStats = in.collectStats;
 
+        // VG-a pass 1 tests against the HZB of the previous frame, with the VP it was built with.
+        const uint32_t viewW = static_cast<uint32_t>(in.viewport->Width);
+        const uint32_t viewH = static_cast<uint32_t>(in.viewport->Height);
+        const bool occlusion = in.hzb && in.hzb->IsInitialized() && in.depthResource && in.depthSrv.ptr != 0 &&
+                               viewW > 0 && viewH > 0;
+        if (occlusion && in.hzb->IsValidFor(viewW, viewH)) {
+            selectParams.occlusion.enabled = true;
+            selectParams.occlusion.hzbViewProjection = in.hzb->ViewProjection();
+            selectParams.occlusion.hzbVA = in.hzb->GetPyramidVA();
+            selectParams.occlusion.hzbWidth = in.hzb->Width();
+            selectParams.occlusion.hzbHeight = in.hzb->Height();
+            selectParams.occlusion.hzbLevels = in.hzb->LevelCount();
+        }
+
         in.culling->RecordSelect(*in.cmdList, in.frameIndex, in.viewSlot, selectParams,
                                   in.clusterBuffer->GetClusterDescGpuVA(),
                                   in.clusterBuffer->GetGroupDescGpuVA(),
@@ -556,21 +716,50 @@ namespace SasamiEngine::Render
 
         DescriptorHeap* heaps[] = { in.srvHeap };
         in.cmdList->SetDescriptorHeaps(1, heaps);
-        in.encoder->SetViewports(reinterpret_cast<const RhiViewport*>(in.viewport), 1);
-        in.encoder->SetScissors(reinterpret_cast<const RhiRect*>(in.scissorRect), 1);
-        in.cmdList->SetGraphicsRootSignature(rootSig);
-        in.cmdList->SetPipelineState(pso);
-        if (cameraCbGpu != 0) {
-            in.cmdList->SetGraphicsRootConstantBufferView(0, cameraCbGpu);
-        }
-        in.cmdList->SetGraphicsRootShaderResourceView(1, in.pagePoolVA);
-        in.cmdList->SetGraphicsRootShaderResourceView(2, in.instances->GetGpuVA(in.frameIndex));
-        in.cmdList->SetGraphicsRootShaderResourceView(3, in.culling->GetVisibleListVA(in.frameIndex, in.viewSlot));
-        in.cmdList->SetGraphicsRootShaderResourceView(4, in.culling->GetCounterVA(in.frameIndex, in.viewSlot));
-        in.cmdList->SetGraphicsRootShaderResourceView(5, in.materials->GetGpuVA(in.frameIndex));
+        auto drawList = [&](D3D12_GPU_VIRTUAL_ADDRESS visibleVA, D3D12_GPU_VIRTUAL_ADDRESS counterVA, ID3D12Resource* args) {
+            in.encoder->SetViewports(reinterpret_cast<const RhiViewport*>(in.viewport), 1);
+            in.encoder->SetScissors(reinterpret_cast<const RhiRect*>(in.scissorRect), 1);
+            in.cmdList->SetGraphicsRootSignature(rootSig);
+            in.cmdList->SetPipelineState(pso);
+            if (cameraCbGpu != 0) {
+                in.cmdList->SetGraphicsRootConstantBufferView(0, cameraCbGpu);
+            }
+            in.cmdList->SetGraphicsRootShaderResourceView(1, in.pagePoolVA);
+            in.cmdList->SetGraphicsRootShaderResourceView(2, in.instances->GetGpuVA(in.frameIndex));
+            in.cmdList->SetGraphicsRootShaderResourceView(3, visibleVA);
+            in.cmdList->SetGraphicsRootShaderResourceView(4, counterVA);
+            in.cmdList->SetGraphicsRootShaderResourceView(5, in.materials->GetGpuVA(in.frameIndex));
+            cmdList6->ExecuteIndirect(in.culling->GetDispatchMeshCommandSignature(), 1, args, 0, nullptr, 0);
+        };
+        drawList(in.culling->GetVisibleListVA(in.frameIndex, in.viewSlot), in.culling->GetCounterVA(in.frameIndex, in.viewSlot),
+                 in.culling->GetArgsResource(in.frameIndex, in.viewSlot));
 
-        cmdList6->ExecuteIndirect(in.culling->GetDispatchMeshCommandSignature(), 1,
-                                   in.culling->GetArgsResource(in.frameIndex, in.viewSlot), 0, nullptr, 0);
+        if (occlusion) {
+            // Build this frame's HZB from the depth so far (VS-path opaque items + pass 1), retest the
+            // clusters pass 1 deferred against it and draw the survivors. The HZB is kept for the next
+            // frame's pass 1. The depth stays bound as the DSV; nothing draws while it is an SRV.
+            const D3D12_RESOURCE_BARRIER toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
+                in.depthResource, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            in.cmdList->Get()->ResourceBarrier(1, &toSrv);
+            in.hzb->Record(*in.cmdList, in.depthSrv, viewW, viewH, in.camera->GetPV());
+            const D3D12_RESOURCE_BARRIER toDepth = CD3DX12_RESOURCE_BARRIER::Transition(
+                in.depthResource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            in.cmdList->Get()->ResourceBarrier(1, &toDepth);
+
+            ClusterSelectParams retestParams = selectParams;
+            retestParams.occlusion.enabled = true;
+            retestParams.occlusion.hzbViewProjection = in.hzb->ViewProjection();
+            retestParams.occlusion.hzbVA = in.hzb->GetPyramidVA();
+            retestParams.occlusion.hzbWidth = in.hzb->Width();
+            retestParams.occlusion.hzbHeight = in.hzb->Height();
+            retestParams.occlusion.hzbLevels = in.hzb->LevelCount();
+            if (in.culling->RecordOcclusionRetest(*in.cmdList, in.frameIndex, in.viewSlot, retestParams,
+                                                  in.instances->GetGpuVA(in.frameIndex))) {
+                drawList(in.culling->GetRetestVisibleListVA(in.frameIndex, in.viewSlot),
+                         in.culling->GetRetestCounterVA(in.frameIndex, in.viewSlot),
+                         in.culling->GetRetestArgsResource(in.frameIndex, in.viewSlot));
+            }
+        }
 
         in.culling->RecordRelease(*in.cmdList, in.frameIndex, in.viewSlot);
 

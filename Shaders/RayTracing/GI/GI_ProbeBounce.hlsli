@@ -7,7 +7,7 @@
 // buffer being written (g_probeSHOutput, u0), with the grid layout from GIUpdateCB.
 // GI_Common.hlsli cannot be included here: its GIProbeGridCB (b2) reuses the same names, and
 // it reads the t10 SRV, not this UAV. The sampling below mirrors GI_SampleProbeGrid
-// (normal bias, trilinear x distance-SH visibility x normal weight, cosine-lobe SH with the
+// (normal bias, trilinear x DDGI Chebyshev visibility x wrap weight, cosine-lobe SH with the
 // Sloan 2008 Hanning window) so a bounce sees what the deferred lighting would.
 // Probes written by this same dispatch may be read before or after their update; the bake
 // therefore varies slightly from run to run.
@@ -31,21 +31,19 @@ float3 GIBounce_EvaluateIrradiance(uint probeIdx, float3 n)
     return max(irr, 0.0f);
 }
 
-float GIBounce_EvaluateDistance(uint probeIdx, float3 d)
+// Twin of GI_SampleProbeVisibilityMoments (GI_Common.hlsli) on the u0 buffer.
+float2 GIBounce_SampleVisibilityMoments(uint probeCount, uint probeIdx, float3 dir)
 {
-    uint base = probeIdx * kSHCount;
-    float x = d.x, y = d.y, z = d.z;
-    float dist =
-        g_probeSHOutput[base + 0].w * 0.282095f +
-        g_probeSHOutput[base + 1].w * (0.488603f * y) +
-        g_probeSHOutput[base + 2].w * (0.488603f * z) +
-        g_probeSHOutput[base + 3].w * (0.488603f * x) +
-        g_probeSHOutput[base + 4].w * (1.092548f * x * y) +
-        g_probeSHOutput[base + 5].w * (1.092548f * y * z) +
-        g_probeSHOutput[base + 6].w * (0.315392f * (3.0f * z * z - 1.0f)) +
-        g_probeSHOutput[base + 7].w * (1.092548f * x * z) +
-        g_probeSHOutput[base + 8].w * (0.546274f * (x * x - y * y));
-    return max(dist, 0.05f);
+    uint texels[4];
+    float weights[4];
+    GI_VisBilinearTaps(dir, texels, weights);
+    float2 moments = 0.0f;
+    [unroll]
+    for (uint i = 0; i < 4; ++i)
+    {
+        moments += g_probeSHOutput[GI_VisElementIndex(probeCount, probeIdx, texels[i])].xy * weights[i];
+    }
+    return moments;
 }
 
 // Irradiance E at a hit point (worldPos, normal) from the probe grid; 0 outside it.
@@ -60,11 +58,10 @@ float3 GIBounce_SampleIrradiance(float3 worldPos, float3 normal)
 
     const int3 c0 = clamp((int3)floor(local), int3(0, 0, 0), maxCoord);
     const float3 t = saturate(local - float3(c0));
-    const float band = max(minSpacing * 0.25f, 1e-3f);
+    const uint probeCount = g_probeCountX * g_probeCountY * g_probeCountZ;
 
     float3 accumIrr = (float3)0;
     float  accumW   = 0.0f;
-    float3 fallbackIrr = (float3)0;
     [unroll]
     for (uint i = 0; i < 8; ++i)
     {
@@ -75,22 +72,20 @@ float3 GIBounce_SampleIrradiance(float3 worldPos, float3 normal)
         const uint probeIdx = coord.x + coord.y * g_probeCountX + coord.z * g_probeCountX * g_probeCountY;
         const float3 probePos = g_probeOrigin + float3(coord) * g_probeSpacing;
 
-        float vis = 1.0f;
-        const float3 toPoint = biasedPos - probePos;
-        const float dist = length(toPoint);
-        if (dist >= 1e-4f)
-        {
-            const float3 dir = toPoint / dist;
-            const float estDist = GIBounce_EvaluateDistance(probeIdx, dir);
-            vis = smoothstep(estDist + band, estDist - band, dist) * saturate(dot(normal, -dir) + 0.5f);
-        }
+        const float3 toProbe = probePos - worldPos;
+        const float3 dirToProbe = toProbe * rsqrt(max(dot(toProbe, toProbe), 1e-12f));
+        const float3 toBiased = biasedPos - probePos;
+        const float dist = length(toBiased);
+        const float3 dir = dist > 1e-4f ? toBiased / dist : -normal;
+        const float vis = GI_VisProbeWeight(normal, dirToProbe,
+                                            GIBounce_SampleVisibilityMoments(probeCount, probeIdx, dir), dist)
+                        * GI_ProbeClassWeight(g_probeSHOutput[probeIdx * 9u].w, g_probeBackfaceThreshold);
 
         const float3 irr = GIBounce_EvaluateIrradiance(probeIdx, normal);
-        accumIrr    += irr * (trilinear * vis);
-        accumW      += trilinear * vis;
-        fallbackIrr += irr * trilinear;
+        accumIrr += irr * (trilinear * vis);
+        accumW   += trilinear * vis;
     }
-    return accumW < 1e-4f ? fallbackIrr : accumIrr / accumW;
+    return accumIrr / max(accumW, 1e-12f);
 }
 
 #endif // SASAMI_GI_PROBE_BOUNCE_HLSLI

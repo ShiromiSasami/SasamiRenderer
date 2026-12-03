@@ -3,7 +3,7 @@
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "d3dx12.h"
 
@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     namespace
     {
@@ -317,6 +317,18 @@ namespace SasamiEngine::Render
             D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         cmdList->ResourceBarrier(1, &barrier);
         return true;
+    }
+
+    void SkyCubemapGenerator::TakeTransientResources(std::vector<Resource>& out)
+    {
+        if (m_equirectTexture.IsValid()) {
+            out.push_back(std::move(m_equirectTexture));
+            m_equirectTexture.Reset();
+        }
+        if (m_equirectUpload.IsValid()) {
+            out.push_back(std::move(m_equirectUpload));
+            m_equirectUpload.Reset();
+        }
     }
 
     bool SkyCubemapGenerator::EnsureDescriptors(UINT faceSize, UINT mipLevels)

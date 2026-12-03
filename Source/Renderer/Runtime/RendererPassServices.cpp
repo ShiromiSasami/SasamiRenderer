@@ -22,7 +22,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros, which
@@ -35,7 +35,7 @@
 #endif
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     using Math::Mul4x4;
 
@@ -66,7 +66,7 @@ namespace SasamiEngine::Render
         }
     }
 
-    void Renderer::BuildFramePassInputsAndServices(FrameRenderContext& context)
+    void RenderEngine::BuildFramePassInputsAndServices(FrameRenderContext& context)
     {
         // Local aliases bound directly to FrameRenderContext's own storage (or, for
         // cmdList, to Renderer::Render's own local through the context's double
@@ -84,6 +84,7 @@ namespace SasamiEngine::Render
         const SWRTExecutor::PartialBehavior& partialBehavior = context.partialBehavior;
         const bool useSoftwareRayTracedReflections = context.useSoftwareRayTracedReflections;
         const bool useSoftwareRayTracedAmbientOcclusion = context.useSoftwareRayTracedAmbientOcclusion;
+        const bool useSoftwareRayTracedReSTIRLighting = context.useSoftwareRayTracedReSTIRLighting;
 
         context.executionPolicy = BuildRenderPassExecutionPolicy(context.useShadowTessPath);
         const RenderPassExecutionPolicy& executionPolicy = context.executionPolicy;
@@ -149,9 +150,9 @@ namespace SasamiEngine::Render
             {
                 auto* enc = &graphicsCommandEncoder;
                 enc->SetGraphicsDescriptorTable(8, { selectRuntimeAoSrv().ptr });
-                if (m_readyState.IsFeatureReady(m_readyState.giReady) && m_probeGrid.IsInitialized()) {
-                    const RhiGpuAddress probeCbGpu = m_probeGrid.GetProbeGridCbGpuAddress();
-                    const RhiGpuAddress probeVA    = m_probeGrid.GetProbeDataGpuVA();
+                if (m_readyState.IsFeatureReady(m_readyState.giReady) && m_gi.ProbeGrid().IsInitialized()) {
+                    const RhiGpuAddress probeCbGpu = m_gi.ProbeGrid().GetProbeGridCbGpuAddress();
+                    const RhiGpuAddress probeVA    = m_gi.ProbeGrid().GetProbeDataGpuVA();
                     if (probeCbGpu != 0) enc->SetGraphicsConstantBufferView(9, probeCbGpu);
                     if (probeVA    != 0) enc->SetGraphicsShaderResourceView(10, probeVA);
                 }
@@ -362,8 +363,8 @@ namespace SasamiEngine::Render
             }
             // GPU crowd (VAT instancing) casts into the same map. It records the frame's pending
             // GPU step itself, so the shadow is not one step behind the Crowd pass.
-            if (m_crowdRenderPass) {
-                m_crowdRenderPass->DrawShadowDepth(graphicsCommandEncoder, m_frameCoordinator, *frame,
+            if (m_passes.crowdRenderPass) {
+                m_passes.crowdRenderPass->DrawShadowDepth(graphicsCommandEncoder, m_frameCoordinator, *frame,
                                                    shadowContext.lightViewProjection, shadowContext.d16Target);
             }
         };
@@ -382,7 +383,8 @@ namespace SasamiEngine::Render
             // switchable against the CPU-driven path below via render.clustergpumain. Falls back
             // automatically when any required subsystem is unavailable or the indirect GBuffer
             // PSO failed to build.
-            const bool useGpuMainView = m_settings.clusterGpuMainView && m_settings.clusterGpuCulling &&
+            const bool useGpuMainView = m_settings.clusterRasterMode == 0u &&
+                m_settings.clusterGpuMainView && m_settings.clusterGpuCulling &&
                 m_clusterGpuCulling.IsValid() && m_clusterInstanceBuffer.IsValid() &&
                 m_clusterMaterialTable.IsValid() && m_clusterPagePool.IsValid() &&
                 m_pipelineStateCache.GetClusterIndirectGBufferPipelineState().Get();
@@ -393,6 +395,11 @@ namespace SasamiEngine::Render
                 // (backIndex, slot), i.e. GetBackBufferCount() frames old by construction.
                 if (m_clusterGpuCulling.ReadFeedback(backIndex, ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ClusterGpuCulling::kMainViewSlot, m_clusterFeedbackScratch)) {
                     m_clusterStreamingFeedback.Accumulate(m_clusterFeedbackScratch);
+                    m_clusterOcclusionStats.valid = m_clusterFeedbackScratch.occlusionRecorded;
+                    m_clusterOcclusionStats.passOneVisible = m_clusterFeedbackScratch.visibleCount;
+                    m_clusterOcclusionStats.candidates = m_clusterFeedbackScratch.occlusionCandidates;
+                    m_clusterOcclusionStats.drawnWhenFull = m_clusterFeedbackScratch.occlusionToVisible;
+                    m_clusterOcclusionStats.recovered = m_clusterFeedbackScratch.occlusionRecovered;
                 }
 
                 ClusterMainIndirectInputs indirectIn{};
@@ -402,8 +409,7 @@ namespace SasamiEngine::Render
                 indirectIn.srvHeap             = m_srvAllocator.GetHeap();
                 indirectIn.viewport            = &m_viewport;
                 indirectIn.scissorRect         = &m_scissorRect;
-                indirectIn.frameCoordinator    = &m_frameCoordinator;
-                indirectIn.frame               = frame;
+                indirectIn.frameConstants      = &frame->constants;
                 indirectIn.camera              = &m_cameraState;
                 indirectIn.culling             = &m_clusterGpuCulling;
                 indirectIn.instances           = &m_clusterInstanceBuffer;
@@ -418,6 +424,11 @@ namespace SasamiEngine::Render
                 indirectIn.pageOffsetTableVA   = m_clusterFrameUpdate.GetPageOffsetTableVA();
                 indirectIn.pagePoolVA          = m_clusterPagePool.GetPoolVA();
                 indirectIn.collectStats        = m_settings.clusterSelectStats;
+                if (m_settings.clusterOcclusion) {
+                    indirectIn.hzb           = &m_clusterHzb[m_frameViewIndex < ClusterGpuCulling::kMaxViews ? m_frameViewIndex : 0u];
+                    indirectIn.depthResource = m_renderTargetPool.GetDepth().IsValid() ? m_renderTargetPool.GetDepth().Get() : nullptr;
+                    indirectIn.depthSrv      = m_renderTargetPool.GetDepthSrv();
+                }
 
                 const ClusterDrawStats stats = ClusterDrawSubmitter::DrawMainIndirect(indirectIn);
                 // itemsConsidered == 0 means nothing was recorded: fall through to the CPU path.
@@ -433,8 +444,8 @@ namespace SasamiEngine::Render
             in.srvHeap            = m_srvAllocator.GetHeap();
             in.viewport           = &m_viewport;
             in.scissorRect        = &m_scissorRect;
-            in.frameCoordinator   = &m_frameCoordinator;
-            in.frame              = frame;
+            in.frameConstants     = &frame->constants;
+            in.frameFenceValue    = frame->fenceValue;
             in.camera             = &m_cameraState;
             in.drawItems          = &m_sceneSubmitter.GetDrawItems();
             in.meshBuffer         = &m_meshBuffer;
@@ -448,6 +459,9 @@ namespace SasamiEngine::Render
             in.toonFace           = BuildClusterToonFaceShadow(m_lightSystem, m_toonFaceShadowMap, m_srvAllocator);
             in.lodThresholdPx     = m_settings.clusterLodThresholdPx;
             in.debugMode          = m_settings.clusterDebugMode;
+            in.rasterMode         = static_cast<ClusterRasterMode>(m_settings.clusterRasterMode);
+            in.vertexRaster       = &m_clusterVertexRaster;
+            in.frameIndex         = backIndex;
             m_lastClusterDrawStats = ClusterDrawSubmitter::Draw(in);
         };
         // Depth-only cluster path for the directional shadow cascades: invoked once per cascade
@@ -487,8 +501,7 @@ namespace SasamiEngine::Render
                 indirectIn.cmdList             = cmdList;
                 indirectIn.pipelineStateCache  = &m_pipelineStateCache;
                 indirectIn.srvHeap             = m_srvAllocator.GetHeap();
-                indirectIn.frameCoordinator    = &m_frameCoordinator;
-                indirectIn.frame               = frame;
+                indirectIn.frameConstants      = &frame->constants;
                 indirectIn.culling             = &m_clusterGpuCulling;
                 indirectIn.instances           = &m_clusterInstanceBuffer;
                 indirectIn.clusterBuffer       = &clusterBuffer;
@@ -496,11 +509,31 @@ namespace SasamiEngine::Render
                 indirectIn.viewSlot            = ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ctx.activeCascadeIndex;
                 indirectIn.lightViewProjection = ctx.lightViewProjection;
                 indirectIn.texelsPerWorldUnit  = texelsPerWorldUnit;
-                indirectIn.lodThresholdPx      = m_settings.clusterShadowLodThresholdPx;
+                indirectIn.lodThresholdPx      = GetEffectiveClusterShadowLodThresholdPx(ctx.activeCascadeIndex);
                 indirectIn.pageOffsetTableVA   = m_clusterFrameUpdate.GetPageOffsetTableVA();
                 indirectIn.pagePoolVA          = m_clusterPagePool.GetPoolVA();
                 indirectIn.selectOnly          = m_settings.clusterShadowSelectOnly;
                 indirectIn.collectStats        = m_settings.clusterSelectStats;
+                indirectIn.detailProfiler      = &m_gpuTimestampProfiler;
+                indirectIn.cascadeIndex        = ctx.activeCascadeIndex;
+                const uint32_t cascadeSlot = ctx.activeCascadeIndex < ClusterGpuCulling::kMainViewSlot ? ctx.activeCascadeIndex : 0u;
+                if (m_settings.clusterShadowOcclusion && ctx.activeCascadeIndex < ClusterGpuCulling::kMainViewSlot) {
+                    // Level 0 of the cascade HZB is kept at <= clusterShadowHzbMaxSize^2 (default 1024:
+                    // 4096^2 -> shift 2, ~5.6 MB): a pyramid per cascade at full size would be ~89 MB each.
+                    const uint32_t mapSize = m_lightSystem.GetDirectionalShadowMapSize();
+                    const uint32_t maxSize = (std::max)(16u, m_settings.clusterShadowHzbMaxSize);
+                    uint32_t shift = 0;
+                    while ((mapSize >> shift) > maxSize) {
+                        ++shift;
+                    }
+                    // Called from inside the directional shadow pass, after EnsureShadowResources succeeded.
+                    Resource& shadowMap = m_lightSystem.GetShadowMapManager().GetShadowMap();
+                    indirectIn.hzb               = &m_clusterShadowHzb[m_frameViewIndex < ClusterGpuCulling::kMaxViews ? m_frameViewIndex : 0u][cascadeSlot];
+                    indirectIn.shadowMapResource = shadowMap.IsValid() ? shadowMap.Get() : nullptr;
+                    indirectIn.shadowArraySrv    = m_lightSystem.GetShadowSrv();
+                    indirectIn.shadowMapSize     = mapSize;
+                    indirectIn.hzbReduceShift    = shift;
+                }
 
                 // Feedback here is from whatever frame last used this (backIndex, viewSlot)
                 // slot, i.e. GetBackBufferCount() frames old by construction: the frame
@@ -508,6 +541,12 @@ namespace SasamiEngine::Render
                 // the usual latency of Nanite-style GPU-driven streaming feedback.
                 if (m_clusterGpuCulling.ReadFeedback(backIndex, ClusterGpuCulling::ViewSlotBase(m_frameViewIndex) + ctx.activeCascadeIndex, m_clusterFeedbackScratch)) {
                     m_clusterStreamingFeedback.Accumulate(m_clusterFeedbackScratch);
+                    ClusterOcclusionStats& shadowStats = m_clusterShadowOcclusionStats[cascadeSlot];
+                    shadowStats.valid          = m_clusterFeedbackScratch.occlusionRecorded;
+                    shadowStats.passOneVisible = m_clusterFeedbackScratch.visibleCount;
+                    shadowStats.candidates     = m_clusterFeedbackScratch.occlusionCandidates;
+                    shadowStats.drawnWhenFull  = m_clusterFeedbackScratch.occlusionToVisible;
+                    shadowStats.recovered      = m_clusterFeedbackScratch.occlusionRecovered;
                 }
                 // Closing the feedback frame and re-deciding residency from it is per-frame
                 // too: Renderer::EndClusterFrameUpdate does it once the graph has run, so it no
@@ -519,14 +558,13 @@ namespace SasamiEngine::Render
                 shadowIn.encoder             = &graphicsCommandEncoder;
                 shadowIn.cmdList             = cmdList;
                 shadowIn.pipelineStateCache  = &m_pipelineStateCache;
-                shadowIn.frameCoordinator    = &m_frameCoordinator;
-                shadowIn.frame               = frame;
+                shadowIn.frameConstants      = &frame->constants;
                 shadowIn.drawItems           = &m_sceneSubmitter.GetDrawItems();
                 shadowIn.meshBuffer          = &m_meshBuffer;
                 shadowIn.clusterBuffer       = &clusterBuffer;
                 shadowIn.lightViewProjection = ctx.lightViewProjection;
                 shadowIn.texelsPerWorldUnit  = texelsPerWorldUnit;
-                shadowIn.lodThresholdPx      = m_settings.clusterShadowLodThresholdPx;
+                shadowIn.lodThresholdPx      = GetEffectiveClusterShadowLodThresholdPx(ctx.activeCascadeIndex);
 
                 cascadeStats = ClusterDrawSubmitter::DrawShadow(shadowIn);
             }
@@ -544,7 +582,7 @@ namespace SasamiEngine::Render
             executionServices.drawSkinnedTransparentItems = [drawSkinnedItems]() { drawSkinnedItems(true); };
         }
         // The crowd also casts through this callback, so it must exist even with no skinned meshes.
-        if (!m_sceneSubmitter.GetSkinnedDrawItems().empty() || m_crowdRenderPass) {
+        if (!m_sceneSubmitter.GetSkinnedDrawItems().empty() || m_passes.crowdRenderPass) {
             executionServices.drawSkinnedShadowItems = drawSkinnedShadowItems;
         }
         executionServices.toneMapSceneColor = [this, cmdList, backIndex]() {
@@ -558,14 +596,14 @@ namespace SasamiEngine::Render
                 return false;
             }
             const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
-            return m_swrtExecutor.ExecuteDirectionalShadow(cmdList, shadowContext, ctx, partialBehavior, m_settings, m_rayTracingStats);
+            return m_rayTracing.Executor().ExecuteDirectionalShadow(cmdList, shadowContext, ctx, partialBehavior, m_settings, m_rayTracing.Stats());
         };
         executionServices.executeSoftwareReflections = [this, cmdList, partialBehavior]() {
             if (!m_readyState.IsFeatureReady(m_readyState.swrtReady)) {
                 return false;
             }
             const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
-            return m_swrtExecutor.ExecuteReflections(cmdList, ctx, partialBehavior, m_settings, m_rayTracingStats);
+            return m_rayTracing.Executor().ExecuteReflections(cmdList, ctx, partialBehavior, m_settings, m_rayTracing.Stats());
         };
         executionServices.executeRayTracing = [this, cmdList, backIndex]() {
             if (!m_readyState.IsFeatureReady(m_readyState.dxrReady)) {
@@ -575,9 +613,9 @@ namespace SasamiEngine::Render
             // structures at submit time (that stalled scene streaming with WaitForGPU
             // even when hardware RT was unused). UpdateScene's internal version check
             // makes this a no-op when the scene hasn't changed.
-            m_dxrRayTracer.UpdateScene(*m_device, m_rayTracingScene);
+            m_rayTracing.HardwareTracer().UpdateScene(*m_device, m_rayTracing.Scene());
             const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
-            return m_swrtExecutor.ExecuteHardware(cmdList, backIndex, ctx, m_settings, m_rayTracingStats);
+            return m_rayTracing.Executor().ExecuteHardware(cmdList, backIndex, ctx, m_settings, m_rayTracing.Stats());
         };
 
         m_passRegistry.ClearPhaseCompletionNodes();
@@ -586,11 +624,20 @@ namespace SasamiEngine::Render
         if (useSoftwareRayTracedAmbientOcclusion) {
             executionServices.executeSoftwareAmbientOcclusion = [this, cmdList]() -> bool {
                 const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
-                return m_swrtExecutor.ExecuteAmbientOcclusion(cmdList, ctx, m_settings, m_rayTracingStats);
+                return m_rayTracing.Executor().ExecuteAmbientOcclusion(cmdList, ctx, m_settings, m_rayTracing.Stats());
+            };
+        }
+        // Run by SwrtReSTIRLightingRenderPass right before Lighting, which reads its result at t23.
+        if (useSoftwareRayTracedReSTIRLighting) {
+            executionServices.executeSoftwareReSTIRLighting = [this, cmdList]() -> bool {
+                const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
+                return m_rayTracing.Executor().ExecuteReSTIRLighting(cmdList, ctx, m_settings, m_rayTracing.Stats());
             };
         }
         if (useSoftwareRayTracedReflections) {
             if (m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit ||
+                m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectSpecular ||
+                m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectTotal ||
                 m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::SwrtReflectionComposite) {
                 executionServices.compositeSoftwareReflections =
                     [this, cmdList, backIndex, lightCbGpu]() -> bool {
@@ -606,7 +653,10 @@ namespace SasamiEngine::Render
         // that point — otherwise Execute() could record a read of a buffer that Update()
         // (called later this same frame, see below) then destroys before the command list
         // is closed/submitted, corrupting the command list's resource references.
-        if (m_readyState.IsFeatureReady(m_readyState.fluidReady) && m_fluidSim.IsInitialized()) m_fluidSim.PrepareFrame(*m_device);
+        if (m_readyState.IsFeatureReady(m_readyState.fluidReady) && m_fluidSim.IsInitialized()) {
+            m_fluidSim.PrepareFrame(*m_device);
+            m_waterFogSheet.PrepareFrame(*m_device, m_fluidSim);
+        }
         if (m_readyState.IsFeatureReady(m_readyState.smokeReady) && m_smokeSim.IsInitialized()) m_smokeSim.PrepareFrame(*m_device);
         if (m_readyState.IsFeatureReady(m_readyState.particlesReady) && m_particleSystem.IsInitialized()) m_particleSystem.PrepareFrame(*m_device);
 

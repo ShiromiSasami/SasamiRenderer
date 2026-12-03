@@ -13,12 +13,12 @@
 #include <string>
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -96,33 +96,28 @@ namespace SasamiEngine::Render
         // OpaqueGBuffer_PS (shared with the skinned GBuffer PSO) declares t17 and t18
         // (and t19, the face-shadow table copied from m_rootSignature[18] into [19]).
         // -------------------------------------------------------------------------
-        D3D12_ROOT_PARAMETER skinnedRootParams[20] = {};
-        for (int i = 0; i < 16; ++i) skinnedRootParams[i] = inputs.rootParams[i];
-        skinnedRootParams[17] = inputs.rootParams[16];
-        skinnedRootParams[18] = inputs.rootParams[17];
-        skinnedRootParams[19] = inputs.rootParams[18]; // t19 face-shadow map
-        skinnedRootParams[16].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        skinnedRootParams[16].Descriptor.ShaderRegister = 3; // b3
-        skinnedRootParams[16].Descriptor.RegisterSpace  = 0;
-        skinnedRootParams[16].ShaderVisibility          = D3D12_SHADER_VISIBILITY_VERTEX;
+        RhiBindingRangeDesc skinnedBindings[20]{};
+        for (int i = 0; i < 16; ++i) skinnedBindings[i] = inputs.bindings[i];
+        skinnedBindings[17] = inputs.bindings[16];
+        skinnedBindings[18] = inputs.bindings[17];
+        skinnedBindings[19] = inputs.bindings[18]; // t19 face-shadow map
+        skinnedBindings[16].type                 = RhiBindingType::ConstantBuffer;
+        skinnedBindings[16].visibility           = RhiShaderStageFlags::Vertex;
+        skinnedBindings[16].baseRegister         = 3; // b3
+        skinnedBindings[16].inlineRootDescriptor = true;
+        skinnedBindings[16].bufferResource       = true;
 
-        D3D12_ROOT_SIGNATURE_DESC skinnedRootSigDesc = {};
-        skinnedRootSigDesc.NumParameters    = _countof(skinnedRootParams);
-        skinnedRootSigDesc.pParameters      = skinnedRootParams;
-        skinnedRootSigDesc.NumStaticSamplers = _countof(inputs.staticSamplers);
-        skinnedRootSigDesc.pStaticSamplers  = inputs.staticSamplers;
-        skinnedRootSigDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
-
-        ComPtr<ID3DBlob> skinnedSig, skinnedSigErr;
-        HRESULT hr = D3D12SerializeRootSignature(&skinnedRootSigDesc, D3D_ROOT_SIGNATURE_VERSION_1, &skinnedSig, &skinnedSigErr);
-        if (FAILED(hr)) {
-            if (skinnedSigErr) DebugLog(static_cast<const char*>(skinnedSigErr->GetBufferPointer()));
-            LogFail("RenderPipelineStateCache: SkinnedMesh SerializeRootSignature", hr);
-            return false;
-        }
-        hr = device.CreateRootSignature(0, skinnedSig->GetBufferPointer(), skinnedSig->GetBufferSize(), m_skinnedRootSignature);
-        if (FAILED(hr)) {
-            LogFail("RenderPipelineStateCache: SkinnedMesh CreateRootSignature", hr);
+        RhiPipelineLayoutDesc skinnedLayoutDesc{};
+        skinnedLayoutDesc.bindings = skinnedBindings;
+        skinnedLayoutDesc.bindingCount = 20;
+        skinnedLayoutDesc.staticSamplers = inputs.staticSamplers;
+        skinnedLayoutDesc.staticSamplerCount = 2;
+        skinnedLayoutDesc.allowInputAssembler = true;
+        const RhiPipelineLayoutHandle skinnedLayout = device.CreateRhiPipelineLayout(skinnedLayoutDesc);
+        m_skinnedRootLayout =
+            skinnedLayout.IsValid() ? device.GetBindablePipelineLayoutHandle(skinnedLayout) : RhiPipelineLayoutHandle{};
+        if (!m_skinnedRootLayout.IsValid()) {
+            DebugLog("RenderPipelineStateCache: SkinnedMesh CreateRhiPipelineLayout failed\n");
             return false;
         }
 
@@ -146,13 +141,13 @@ namespace SasamiEngine::Render
         // Opaque skinned PSO
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinned = inputs.psoDesc;
         psoSkinned.InputLayout    = { skinnedInputLayout, _countof(skinnedInputLayout) };
-        psoSkinned.pRootSignature = m_skinnedRootSignature.Get();
+        psoSkinned.pRootSignature = GetSkinnedRootSignature();
         psoSkinned.VS             = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
         if (!createPipelineState("SkinnedOpaque", psoSkinned, m_skinnedPipelineState)) { return false; }
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedGBuffer = inputs.psoGBuffer;
         psoSkinnedGBuffer.InputLayout = { skinnedInputLayout, _countof(skinnedInputLayout) };
-        psoSkinnedGBuffer.pRootSignature = m_skinnedRootSignature.Get();
+        psoSkinnedGBuffer.pRootSignature = GetSkinnedRootSignature();
         psoSkinnedGBuffer.VS = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
         if (!createPipelineState("SkinnedOpaqueGBuffer", psoSkinnedGBuffer, m_skinnedGBufferPipelineState)) { return false; }
         CreateCullVariants(device, "SkinnedOpaqueGBuffer", psoSkinnedGBuffer, m_skinnedGBufferCullVariants);
@@ -189,7 +184,7 @@ namespace SasamiEngine::Render
         // Shadow skinned PSO (depth-only, same shadow rasterizer bias)
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedShadow = {};
         psoSkinnedShadow.InputLayout    = { skinnedInputLayout, _countof(skinnedInputLayout) };
-        psoSkinnedShadow.pRootSignature = m_skinnedRootSignature.Get();
+        psoSkinnedShadow.pRootSignature = GetSkinnedRootSignature();
         psoSkinnedShadow.VS             = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
         psoSkinnedShadow.RasterizerState = inputs.shadowRast;
         psoSkinnedShadow.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
@@ -223,4 +218,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Resources

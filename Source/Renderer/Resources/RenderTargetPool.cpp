@@ -2,7 +2,7 @@
 #include "Renderer/Scene/LightSystem.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     bool RenderTargetPool::CreateOrResizeDepthBuffer(IRHIDevice& device, UINT width, UINT height)
     {
@@ -66,6 +66,14 @@ namespace SasamiEngine::Render
         dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
         dsv.Flags = D3D12_DSV_FLAG_NONE;
         device.CreateDepthStencilView(m_depth, &dsv, m_dsvHeap->GetCPUDescriptorHandleForHeapStart());
+
+        // Read-only view: lets a pass depth-test against SceneDepth while a shader samples it
+        // (resource in DEPTH_READ | shader resource). Own one-entry heap, like the writable one.
+        if (FAILED(device.CreateDescriptorHeap(dsvDesc, m_dsvReadOnlyHeap))) {
+            return false;
+        }
+        dsv.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+        device.CreateDepthStencilView(m_depth, &dsv, m_dsvReadOnlyHeap->GetCPUDescriptorHandleForHeapStart());
 
         return true;
     }
@@ -429,6 +437,7 @@ namespace SasamiEngine::Render
             m_depthHandle = {};
         }
         m_dsvHeap.Reset();
+        m_dsvReadOnlyHeap.Reset();
 
         if (!CreateOrResizeDepthBuffer(device, width, height)) {
             return;
@@ -561,6 +570,7 @@ namespace SasamiEngine::Render
         }
         m_depthHandle = {};
         m_dsvHeap.Reset();
+        m_dsvReadOnlyHeap.Reset();
         m_ssaoTexture.Reset();
         m_ssaoBlurTexture.Reset();
         if (m_device && m_ssaoTextureHandle.IsValid()) {
@@ -823,6 +833,14 @@ namespace SasamiEngine::Render
             return {};
         }
         return m_dsvHeap->GetCPUDescriptorHandleForHeapStart();
+    }
+
+    CpuDescriptorHandle RenderTargetPool::GetDepthReadOnlyDsv() const
+    {
+        if (!m_dsvReadOnlyHeap.Get()) {
+            return {};
+        }
+        return m_dsvReadOnlyHeap->GetCPUDescriptorHandleForHeapStart();
     }
 
     bool RenderTargetPool::EnsureGBuffer(IRHIDevice& device, UINT width, UINT height)

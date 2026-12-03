@@ -11,18 +11,18 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\ToonApp\ToonApp.h">
+    <ClInclude Include="Sample\ToonApp\ToonApp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Samples\ToonApp\ToonCharacter.h">
+    <ClInclude Include="Sample\ToonApp\ToonCharacter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\ToonApp\ToonApp.cpp">
+    <ClCompile Include="Sample\ToonApp\ToonApp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\ToonApp\ToonCharacter.cpp">
+    <ClCompile Include="Sample\ToonApp\ToonCharacter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

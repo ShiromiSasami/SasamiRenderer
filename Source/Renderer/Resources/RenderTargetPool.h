@@ -4,7 +4,7 @@
 #include <functional>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using SrvAllocFn = std::function<bool(UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu)>;
 
@@ -46,6 +46,8 @@ namespace SasamiEngine::Render
         Resource& GetDepth() { return m_depth; }
         const Resource& GetDepth() const { return m_depth; }
         CpuDescriptorHandle GetDepthDsv() const;
+        // D3D12_DSV_FLAG_READ_ONLY_DEPTH view of the same depth buffer.
+        CpuDescriptorHandle GetDepthReadOnlyDsv() const;
         CpuDescriptorHandle GetDepthSrvCpu() const { return m_depthSrvCpu; }
         GpuDescriptorHandle GetDepthSrv() const { return m_depthSrv; }
 
@@ -232,6 +234,7 @@ namespace SasamiEngine::Render
         Resource m_depth;
         RhiTextureHandle m_depthHandle{};
         DescriptorHeap m_dsvHeap;
+        DescriptorHeap m_dsvReadOnlyHeap;
         CpuDescriptorHandle m_depthSrvCpu{};
         GpuDescriptorHandle m_depthSrv{};
 
@@ -376,4 +379,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Resources; }

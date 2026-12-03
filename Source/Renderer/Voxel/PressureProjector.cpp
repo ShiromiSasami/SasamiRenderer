@@ -1,6 +1,6 @@
 #include "Renderer/Voxel/PressureProjector.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 #include "Renderer/Voxel/StaggeredVelocityGrid.h"
 
@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -197,7 +197,7 @@ namespace SasamiEngine::Render::Voxel
         {
             a.diag.assign(g.type.size(), 0);
             a.plus.assign(g.type.size(), 0);
-            Foundation::ParallelFor(static_cast<uint32_t>(g.dimZ), [&](uint32_t zIndex)
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(g.dimZ), [&](uint32_t zIndex)
             {
                 const int z = static_cast<int>(zIndex);
                 for (int y = 0; y < g.dimY; ++y)
@@ -242,7 +242,7 @@ namespace SasamiEngine::Render::Voxel
         {
             const size_t strideY = static_cast<size_t>(g.dimX);
             const size_t strideZ = strideY * g.dimY;
-            Foundation::ParallelFor(slabs, [&](uint32_t slab)
+            Common::JobSystem::ParallelFor(slabs, [&](uint32_t slab)
             {
                 const size_t begin = static_cast<size_t>(SlabBeginZ(g, slab, slabs)) * strideZ;
                 const size_t end = static_cast<size_t>(SlabBeginZ(g, slab + 1, slabs)) * strideZ;
@@ -282,7 +282,7 @@ namespace SasamiEngine::Render::Voxel
         void ForEachSlice(const CellGrid& g, Func&& fn)
         {
             const size_t sliceSize = static_cast<size_t>(g.dimX) * g.dimY;
-            Foundation::ParallelFor(static_cast<uint32_t>(g.dimZ), [&](uint32_t slice)
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(g.dimZ), [&](uint32_t slice)
             {
                 fn(slice * sliceSize, (slice + 1) * sliceSize, slice);
             });
@@ -336,12 +336,23 @@ namespace SasamiEngine::Render::Voxel
             return sum;
         }
 
-        float MaxAbs(const std::vector<float>& a)
+        // Per-slice maxima; max is exact in any order, so this equals the serial loop.
+        float MaxAbs(const CellGrid& g, const std::vector<float>& a)
         {
-            float m = 0.0f;
-            for (const float v : a)
+            std::vector<float> partial(static_cast<size_t>(g.dimZ), 0.0f);
+            ForEachSlice(g, [&](size_t begin, size_t end, uint32_t slice)
             {
-                m = std::max(m, std::fabs(v));
+                float m = 0.0f;
+                for (size_t i = begin; i < end; ++i)
+                {
+                    m = std::max(m, std::fabs(a[i]));
+                }
+                partial[slice] = m;
+            });
+            float m = 0.0f;
+            for (const float v : partial)
+            {
+                m = std::max(m, v);
             }
             return m;
         }
@@ -376,7 +387,7 @@ namespace SasamiEngine::Render::Voxel
             const double sigma = settings.micSigma;
             const auto coeff = [&](size_t i, uint8_t bit) { return (a.plus[i] & bit) ? -1.0 : 0.0; };
             precon.assign(g.type.size(), 0.0f);
-            Foundation::ParallelFor(slabs, [&](uint32_t slab)
+            Common::JobSystem::ParallelFor(slabs, [&](uint32_t slab)
             {
             const int zBegin = SlabBeginZ(g, slab, slabs);
             const int zEnd = SlabBeginZ(g, slab + 1, slabs);
@@ -435,6 +446,289 @@ namespace SasamiEngine::Render::Voxel
                 }
             }
             });
+        }
+
+        // ---- Multigrid preconditioner (MGPCG, McAdams, Sifakis & Teran 2010) ----
+        // One V-cycle per PCG iteration. It must be a fixed symmetric positive definite linear operator for
+        // PCG, so: the level-0 x starts at 0, pre-smoothing is (red, black) x pairs and post-smoothing the
+        // mirror (black, red) x pairs, restriction is the transpose of prolongation (/8), and the coarsest
+        // level runs a palindromic R,B,...,R sequence of sweeps from 0 instead of an exact or adaptive solve.
+        // Deviations from the paper: the smoother is red-black Gauss-Seidel on every cell (the paper uses
+        // damped Jacobi in the interior plus extra boundary Gauss-Seidel sweeps), coarse levels are
+        // re-discretised 7-point Laplacians, and a coarse cell is active when any of its 2x2x2 children is
+        // in the solve (the paper also marks a coarse cell Dirichlet when any child is; here the open
+        // domain faces stay the only Dirichlet boundary on every level).
+        struct MultigridLevel
+        {
+            int dimX = 0;
+            int dimY = 0;
+            int dimZ = 0;
+            float invScale = 1.0f;          // A_level = scale * stencil, scale = 4^-level (fine h^2 units)
+            float scale = 1.0f;
+            std::vector<uint8_t> diag;      // 0 = outside the solve
+            std::vector<uint8_t> plus;      // PLUS_X/Y/Z as in PoissonMatrix
+            std::vector<float> x;
+            std::vector<float> b;
+            std::vector<float> res;
+
+            size_t Index(int ix, int iy, int iz) const
+            {
+                return static_cast<size_t>(ix) + static_cast<size_t>(dimX) * (static_cast<size_t>(iy) + static_cast<size_t>(dimY) * static_cast<size_t>(iz));
+            }
+            size_t Count() const { return static_cast<size_t>(dimX) * dimY * dimZ; }
+        };
+
+        // Sum of x over the in-solve neighbours of cell i (row x coordinate ix).
+        float NeighbourSum(const MultigridLevel& lv, const std::vector<float>& x, size_t i)
+        {
+            const size_t strideY = static_cast<size_t>(lv.dimX);
+            const size_t strideZ = strideY * lv.dimY;
+            const uint8_t bits = lv.plus[i];
+            float sum = 0.0f;
+            if (i >= 1 && (lv.plus[i - 1] & PLUS_X)) sum += x[i - 1];
+            if (bits & PLUS_X) sum += x[i + 1];
+            if (i >= strideY && (lv.plus[i - strideY] & PLUS_Y)) sum += x[i - strideY];
+            if (bits & PLUS_Y) sum += x[i + strideY];
+            if (i >= strideZ && (lv.plus[i - strideZ] & PLUS_Z)) sum += x[i - strideZ];
+            if (bits & PLUS_Z) sum += x[i + strideZ];
+            return sum;
+        }
+
+        // Builds the stencil of a level from its active mask (diag temporarily 1 = active).
+        void BuildLevelStencil(MultigridLevel& lv, bool solidFloor)
+        {
+            std::vector<uint8_t> active = std::move(lv.diag);
+            lv.diag.assign(active.size(), 0);
+            lv.plus.assign(active.size(), 0);
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(lv.dimZ), [&](uint32_t zIndex)
+            {
+                const int z = static_cast<int>(zIndex);
+                const auto isActive = [&](int x, int y, int zz)
+                {
+                    return x >= 0 && y >= 0 && zz >= 0 && x < lv.dimX && y < lv.dimY && zz < lv.dimZ && active[lv.Index(x, y, zz)] != 0;
+                };
+                for (int y = 0; y < lv.dimY; ++y)
+                {
+                    for (int x = 0; x < lv.dimX; ++x)
+                    {
+                        const size_t i = lv.Index(x, y, z);
+                        if (active[i] == 0)
+                        {
+                            continue;
+                        }
+                        const int offsets[6][3] = { { -1, 0, 0 }, { 1, 0, 0 }, { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 } };
+                        int count = 0;
+                        for (const auto& o : offsets)
+                        {
+                            const int nx = x + o[0];
+                            const int ny = y + o[1];
+                            const int nz = z + o[2];
+                            const bool inside = nx >= 0 && ny >= 0 && nz >= 0 && nx < lv.dimX && ny < lv.dimY && nz < lv.dimZ;
+                            if (inside ? active[lv.Index(nx, ny, nz)] != 0 : !(ny < 0 && solidFloor))
+                            {
+                                ++count;
+                            }
+                        }
+                        lv.diag[i] = static_cast<uint8_t>(count);
+                        uint8_t bits = 0;
+                        if (isActive(x + 1, y, z)) bits |= PLUS_X;
+                        if (isActive(x, y + 1, z)) bits |= PLUS_Y;
+                        if (isActive(x, y, z + 1)) bits |= PLUS_Z;
+                        lv.plus[i] = bits;
+                    }
+                }
+            });
+            // An active cell with diag 0 has no active neighbour either, so it drops out (diag 0 = outside)
+            // without touching any neighbour's plus bits. It cannot occur when every fine component reaches
+            // an open face, since the coarse image of that component reaches the same face.
+        }
+
+        // Level 0 = the fine matrix; each further level halves every axis (ceil) until the largest is <= 4.
+        void BuildMultigridLevels(const CellGrid& g, const PoissonMatrix& a, std::vector<MultigridLevel>& levels)
+        {
+            levels.clear();
+            levels.emplace_back();
+            MultigridLevel& fine = levels.back();
+            fine.dimX = g.dimX;
+            fine.dimY = g.dimY;
+            fine.dimZ = g.dimZ;
+            fine.diag = a.diag;
+            fine.plus = a.plus;
+            fine.res.assign(fine.Count(), 0.0f);
+            while ((std::max)({ levels.back().dimX, levels.back().dimY, levels.back().dimZ }) > 4 && levels.size() < 16)
+            {
+                const MultigridLevel& f = levels.back();
+                MultigridLevel c;
+                c.dimX = (f.dimX + 1) / 2;
+                c.dimY = (f.dimY + 1) / 2;
+                c.dimZ = (f.dimZ + 1) / 2;
+                c.scale = f.scale * 0.25f;
+                c.invScale = 1.0f / c.scale;
+                c.diag.assign(c.Count(), 0);
+                for (int z = 0; z < f.dimZ; ++z)
+                {
+                    for (int y = 0; y < f.dimY; ++y)
+                    {
+                        for (int x = 0; x < f.dimX; ++x)
+                        {
+                            if (f.diag[f.Index(x, y, z)] != 0)
+                            {
+                                c.diag[c.Index(x / 2, y / 2, z / 2)] = 1;
+                            }
+                        }
+                    }
+                }
+                BuildLevelStencil(c, g.solidFloor);
+                c.x.assign(c.Count(), 0.0f);
+                c.b.assign(c.Count(), 0.0f);
+                c.res.assign(c.Count(), 0.0f);
+                levels.push_back(std::move(c));
+            }
+        }
+
+        // One red (color 0) or black (color 1) Gauss-Seidel sweep of scale * stencil x = b, parity of x+y+z.
+        void SmoothColor(const MultigridLevel& lv, const std::vector<float>& b, std::vector<float>& x, int color)
+        {
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(lv.dimZ), [&](uint32_t zIndex)
+            {
+                const int z = static_cast<int>(zIndex);
+                for (int y = 0; y < lv.dimY; ++y)
+                {
+                    const size_t row = lv.Index(0, y, z);
+                    for (int ix = (y + z + color) & 1; ix < lv.dimX; ix += 2)
+                    {
+                        const size_t i = row + static_cast<size_t>(ix);
+                        if (lv.diag[i] == 0)
+                        {
+                            continue;
+                        }
+                        x[i] = (b[i] * lv.invScale + NeighbourSum(lv, x, i)) / static_cast<float>(lv.diag[i]);
+                    }
+                }
+            });
+        }
+
+        void ComputeLevelResidual(MultigridLevel& lv, const std::vector<float>& b, const std::vector<float>& x)
+        {
+            const size_t sliceSize = static_cast<size_t>(lv.dimX) * lv.dimY;
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(lv.dimZ), [&](uint32_t slice)
+            {
+                for (size_t i = slice * sliceSize; i < (slice + 1) * sliceSize; ++i)
+                {
+                    lv.res[i] = lv.diag[i] == 0
+                        ? 0.0f
+                        : b[i] - lv.scale * (static_cast<float>(lv.diag[i]) * x[i] - NeighbourSum(lv, x, i));
+                }
+            });
+        }
+
+        // Cell-centred trilinear weights: fine cell f lies at coarse coordinate f/2 - 1/4, so it takes 3/4 of
+        // coarse cell f/2 and 1/4 of its neighbour on f's side.
+        void Restrict(const MultigridLevel& f, MultigridLevel& c)
+        {
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(c.dimZ), [&](uint32_t zIndex)
+            {
+                const int cz = static_cast<int>(zIndex);
+                for (int cy = 0; cy < c.dimY; ++cy)
+                {
+                    for (int cx = 0; cx < c.dimX; ++cx)
+                    {
+                        const size_t ci = c.Index(cx, cy, cz);
+                        if (c.diag[ci] == 0)
+                        {
+                            c.b[ci] = 0.0f;
+                            continue;
+                        }
+                        float sum = 0.0f;
+                        for (int fz = (std::max)(2 * cz - 1, 0); fz <= (std::min)(2 * cz + 2, f.dimZ - 1); ++fz)
+                        {
+                            const float wz = (fz == 2 * cz - 1 || fz == 2 * cz + 2) ? 0.25f : 0.75f;
+                            for (int fy = (std::max)(2 * cy - 1, 0); fy <= (std::min)(2 * cy + 2, f.dimY - 1); ++fy)
+                            {
+                                const float wy = (fy == 2 * cy - 1 || fy == 2 * cy + 2) ? 0.25f : 0.75f;
+                                for (int fx = (std::max)(2 * cx - 1, 0); fx <= (std::min)(2 * cx + 2, f.dimX - 1); ++fx)
+                                {
+                                    const float wx = (fx == 2 * cx - 1 || fx == 2 * cx + 2) ? 0.25f : 0.75f;
+                                    sum += wx * wy * wz * f.res[f.Index(fx, fy, fz)];
+                                }
+                            }
+                        }
+                        c.b[ci] = sum * 0.125f;
+                    }
+                }
+            });
+        }
+
+        // x_fine += P x_coarse on the in-solve fine cells; coarse cells outside the grid or the solve count as 0.
+        void ProlongAdd(const MultigridLevel& c, const MultigridLevel& f, std::vector<float>& x)
+        {
+            Common::JobSystem::ParallelFor(static_cast<uint32_t>(f.dimZ), [&](uint32_t zIndex)
+            {
+                const int fz = static_cast<int>(zIndex);
+                const int cz[2] = { fz / 2, (fz & 1) ? fz / 2 + 1 : fz / 2 - 1 };
+                for (int fy = 0; fy < f.dimY; ++fy)
+                {
+                    const int cy[2] = { fy / 2, (fy & 1) ? fy / 2 + 1 : fy / 2 - 1 };
+                    for (int fx = 0; fx < f.dimX; ++fx)
+                    {
+                        const size_t fi = f.Index(fx, fy, fz);
+                        if (f.diag[fi] == 0)
+                        {
+                            continue;
+                        }
+                        const int cx[2] = { fx / 2, (fx & 1) ? fx / 2 + 1 : fx / 2 - 1 };
+                        const float w[2] = { 0.75f, 0.25f };
+                        float sum = 0.0f;
+                        for (int kz = 0; kz < 2; ++kz)
+                        {
+                            if (cz[kz] < 0 || cz[kz] >= c.dimZ) continue;
+                            for (int ky = 0; ky < 2; ++ky)
+                            {
+                                if (cy[ky] < 0 || cy[ky] >= c.dimY) continue;
+                                for (int kx = 0; kx < 2; ++kx)
+                                {
+                                    if (cx[kx] < 0 || cx[kx] >= c.dimX) continue;
+                                    // Inactive coarse cells keep x = 0 (never written by the smoother).
+                                    sum += w[kx] * w[ky] * w[kz] * c.x[c.Index(cx[kx], cy[ky], cz[kz])];
+                                }
+                            }
+                        }
+                        x[fi] += sum;
+                    }
+                }
+            });
+        }
+
+        void VCycle(std::vector<MultigridLevel>& levels, size_t l, const std::vector<float>& b, std::vector<float>& x,
+                    const PressureProjectionSettings& settings)
+        {
+            MultigridLevel& lv = levels[l];
+            std::fill(x.begin(), x.end(), 0.0f);
+            if (l + 1 == levels.size())
+            {
+                // Palindromic R,B,R,...,R: k symmetric Gauss-Seidel steps from 0, a symmetric operator.
+                const uint32_t sweeps = settings.multigridCoarseSweeps | 1u;
+                for (uint32_t s = 0; s < sweeps; ++s)
+                {
+                    SmoothColor(lv, b, x, static_cast<int>(s & 1u));
+                }
+                return;
+            }
+            for (uint32_t s = 0; s < settings.multigridSmoothPairs; ++s)
+            {
+                SmoothColor(lv, b, x, 0);
+                SmoothColor(lv, b, x, 1);
+            }
+            ComputeLevelResidual(lv, b, x);
+            MultigridLevel& coarse = levels[l + 1];
+            Restrict(lv, coarse);
+            VCycle(levels, l + 1, coarse.b, coarse.x, settings);
+            ProlongAdd(coarse, lv, x);
+            for (uint32_t s = 0; s < settings.multigridSmoothPairs; ++s)
+            {
+                SmoothColor(lv, b, x, 1);
+                SmoothColor(lv, b, x, 0);
+            }
         }
     }
 
@@ -502,10 +796,33 @@ namespace SasamiEngine::Render::Voxel
 
         PoissonMatrix a;
         BuildPoissonMatrix(g, a);
+        const bool multigrid = settings.preconditioner == PressurePreconditioner::Multigrid;
+        stats.preconditioner = settings.preconditioner;
         const uint32_t slabs = SlabCount(g, settings);
-        stats.micSlabs = slabs;
         std::vector<float> precon;
-        BuildPreconditioner(g, a, settings, slabs, precon);
+        std::vector<MultigridLevel> levels;
+        if (multigrid)
+        {
+            BuildMultigridLevels(g, a, levels);
+            stats.multigridLevels = static_cast<uint32_t>(levels.size());
+        }
+        else
+        {
+            stats.micSlabs = slabs;
+            BuildPreconditioner(g, a, settings, slabs, precon);
+        }
+        // z = M^-1 r with the chosen preconditioner; z is 0 on every cell outside the solve.
+        const auto applyPreconditioner = [&](const std::vector<float>& rIn, std::vector<float>& qTmp, std::vector<float>& zOut)
+        {
+            if (multigrid)
+            {
+                VCycle(levels, 0, rIn, zOut, settings);
+            }
+            else
+            {
+                ApplyPreconditioner(g, a, precon, slabs, rIn, qTmp, zOut);
+            }
+        };
 
         std::vector<float> p(cellCount, 0.0f);
         std::vector<float> q(cellCount, 0.0f);
@@ -518,7 +835,8 @@ namespace SasamiEngine::Render::Voxel
         {
             for (size_t i = 0; i < cellCount; ++i)
             {
-                p[i] = precon[i] != 0.0f ? (*inOutPressure)[i] : 0.0f;
+                // a.diag != 0 exactly where precon != 0 (MIC(0) keeps e >= sigma * diag > 0).
+                p[i] = a.diag[i] != 0 ? (*inOutPressure)[i] : 0.0f;
             }
             MultiplyA(g, a, p, as);
             ForEachSlice(g, [&](size_t begin, size_t end, uint32_t)
@@ -531,10 +849,10 @@ namespace SasamiEngine::Render::Voxel
             stats.warmStarted = true;
         }
         const float stopResidual = settings.tolerance * stats.initialMaxDivergence;
-        stats.converged = MaxAbs(r) <= stopResidual;
+        stats.converged = MaxAbs(g, r) <= stopResidual;
 
         auto preconStart = std::chrono::steady_clock::now();
-        ApplyPreconditioner(g, a, precon, slabs, r, q, z);
+        applyPreconditioner(r, q, z);
         stats.preconditionerMs += elapsedMs(preconStart);
         s = z;
         double sigma = Dot(g, z, r);
@@ -561,13 +879,13 @@ namespace SasamiEngine::Render::Voxel
                 }
             });
             stats.iterations = iter + 1;
-            if (MaxAbs(r) <= stopResidual)
+            if (MaxAbs(g, r) <= stopResidual)
             {
                 stats.converged = true;
                 break;
             }
             preconStart = std::chrono::steady_clock::now();
-            ApplyPreconditioner(g, a, precon, slabs, r, q, z);
+            applyPreconditioner(r, q, z);
             stats.preconditionerMs += elapsedMs(preconStart);
             const double sigmaNew = Dot(g, z, r);
             const float beta = static_cast<float>(sigmaNew / sigma);

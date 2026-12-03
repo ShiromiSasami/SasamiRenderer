@@ -3,9 +3,12 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 #include <string_view>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Graph { class RenderGraphBuilder; }
+
+namespace SasamiEngine::Renderer
 {
-    class RenderGraphBuilder;
+    using Graph::RenderGraphBuilder;
+
     class RenderPassContextView;
     class RenderPassRequirementBuilder;
 
@@ -23,11 +26,11 @@ namespace SasamiEngine::Render
         virtual CommandQueueType PreferredQueue() const { return CommandQueueType::Graphics; }
 
         virtual void BuildRequirements(RenderPassRequirementBuilder& builder) const = 0;
-        virtual void Setup(RenderGraphBuilder& builder) const = 0;
+        virtual void Setup(Graph::RenderGraphBuilder& builder) const = 0;
         virtual bool Execute(const RenderPassContextView& context) const = 0;
     };
 }
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

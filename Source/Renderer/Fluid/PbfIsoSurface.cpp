@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {

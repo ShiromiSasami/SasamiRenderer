@@ -10,14 +10,14 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     // Helper: allocate a VkBuffer + VkDeviceMemory without going through the
     // normal RHI resource path (used for internal scratch / AS storage).

@@ -2,9 +2,9 @@
 // ResourceRegistry  Enamed resource tracking for the RenderGraph.
 // Handles registration, lookup, and external resource import.
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Graph
 {
     ResourceHandle ResourceRegistry::Register(std::string_view resourceName)
     {
@@ -50,6 +50,8 @@ namespace SasamiEngine::Render
         record->hasRtv = desc.hasRtv;
         record->dsv = desc.dsv;
         record->hasDsv = desc.hasDsv;
+        record->readOnlyDsv = desc.readOnlyDsv;
+        record->hasReadOnlyDsv = desc.hasReadOnlyDsv;
         record->gpuSrv = desc.gpuSrv;
         record->hasSrv = desc.hasSrv;
         record->clearColorOnFirstUse = desc.clearColorOnFirstUse;
@@ -115,4 +117,4 @@ namespace SasamiEngine::Render
     }
 
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

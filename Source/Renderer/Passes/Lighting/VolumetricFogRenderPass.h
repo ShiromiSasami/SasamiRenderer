@@ -4,9 +4,11 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     class FroxelFogVolume;
+    class FluidHeightfieldSim;
+    class WaterFogSheet;
 
     // VF-1a/1b: exponential height fog lit by the directional light through the CSM (Hillaire 2015
     // energy-conserving step integration). Froxel mode (default) first draws VolumetricFogInject_PS
@@ -29,6 +31,12 @@ namespace SasamiEngine::Render
         bool  shadows = true;
         bool  froxel = true;          // VF-1b froxel volume (FroxelFogVolume) instead of the per-pixel march
         float noise = 0.0f;           // 0..1 blend toward a 2-octave value-noise medium
+        // VF-1c (froxel mode): jitter each froxel's sample depth per frame and blend with the reprojected
+        // previous frame. temporalBlend is the weight of the new sample (Hillaire 2015 uses ~5%).
+        bool  temporal = true;
+        float temporalBlend = 0.05f;
+        // VF-2: scale of the point/spot light in-scatter (0 = off, unshadowed).
+        float localLights = 1.0f;
     };
 
     class VolumetricFogRenderPass : public IRenderPass
@@ -45,11 +53,25 @@ namespace SasamiEngine::Render
 
         // Owned by the Renderer; null (or not initialized) falls back to the per-pixel march.
         void SetFroxelVolume(FroxelFogVolume* volume) { m_froxelVolume = volume; }
+        // FG-1: the water fog sheet and the heightfield it lies on (owned by the Renderer). While the sheet
+        // is active its extinction is added to the medium (b2, t6, t7).
+        void SetWaterFogSheet(const WaterFogSheet* sheet, const FluidHeightfieldSim* water)
+        {
+            m_waterFogSheet = sheet;
+            m_water = water;
+        }
 
     private:
         VolumetricFogSettings m_settings;
         FroxelFogVolume* m_froxelVolume = nullptr;
+        const WaterFogSheet* m_waterFogSheet = nullptr;
+        const FluidHeightfieldSim* m_water = nullptr;
+        // VF-1c: last frame's camera, for the reprojection. Execute is const in the pass interface.
+        mutable float m_prevPV[16] = {};
+        mutable float m_prevCameraPos[3] = {};
+        mutable bool m_historyValid = false;
+        mutable uint32_t m_frameCounter = 0;
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

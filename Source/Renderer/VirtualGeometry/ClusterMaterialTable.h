@@ -5,9 +5,10 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
-    class SrvDescriptorAllocator;
+    namespace Resources { class SrvDescriptorAllocator; }
+    using Resources::SrvDescriptorAllocator;
     class Texture;
 
     // Per-instance material for the GPU-driven cluster path, indexed by the same instance index as
@@ -72,4 +73,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

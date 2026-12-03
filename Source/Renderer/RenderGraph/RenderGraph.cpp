@@ -8,13 +8,14 @@
 #include <utility>
 #include <vector>
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Profiling/Profiler.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Profiling/Profiler.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Profiling/GpuTimestampProfiler.h"
+#include "Renderer/Profiling/ScopedGpuEvent.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Graph
 {
     namespace
     {
@@ -301,6 +302,16 @@ namespace SasamiEngine::Render
             return;
         }
         m_passes[node.index].depthTarget = resource;
+        m_passes[node.index].depthReadOnly = false;
+    }
+
+    void RenderGraph::UseReadOnlyDepthTarget(NodeHandle node, ResourceHandle resource)
+    {
+        if (!node.IsValid() || node.index >= m_passes.size() || !resource.IsValid()) {
+            return;
+        }
+        m_passes[node.index].depthTarget = resource;
+        m_passes[node.index].depthReadOnly = true;
     }
 
     void RenderGraph::DependsOn(NodeHandle node, NodeHandle dependency)
@@ -570,6 +581,7 @@ namespace SasamiEngine::Render
         CpuDescriptorHandle* dsvPtr = nullptr;
         RhiCpuDescriptorHandle rhiDsv{};
         RhiCpuDescriptorHandle* rhiDsvPtr = nullptr;
+        bool depthReadOnlyBound = false;
         if (pass.depthTarget.IsValid()) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(pass.depthTarget);
             if (!resource || !resource->hasExternalResource) {
@@ -585,7 +597,25 @@ namespace SasamiEngine::Render
                 DebugLog("RenderGraph::PreparePassResources: D3D12 depth target import is missing.\n");
                 return false;
             }
-            if (!TransitionResource(*resource, D3D12_RESOURCE_STATE_DEPTH_WRITE)) {
+            // Read-only depth: the pass samples the depth it tests against, so the resource must
+            // be in a read state (DEPTH_WRITE is a write state and cannot be combined with SRV
+            // states). Only the D3D12 path has a read-only DSV; the RHI path keeps DEPTH_WRITE.
+            depthReadOnlyBound = pass.depthReadOnly && !useRhiTargets && resource->hasReadOnlyDsv;
+            if (pass.depthReadOnly && !depthReadOnlyBound) {
+                static bool s_loggedReadOnlyFallback = false;
+                if (!s_loggedReadOnlyFallback) {
+                    s_loggedReadOnlyFallback = true;
+                    const std::string message = "RenderGraph::PreparePassResources: no read-only DSV for '" +
+                        resource->name + "', binding it as DEPTH_WRITE.\n";
+                    DebugLog(message.c_str());
+                }
+            }
+            const D3D12_RESOURCE_STATES depthState = depthReadOnlyBound
+                ? (D3D12_RESOURCE_STATE_DEPTH_READ |
+                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
+                   D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
+                : D3D12_RESOURCE_STATE_DEPTH_WRITE;
+            if (!TransitionResource(*resource, depthState)) {
                 DebugLog("RenderGraph::PreparePassResources: failed to transition depth target.\n");
                 return false;
             }
@@ -593,7 +623,7 @@ namespace SasamiEngine::Render
                 rhiDsv = resource->rhiDsv;
                 rhiDsvPtr = &rhiDsv;
             } else {
-                dsv = resource->dsv;
+                dsv = depthReadOnlyBound ? resource->readOnlyDsv : resource->dsv;
                 dsvPtr = &dsv;
             }
         }
@@ -629,7 +659,14 @@ namespace SasamiEngine::Render
 
         if (pass.depthTarget.IsValid()) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(pass.depthTarget);
-            if (resource && resource->clearDepthOnFirstUse && !resource->depthCleared) {
+            if (resource && resource->clearDepthOnFirstUse && !resource->depthCleared &&
+                depthReadOnlyBound) {
+                // A read-only DSV cannot be cleared; the pass expects depth written earlier.
+                const std::string message = "RenderGraph::PreparePassResources: '" + resource->name +
+                    "' is first used read-only, skipping its clear.\n";
+                DebugLog(message.c_str());
+                resource->depthCleared = true;
+            } else if (resource && resource->clearDepthOnFirstUse && !resource->depthCleared) {
                 if (useRhiTargets) {
                     encoder->ClearDepthStencil(resource->rhiDsv, resource->clearDepth, resource->clearStencil);
                 } else {
@@ -796,7 +833,7 @@ namespace SasamiEngine::Render
                 profileCmdList = GetCommandList();
             }
             Profiler::ScopedCpuEvent cpuEvent(pass.name.c_str());
-            Profiler::ScopedGpuEvent gpuEvent(profileCmdList, pass.name.c_str());
+            ScopedGpuEvent gpuEvent(profileCmdList, pass.name.c_str());
 
             {
             // Timestamps are only taken for graphics passes. A compute pass records to the
@@ -1098,6 +1135,22 @@ namespace SasamiEngine::Render
         }
 
         m_renderGraph->UseDepthTarget(m_pass, handle);
+        return handle;
+    }
+
+    ResourceHandle RenderGraphBuilder::UseReadOnlyDepthTarget(std::string_view resourceName)
+    {
+        const ResourceHandle handle = Import(resourceName);
+        return UseReadOnlyDepthTarget(handle);
+    }
+
+    ResourceHandle RenderGraphBuilder::UseReadOnlyDepthTarget(ResourceHandle handle)
+    {
+        if (m_renderGraph == nullptr || !m_pass.IsValid() || !handle.IsValid()) {
+            return {};
+        }
+
+        m_renderGraph->UseReadOnlyDepthTarget(m_pass, handle);
         return handle;
     }
 

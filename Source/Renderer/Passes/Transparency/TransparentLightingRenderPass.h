@@ -7,7 +7,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     class TransparentLightingRenderPass : public IRenderPass
     {
@@ -40,4 +40,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

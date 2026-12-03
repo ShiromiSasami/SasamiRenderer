@@ -2,14 +2,14 @@
 // RP-1/RP-2: the capture cube, the prefilter cube array, their descriptors, and the six-face capture sequence.
 #include "Renderer/GI/ReflectionProbeCapture.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "d3dx12.h"
 
 #include <algorithm>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

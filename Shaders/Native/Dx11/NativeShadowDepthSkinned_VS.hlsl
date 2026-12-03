@@ -9,7 +9,7 @@ cbuffer ShadowCB : register(b0)
 
 cbuffer ShadowBoneCB : register(b1)
 {
-    row_major float4x4 u_boneMatrices[128];
+    row_major float4x4 u_boneMatrices[256];   // = Skeleton::kMaxBones
 }
 
 struct VSInput

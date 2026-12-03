@@ -23,12 +23,13 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Math/ViewProjection.h"
 
 using namespace std;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     namespace
     {
@@ -141,7 +142,7 @@ namespace SasamiEngine::Render
     // render-pass graph Renderer::Render otherwise builds, so this returns true when it has
     // fully handled the frame (the caller should return immediately) and false when the
     // caller should fall through to the render-pass graph path.
-    bool Renderer::RenderNativeBackendFrame(const OverlayRenderCallback& overlay)
+    bool RenderEngine::RenderNativeBackendFrame(const OverlayRenderCallback& overlay)
     {
         if (!UsesNativeBackendFrame(*m_device)) {
             return false;
@@ -178,8 +179,8 @@ namespace SasamiEngine::Render
             rayMarchDesc.debugMode = rayMarch->GetDebugMode();
             rayMarchDesc.renderWidth = m_viewport.Width;
             rayMarchDesc.renderHeight = m_viewport.Height;
-            rayMarchDesc.tanHalfFovY = m_cameraState.GetTanHalfFovY();
-            rayMarchDesc.aspectRatio = m_cameraState.GetAspectRatio();
+            Common::Math::PerspectiveTanHalfFov(m_cameraState.GetProj(), rayMarchDesc.tanHalfFovX,
+                                                    rayMarchDesc.tanHalfFovY);
             const float* right = m_cameraState.GetRight();
             const float* up = m_cameraState.GetUp();
             rayMarchDesc.cameraRight[0] = right[0];

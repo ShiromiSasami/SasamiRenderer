@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Graphics/GraphicsRuntime.h"
+
 #include <memory>
 #include <vector>
 #include <wrl.h>
@@ -74,10 +76,12 @@
 #error "At least one RHI_* backend macro must be enabled."
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX12 { class Dx12GraphicsDevice; }
+
+namespace SasamiEngine::Renderer::RHI
 {
     using Microsoft::WRL::ComPtr;
-    enum class GraphicsRuntime;
+    using Common::Graphics::GraphicsRuntime;
 
     using Format = DXGI_FORMAT;
     using Viewport = D3D12_VIEWPORT;
@@ -123,7 +127,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12Resource> m_resource;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class DescriptorHeap
@@ -137,7 +141,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12DescriptorHeap> m_heap;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class CommandAllocator
@@ -149,7 +153,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12CommandAllocator> m_allocator;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class PipelineState
@@ -160,7 +164,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12PipelineState> m_state;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class RootSignature
@@ -171,7 +175,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12RootSignature> m_signature;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class CommandList
@@ -205,6 +209,7 @@ namespace SasamiEngine::Render
         void SetPipelineState(PipelineState& state) { m_list->SetPipelineState(state.Get()); }
         void SetPipelineState(ID3D12PipelineState* state) { m_list->SetPipelineState(state); }
         void SetGraphicsRootSignature(RootSignature& sig) { m_list->SetGraphicsRootSignature(sig.Get()); }
+        void SetGraphicsRootSignature(ID3D12RootSignature* sig) { m_list->SetGraphicsRootSignature(sig); }
         void SetComputeRootSignature(RootSignature& sig) { m_list->SetComputeRootSignature(sig.Get()); }
         void SetComputeRootSignature(ID3D12RootSignature* sig) { m_list->SetComputeRootSignature(sig); }
         void SetDescriptorHeaps(UINT count, DescriptorHeap* const* heaps)
@@ -278,7 +283,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12GraphicsCommandList> m_list;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     enum class CommandQueueType { Graphics, Compute };
@@ -298,7 +303,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<ID3D12CommandQueue> m_queue;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class SwapChain
@@ -316,7 +321,7 @@ namespace SasamiEngine::Render
 
     private:
         ComPtr<IDXGISwapChain3> m_swapChain;
-        friend class Dx12GraphicsDevice;
+        friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
     class IRHIDevice : public IRhiDevice
@@ -597,13 +602,7 @@ namespace SasamiEngine::Render
         virtual HRESULT CreateFence(UINT64 initialValue, D3D12_FENCE_FLAGS flags, ID3D12Fence** fence) = 0;
     };
 
-    enum class GraphicsRuntime
-    {
-        DirectX12,
-        Vulkan,
-        DirectX11,
-        OpenGL,
-    };
+
 
     // Runtime-facing API.
     GraphicsRuntime GetBuildDefaultGraphicsRuntime();
@@ -642,4 +641,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace RHI; }

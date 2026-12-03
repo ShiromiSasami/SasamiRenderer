@@ -21,7 +21,7 @@ ConstantBuffer<ShadowPushConstants> g_shadow : register(b1);
 // at Vulkan set=0, binding=0, matching VulkanShadowMap's dedicated skinned depth pipeline layout.
 cbuffer ShadowBoneCB : register(b0)
 {
-    row_major float4x4 g_boneMatrices[128];
+    row_major float4x4 g_boneMatrices[256];   // = Skeleton::kMaxBones
 }
 
 struct VSInput

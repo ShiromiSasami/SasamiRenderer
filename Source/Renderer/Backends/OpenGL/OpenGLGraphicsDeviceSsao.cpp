@@ -18,9 +18,9 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     namespace
     {
@@ -246,14 +246,11 @@ namespace SasamiEngine::Render
         // --- Stage 1: raw SSAO ---
         bindFramebuffer(GL_FRAMEBUFFER, m_ssaoFbo);
         useProgram(m_ssaoProgram);
-        // Row-major data uploaded un-transposed: GLSL reads it column-major, which is the transpose,
-        // so M * v here reproduces the HLSL shaders' mul(v, M). Same convention as the sky and
-        // ray-march programs.
         if (m_ssaoLocCameraPV >= 0) {
-            uniformMatrix4fv(m_ssaoLocCameraPV, 1, GL_FALSE, desc.viewProjection);
+            UploadRowMajorMatrix4(uniformMatrix4fv, m_ssaoLocCameraPV, 1, desc.viewProjection);
         }
         if (m_ssaoLocCameraInvPV >= 0) {
-            uniformMatrix4fv(m_ssaoLocCameraInvPV, 1, GL_FALSE, desc.invViewProjection);
+            UploadRowMajorMatrix4(uniformMatrix4fv, m_ssaoLocCameraInvPV, 1, desc.invViewProjection);
         }
         if (m_ssaoLocParams >= 0) {
             // The live RenderSettings tuning DX12 pushes through its SSAO constant buffer,
@@ -377,5 +374,5 @@ namespace SasamiEngine::Render
         m_ssaoTargetHeight = 0;
         m_ssaoValid        = false;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif

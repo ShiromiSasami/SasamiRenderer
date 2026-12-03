@@ -1,10 +1,10 @@
 #include "Renderer/Passes/Geometry/GBufferRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Passes/Geometry/SkinnedOpaqueDrawUtility.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void GBufferRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -76,19 +76,19 @@ namespace SasamiEngine::Render
             return;
         }
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
 
-        // Ignored deliberately: these debug visualizations only exist as single-target
-        // (SceneColor) PSOs. This pass writes an MRT GBuffer set, so honoring them needs
-        // dedicated GBuffer-output PSO variants that do not exist yet -- tracked in
-        // TODO.md. The matching GUI checkboxes therefore have no effect.
+        // Wireframe wins over the patch colours. The patch colours use
+        // the GBuffer-output debug PSO (Tessellation_Debug_GBuffer_PS), lit by the Lighting pass.
         if (useTessellation && useTessellationWireframe) {
             enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTessellationGBufferWireframePipelineState()));
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::PatchList);
+        } else if (useTessellation && useTessellationDebugColors) {
+            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTessellationGBufferDebugPipelineState()));
+            enc->SetPrimitiveTopology(RhiPrimitiveTopology::PatchList);
         } else if (useTessellation) {
-            (void)useTessellationDebugColors;
             enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTessellationGBufferPipelineState()));
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::PatchList);
         } else {

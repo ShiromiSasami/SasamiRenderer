@@ -14,28 +14,20 @@ Exit code 0 when every step is OK.
 import argparse
 import os
 import re
-import subprocess
 import sys
 import time
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUN_WSL = os.path.join(REPO, "Tools", "Debug", "run-wsl.ps1")
-SUMMARY = os.path.join(REPO, "Tools", "Debug", "vvl-summary.ps1")
-CLOSE_APP = os.path.join(REPO, "Tools", "Debug", "close-app.ps1")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sasami_lib as lib  # noqa: E402
+
 VUIDS = ["VUID-VkMappedMemoryRange-size-01390", "VUID-VkMappedMemoryRange-size-01389",
          "VUID-VkGraphicsPipelineCreateInfo-Input-07904"]
-failures = 0
-
-
-def report(name, ok, detail=""):
-    global failures
-    if not ok:
-        failures += 1
-    print(f"{'OK' if ok else 'NG'} {name}{(' : ' + detail) if detail and not ok else ''}")
+rep = lib.Reporter()
+report = rep.report
 
 
 def read(rel):
-    with open(os.path.join(REPO, rel), encoding="utf-8", errors="replace") as f:
+    with open(os.path.join(lib.REPO, rel), encoding="utf-8", errors="replace") as f:
         return f.read()
 
 
@@ -61,64 +53,34 @@ def check_code():
            re.search(r"MakeNativeMeshAttribute\(3,\s*VK_FORMAT_R32G32B32A32_SFLOAT,", pipe) is not None)
 
 
-def process_ids(exe):
-    q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
-                        "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
-                       capture_output=True, text=True)
-    return [p for p in q.stdout.split() if p.isdigit()]
-
-
-def check_layer_line(app, applog):
-    """An empty validation log proves nothing unless the layer loaded: VulkanGraphicsDeviceSetup.cpp writes
-    "[Vulkan] instance layers: ... validationDll=0|1 messenger=0" after vkCreateInstance."""
-    with open(applog, encoding="utf-8", errors="replace") as f:
-        lines = [l.strip() for l in f if "[Vulkan] instance layers:" in l]
-    line = lines[-1] if lines else ""
-    print(f"-- {app} {line or 'no [Vulkan] instance layers line'}")
-    # The name must be in the found list right after "layers:", not only after missing=.
-    report(f"{app}: validation layer loaded (instance layers line)",
-           "instance layers: VK_LAYER_KHRONOS_validation" in line and "validationDll=1" in line,
-           line or "line missing")
-
-
 def launch(app):
-    exe = os.path.join(REPO, "Build", "bin", "x64", "Release", "Vulkan", f"{app}.exe")
+    exe = lib.exe_path(app, "Release_Vulkan")
     if not os.path.exists(exe):
         report(f"{app}: Release_Vulkan exe exists", False, exe)
         return
-    vlog = os.path.join(REPO, "Build", "tmp", "vvl", f"scenario_flush_vertex_input_{app}.txt")
+    vlog = os.path.join(lib.REPO, "Build", "tmp", "vvl", f"scenario_flush_vertex_input_{app}.txt")
     if os.path.exists(vlog):
         os.remove(vlog)  # run-wsl.ps1 deletes it too; kept so the check does not depend on that
     applog = exe + ".log"
     start = time.time()
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", RUN_WSL,
-                        "-App", app, "-Configuration", "Release_Vulkan", "-Headless",
-                        "-VulkanValidation", "-ValidationLog", vlog],
-                       capture_output=True, text=True, timeout=60)
+    r = lib.run_wsl(app, "Release_Vulkan", extra_args=["-VulkanValidation", "-ValidationLog", vlog], timeout=60)
     report(f"{app}: run-wsl.ps1", r.returncode == 0 and "validation log:" in r.stdout,
            f"out={r.stdout.strip()} err={r.stderr.strip()}")
     time.sleep(20)
-    report(f"{app}: app is running after 20 s", len(process_ids(exe)) > 0)
-    c = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", CLOSE_APP,
-                        "-ExePath", exe, "-TimeoutSec", "30"], capture_output=True, text=True, timeout=90)
-    for line in c.stdout.strip().splitlines():
-        print(f"-- {app} {line.strip()}")
+    report(f"{app}: app is running after 20 s", len(lib.exe_pids(exe)) > 0)
     # A forced close may cut the layer's file short, so a 0-byte log would prove nothing.
-    report(f"{app}: closed through WM_CLOSE (not forced)", c.returncode == 0 and "method=wm_close" in c.stdout,
-           f"exit={c.returncode}")
-    report(f"{app}: no process left", not process_ids(exe))
+    lib.close_exe_checked(rep, app, exe)
     fresh = os.path.exists(applog) and os.path.getmtime(applog) >= start
     report(f"{app}: app log written by this run", fresh, applog)
     if fresh:
-        check_layer_line(app, applog)
+        lib.check_vulkan_layers(rep, app, applog)
     if not os.path.exists(vlog):
         report(f"{app}: validation log written", False, vlog)
         return
     with open(vlog, encoding="utf-8", errors="replace") as f:
         text = f.read()
     if text.strip():
-        s = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SUMMARY,
-                            "-Path", vlog], capture_output=True, text=True)
+        s = lib.vvl_summary(vlog)
         print(f"-- {app} validation summary ({vlog}):")
         print(s.stdout.strip())
     else:
@@ -136,8 +98,7 @@ def main():
     if args.launch:
         launch("CrowdApp")
         launch("PBRApp")
-    print("PASS" if failures == 0 else f"FAIL ({failures})")
-    return 0 if failures == 0 else 1
+    return rep.finish()
 
 
 if __name__ == "__main__":

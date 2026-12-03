@@ -2,7 +2,7 @@
 #include "Renderer/Scene/MeshBufferUploadUtility.h"
 #include "Renderer/Toon/OutlineNormalBuilder.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     MeshBuffer::~MeshBuffer()
     {
@@ -98,7 +98,7 @@ namespace SasamiEngine::Render
     }
 
     bool MeshBuffer::Upload(GraphicsDevice& device, const std::vector<Mesh>& meshes,
-                            const DeferredUploadSink* sink)
+                            const DeferredUploadSink* sink, const std::vector<uint8_t>* cpuWritableVertices)
     {
         // The utility releases the items itself, which would destroy a ring copy in place of the uploaded
         // buffer. Drain first for the same reason it does: in-flight draws may still read the copies.
@@ -108,7 +108,28 @@ namespace SasamiEngine::Render
         }
         m_gpuGeometryPreviousVb.clear();
         ReleaseOutlineNormals();
-        return MeshBufferUploadUtility::Upload<Vertex>(device, meshes, m_device, m_items, sink, m_bufferMemory);
+        m_cpuWritableVertices = cpuWritableVertices ? *cpuWritableVertices : std::vector<uint8_t>{};
+        return MeshBufferUploadUtility::Upload<Vertex>(device, meshes, m_device, m_items, sink, m_bufferMemory,
+                                                       cpuWritableVertices);
+    }
+
+    bool MeshBuffer::IsVertexBufferCpuWritable(size_t i) const
+    {
+        if (i >= m_items.size() || HasGpuGeometry(i)) {
+            return false;
+        }
+        if (const auto dynamic = m_dynamicVertices.find(i); dynamic != m_dynamicVertices.end()) {
+            return !dynamic->second.ring.UsesGpuCopy();
+        }
+        return m_bufferMemory != RhiMemoryUsage::GpuOnly ||
+               (i < m_cpuWritableVertices.size() && m_cpuWritableVertices[i] != 0);
+    }
+
+    void MeshBuffer::RecordDynamicVertexCopies(IRhiCommandEncoder& encoder)
+    {
+        for (auto& [index, dynamic] : m_dynamicVertices) {
+            dynamic.ring.RecordCopies(encoder);
+        }
     }
 
     D3D12_GPU_VIRTUAL_ADDRESS MeshBuffer::GetVertexBufferGpuVA(size_t i) const
@@ -185,7 +206,7 @@ namespace SasamiEngine::Render
             }
             DynamicVertices dynamic;
             dynamic.uploadedVb = item.rhiVb;
-            if (!dynamic.ring.Create(*m_device, vertices, vertexCount, slotCount)) {
+            if (!dynamic.ring.Create(*m_device, vertices, vertexCount, slotCount, m_dynamicVertexGpuCopy)) {
                 return false;
             }
             it = m_dynamicVertices.emplace(i, std::move(dynamic)).first;

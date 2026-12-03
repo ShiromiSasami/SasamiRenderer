@@ -1,13 +1,13 @@
 #include "Renderer/Passes/Reflections/ScreenSpaceReflectionCompositeRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -51,6 +51,8 @@ namespace SasamiEngine::Render
         if (!policy.useScreenSpaceReflections ||
             policy.useSoftwareRayTracedReflections ||
             (policy.gBufferDebugView != RendererEnums::GBufferDebugView::FinalLit &&
+             policy.gBufferDebugView != RendererEnums::GBufferDebugView::IndirectSpecular &&
+             policy.gBufferDebugView != RendererEnums::GBufferDebugView::IndirectTotal &&
              !UsesScreenSpaceReflectionDebugView(policy.gBufferDebugView))) {
             return true;
         }

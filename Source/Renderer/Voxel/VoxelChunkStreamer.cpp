@@ -4,15 +4,16 @@
 #include "Renderer/Voxel/StreamedVoxelWindow.h"
 #include "Renderer/Voxel/VoxelDistanceTransform.h"
 
-#include "Foundation/Jobs/JobCounter.h"
-#include "Foundation/Jobs/JobSystem.h"
+#include "Common/Jobs/JobCounter.h"
+#include "Common/Jobs/JobSystem.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     struct VoxelChunkStreamer::Chunk
     {
@@ -40,7 +41,7 @@ namespace SasamiEngine::Render::Voxel
         double gatherMs = 0.0;
         double voxelizeMs = 0.0;
         double sdfMs = 0.0;
-        Foundation::JobCounter counter;
+        Common::JobSystem::JobCounter counter;
     };
 
     namespace
@@ -65,7 +66,8 @@ namespace SasamiEngine::Render::Voxel
             return true;
         }
 
-        // Anchor grid: scene bounds floored to voxelSize and padded; dims stay tight (edge chunks are clamped).
+        // Anchor grid: scene bounds (plus settings' extra box) floored to voxelSize and padded; dims stay
+        // tight (edge chunks are clamped).
         bool BuildAnchor(const WorldTriangleSoup& soup, const VoxelChunkStreamerSettings& settings,
                          VoxelGridDesc& outDesc, uint32_t outChunkCount[3], std::string& outError)
         {
@@ -76,8 +78,15 @@ namespace SasamiEngine::Render::Voxel
             outDesc.voxelSize = settings.voxelSize;
             for (int i = 0; i < 3; ++i)
             {
-                const double origin = std::floor(static_cast<double>(soup.boundsMin[i]) / vs) * vs - pad * vs;
-                const double count = std::ceil((static_cast<double>(soup.boundsMax[i]) + pad * vs - origin) / vs);
+                double boundsMin = soup.hasBounds ? static_cast<double>(soup.boundsMin[i]) : static_cast<double>(settings.extraBoundsMin[i]);
+                double boundsMax = soup.hasBounds ? static_cast<double>(soup.boundsMax[i]) : static_cast<double>(settings.extraBoundsMax[i]);
+                if (settings.hasExtraBounds)
+                {
+                    boundsMin = (std::min)(boundsMin, static_cast<double>(settings.extraBoundsMin[i]));
+                    boundsMax = (std::max)(boundsMax, static_cast<double>(settings.extraBoundsMax[i]));
+                }
+                const double origin = std::floor(boundsMin / vs) * vs - pad * vs;
+                const double count = std::ceil((boundsMax + pad * vs - origin) / vs);
                 if (!(count < 1.0e7))
                 {
                     outError = "grid too large, raise voxel=";
@@ -256,7 +265,7 @@ namespace SasamiEngine::Render::Voxel
         {
             return false;
         }
-        if (!soup || !soup->hasBounds)
+        if (!soup || (!soup->hasBounds && !settings.hasExtraBounds))
         {
             outError = "no opaque triangles";
             return false;
@@ -278,6 +287,7 @@ namespace SasamiEngine::Render::Voxel
         m_stats.chunkCountY = m_chunkCount[1];
         m_stats.chunkCountZ = m_chunkCount[2];
         m_stats.triangles = m_soup->indices.size() / 3;
+        m_pairValid = false;
         m_running = true;
         return true;
     }
@@ -291,6 +301,7 @@ namespace SasamiEngine::Render::Voxel
         m_triangleBoxes.clear();
         m_soup.reset();
         m_stats = VoxelChunkStreamerStats{};
+        m_pairValid = false;
         m_running = false;
     }
 
@@ -445,6 +456,78 @@ namespace SasamiEngine::Render::Voxel
         }
     }
 
+    void VoxelChunkStreamer::SelectCube(const int32_t cam[3], int32_t outLo[3], int32_t outHi[3]) const
+    {
+        const int32_t radius = static_cast<int32_t>(m_settings.loadRadius);
+        for (int a = 0; a < 3; ++a)
+        {
+            outLo[a] = (std::max)(cam[a] - radius, 0);
+            outHi[a] = (std::min)(cam[a] + radius, static_cast<int32_t>(m_chunkCount[a]) - 1);
+        }
+    }
+
+    void VoxelChunkStreamer::SelectPair(const float cameraPosition[3], int32_t outLo[3], int32_t outHi[3],
+                                        int32_t outKeepLo[3], int32_t outKeepHi[3])
+    {
+        // Motion below this (in chunks per Tick) leaves the remembered direction as it is.
+        constexpr double MOVE_EPSILON = 1e-4;
+        const double chunkSize = static_cast<double>(m_desc.voxelSize) * static_cast<double>(m_settings.chunkVoxels);
+        const double h = std::clamp(static_cast<double>(m_settings.pairHysteresis), 0.0, 0.45);
+        for (int a = 0; a < 3; ++a)
+        {
+            const int32_t count = static_cast<int32_t>(m_chunkCount[a]);
+            // Camera in chunk units of the anchor grid (chunk k spans [k, k+1)).
+            const double u = (static_cast<double>(cameraPosition[a]) - static_cast<double>(m_desc.origin[a])) / chunkSize;
+            if (m_pairValid)
+            {
+                const double delta = u - m_lastCameraChunkUnits[a];
+                if (delta > MOVE_EPSILON)
+                {
+                    m_moveDir[a] = 1;
+                }
+                else if (delta < -MOVE_EPSILON)
+                {
+                    m_moveDir[a] = -1;
+                }
+            }
+            m_lastCameraChunkUnits[a] = u;
+
+            if (count < 2)
+            {
+                m_pairLo[a] = 0;
+                outLo[a] = outHi[a] = outKeepLo[a] = outKeepHi[a] = 0;
+                continue;
+            }
+            // The pair {L, L+1} is centred on its shared face L+1; switch only once the camera leaves
+            // [L+0.5-h, L+1.5+h], then take the pair whose shared face is nearest the camera.
+            int32_t pairLo = m_pairLo[a];
+            const double centre = static_cast<double>(pairLo) + 1.0;
+            if (!m_pairValid || u < centre - 0.5 - h || u > centre + 0.5 + h)
+            {
+                pairLo = static_cast<int32_t>(std::clamp(std::floor(u - 0.5), 0.0, static_cast<double>(count - 2)));
+            }
+            m_pairLo[a] = pairLo;
+            outLo[a] = pairLo;
+            outHi[a] = pairLo + 1;
+            outKeepLo[a] = outLo[a];
+            outKeepHi[a] = outHi[a];
+            if (m_settings.pairPrefetch)
+            {
+                // Reserve the layer the next switch would bring in (the radius+1 side of a radius-1 cube).
+                const double pairCentre = static_cast<double>(pairLo) + 1.0;
+                if (m_moveDir[a] > 0 && u > pairCentre && outHi[a] + 1 < count)
+                {
+                    outKeepHi[a] = outHi[a] + 1;
+                }
+                else if (m_moveDir[a] < 0 && u < pairCentre && outLo[a] > 0)
+                {
+                    outKeepLo[a] = outLo[a] - 1;
+                }
+            }
+        }
+        m_pairValid = true;
+    }
+
     void VoxelChunkStreamer::Tick(const float cameraPosition[3])
     {
         if (!m_running)
@@ -460,16 +543,43 @@ namespace SasamiEngine::Render::Voxel
             m_stats.cameraChunk[a] = cam[a];
         }
 
-        const int32_t keepDistance = static_cast<int32_t>(m_settings.loadRadius + m_settings.unloadSlack);
+        // lo..hi = the window box (always wanted); loadLo..loadHi = what is loaded (cube: the window,
+        // pair: the window plus prefetch); keepLo..keepHi = what is not unloaded.
+        int32_t lo[3];
+        int32_t hi[3];
+        int32_t loadLo[3];
+        int32_t loadHi[3];
+        int32_t keepLo[3];
+        int32_t keepHi[3];
+        if (m_settings.selection == VoxelChunkSelection::Pair)
+        {
+            SelectPair(cameraPosition, lo, hi, loadLo, loadHi);
+            std::memcpy(keepLo, loadLo, sizeof(keepLo));
+            std::memcpy(keepHi, loadHi, sizeof(keepHi));
+        }
+        else
+        {
+            SelectCube(cam, lo, hi);
+            std::memcpy(loadLo, lo, sizeof(loadLo));
+            std::memcpy(loadHi, hi, sizeof(loadHi));
+            const int32_t keepDistance = static_cast<int32_t>(m_settings.loadRadius + m_settings.unloadSlack);
+            for (int a = 0; a < 3; ++a)
+            {
+                keepLo[a] = cam[a] - keepDistance;
+                keepHi[a] = cam[a] + keepDistance;
+            }
+        }
+
         for (auto it = m_chunks.begin(); it != m_chunks.end();)
         {
             const Chunk& chunk = *it->second;
-            int32_t distance = 0;
+            bool outside = false;
             for (int a = 0; a < 3; ++a)
             {
-                distance = (std::max)(distance, std::abs(static_cast<int32_t>(chunk.coord[a]) - cam[a]));
+                const int32_t c = static_cast<int32_t>(chunk.coord[a]);
+                outside = outside || c < keepLo[a] || c > keepHi[a];
             }
-            if (distance > keepDistance)
+            if (outside)
             {
                 if (chunk.state == VoxelChunkState::Loaded)
                 {
@@ -485,29 +595,23 @@ namespace SasamiEngine::Render::Voxel
 
         struct Wanted
         {
+            bool reserved;   // prefetch, outside the window box: loaded after every window chunk
             int32_t distance;
             int64_t distanceSq;
             uint32_t coord[3];
         };
         std::vector<Wanted> wanted;
-        const int32_t radius = static_cast<int32_t>(m_settings.loadRadius);
-        int32_t lo[3];
-        int32_t hi[3];
-        for (int a = 0; a < 3; ++a)
+        for (int32_t z = loadLo[2]; z <= loadHi[2]; ++z)
         {
-            lo[a] = (std::max)(cam[a] - radius, 0);
-            hi[a] = (std::min)(cam[a] + radius, static_cast<int32_t>(m_chunkCount[a]) - 1);
-        }
-        for (int32_t z = lo[2]; z <= hi[2]; ++z)
-        {
-            for (int32_t y = lo[1]; y <= hi[1]; ++y)
+            for (int32_t y = loadLo[1]; y <= loadHi[1]; ++y)
             {
-                for (int32_t x = lo[0]; x <= hi[0]; ++x)
+                for (int32_t x = loadLo[0]; x <= loadHi[0]; ++x)
                 {
                     const int32_t dx = x - cam[0];
                     const int32_t dy = y - cam[1];
                     const int32_t dz = z - cam[2];
                     Wanted w;
+                    w.reserved = x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2];
                     w.distance = (std::max)({ std::abs(dx), std::abs(dy), std::abs(dz) });
                     w.distanceSq = static_cast<int64_t>(dx) * dx + static_cast<int64_t>(dy) * dy + static_cast<int64_t>(dz) * dz;
                     w.coord[0] = static_cast<uint32_t>(x);
@@ -519,13 +623,27 @@ namespace SasamiEngine::Render::Voxel
         }
         std::sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b)
         {
+            if (a.reserved != b.reserved)
+            {
+                return !a.reserved;
+            }
             if (a.distance != b.distance)
             {
                 return a.distance < b.distance;
             }
             return a.distanceSq < b.distanceSq;
         });
-        m_stats.wanted = static_cast<uint32_t>(wanted.size());
+        m_stats.wanted = 0;
+        m_stats.reserved = 0;
+        for (const Wanted& w : wanted)
+        {
+            ++(w.reserved ? m_stats.reserved : m_stats.wanted);
+        }
+        for (int a = 0; a < 3; ++a)
+        {
+            m_stats.windowLo[a] = static_cast<uint32_t>(lo[a]);
+            m_stats.windowHi[a] = static_cast<uint32_t>(hi[a]);
+        }
 
         for (const Wanted& w : wanted)
         {
@@ -587,7 +705,7 @@ namespace SasamiEngine::Render::Voxel
         // and Stop waits for every job first.
         job->owner = this;
         job->counter.Reset(1);
-        Foundation::JobSystem::Kick(&VoxelChunkStreamer::RunJob, job.get(), &job->counter);
+        Common::JobSystem::Kick(&VoxelChunkStreamer::RunJob, job.get(), &job->counter);
         m_jobs.push_back(std::move(job));
     }
 
@@ -658,6 +776,7 @@ namespace SasamiEngine::Render::Voxel
     void VoxelChunkStreamer::RefreshResidentStats()
     {
         m_stats.loaded = 0;
+        m_stats.wantedLoaded = 0;
         m_stats.residentBytes = 0;
         m_stats.residentSdfBytes = 0;
         for (const auto& entry : m_chunks)
@@ -665,6 +784,15 @@ namespace SasamiEngine::Render::Voxel
             if (entry.second->state == VoxelChunkState::Loaded)
             {
                 ++m_stats.loaded;
+                bool inWindow = m_stats.wanted > 0;
+                for (int a = 0; a < 3 && inWindow; ++a)
+                {
+                    inWindow = entry.second->coord[a] >= m_stats.windowLo[a] && entry.second->coord[a] <= m_stats.windowHi[a];
+                }
+                if (inWindow)
+                {
+                    ++m_stats.wantedLoaded;
+                }
                 m_stats.residentBytes += entry.second->grid.SizeInBytes() + entry.second->sdf.SizeInBytes();
                 m_stats.residentSdfBytes += entry.second->sdf.SizeInBytes();
             }
@@ -913,12 +1041,112 @@ namespace SasamiEngine::Render::Voxel
             }
         }
 
+        // Pass 5 (stage 2b): one camera sweep along x (with a small z wobble), out and back, with
+        // selection Cube (radius 1, slack 1) and Pair. After every step the loader is drained, so
+        // "stalls" counts the steps whose first Tick found a window chunk not Loaded yet; each window
+        // box is assembled and compared with the full grid and its clamped SDF.
+        struct SweepResult
+        {
+            uint64_t loads = 0;
+            uint32_t residentMax = 0;
+            uint64_t residentSum = 0;
+            uint32_t steps = 0;
+            uint32_t stalls = 0;
+            uint64_t mismatch = 0;
+        };
+        const auto sweep = [&](VoxelChunkSelection selection, SweepResult& result)
+        {
+            VoxelChunkStreamerSettings s = sdfSettings;
+            s.loadRadius = 1;
+            s.unloadSlack = 1;
+            s.maxJobsInFlight = 2;
+            s.selection = selection;
+            VoxelChunkStreamer sweeper;
+            std::string sweepError;
+            if (!sweeper.StartFromSoup(soup, s, sweepError))
+            {
+                ++result.mismatch;
+                return;
+            }
+            const bool fullPair = sweeper.m_chunkCount[0] >= 2 && sweeper.m_chunkCount[1] >= 2 && sweeper.m_chunkCount[2] >= 2;
+            const float x0 = soup->boundsMin[0] - 0.5f;
+            const float x1 = soup->boundsMax[0] + 0.5f;
+            const float midY = 0.5f * (soup->boundsMin[1] + soup->boundsMax[1]);
+            const float midZ = 0.5f * (soup->boundsMin[2] + soup->boundsMax[2]);
+            const int stepsOneWay = static_cast<int>(std::ceil((x1 - x0) / 0.1f));
+            for (int i = 0; i <= 2 * stepsOneWay; ++i)
+            {
+                const int along = i <= stepsOneWay ? i : 2 * stepsOneWay - i;
+                const float p[3] = { x0 + 0.1f * static_cast<float>(along), midY,
+                                     midZ + 0.6f * std::sin(0.15f * static_cast<float>(i)) };
+                sweeper.Tick(p);
+                if (sweeper.Stats().wantedLoaded < sweeper.Stats().wanted)
+                {
+                    ++result.stalls;
+                }
+                for (int k = 0; k < 64 && sweeper.Stats().loading != 0; ++k)
+                {
+                    sweeper.WaitIdle();
+                    sweeper.Tick(p);
+                }
+                const VoxelChunkStreamerStats& st = sweeper.Stats();
+                if (st.loading != 0 || (selection == VoxelChunkSelection::Pair && fullPair && st.wanted != 8))
+                {
+                    ++result.mismatch;
+                }
+                result.residentMax = (std::max)(result.residentMax, st.loaded);
+                result.residentSum += st.loaded;
+                ++result.steps;
+
+                StreamedVoxelWindow window;
+                uint32_t missing = 0;
+                if (!AssembleStreamedVoxelWindowBox(sweeper, st.windowLo, st.windowHi, window, missing, sweepError))
+                {
+                    ++result.mismatch;
+                    continue;
+                }
+                for (uint32_t z = 0; z < window.region.size[2]; ++z)
+                {
+                    for (uint32_t y = 0; y < window.region.size[1]; ++y)
+                    {
+                        for (uint32_t x = 0; x < window.region.size[0]; ++x)
+                        {
+                            const uint32_t gx = window.region.min[0] + x;
+                            const uint32_t gy = window.region.min[1] + y;
+                            const uint32_t gz = window.region.min[2] + z;
+                            const float expected = std::clamp(fullSdf.Get(gx, gy, gz), -limit, limit);
+                            if (window.occupancy.Test(x, y, z) != fullGrid.Test(gx, gy, gz)
+                                || window.sdf.Get(x, y, z) != expected)
+                            {
+                                ++result.mismatch;
+                            }
+                        }
+                    }
+                }
+            }
+            result.loads = sweeper.Stats().loadsCompleted;
+        };
+        SweepResult cubeSweep;
+        SweepResult pairSweep;
+        sweep(VoxelChunkSelection::Cube, cubeSweep);
+        sweep(VoxelChunkSelection::Pair, pairSweep);
+        const auto sweepText = [](const char* name, const SweepResult& r)
+        {
+            char buffer[192];
+            std::snprintf(buffer, sizeof(buffer), " %sLoads=%llu %sResidentMax=%u %sResidentAvg=%.2f %sStalls=%u %sMismatch=%llu",
+                          name, static_cast<unsigned long long>(r.loads), name, r.residentMax, name,
+                          r.steps > 0 ? static_cast<double>(r.residentSum) / r.steps : 0.0, name, r.stalls, name,
+                          static_cast<unsigned long long>(r.mismatch));
+            return std::string(buffer);
+        };
+
         const std::string tail = " chunks=" + std::to_string(chunkTotal) + " mismatch=" + std::to_string(mismatch)
             + " streamMismatch=" + std::to_string(streamMismatch) + " unloads=" + std::to_string(unloads)
             + " set=" + std::to_string(setCount) + " sdfChunks=" + std::to_string(sdfChunks)
-            + " sdfMismatch=" + std::to_string(sdfMismatch) + " windowMismatch=" + std::to_string(windowMismatch);
+            + " sdfMismatch=" + std::to_string(sdfMismatch) + " windowMismatch=" + std::to_string(windowMismatch)
+            + sweepText("cube", cubeSweep) + sweepText("pair", pairSweep);
         if (mismatch != 0 || streamMismatch != 0 || setCount == 0 || unloads == 0 || sdfMismatch != 0
-            || windowMismatch != 0)
+            || windowMismatch != 0 || cubeSweep.mismatch != 0 || pairSweep.mismatch != 0)
         {
             outReport = "ERR voxel.stream selftest" + tail;
             return false;

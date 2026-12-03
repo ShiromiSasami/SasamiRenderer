@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Compares GpuSolidVoxelizer with VoxelizeSolidParity bit for bit on meshes chosen to hit
     // the tie rules: a random triangle soup, vertices on the half-voxel lattice, a box whose
@@ -14,4 +14,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunGpuSolidVoxelizerSelfTest(IRhiDevice& device);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

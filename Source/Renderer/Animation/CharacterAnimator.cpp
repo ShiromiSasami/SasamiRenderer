@@ -12,7 +12,7 @@
 
 // Per-character pipeline in the order of UE's AnimGraph / the ozz samples:
 // state machine -> root motion -> look-at (ozz IKAimJob chain) -> foot IK -> skinning palette.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

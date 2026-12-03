@@ -1,6 +1,6 @@
 ---
 title: "水面シミュレーションの Wave Speed / Damping と substep 上限を pipe から扱えるようにする"
-status: verify
+status: done
 agent: claude
 model: 
 auto: true
@@ -31,3 +31,14 @@ source: "20260810-todo205 の動作確認 (2026-11-24) で見つけた確認手�
 - 期待結果: 全手順 OK で最後に PASS、exit 0。2026-11-24 の実行結果は substeps=3、courant=0.4、splash 3 s 後の changed>8 は 17.2%、fluid.bistro の後は capHits=1、totalTruncated=5.978。
 - ログ: `Build/bin/x64/Release/FluidApp.exe.log` で `[FluidWater] substep cap:` を探す。撮影は `Build/tmp/fluid_water_scenario/Release/` に出る。
 - 目視: splash_3s.png で、水面が滑らかに波打ち、スパイクや全面のノイズが無いこと。
+
+## 動作確認の結果 (2026-11-24)
+- `Tools/Build/build-app.ps1 -App FluidApp -Configuration Release` は差分なしで 1.7 s で OK。
+- `python -I .claude/scenarios/verify-improve-fluid-water-wave-speed-command.py --launch` は exit 0、PASS、約 25 秒。全手順 OK。
+  - speed=0 / damping=2 / speed=abc はどれも ERR。speed=20 damping=0.995 は OK。
+  - speed 20 の status: substeps=3 courant=0.426667 capHits=0。
+  - splash 0.3 s 後の changed>8 は 20.97%、3 s 後は 19.25% (50% 未満なので発散なし)。status に nan/inf なし。
+  - fluid.bistro の後: capHits=1、totalTruncated=6.103、FluidApp.exe.log に `[FluidWater] substep cap` が増えた。
+- 目視: `Build/tmp/fluid_water_scenario/Release/splash_3s.png` を見た。水面は滑らかに波打ち、スパイクや全面のノイズはない。
+  波の谷で床のグレーが水面から見えている箇所がいくつかある (浅いプールの谷が床より下がっていると推測。発散の兆候ではない)。
+- ユーザーに確かめてほしいこと: Water タブの Wave Speed / Damping スライダーと `fluid.water` の値が食い違わないか (UI は見ていない)。

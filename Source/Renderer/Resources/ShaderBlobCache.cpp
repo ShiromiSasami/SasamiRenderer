@@ -1,6 +1,6 @@
 #include "Renderer/Resources/ShaderBlobCache.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 

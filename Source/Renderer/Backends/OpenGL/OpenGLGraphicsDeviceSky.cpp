@@ -4,11 +4,11 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     // The analytic sky on the OpenGL native path. The canonical shader is HLSL
     // (Shaders/Effects/Sky/ProceduralSky/ProceduralSky.hlsli); kOpenGLSkyFunctionGLSL is its one
@@ -131,9 +131,7 @@ namespace SasamiEngine::Render
         glDepthMask(GL_FALSE);
 
         useProgram(m_nativeSkyProgram);
-        // Row-major data read as column-major is the transpose, which makes GLSL's M * v equal the
-        // HLSL shaders' mul(v, M) -- the same convention the ray-march path documents.
-        if (m_skyLocInvVP >= 0)      { uniformMatrix4fv(m_skyLocInvVP, 1, GL_FALSE, desc.invViewProjection); }
+        if (m_skyLocInvVP >= 0)      { UploadRowMajorMatrix4(uniformMatrix4fv, m_skyLocInvVP, 1, desc.invViewProjection); }
         if (m_skyLocSunDir >= 0)     { uniform3fv(m_skyLocSunDir, 1, desc.sunDir); }
         if (m_skyLocSunColor >= 0)   { uniform3fv(m_skyLocSunColor, 1, desc.sunColor); }
         if (m_skyLocSunI >= 0)       { uniform1f(m_skyLocSunI, desc.sunIntensity); }

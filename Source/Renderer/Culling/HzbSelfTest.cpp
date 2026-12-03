@@ -7,7 +7,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Render::Culling
+namespace SasamiEngine::Renderer::Culling
 {
     namespace
     {

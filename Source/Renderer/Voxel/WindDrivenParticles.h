@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Inertial particles carried by an IWindVelocityField: smoke puffs and falling petals.
     // Unlike WindParticleSystem's passive tracers they have their own velocity v, relaxed toward

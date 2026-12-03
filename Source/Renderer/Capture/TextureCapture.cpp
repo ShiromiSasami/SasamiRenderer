@@ -12,7 +12,7 @@
 
 #pragma comment(lib, "windowscodecs.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Capture
 {
     // Out-of-line so the header can forward-declare it (see TextureCapture.h).
     struct WicEncoder

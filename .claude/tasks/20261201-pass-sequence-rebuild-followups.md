@@ -1,6 +1,6 @@
 ---
 title: パスシーケンスを組み直したときの GPU 待ち・海と煙の順序・他バックエンドでの空シーケンスを確かめる
-status: verify
+status: done
 agent: claude
 model: 
 auto: false
@@ -53,3 +53,13 @@ source: verify-improve-render-pass-list-command の実装レビュー (2026-12-0
   - 手順 3: PBRApp Debug で Skybox の remove / add を 5 回続けても応答してシーケンスが元に戻り、exe.log に `D3D12 debug layer enabled.` と `[Exit]` があり、既知 id の sev=2 以外の [D3D12] 行が無い。
   - どのアプリも close-app.ps1 の WM_CLOSE で閉じる (`closed through WM_CLOSE` が OK)。
 - 共通部品 `sasami_lib.py` に `settled_reply` (一覧が変わらなくなるまで待つ) と `d3d12_lines` / `KNOWN_D3D12_IDS` を足し、`20260826-todo184.py`・`verify-improve-render-pass-list-command.py`・`20261201-vg-nonmesh-raster.py` もそれを使うようにした。3 本とも流して PASS (todo184 は 1 回目に画像比較が NG で、続けた 2 回は PASS。一覧の待ちとは別の箇所)。
+
+## 動作確認の結果 (2026-12-02)
+
+- `python -I .claude/scenarios/render-pass-rebuild-order-backends.py` を流した。終了コード 0、NG 0 件、最後に `PASS` (約 74 秒、ビルド無し)。exe (Release 01:04 / Debug 01:05) より後のコミットは `.claude/` だけで、Source / Shaders / Sample の変更は無いので古い exe ではない。
+  - 手順 1: WaveApp / FluidApp / CinemaApp で期待するパスがあり (CinemaApp は OceanSurface / FoamSprites / Underwater / SmokeVolume)、Skybox の remove / add 前後で一覧と水・煙の関係が同じ。
+  - 手順 2: PBRApp の Release_DX11 / Release_Vulkan / Release_OpenGL で seq は 15 項目で空でなく、remove / add で元に戻った。
+  - 手順 3: PBRApp Debug で 5 回の remove / add 後も応答し seq が元に戻った。exe.log に `D3D12 debug layer enabled.` と `[Exit]` があり、[D3D12] 26 行の id は 1328/745/820/821 だけ。
+  - どのアプリも `method=wm_close` で閉じ、プロセスは残らなかった。
+- 本文で根拠にした行 (`RenderPassRegistry.cpp:24-34, 48-55`、`RendererPassSequence.cpp:454-457, 483-485`、`CinemaApp.cpp:686` が SetOceanSurfaceMesh の唯一の呼び出し) を今のコードで開いて一致を確かめた。別タスク `20261202-smoke-before-ocean-order.md` があることも確かめた。
+- 出力: `Build/tmp/verify_passrebuild.txt`。

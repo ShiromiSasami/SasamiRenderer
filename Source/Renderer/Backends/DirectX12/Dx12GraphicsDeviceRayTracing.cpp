@@ -17,11 +17,11 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX12
 {
     using Microsoft::WRL::ComPtr;
 
@@ -574,6 +574,6 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX12
 
 #endif // RHI_DIRECTX12

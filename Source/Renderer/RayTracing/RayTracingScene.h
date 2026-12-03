@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Graphics/RayTracingLimits.h"
+
 #include "Renderer/Scene/RenderLightProxy.h"
 #include "Renderer/Scene/RenderProxy.h"
 #include "Renderer/Structures/Mesh.h"
@@ -9,15 +11,15 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     static constexpr uint32_t kRayTracingFrameFlagDirectionalShadow = 1u << 0;
-    static constexpr uint32_t kMinRayTracingBounceCount = 1u;
-    static constexpr uint32_t kDefaultRayTracingBounceCount = 2u;
-    static constexpr uint32_t kMaxRayTracingBounceCount = 8u;
-    static constexpr uint32_t kMinRayTracingSamplesPerPixel = 1u;
-    static constexpr uint32_t kDefaultRayTracingSamplesPerPixel = 1u;
-    static constexpr uint32_t kMaxRayTracingSamplesPerPixel = 64u;
+    using Common::Graphics::kMinRayTracingBounceCount;
+    using Common::Graphics::kDefaultRayTracingBounceCount;
+    using Common::Graphics::kMaxRayTracingBounceCount;
+    using Common::Graphics::kMinRayTracingSamplesPerPixel;
+    using Common::Graphics::kDefaultRayTracingSamplesPerPixel;
+    using Common::Graphics::kMaxRayTracingSamplesPerPixel;
 
     struct RayTracingMaterial
     {
@@ -166,4 +168,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

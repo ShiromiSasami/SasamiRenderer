@@ -1,6 +1,6 @@
 #include "Renderer/Fluid/PbfIsoSurfaceSelfTest.h"
 
-#include "Foundation/Math/SymmetricEigen3.h"
+#include "Common/Math/SymmetricEigen3.h"
 #include "Renderer/Fluid/AnisotropicKernels.h"
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
 #include "Renderer/Fluid/PbfIsoSurface.h"
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {
@@ -173,7 +173,7 @@ namespace SasamiEngine::Render::Fluid
             const double a[6] = { 4.0, 1.0, -2.0, 3.0, 0.5, 1.5 };
             double values[3];
             double R[3][3];
-            Foundation::SymmetricEigen3(a, values, R);
+            Common::Math::SymmetricEigen3(a, values, R);
             const double full[3][3] = { { a[0], a[1], a[2] }, { a[1], a[3], a[4] }, { a[2], a[4], a[5] } };
             double maxErr = 0.0;
             double maxOrtho = 0.0;

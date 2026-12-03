@@ -13,10 +13,10 @@
 #include <cstring>
 #include <utility>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX12
 {
 #if RHI_DIRECTX12
 
@@ -598,9 +598,17 @@ namespace SasamiEngine::Render
             const RhiStaticSamplerDesc& src = desc.staticSamplers[i];
             D3D12_STATIC_SAMPLER_DESC& dst = samplers[i];
             dst.Filter = src.linearFilter ? D3D12_FILTER_MIN_MAG_MIP_LINEAR : D3D12_FILTER_MIN_MAG_MIP_POINT;
+            if (src.comparison) {
+                dst.Filter = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+                dst.ComparisonFunc = ToDx12CompareOp(src.compareOp);
+            } else if (src.linearFilter && src.maxAnisotropy > 1) {
+                dst.Filter = D3D12_FILTER_ANISOTROPIC;
+                dst.MaxAnisotropy = (std::min)(src.maxAnisotropy, 16u);
+            }
             dst.AddressU = src.clamp ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP : D3D12_TEXTURE_ADDRESS_MODE_WRAP;
             dst.AddressV = dst.AddressU;
             dst.AddressW = dst.AddressU;
+            dst.MaxLOD = src.maxLod;
             dst.ShaderRegister = src.shaderRegister;
             dst.RegisterSpace = src.registerSpace;
             dst.ShaderVisibility = ToDx12ShaderVisibility(src.visibility);
@@ -619,6 +627,10 @@ namespace SasamiEngine::Render
         ComPtr<ID3DBlob> error;
         HRESULT hr = D3D12SerializeRootSignature(&rootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error);
         if (FAILED(hr)) {
+            char logBuf[128];
+            snprintf(logBuf, sizeof(logBuf), "Dx12GraphicsDevice::CreateRhiPipelineLayout: D3D12SerializeRootSignature failed hr=0x%08X\n",
+                     static_cast<unsigned int>(hr));
+            DebugLog(logBuf);
             if (error && error->GetBufferPointer()) {
                 DebugLog(static_cast<const char*>(error->GetBufferPointer()));
                 DebugLog("\n");
@@ -629,6 +641,10 @@ namespace SasamiEngine::Render
         RootSignature rootSignature;
         hr = CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), rootSignature);
         if (FAILED(hr)) {
+            char logBuf[128];
+            snprintf(logBuf, sizeof(logBuf), "Dx12GraphicsDevice::CreateRhiPipelineLayout: CreateRootSignature failed hr=0x%08X\n",
+                     static_cast<unsigned int>(hr));
+            DebugLog(logBuf);
             return {};
         }
 
@@ -661,4 +677,4 @@ namespace SasamiEngine::Render
 
 
 #endif
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::DirectX12

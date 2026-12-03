@@ -25,7 +25,7 @@ ConstantBuffer<AoPrepassPushConstants> g_aoPrepass : register(b1);
 // pipeline's only descriptor set (see VulkanAmbientOcclusion's bone descriptor set layout).
 cbuffer AoPrepassBoneCB : register(b0)
 {
-    row_major float4x4 g_boneMatrices[128];
+    row_major float4x4 g_boneMatrices[256];   // = Skeleton::kMaxBones
 }
 
 struct VSInput

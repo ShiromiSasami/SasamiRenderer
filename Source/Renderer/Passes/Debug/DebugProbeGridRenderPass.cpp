@@ -3,15 +3,15 @@
 
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <array>
 #include <cmath>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -93,7 +93,9 @@ namespace SasamiEngine::Render
     {
         builder.Write("SceneColor");
         builder.UseColorTarget("SceneColor");
-        // Depth-test against the scene so probes embed into opaque geometry while remaining unlit.
+        // Depth-tested against the opaque scene and depth-written, so the sky and the forward /
+        // transparent passes that run after this one are occluded by the spheres like by opaque geometry.
+        builder.Write("SceneDepth");
         builder.UseDepthTarget("SceneDepth");
         builder.DependsOnPrevious();
     }
@@ -276,7 +278,8 @@ namespace SasamiEngine::Render
         pipelineDesc.topology = RhiPrimitiveTopology::TriangleList;
         pipelineDesc.raster.cullMode = RhiCullMode::Back;
         pipelineDesc.depthStencil.depthTestEnabled = true;
-        pipelineDesc.depthStencil.depthWriteEnabled = false;
+        // Written so the passes after this one (sky, fluid, particles, transparency) see the spheres.
+        pipelineDesc.depthStencil.depthWriteEnabled = true;
         // Reverse-Z: near is 1.0, so the comparison has to be GreaterEqual. See the fluid surface
         // pass, where the standard-Z version was confirmed on hardware to hide the geometry.
         pipelineDesc.depthStencil.depthCompare = RhiCompareOp::GreaterEqual;
@@ -336,4 +339,4 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

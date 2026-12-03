@@ -1,6 +1,6 @@
 ---
 title: 水彩ポストプロセスの撮影と imgdiff 判定をシナリオにする
-status: verify
+status: done
 agent: claude
 model: any
 auto: true
@@ -51,3 +51,16 @@ python -I .claude/scenarios/verify-improve-watercolor-capture-scenario.py
 期待: 各判定が OK で、最後に PASS、終了コード 0。2026-11-24 に Release exe (11-24 09:57 ビルド) で 2 回流し、
 2 回とも終了コード 0、changedPx は dry 0.25 / 0.5 / 0.75 / 1 で 268 / 620 / 977 / 1346 (860784 画素中、dry 0.5 は dry 1 の 46%)、
 wobble=0 dry=0 は 0、dry 0.6 の空と床は 0。1 回あたり約 1 分。`--config Debug` は流していない。
+
+## 動作確認の結果
+
+2026-11-24 に別のセッションで確かめた。完了条件の 2 つはどちらも満たしている。
+
+- `python -I .claude/scenarios/verify-improve-watercolor-capture-scenario.py` を流し、終了コード 0、最後の行は PASS、所要 47 秒。
+  ToonApp Release を専用 pipe (pid 32952) で起動し、app.ui hide が 3 回続けて OK になってから撮影した。判定はすべて OK。
+  off と on は差あり、wobble=0 dry=0 は changedPx 0、dry 0.25 / 0.5 / 0.75 / 1 は 268 / 620 / 977 / 1346 (860784 画素中) で単調に増え、
+  dry 0.5 は dry 1 の 46%。dry 0.6 の空 (y<220) と床 (y 470〜640) は変化 0。数値は実装時の 2 回と一致した。
+- 終了後に ToonApp のプロセスは残っていなかった (Get-Process ToonApp が空)。
+- `Tools/Debug/imgdiff.ps1` の差分 (c6e05db) を読んだ。行範囲を指定しないときは全行を比べ、既存の出力項目と終了コード (0/1/2) は変わらない。
+  増えたのは末尾の `changedPx=` / `pixels=` と、範囲が空のときの exit 2 だけ。golden.ps1 は流していない。
+- 未確認: `--config Debug`。

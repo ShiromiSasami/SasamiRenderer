@@ -7,7 +7,7 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <array>
 #include <cstdint>
@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -418,7 +418,7 @@ namespace SasamiEngine::Render
         constants.fluidMode   = desc.fluidMode;
         constants.cloudDensity = desc.cloudDensity;
         constants.extra0[0]   = desc.debugMode;
-        constants.extra0[1]   = desc.tanHalfFovY * desc.aspectRatio;
+        constants.extra0[1]   = desc.tanHalfFovX;
         constants.extra0[2]   = desc.tanHalfFovY;
         constants.extra0[3]   = desc.explicitCameraBasis ? 1.0f : 0.0f;
         constants.extra1[0]   = desc.cameraRight[0];
@@ -477,5 +477,5 @@ namespace SasamiEngine::Render
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

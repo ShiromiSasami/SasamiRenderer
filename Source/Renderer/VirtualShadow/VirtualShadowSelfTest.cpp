@@ -5,8 +5,8 @@
 #include "Renderer/VirtualShadow/VirtualShadowPageTable.h"
 #include "Renderer/VirtualShadow/VirtualShadowSyntheticView.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Math/ViewProjection.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Math/ViewProjection.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     namespace
     {
@@ -85,8 +85,8 @@ namespace SasamiEngine::Render::VirtualShadow
             const VirtualTexel t = clipmap.Project(static_cast<int>(i), view.cameraPos);
             const float half = VIRTUAL_SIZE * 0.5f;
             centreOk &= t.valid && std::fabs(t.x - half) <= PAGE_SIZE * 0.5f + 0.01f && std::fabs(t.y - half) <= PAGE_SIZE * 0.5f + 0.01f;
-            const float r = Foundation::Math::Dot3(levels[i].center, clipmap.LightRight()) / levels[i].pageWorldSize;
-            const float u = Foundation::Math::Dot3(levels[i].center, clipmap.LightUp()) / levels[i].pageWorldSize;
+            const float r = Common::Math::Dot3(levels[i].center, clipmap.LightRight()) / levels[i].pageWorldSize;
+            const float u = Common::Math::Dot3(levels[i].center, clipmap.LightUp()) / levels[i].pageWorldSize;
             snapOk &= std::fabs(r - std::round(r)) < 1e-3f && std::fabs(u - std::round(u)) < 1e-3f;
         }
         check.Expect(centreOk, "camera not at the level centre");

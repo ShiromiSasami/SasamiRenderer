@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void VolumetricCloudRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -20,7 +20,8 @@ namespace SasamiEngine::Render
         builder.Read("SceneDepth");
         builder.Write("SceneColor");
         builder.UseColorTarget("SceneColor");
-        builder.UseDepthTarget("SceneDepth");
+        // Depth-tested without writes (the VolumetricCloud PSO uses DepthWriteMask ZERO).
+        builder.UseReadOnlyDepthTarget("SceneDepth");
         builder.DependsOnPrevious();
     }
 
@@ -52,8 +53,8 @@ namespace SasamiEngine::Render
         RenderPipelineStateCache& psc = *inputs.execution.pipelineStateCache;
 
         // --- Root signature / PSO ---
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(psc.GetVolumetricCloudRootSignature()));
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(psc.GetVolumetricCloudPipelineState()));
+        enc->SetGraphicsPipelineLayout(psc.GetVolumetricCloudLayout());
+        enc->SetGraphicsPipeline(psc.GetVolumetricCloudPipeline());
 
         // --- Viewport / scissor ---
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);

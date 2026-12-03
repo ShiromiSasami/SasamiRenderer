@@ -11,7 +11,7 @@
 #include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
-#include "Foundation/Boot/InitTaskScheduler.h"
+#include "Common/Boot/InitTaskScheduler.h"
 
 #include <algorithm>
 #include <array>
@@ -36,9 +36,9 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Passes/Geometry/ToonOutlineRenderPass.h"
@@ -49,7 +49,7 @@
 
 using namespace std;
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     namespace
     {
@@ -77,7 +77,7 @@ namespace SasamiEngine::Render
         }
     }
 
-    bool Renderer::InitializeCore(HWND hWnd, UINT width, UINT height)
+    bool RenderEngine::InitializeCore(HWND hWnd, UINT width, UINT height)
     {
         ScopedPerfTimer perfTimer("Renderer::InitializeCore");
         auto failInit = [](const char* message) -> bool {
@@ -126,14 +126,14 @@ namespace SasamiEngine::Render
 
             // Same reason the constructor could not: HardwareRayTracingPassBuilder gates on
             // supportsHardwareRayTracing, and only the device knows it. Build returns null when the
-            // builder reports unavailable, which leaves m_rayTracingRenderPass null on a device
+            // builder reports unavailable, which leaves m_passes.rayTracingRenderPass null on a device
             // without DXR -- the honest answer, where the constructor's placeholder would have
             // produced a pass that cannot run.
             RenderPassBuildContext rayTracingContext{};
             rayTracingContext.capabilities = m_device->GetCapabilities();
-            m_rayTracingRenderPass = std::dynamic_pointer_cast<RayTracingRenderPass>(
+            m_passes.rayTracingRenderPass = std::dynamic_pointer_cast<RayTracingRenderPass>(
                 m_renderPassBuilderCatalog.Build(RenderPassBuilderId::RayTracing, rayTracingContext));
-            if (!m_rayTracingRenderPass) {
+            if (!m_passes.rayTracingRenderPass) {
                 DebugLog("Renderer::InitializeCore: hardware ray tracing unsupported; the ray tracing pass was not built.\n");
             }
             if (UsesNativeBackendFrame(*m_device)) {
@@ -143,8 +143,8 @@ namespace SasamiEngine::Render
                 submitterParams.device             = m_device.get();
                 submitterParams.meshBuffer         = &m_meshBuffer;
                 submitterParams.skinnedMeshBuffer  = &m_skinnedMeshBuffer;
-                submitterParams.rayTracingScene    = &m_rayTracingScene;
-                submitterParams.dxrRayTracer       = &m_dxrRayTracer;
+                submitterParams.rayTracingScene    = &m_rayTracing.Scene();
+                submitterParams.dxrRayTracer       = &m_rayTracing.HardwareTracer();
                 submitterParams.srvAllocFn         = [](UINT, CpuDescriptorHandle&, GpuDescriptorHandle&) {
                     return false;
                 };
@@ -201,6 +201,20 @@ namespace SasamiEngine::Render
             if (!m_clusterGpuCulling.Initialize(*m_device, GetBackBufferCount())) {
                 DebugLog("Renderer::Initialize: ClusterGpuCulling initialization failed; falling back to the CPU-driven cluster shadow path.\n");
             }
+            // Non-fatal: render.vgraster cpu|compute then turn the cluster path off (Renderer.cpp policy).
+            m_clusterVertexRaster.Initialize(*m_device, GetBackBufferCount());
+            for (ClusterHzb& hzb : m_clusterHzb) {
+                if (!hzb.Initialize(*m_device)) {
+                    DebugLog("Renderer::Initialize: ClusterHzb initialization failed; VG-a occlusion stays off.\n");
+                }
+            }
+            for (auto& viewHzbs : m_clusterShadowHzb) {
+                for (ClusterHzb& hzb : viewHzbs) {
+                    if (!hzb.Initialize(*m_device)) {
+                        DebugLog("Renderer::Initialize: shadow ClusterHzb initialization failed; VG-a shadow occlusion stays off.\n");
+                    }
+                }
+            }
             // 8192 is the initial per-frame-slot capacity, not a ceiling: ClusterInstanceBuffer
             // reallocates the slot it is about to write when the draw list outgrows it. Kept at the
             // value the fixed-size buffer used so the shipped scenes allocate exactly what they did
@@ -225,6 +239,11 @@ namespace SasamiEngine::Render
 
         m_viewport = { 0.0f, 0.0f, static_cast<float>(clientW), static_cast<float>(clientH), 0.0f, 1.0f };
         m_scissorRect = { 0, 0, static_cast<LONG>(clientW), static_cast<LONG>(clientH) };
+        // Render scale 1 until the first BeginTemporalUpscaleFrame sees a different RenderSettings::renderScale.
+        m_outputWidth = static_cast<UINT>(clientW);
+        m_outputHeight = static_cast<UINT>(clientH);
+        m_outputViewport = m_viewport;
+        m_outputScissorRect = m_scissorRect;
         m_windowWidth = static_cast<UINT>(clientW);
         m_windowHeight = static_cast<UINT>(clientH);
 
@@ -260,23 +279,23 @@ namespace SasamiEngine::Render
                 m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
             const UINT baseIndex = m_srvAllocator.GetIndex(rtGpu);
 
-            m_rayTracingDescriptors.outputUavCpu = rtCpu;
-            m_rayTracingDescriptors.outputDescriptorIndex = baseIndex;
+            m_rayTracing.HardwareDescriptors().outputUavCpu = rtCpu;
+            m_rayTracing.HardwareDescriptors().outputDescriptorIndex = baseIndex;
 
-            m_rayTracingDescriptors.tlasSrvCpu = { rtCpu.ptr + descriptorSize * 1u };
-            m_rayTracingDescriptors.tlasDescriptorIndex = baseIndex + 1u;
+            m_rayTracing.HardwareDescriptors().tlasSrvCpu = { rtCpu.ptr + descriptorSize * 1u };
+            m_rayTracing.HardwareDescriptors().tlasDescriptorIndex = baseIndex + 1u;
 
-            m_rayTracingDescriptors.vertexSrvCpu = { rtCpu.ptr + descriptorSize * 2u };
-            m_rayTracingDescriptors.vertexDescriptorIndex = baseIndex + 2u;
+            m_rayTracing.HardwareDescriptors().vertexSrvCpu = { rtCpu.ptr + descriptorSize * 2u };
+            m_rayTracing.HardwareDescriptors().vertexDescriptorIndex = baseIndex + 2u;
 
-            m_rayTracingDescriptors.indexSrvCpu = { rtCpu.ptr + descriptorSize * 3u };
-            m_rayTracingDescriptors.indexDescriptorIndex = baseIndex + 3u;
+            m_rayTracing.HardwareDescriptors().indexSrvCpu = { rtCpu.ptr + descriptorSize * 3u };
+            m_rayTracing.HardwareDescriptors().indexDescriptorIndex = baseIndex + 3u;
 
-            m_rayTracingDescriptors.materialSrvCpu = { rtCpu.ptr + descriptorSize * 4u };
-            m_rayTracingDescriptors.materialDescriptorIndex = baseIndex + 4u;
+            m_rayTracing.HardwareDescriptors().materialSrvCpu = { rtCpu.ptr + descriptorSize * 4u };
+            m_rayTracing.HardwareDescriptors().materialDescriptorIndex = baseIndex + 4u;
 
-            m_rayTracingDescriptors.instanceSrvCpu = { rtCpu.ptr + descriptorSize * 5u };
-            m_rayTracingDescriptors.instanceDescriptorIndex = baseIndex + 5u;
+            m_rayTracing.HardwareDescriptors().instanceSrvCpu = { rtCpu.ptr + descriptorSize * 5u };
+            m_rayTracing.HardwareDescriptors().instanceDescriptorIndex = baseIndex + 5u;
         }
 
         auto allocateSrv = [this](UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu) -> bool {
@@ -299,18 +318,21 @@ namespace SasamiEngine::Render
 
         // RP-1/RP-2: only the null probe cube SRV and the constant ring here; the cubes and filter PSOs
         // come with the first capture.
-        if (!m_reflectionProbe.Initialize(*m_device, allocateSrv, m_srvAllocator.GetHeap()) ||
-            !m_reflectionProbeConstants.Initialize(*m_device)) {
+        if (!m_reflectionProbes.Initialize(*m_device, allocateSrv, m_srvAllocator.GetHeap())) {
             DebugLog("Renderer::Initialize: reflection probe initialization failed (probes unavailable).\n");
         }
 
         {
+            // todo005: static mesh buffers in the default heap (2b-3d: Shadow ~-1.1 ms on PBRApp) and dynamic vertex
+            // rings copied into it from staging at the start of each frame (Render). Native backends keep CpuToGpu.
+            m_meshBuffer.SetBufferMemory(RhiMemoryUsage::GpuOnly);
+            m_meshBuffer.SetDynamicVertexGpuCopy(true);
             SceneSubmitter::InitParams submitterParams{};
             submitterParams.device             = m_device.get();
             submitterParams.meshBuffer         = &m_meshBuffer;
             submitterParams.skinnedMeshBuffer  = &m_skinnedMeshBuffer;
-            submitterParams.rayTracingScene    = &m_rayTracingScene;
-            submitterParams.dxrRayTracer       = &m_dxrRayTracer;
+            submitterParams.rayTracingScene    = &m_rayTracing.Scene();
+            submitterParams.dxrRayTracer       = &m_rayTracing.HardwareTracer();
             submitterParams.srvAllocFn      = [this](UINT count, CpuDescriptorHandle& cpu, GpuDescriptorHandle& gpu) {
                 return m_srvAllocator.Allocate(count, cpu, gpu);
             };
@@ -341,24 +363,24 @@ namespace SasamiEngine::Render
         // Values 1 (Opaque) and 3 (Transparent) are retired unlit passes -- hold their
         // slots with nullptr instead of closing the gaps, or every later pass shifts.
         m_passRegistry.SetBuiltinPasses({
-            m_shadowRenderPass,          // 0  Shadow
+            m_passes.shadowRenderPass,          // 0  Shadow
             nullptr,                     // 1  (retired: unlit Opaque)
-            m_lightingRenderPass,        // 2  Lighting
+            m_passes.lightingRenderPass,        // 2  Lighting
             nullptr,                     // 3  (retired: unlit Transparent)
-            m_transparentLightingRenderPass,
-            m_skyboxRenderPass,
-            m_postProcessRenderPass,
-            m_ssaoRenderPass,
-            m_proceduralSkyRenderPass,
-            m_transparentBackfaceDistanceRenderPass,
-            m_transparentCompositeRenderPass,
-            m_ssaoBlurRenderPass,
-            m_transparentSceneColorCopyRenderPass,
-            m_screenSpaceReflectionRenderPass,
-            m_softwareReflectionRenderPass,
-            m_softwareReflectionCompositeRenderPass,
-            m_opaqueGBufferRenderPass,
-            m_screenSpaceReflectionCompositeRenderPass,
+            m_passes.transparentLightingRenderPass,
+            m_passes.skyboxRenderPass,
+            m_passes.postProcessRenderPass,
+            m_passes.ssaoRenderPass,
+            m_passes.proceduralSkyRenderPass,
+            m_passes.transparentBackfaceDistanceRenderPass,
+            m_passes.transparentCompositeRenderPass,
+            m_passes.ssaoBlurRenderPass,
+            m_passes.transparentSceneColorCopyRenderPass,
+            m_passes.screenSpaceReflectionRenderPass,
+            m_passes.softwareReflectionRenderPass,
+            m_passes.softwareReflectionCompositeRenderPass,
+            m_passes.opaqueGBufferRenderPass,
+            m_passes.screenSpaceReflectionCompositeRenderPass,
             // 18 ToonOutline. This list must cover every slot up to kBuiltinPassCount: it
             // overwrites the catalog-built array from the Renderer constructor, so a short list
             // silently leaves the tail nullptr. It used to stop at 17, which made
@@ -378,7 +400,7 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    bool Renderer::InitializeFrameInfrastructure()
+    bool RenderEngine::InitializeFrameInfrastructure()
     {
         ScopedPerfTimer perfTimer("Renderer::InitializeFrameInfrastructure");
         ScopedPerfTimer stepTimer("Renderer::Initialize.FrameCoordinator");
@@ -410,11 +432,12 @@ namespace SasamiEngine::Render
         if (!m_gpuTimestampProfiler.Initialize(m_device->GetDevice(), m_device->GetCommandQueue().Get())) {
             DebugLog("Renderer::InitializeFrameInfrastructure: GPU timestamp profiler unavailable (timing disabled).\n");
         }
+        m_lightSystem.SetDetailProfiler(&m_gpuTimestampProfiler);
         return true;
     }
 
     // Publishes the "this subsystem finished initialising" flags that gate boot progress.
-    void Renderer::MarkRasterSubsystemsReady()
+    void RenderEngine::MarkRasterSubsystemsReady()
     {
         m_readyState.coreReady.store(true, std::memory_order_release);
         m_readyState.rasterReady.store(true, std::memory_order_release);
@@ -427,7 +450,7 @@ namespace SasamiEngine::Render
         m_readyState.cloudReady.store(true, std::memory_order_release);
     }
 
-    bool Renderer::FinalizeCoreInitialization()
+    bool RenderEngine::FinalizeCoreInitialization()
     {
         ScopedPerfTimer perfTimer("Renderer::FinalizeCoreInitialization");
         // Everything finalised here -- render target pool, PSO cache, GI, ray tracing -- is built
@@ -541,7 +564,7 @@ namespace SasamiEngine::Render
             if (!m_renderTargetPool.EnsureRayTracingOutput(*m_device, clientW, clientH)) {
                 return failInit("Renderer::Initialize: ray tracing resources initialization failed.\n");
             }
-            m_rayTracingStats.hardwareSupported = IsHardwareRayTracingSupported();
+            m_rayTracing.Stats().hardwareSupported = IsHardwareRayTracingSupported();
         }
 
         {
@@ -551,14 +574,14 @@ namespace SasamiEngine::Render
             SWRTExecutor::InitParams swrtParams{};
             swrtParams.device               = m_device.get();
             swrtParams.renderTargetPool     = &m_renderTargetPool;
-            swrtParams.gpuSoftwareRayTracer = &m_gpuSoftwareRayTracer;
-            swrtParams.dxrRayTracer         = &m_dxrRayTracer;
-            swrtParams.rayTracingScene      = &m_rayTracingScene;
+            swrtParams.gpuSoftwareRayTracer = &m_rayTracing.SoftwareTracer();
+            swrtParams.dxrRayTracer         = &m_rayTracing.HardwareTracer();
+            swrtParams.rayTracingScene      = &m_rayTracing.Scene();
             swrtParams.lightSystem          = &m_lightSystem;
             swrtParams.skybox               = &m_skybox;
-            swrtParams.probeGrid            = &m_probeGrid;
+            swrtParams.probeGrid            = &m_gi.ProbeGrid();
             swrtParams.srvHeap              = m_srvAllocator.GetHeap();
-            m_swrtExecutor.Initialize(swrtParams);
+            m_rayTracing.Executor().Initialize(swrtParams);
         }
 
         // ---- Async compute resources ----
@@ -627,7 +650,7 @@ namespace SasamiEngine::Render
         return true;
     }
 
-    void Renderer::RegisterDeferredInitTasks(InitTaskScheduler& scheduler)
+    void RenderEngine::RegisterDeferredInitTasks(InitTaskScheduler& scheduler)
     {
         // Every task registered here builds on the D3D12 compatibility surface (SWRT, GI probe
         // grid, fluid, particles, DXR). On a backend that renders its own frame they each fail
@@ -640,7 +663,7 @@ namespace SasamiEngine::Render
 
         scheduler.AddMainThreadTask("SWRT.RayTracer", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.SWRT");
-            if (!m_gpuSoftwareRayTracer.Initialize(*m_device)) {
+            if (!m_rayTracing.SoftwareTracer().Initialize(*m_device)) {
                 DebugLog("Renderer::Initialize: GpuSoftwareRayTracer initialization failed.\n");
             }
             ApplySwrtModeSetting();
@@ -650,7 +673,7 @@ namespace SasamiEngine::Render
 
         const auto giTask = scheduler.AddMainThreadTask("GI.ProbeGrid", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.GI");
-            if (!m_probeGrid.Initialize(*m_device)) {
+            if (!m_gi.ProbeGrid().Initialize(*m_device)) {
                 DebugLog("Renderer::Initialize: IrradianceProbeGrid initialization failed.\n");
             }
             m_readyState.giReady.store(true, std::memory_order_release);
@@ -661,7 +684,7 @@ namespace SasamiEngine::Render
         // dependency on GI.ProbeGrid.
         scheduler.AddMainThreadTask("Debug.ProbeGridPass", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.DebugProbeGrid");
-            if (!m_debugVisualization.Initialize(*m_device, m_probeGrid)) {
+            if (!m_debugVisualization.Initialize(*m_device, m_gi.ProbeGrid())) {
                 DebugLog("Renderer::Initialize: DebugProbeGridRenderPass initialization failed (non-fatal).\n");
             }
             EnsureDebugProbeGridPassInserted();
@@ -678,11 +701,18 @@ namespace SasamiEngine::Render
 
         scheduler.AddMainThreadTask("Fluid.SurfacePass", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.FluidSurfacePass");
-            if (m_fluidSurfaceRenderPass) {
-                if (!m_fluidSurfaceRenderPass->Initialize(*m_device)) {
+            if (m_passes.fluidSurfaceRenderPass) {
+                if (!m_passes.fluidSurfaceRenderPass->Initialize(*m_device)) {
                     DebugLog("Renderer::Initialize: FluidSurfaceRenderPass initialization failed (non-fatal).\n");
                 } else {
-                    m_fluidSurfaceRenderPass->SetFluidSim(&m_fluidSim);
+                    m_passes.fluidSurfaceRenderPass->SetFluidSim(&m_fluidSim);
+                }
+            }
+            if (m_passes.fluidDebugParticlesRenderPass) {
+                if (!m_passes.fluidDebugParticlesRenderPass->Initialize(*m_device)) {
+                    DebugLog("Renderer::Initialize: FluidDebugParticlesRenderPass initialization failed (non-fatal).\n");
+                } else {
+                    m_passes.fluidDebugParticlesRenderPass->SetFluidSim(&m_fluidSim);
                 }
             }
             // Same insertion point as the debug probe grid; disabled by default (see
@@ -704,21 +734,21 @@ namespace SasamiEngine::Render
 
         scheduler.AddMainThreadTask("Smoke.VolumePass", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.SmokeVolumePass");
-            if (!m_smokeVolumeRenderPass) {
-                m_smokeVolumeRenderPass = std::make_shared<SmokeVolumeRenderPass>();
+            if (!m_passes.smokeVolumeRenderPass) {
+                m_passes.smokeVolumeRenderPass = std::make_shared<SmokeVolumeRenderPass>();
             }
-            if (!m_smokeVolumeRenderPass->Initialize(*m_device)) {
+            if (!m_passes.smokeVolumeRenderPass->Initialize(*m_device)) {
                 DebugLog("Renderer::Initialize: SmokeVolumeRenderPass initialization failed (non-fatal).\n");
             } else {
-                m_smokeVolumeRenderPass->SetSmokeSim(&m_smokeSim);
+                m_passes.smokeVolumeRenderPass->SetSmokeSim(&m_smokeSim);
             }
             // Disabled by default, so inserting it here costs nothing until the caller opts in.
             EnsureSmokeVolumePassInserted();
             // The wind fire/smoke particle volume sits right after it (also disabled by default).
-            if (!m_particleVolumeRenderPass) {
-                m_particleVolumeRenderPass = std::make_shared<ParticleVolumeRenderPass>();
+            if (!m_passes.particleVolumeRenderPass) {
+                m_passes.particleVolumeRenderPass = std::make_shared<ParticleVolumeRenderPass>();
             }
-            if (!m_particleVolumeRenderPass->Initialize(*m_device)) {
+            if (!m_passes.particleVolumeRenderPass->Initialize(*m_device)) {
                 DebugLog("Renderer::Initialize: ParticleVolumeRenderPass initialization failed (non-fatal).\n");
             }
             EnsureParticleVolumePassInserted();
@@ -736,11 +766,11 @@ namespace SasamiEngine::Render
 
         scheduler.AddMainThreadTask("Particles.Pass", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.ParticlePass");
-            if (m_particleRenderPass) {
-                if (!m_particleRenderPass->Initialize(*m_device)) {
+            if (m_passes.particleRenderPass) {
+                if (!m_passes.particleRenderPass->Initialize(*m_device)) {
                     DebugLog("Renderer::Initialize: ParticleRenderPass initialization failed (non-fatal).\n");
                 } else {
-                    m_particleRenderPass->SetParticleSystem(&m_particleSystem);
+                    m_passes.particleRenderPass->SetParticleSystem(&m_particleSystem);
                 }
             }
             EnsureParticlePassInserted();
@@ -754,7 +784,7 @@ namespace SasamiEngine::Render
             if (!m_crowdSystem.Initialize(*m_device, crowdError)) {
                 DebugLog(("Renderer::Initialize: CrowdSystem initialization failed (non-fatal): " + crowdError + "\n").c_str());
             }
-            if (m_crowdRenderPass && !m_crowdRenderPass->Initialize(*m_device)) {
+            if (m_passes.crowdRenderPass && !m_passes.crowdRenderPass->Initialize(*m_device)) {
                 DebugLog("Renderer::Initialize: CrowdRenderPass initialization failed (non-fatal).\n");
             }
             EnsureCrowdPassInserted();
@@ -763,8 +793,8 @@ namespace SasamiEngine::Render
 
         scheduler.AddMainThreadTask("DXR.RayTracer", [this]() -> bool {
             ScopedPerfTimer stepTimer("Renderer::Initialize.RayTracing.DXR");
-            if (m_rayTracingStats.hardwareSupported) {
-                if (!m_dxrRayTracer.Initialize(*m_device, m_rayTracingDescriptors)) {
+            if (m_rayTracing.Stats().hardwareSupported) {
+                if (!m_rayTracing.HardwareTracer().Initialize(*m_device, m_rayTracing.HardwareDescriptors())) {
                     DebugLog("Renderer::Initialize: DXR initialization failed. Hardware RT is unavailable.\n");
                 }
             }
@@ -773,7 +803,7 @@ namespace SasamiEngine::Render
         });
     }
 
-    bool Renderer::Initialize(HWND hWnd, UINT width, UINT height)
+    bool RenderEngine::Initialize(HWND hWnd, UINT width, UINT height)
     {
         ScopedPerfTimer perfTimer("Renderer::Initialize");
         auto failInit = [](const char* message) -> bool {
@@ -807,4 +837,4 @@ namespace SasamiEngine::Render
     }
 
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

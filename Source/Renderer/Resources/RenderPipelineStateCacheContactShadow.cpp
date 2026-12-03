@@ -2,7 +2,6 @@
 // Screen-space contact shadow mask + depth/normal-aware (bilateral) blur pipelines. One root signature
 // shared by the mask pass and both blur directions; independent from the deferred lighting root signature.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
-#include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
@@ -11,12 +10,12 @@
 #include <string>
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -67,70 +66,90 @@ namespace SasamiEngine::Render
 
     } // anonymous namespace
 
+    // Built through IRhiDevice (todo083 phase 1) like the SSAO pipelines; the device owns the objects
+    // and the members borrow the bindable D3D12 pointers. The descs match the hand-written D3D12 ones
+    // they replace: Flags NONE, anisotropic (8x) linear-wrap sampler over the whole mip chain, cull
+    // none, depth off.
     bool RenderPipelineStateCache::InitializeContactShadowPipelines(GraphicsDevice& device,
                                                                      const std::string& vertexProfile,
                                                                      const std::string& pixelProfile)
     {
-        HRESULT hr = S_OK;
-
-        auto createPso = [&](const char* label, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
-                              PipelineState& out) -> bool {
-            hr = device.CreateGraphicsPipelineState(desc, out);
-            if (FAILED(hr)) {
-                std::string ctx = "RenderPipelineStateCache::InitializeContactShadowPipelines: CreateGraphicsPipelineState(";
-                ctx += label;
-                ctx += ")";
-                LogFail(ctx.c_str(), hr);
-                return false;
-            }
-            return true;
-        };
-
         // -------------------------------------------------------------------------
-        // Contact shadow root signature
+        // Contact shadow layout
         // [0] t0 - scene depth SRV            (PS only)
         // [1] t1 - GBuffer normal SRV (.w = camera distance)
         // [2] t2 - mask to blur (unused by the mask pass, still bound)
         // [3] b1 - LightCB                    (PS only, root CBV)
         // Static sampler: linear-wrap at s0, the sampler the contact march used in DeferredLighting.
         // -------------------------------------------------------------------------
-        D3D12_DESCRIPTOR_RANGE ranges[3] = {};
-        D3D12_ROOT_PARAMETER params[4] = {};
-        for (UINT i = 0; i < 3; ++i) {
-            ranges[i] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, i, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-            params[i].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            params[i].DescriptorTable.NumDescriptorRanges = 1;
-            params[i].DescriptorTable.pDescriptorRanges   = &ranges[i];
-            params[i].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
+        RhiBindingRangeDesc bindings[4]{};
+        for (uint32_t i = 0; i < 3; ++i) {
+            bindings[i].type = RhiBindingType::ShaderResource;
+            bindings[i].visibility = RhiShaderStageFlags::Pixel;
+            bindings[i].baseRegister = i;
         }
-        params[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[3].Descriptor.ShaderRegister = 1;
-        params[3].Descriptor.RegisterSpace  = 0;
-        params[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_PIXEL;
+        bindings[3].type = RhiBindingType::ConstantBuffer;
+        bindings[3].visibility = RhiShaderStageFlags::Pixel;
+        bindings[3].baseRegister = 1;
+        bindings[3].inlineRootDescriptor = true;
+        bindings[3].bufferResource = true;
 
-        const D3D12_STATIC_SAMPLER_DESC sampler = MakeLinearWrapSampler(0);
+        RhiStaticSamplerDesc linearWrapSampler{};
+        linearWrapSampler.visibility = RhiShaderStageFlags::Pixel;
+        linearWrapSampler.maxAnisotropy = 8;
+        linearWrapSampler.maxLod = RHI_SAMPLER_LOD_UNCLAMPED;
 
-        D3D12_ROOT_SIGNATURE_DESC rsDesc = {};
-        rsDesc.NumParameters     = 4;
-        rsDesc.pParameters       = params;
-        rsDesc.NumStaticSamplers = 1;
-        rsDesc.pStaticSamplers   = &sampler;
-        rsDesc.Flags             = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 4;
+        layoutDesc.staticSamplers = &linearWrapSampler;
+        layoutDesc.staticSamplerCount = 1;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            DebugLog("RenderPipelineStateCache: ContactShadow CreateRhiPipelineLayout failed\n");
+            return false;
+        }
+        m_contactShadowRootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
 
-        {
-            ComPtr<ID3DBlob> sig, sigErr;
-            hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &sigErr);
-            if (FAILED(hr)) {
-                if (sigErr && sigErr->GetBufferPointer() && sigErr->GetBufferSize() > 0) {
-                    DebugLog(static_cast<const char*>(sigErr->GetBufferPointer()));
-                    DebugLog("\n");
-                }
-                LogFail("RenderPipelineStateCache: ContactShadow SerializeRootSignature", hr);
+        auto createPso = [&](const char* label, const ComPtr<ID3DBlob>& vs, const ComPtr<ID3DBlob>& ps, const char* psEntry,
+                             RhiFormat colorFormat, const RhiBlendStateDesc& blend,
+                             ID3D12PipelineState*& outBorrowed) -> bool {
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = vs->GetBufferPointer();
+            shaders[0].bytecodeSize = vs->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = ps->GetBufferPointer();
+            shaders[1].bytecodeSize = ps->GetBufferSize();
+            shaders[1].entryPoint = psEntry;
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
+
+            RhiGraphicsPipelineDesc desc{};
+            desc.layout = layout;
+            desc.shaders = shaders;
+            desc.shaderCount = 2;
+            desc.raster.cullMode = RhiCullMode::None;
+            desc.depthStencil.depthTestEnabled = false;
+            desc.depthStencil.depthWriteEnabled = false;
+            desc.blend = blend;
+            desc.colorFormats = &colorFormat;
+            desc.colorFormatCount = 1;
+            const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                std::string msg = "RenderPipelineStateCache: ";
+                msg += label;
+                msg += " CreateRhiGraphicsPipeline failed\n";
+                DebugLog(msg.c_str());
                 return false;
             }
-            hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_contactShadowRootSignature);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: ContactShadow CreateRootSignature", hr); return false; }
-        }
+            outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+            return true;
+        };
 
         ComPtr<ID3DBlob> vs, maskPS, blurHPS, blurVPS;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl", "VSMain", vertexProfile.c_str(), vs)) return false;
@@ -138,43 +157,20 @@ namespace SasamiEngine::Render
         if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Lighting/ContactShadow/ContactShadowBlur_PS.hlsl", "PSBlurH", pixelProfile.c_str(), blurHPS)) return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Lighting/ContactShadow/ContactShadowBlur_PS.hlsl", "PSBlurV", pixelProfile.c_str(), blurVPS)) return false;
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = {};
-        pso.pRootSignature = m_contactShadowRootSignature.Get();
-        pso.VS             = { vs->GetBufferPointer(), vs->GetBufferSize() };
-        pso.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
-        pso.BlendState     = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        pso.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        pso.DepthStencilState.DepthEnable   = FALSE;
-        pso.DepthStencilState.StencilEnable = FALSE;
-        pso.InputLayout    = { nullptr, 0 };
-        ApplyCommonPsoDefaults(pso);
-        pso.NumRenderTargets = 1;
-        pso.RTVFormats[0]  = DXGI_FORMAT_R8_UNORM;
+        const RhiBlendStateDesc opaque{};
+        if (!createPso("ContactShadowMask", vs, maskPS, "PSMain", RhiFormat::R8UNorm, opaque, m_contactShadowMaskPipelineState)) return false;
+        if (!createPso("ContactShadowBlurH", vs, blurHPS, "PSBlurH", RhiFormat::R8UNorm, opaque, m_contactShadowBlurHPipelineState)) return false;
+        if (!createPso("ContactShadowBlurV", vs, blurVPS, "PSBlurV", RhiFormat::R8UNorm, opaque, m_contactShadowBlurVPipelineState)) return false;
 
-        pso.PS = { maskPS->GetBufferPointer(), maskPS->GetBufferSize() };
-        if (!createPso("ContactShadowMask", pso, m_contactShadowMaskPipelineState)) return false;
-        pso.PS = { blurHPS->GetBufferPointer(), blurHPS->GetBufferSize() };
-        if (!createPso("ContactShadowBlurH", pso, m_contactShadowBlurHPipelineState)) return false;
-        pso.PS = { blurVPS->GetBufferPointer(), blurVPS->GetBufferSize() };
-        if (!createPso("ContactShadowBlurV", pso, m_contactShadowBlurVPipelineState)) return false;
-
-        // Screen-space toon outline (ToonEdgeRenderPass) shares this root signature (t2 = GBuffer specular
-        // workflow there) and draws straight alpha onto SceneColor.
+        // Screen-space toon outline (ToonEdgeRenderPass) shares this layout (t2 = GBuffer specular
+        // workflow there) and draws straight alpha onto SceneColor, leaving SceneColor's alpha as is.
         ComPtr<ID3DBlob> toonEdgePS;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Toon/ToonEdge_PS.hlsl", "PSMain", pixelProfile.c_str(), toonEdgePS)) return false;
-        pso.PS = { toonEdgePS->GetBufferPointer(), toonEdgePS->GetBufferSize() };
-        pso.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT; // SceneColor
-        D3D12_RENDER_TARGET_BLEND_DESC& blend = pso.BlendState.RenderTarget[0];
-        blend.BlendEnable = TRUE;
-        blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-        blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
-        blend.BlendOp = D3D12_BLEND_OP_ADD;
-        blend.SrcBlendAlpha = D3D12_BLEND_ZERO;
-        blend.DestBlendAlpha = D3D12_BLEND_ONE;
-        blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        if (!createPso("ToonEdge", pso, m_toonEdgePipelineState)) return false;
+        RhiBlendStateDesc straightAlpha{};
+        straightAlpha.alphaBlendEnabled = true;
+        straightAlpha.alphaMode = RhiBlendAlphaMode::KeepDest;
+        if (!createPso("ToonEdge", vs, toonEdgePS, "PSMain", RhiFormat::R16G16B16A16Float, straightAlpha, m_toonEdgePipelineState)) return false;
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Resources

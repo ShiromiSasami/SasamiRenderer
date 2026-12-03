@@ -12,7 +12,7 @@
 //   - RendererDrawCallbacks.cpp      stage 4: the draw/shadow-draw callbacks
 //   - RendererPassServices.cpp       stage 5: pass inputs, services and the execute context
 //   - RendererComputeQueue.cpp       the cross-queue compute fence, wait and signal
-//   - RendererGIBakeStep.cpp         advancing a requested GI probe bake by one frame
+//   - RendererGI.cpp                 advancing a requested GI probe bake by one frame (GlobalIlluminationSystem)
 //   - RendererGraphicsCommands.cpp   the individual recorded command sequences
 //
 // What stays here is only what the ordering itself owns: the back-buffer index and the
@@ -49,19 +49,19 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
-#include "Foundation/Profiling/Profiler.h"
-#include "Foundation/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
+#include "Common/Profiling/Profiler.h"
+#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Runtime/FrameRenderContext.h"
 
 using namespace std;
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    void Renderer::Render(const OverlayRenderCallback& overlay)
+    void RenderEngine::Render(const OverlayRenderCallback& overlay)
     {
         Profiler::ScopedCpuEvent frameEvent("Renderer::Render");
 
@@ -98,9 +98,12 @@ namespace SasamiEngine::Render
             return;
         }
 
+        RetireFrameEnvironmentUploads();
         RetireDeferredUploadBatches();
         // RP-1: restores the render size after a reflection probe capture, or swaps in the face camera.
         BeginReflectionProbeFrame();
+        // Render scale, jitter, mip bias and motion vectors; after the probe so its face camera / size win.
+        BeginTemporalUpscaleFrame();
 
         if (m_deltaTime > 0.0f) {
             m_sceneTime += m_deltaTime;
@@ -135,15 +138,32 @@ namespace SasamiEngine::Render
                 m_gpuProfilerFrameCounter - GpuTimestampProfiler::kFrameLatency);
         }
         m_gpuTimestampProfiler.BeginFrame(m_gpuProfilerFrameCounter);
+        // todo005: dynamic vertex rings in gpuCopy mode wrote this frame's vertices into staging buffers
+        // (app update, before Render); copy them into the GpuOnly copies before any pass draws them.
+        {
+            D3D12CommandListRhiEncoder copyEncoder(*m_device, *cmdList);
+            m_meshBuffer.RecordDynamicVertexCopies(copyEncoder);
+            if (m_passes.oceanSurfaceRenderPass) {
+                m_passes.oceanSurfaceRenderPass->RecordVertexCopies(copyEncoder);
+            }
+            if (m_passes.foamSpriteRenderPass) {
+                m_passes.foamSpriteRenderPass->RecordVertexCopies(copyEncoder);
+            }
+        }
         EnsureFrameCameraConstantBuffers(*frame);
 
         const bool atmosphereSky = m_skybox.GetAtmosphereSky().enabled;
         if (atmosphereSky) {
             m_gpuTimestampProfiler.BeginScope(cmdList->Get(), "AtmosphereSky");
         }
-        m_environmentManager->EnsureTexturesUploaded(cmdList);
+        UpdateAerialPerspectiveCamera();
+        m_environmentManager->EnsureTexturesUploaded(cmdList, m_frameEnvironmentUploads);
         if (atmosphereSky) {
             m_gpuTimestampProfiler.EndScope(cmdList->Get());
+        }
+        if (m_passes.aerialPerspectiveRenderPass) {
+            m_passes.aerialPerspectiveRenderPass->SetVolume(
+                m_skybox.IsAerialPerspectiveReady() ? m_skybox.GetAerialPerspectiveSrv() : GpuDescriptorHandle{});
         }
 
         FrameRenderContext frameContext;
@@ -177,7 +197,7 @@ namespace SasamiEngine::Render
     }
 
 
-    Renderer::FrameViewResult Renderer::RecordFrameView(FrameRenderContext& frameContext)
+    RenderEngine::FrameViewResult RenderEngine::RecordFrameView(FrameRenderContext& frameContext)
     {
         CommandList*& cmdList = *frameContext.cmdList;
         const UINT backIndex = frameContext.backIndex;
@@ -213,7 +233,7 @@ namespace SasamiEngine::Render
         CommandList* const computeCmdList = frameContext.computeCmdList;
         const UINT computeSlot = frameContext.computeSlot;
 
-        if (!m_passRegistry.RegisterPassesToRenderGraph(m_renderGraph, frameContext.executeContext, m_settings.renderPathMode, m_rayTracingRenderPass)) {
+        if (!m_passRegistry.RegisterPassesToRenderGraph(m_renderGraph, frameContext.executeContext, m_settings.renderPathMode, m_passes.rayTracingRenderPass)) {
             m_renderGraph.Clear();
             return FrameViewResult::GraphFailed;
         }
@@ -232,7 +252,7 @@ namespace SasamiEngine::Render
         return FrameViewResult::Recorded;
     }
 
-    void Renderer::StepFrameTailSimulations(FrameRenderContext& frameContext)
+    void RenderEngine::StepFrameTailSimulations(FrameRenderContext& frameContext)
     {
         CommandList* const cmdList = *frameContext.cmdList;
 
@@ -240,11 +260,25 @@ namespace SasamiEngine::Render
         // frame's state (FluidSurface_VS samples GetCurrentHeightGpuVA/GetUpdateCBGpuVA);
         // the updated buffer becomes visible starting next frame (1-frame lag), mirroring
         // the GI probe update timing below.
+        m_dynamicWind.Advance(m_deltaTime);
         if (m_readyState.IsFeatureReady(m_readyState.fluidReady) && m_fluidSim.IsInitialized() && cmdList) {
+            float ambientWind[3];
+            m_smokeSim.GetWindVelocity(ambientWind);
+            m_fluidSim.SetWind(m_dynamicWind, ambientWind);
             m_fluidSim.Update(m_deltaTime, *m_device, *cmdList);
+            // FG-1: the fog pass read the sheet earlier in this frame; the new state shows next frame.
+            if (m_waterFogSheet.GetSettings().enabled) {
+                m_waterFogSheet.SetWind(m_dynamicWind, ambientWind);
+                m_waterFogSheet.SetVoxelWindField(m_voxelWind);
+                m_gpuTimestampProfiler.BeginScope(cmdList->Get(), "WaterFogSheet");
+                m_waterFogSheet.Update(m_deltaTime, *cmdList, m_fluidSim);
+                m_gpuTimestampProfiler.EndScope(cmdList->Get());
+            }
         }
         // Same one-frame lag as the heightfield: the raymarch pass read this frame's state earlier
         // in the graph, so stepping here makes the result visible next frame.
+        m_smokeSim.SetLocalWindSources(m_dynamicWind);
+        m_smokeSim.SetVoxelWindField(m_voxelWind);
         if (m_readyState.IsFeatureReady(m_readyState.smokeReady) && m_smokeSim.IsInitialized() && cmdList) {
             const bool smokeUpdated = m_smokeSim.Update(*cmdList, m_deltaTime);
             // Reads the state buffer Update just left in NON_PIXEL_SHADER_RESOURCE, on the same command list.
@@ -287,9 +321,10 @@ namespace SasamiEngine::Render
         }
 
         StepGIBake(cmdList);
+        StepSurfaceCacheBvh(cmdList);
     }
 
-    void Renderer::PresentFrameWithoutScene(const OverlayRenderCallback& overlay, CommandList* cmdList, UINT backIndex)
+    void RenderEngine::PresentFrameWithoutScene(const OverlayRenderCallback& overlay, CommandList* cmdList, UINT backIndex)
     {
         if (overlay) {
             TransitionBackBufferToRenderTarget(cmdList, backIndex);
@@ -300,7 +335,7 @@ namespace SasamiEngine::Render
         SubmitAndPresent(cmdList, backIndex);
     }
 
-    void Renderer::PresentFrame(const OverlayRenderCallback& overlay, CommandList* cmdList, UINT backIndex)
+    void RenderEngine::PresentFrame(const OverlayRenderCallback& overlay, CommandList* cmdList, UINT backIndex)
     {
         // View framework V2: the passes above finished in the view texture (the pool's back buffer
         // override), which rests in PRESENT/COMMON. The UI samples it while drawing into the swap
@@ -339,4 +374,4 @@ namespace SasamiEngine::Render
         SubmitAndPresent(cmdList, backIndex);
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

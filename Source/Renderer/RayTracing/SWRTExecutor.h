@@ -8,12 +8,14 @@
 #include <cstdint>
 #include <limits>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
-    class RenderTargetPool;
+    namespace Resources { class RenderTargetPool; }
+    using Resources::RenderTargetPool;
     class GpuSoftwareRayTracer;
     class DxrRayTracer;
-    class Skybox;
+    namespace Scene { class Skybox; }
+    using Scene::Skybox;
     class IrradianceProbeGrid;
 
     // Executes software (GPU compute) and hardware ray tracing passes.
@@ -67,6 +69,15 @@ namespace SasamiEngine::Render
         uint32_t GetReflectionPhaseIndex() const { return m_cache.reflectionPhaseIndex; }
         bool IsShadowCacheValid() const { return m_cache.shadowValid; }
         bool IsReflectionCacheValid() const { return m_cache.reflectionValid; }
+        // True once a trace has written the SWRT reflection texture at its current allocation.
+        // Unlike reflectionValid it survives InvalidateCache (scene edits): the old result stays
+        // readable until the retrace lands, so the lighting and the composite agree on it.
+        bool IsReflectionTextureWritten() const { return m_cache.reflectionWritten; }
+        // True once the SWRT AO texture holds a traced result (false until the async BVH
+        // build has published and an AO dispatch succeeded at the current size).
+        bool IsAmbientOcclusionValid() const { return m_cache.aoValid; }
+        // True once ExecuteReSTIRLighting has written the ReSTIR lighting texture at its current size.
+        bool IsReSTIRLightingWritten() const { return m_cache.restirLightingWritten; }
 
         // Invalidate from outside (e.g. after scene clear).
         void InvalidateCache();
@@ -74,6 +85,16 @@ namespace SasamiEngine::Render
         // Notify that shadow/reflection GPU resources were reallocated (cache is stale).
         void OnShadowResourcesReallocated()   { m_cache.shadowValid     = false; }
         void OnReflectionResourcesReallocated(){ m_cache.reflectionValid = false; }
+        // The reflection texture itself was (re)created: its contents are undefined until the next trace.
+        void OnReflectionTextureReallocated()
+        {
+            m_cache.reflectionValid   = false;
+            m_cache.reflectionWritten = false;
+        }
+        // The AO texture was (re)created: its contents are undefined until the next AO dispatch.
+        void OnAmbientOcclusionTextureReallocated() { m_cache.aoValid = false; }
+        // The ReSTIR lighting texture was (re)created or skipped: do not read it until rewritten.
+        void OnReSTIRLightingTextureReallocated() { m_cache.restirLightingWritten = false; }
         void InvalidateShadowCache()          { m_cache.shadowValid     = false; }
 
         // Execute software directional shadow (GPU BVH).
@@ -84,7 +105,7 @@ namespace SasamiEngine::Render
                                       const RenderSettings& settings,
                                       RayTracingStats& outStats);
 
-        // Execute software reflections (GPU BVH), including optional GI probe update and ReSTIR shadow.
+        // Execute software reflections (GPU BVH), including optional GI probe update.
         bool ExecuteReflections(CommandList* cmdList,
                                 const FrameContext& ctx,
                                 const PartialBehavior& behavior,
@@ -95,6 +116,13 @@ namespace SasamiEngine::Render
                                      const FrameContext& ctx,
                                      const RenderSettings& settings,
                                      RayTracingStats& outStats);
+
+        // ReSTIR DI light pick + shadow ray per pixel on the raster GBuffer (SWRT_Shadow_ReSTIR_CS),
+        // read by the deferred lighting pass. Runs before Lighting. DX12 only.
+        bool ExecuteReSTIRLighting(CommandList* cmdList,
+                                   const FrameContext& ctx,
+                                   const RenderSettings& settings,
+                                   RayTracingStats& outStats);
 
         // Execute hardware DXR ray tracing.
         bool ExecuteHardware(CommandList* cmdList,
@@ -110,7 +138,10 @@ namespace SasamiEngine::Render
         {
             bool     shadowValid                      = false;
             bool     reflectionValid                  = false;
-            uint32_t framesSinceShadowUpdate          = 0u;
+            bool     reflectionWritten                = false;
+            bool     aoValid                          = false;
+            bool     restirLightingWritten            = false;
+            uint32_t framesSinceShadowUpdate         = 0u;
             uint32_t framesSinceReflectionUpdate      = 0u;
             uint32_t reflectionPhaseIndex             = 0u;
             uint32_t reflectionPendingPhasePasses     = 0u;
@@ -161,4 +192,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

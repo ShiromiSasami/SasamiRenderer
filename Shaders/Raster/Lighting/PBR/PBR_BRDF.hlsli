@@ -50,6 +50,41 @@ float3 FresnelSchlick(float cosTheta, float3 F0)
     return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
 }
 
+// --- Approximate direct-light BRDF terms (BRDF-1, `render.brdf`; LightCB u_lightCounts.w) ---
+// Mode bits: 1 = approximate visibility, 2 = approximate Fresnel. 0 keeps the exact terms above.
+static const int BRDF_APPROX_VISIBILITY = 1;
+static const int BRDF_APPROX_FRESNEL = 2;
+
+// Height-correlated Smith without the square roots: the joint approximation of Karis (UE4
+// Vis_SmithJointApprox, after Heitz 2014) = Hammon 2017 / Filament V_SmithGGXCorrelatedFast.
+// lambdaV ~ N.L (N.V (1 - a) + a), with a = alpha (not alpha^2).
+float V_SmithGGXCorrelatedApprox(float NdotV, float NdotL, float roughness)
+{
+    float a = max(roughness * roughness, MIN_GGX_ALPHA);
+    float visV = NdotL * (NdotV * (1.0 - a) + a);
+    float visL = NdotV * (NdotL * (1.0 - a) + a);
+    return 0.5 / max(visV + visL, 1e-5);
+}
+
+// Schlick's (1 - cosTheta)^5 replaced by a spherical Gaussian, Karis 2013 ("Real Shading in
+// Unreal Engine 4", SIGGRAPH course notes): 2^((-5.55473 c - 6.98316) c).
+float3 FresnelSchlickSphericalGaussian(float cosTheta, float3 F0)
+{
+    return F0 + (1.0 - F0) * exp2((-5.55473 * cosTheta - 6.98316) * cosTheta);
+}
+
+float DirectVisibilityTerm(float NdotV, float NdotL, float roughness, int approxMode)
+{
+    return (approxMode & BRDF_APPROX_VISIBILITY) != 0 ? V_SmithGGXCorrelatedApprox(NdotV, NdotL, roughness)
+                                                      : V_SmithGGXCorrelated(NdotV, NdotL, roughness);
+}
+
+float3 DirectFresnelTerm(float VdotH, float3 F0, int approxMode)
+{
+    return (approxMode & BRDF_APPROX_FRESNEL) != 0 ? FresnelSchlickSphericalGaussian(VdotH, F0)
+                                                   : FresnelSchlick(VdotH, F0);
+}
+
 // Specular occlusion approximation for image-based specular term.
 // One practical form used in real-time renderers:
 // SO = saturate((N.V + AO)^(2^(-16*roughness - 1)) - 1 + AO)
@@ -103,6 +138,61 @@ float ToonDiffuseRamp(float NdotL, float visibility, float bands, float softness
     // leaving it at 0 makes every surface facing away from the key light read as a black hole,
     // which is what the first version of this looked like.
     return lerp(shadowFloor, 1.0, ramp);
+}
+
+// P1: colours the shadow side of a ToonDiffuseRamp result. The tint is full at the shadow floor and
+// fades out toward the lit band, so a saturated tint reads as a coloured shadow tone (the usual
+// "shadow colour" control of cel shaders) rather than a filter over the whole surface.
+// tint = (1,1,1) returns the ramp unchanged (lerp(1, 1, t) is exactly 1).
+// Lit fraction of a ToonDiffuseRamp result: 0 at the shadow floor, 1 in the lit band. The tint (P1) and
+// the halftone (P2) must both use this one function, or their shadow edges drift apart.
+float ToonShadowLitFraction(float ramp, float shadowFloor)
+{
+    return saturate((ramp - shadowFloor) / max(1.0 - shadowFloor, 1e-4));
+}
+
+float3 ToonTintRamp(float ramp, float shadowFloor, float3 tint)
+{
+    const float lit = ToonShadowLitFraction(ramp, shadowFloor);
+    return ramp * lerp(tint, float3(1.0, 1.0, 1.0), lit);
+}
+
+// P2: screen-space halftone on the shadow side of a ToonDiffuseRamp result (threshold halftoning on a
+// rotated screen grid, Freudenberg, Masuch & Strothotte 2002). Ink coverage follows the shadow depth
+// t = 1 - lit (lit as in ToonTintRamp), so the lit band gets no ink and the shadow floor the most.
+// params = u_toonHalftone: x ink strength (0 = off, returns 1), y cell px, z angle rad, w 0 dots / 1 lines.
+// Dots: f = pi d^2 (d = distance from the cell centre in cells) -> covered area ~ t up to t = pi/4.
+// Lines: f = |frac(v) - 0.5| * 2 -> covered width = min(t, pi/4). A pixel is inked where f < t; the edge is
+// anti-aliased over one pixel from the analytic gradient of f (no ddx/ddy: this runs in a
+// per-pixel branch, where screen derivatives are undefined). Returns the diffuse multiplier.
+float ToonHalftoneFactor(float ramp, float shadowFloor, float2 pixelPos, float4 params)
+{
+    const float strength = saturate(params.x);
+    if (strength <= 0.0) {
+        return 1.0;
+    }
+    float t = 1.0 - ToonShadowLitFraction(ramp, shadowFloor);
+    const float cellPx = max(params.y, 1.0);
+    float s, c;
+    sincos(params.z, s, c);
+    const float2 grid = float2(c * pixelPos.x + s * pixelPos.y, -s * pixelPos.x + c * pixelPos.y) / cellPx;
+    float f;
+    float gradPx;
+    if (params.w > 0.5) {
+        f = abs(frac(grid.y) - 0.5) * 2.0;
+        gradPx = 2.0 / cellPx;
+        // Same coverage cap as the dots (pi/4): at t = 1 lines would merge into a flat fill and the
+        // shadow floor, the whole shadow side under `toon preset hard`, would show no hatching.
+        t = min(t, 0.78539816);
+    } else {
+        const float2 d = frac(grid) - 0.5;
+        const float r = length(d);
+        f = 3.14159265 * r * r;
+        gradPx = max(2.0 * 3.14159265 * r / cellPx, 1e-4);
+    }
+    const float halfWidth = 0.5 * gradPx;
+    const float ink = (t <= 0.0) ? 0.0 : (1.0 - smoothstep(t - halfWidth, t + halfWidth, f));
+    return lerp(1.0, 1.0 - strength, ink);
 }
 
 // Flat highlight instead of a GGX lobe: on/off across a threshold with a soft edge.

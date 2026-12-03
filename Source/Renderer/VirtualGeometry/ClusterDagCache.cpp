@@ -2,13 +2,13 @@
 
 #include "Renderer/VirtualGeometry/ClusterDagSerializer.h"
 #include "Renderer/Structures/Mesh.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <cstdio>
 #include <fstream>
 #include <system_error>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {

@@ -15,7 +15,7 @@
 #include <sstream>
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -280,10 +280,133 @@ namespace SasamiEngine::Render::Voxel
             check(Length3(insideV) < 1.0e-6f, insideDetail.str());
         }
 
+        // (e) Multigrid preconditioner (MGPCG) against MIC(0) on odd dims with a floor block, a free-standing
+        // wall and a tower: both converge, multigrid in fewer iterations, and the corrected faces agree
+        // (the solution is unique, the two differ only by the tolerance). Run with and without a solid floor.
+        uint32_t micIterations = 0;
+        uint32_t mgIterations = 0;
+        uint32_t mgLevels = 0;
+        float worstMgDiff = 0.0f;
+        for (int floorCase = 0; floorCase < 2; ++floorCase) {
+            constexpr uint32_t DX = 37;
+            constexpr uint32_t DY = 23;
+            constexpr uint32_t DZ = 29;
+            OccupancyBitGrid grid(DX, DY, DZ);
+            FillBox(grid, 5, 13, 0, 7, 4, 12);
+            FillBox(grid, 18, 19, 0, 15, 2, 26);
+            FillBox(grid, 25, 30, 0, 20, 16, 22);
+            ProjectedWindSettings micSettings = settings;
+            micSettings.projection.solidFloor = floorCase == 0;
+            ProjectedWindSettings mgSettings = micSettings;
+            mgSettings.projection.preconditioner = PressurePreconditioner::Multigrid;
+            StaggeredVelocityGrid micV;
+            StaggeredVelocityGrid mgV;
+            micV.Reset(DX, DY, DZ);
+            mgV.Reset(DX, DY, DZ);
+            micV.Fill(micSettings.wind);
+            mgV.Fill(mgSettings.wind);
+            const PressureProjectionStats micStats = ProjectDivergenceFree(grid, micSettings.projection, micV);
+            const PressureProjectionStats mgStats = ProjectDivergenceFree(grid, mgSettings.projection, mgV);
+            const std::string tag = floorCase == 0 ? "mg floor: " : "mg open: ";
+            check(micStats.converged, tag + "MIC(0) converged");
+            std::ostringstream mgDetail;
+            mgDetail << tag << "multigrid converged (iters=" << mgStats.iterations << " levels=" << mgStats.multigridLevels << ")";
+            check(mgStats.converged && mgStats.multigridLevels > 1, mgDetail.str());
+            std::ostringstream iterDetail;
+            iterDetail << tag << "multigrid iters " << mgStats.iterations << " < MIC(0) iters " << micStats.iterations;
+            check(mgStats.iterations < micStats.iterations, iterDetail.str());
+            float worst = 0.0f;
+            for (uint32_t k = 0; k < DZ; ++k)
+                for (uint32_t j = 0; j < DY; ++j)
+                    for (uint32_t i = 0; i <= DX; ++i)
+                        worst = std::max(worst, std::fabs(micV.U(i, j, k) - mgV.U(i, j, k)));
+            for (uint32_t k = 0; k < DZ; ++k)
+                for (uint32_t j = 0; j <= DY; ++j)
+                    for (uint32_t i = 0; i < DX; ++i)
+                        worst = std::max(worst, std::fabs(micV.V(i, j, k) - mgV.V(i, j, k)));
+            for (uint32_t k = 0; k <= DZ; ++k)
+                for (uint32_t j = 0; j < DY; ++j)
+                    for (uint32_t i = 0; i < DX; ++i)
+                        worst = std::max(worst, std::fabs(micV.W(i, j, k) - mgV.W(i, j, k)));
+            std::ostringstream diffDetail;
+            diffDetail << tag << "worst |face mic - face mg| = " << worst;
+            check(worst < 1.0e-2f * WIND_X, diffDetail.str());
+            if (floorCase == 0) {
+                micIterations = micStats.iterations;
+                mgIterations = mgStats.iterations;
+                mgLevels = mgStats.multigridLevels;
+            }
+            worstMgDiff = std::max(worstMgDiff, worst);
+        }
+
+        // (f) Unit-wind basis (ProjectedWindBasis): the field composed from the three axis solves matches a
+        // direct solve of an oblique wind on the (e) geometry, with and without a solid floor. Both stop at the
+        // same relative tolerance, so the faces differ by the two solves' residual errors only.
+        float worstBasisDiff = 0.0f;
+        float worstBasisDiv = 0.0f;
+        for (int floorCase = 0; floorCase < 2; ++floorCase) {
+            constexpr uint32_t DX = 37;
+            constexpr uint32_t DY = 23;
+            constexpr uint32_t DZ = 29;
+            OccupancyBitGrid grid(DX, DY, DZ);
+            FillBox(grid, 5, 13, 0, 7, 4, 12);
+            FillBox(grid, 18, 19, 0, 15, 2, 26);
+            FillBox(grid, 25, 30, 0, 20, 16, 22);
+            SignedDistanceGrid field;
+            BuildSignedDistanceField(grid, field);
+            VoxelGridDesc boxDesc = desc;
+            boxDesc.dimX = DX;
+            boxDesc.dimY = DY;
+            boxDesc.dimZ = DZ;
+            ProjectedWindSettings direct = settings;
+            direct.wind[0] = 2.5f;
+            direct.wind[1] = 0.8f;
+            direct.wind[2] = -1.7f;
+            direct.projection.solidFloor = floorCase == 0;
+            const ProjectedWindBasis basis(grid, direct.projection);
+            const std::string tag = floorCase == 0 ? "basis floor: " : "basis open: ";
+            check(basis.Valid() && basis.Converged(), tag + "three axis solves converged");
+            const ProjectedWindField composed(basis, field, boxDesc, direct.wind);
+            const ProjectedWindField reference(grid, field, boxDesc, direct);
+            check(reference.Stats().converged, tag + "direct solve converged");
+            const StaggeredVelocityGrid& a = composed.Grid();
+            const StaggeredVelocityGrid& b = reference.Grid();
+            float worst = 0.0f;
+            for (uint32_t k = 0; k < DZ; ++k)
+                for (uint32_t j = 0; j < DY; ++j)
+                    for (uint32_t i = 0; i <= DX; ++i)
+                        worst = std::max(worst, std::fabs(a.U(i, j, k) - b.U(i, j, k)));
+            for (uint32_t k = 0; k < DZ; ++k)
+                for (uint32_t j = 0; j <= DY; ++j)
+                    for (uint32_t i = 0; i < DX; ++i)
+                        worst = std::max(worst, std::fabs(a.V(i, j, k) - b.V(i, j, k)));
+            for (uint32_t k = 0; k <= DZ; ++k)
+                for (uint32_t j = 0; j < DY; ++j)
+                    for (uint32_t i = 0; i < DX; ++i)
+                        worst = std::max(worst, std::fabs(a.W(i, j, k) - b.W(i, j, k)));
+            const float windLength = Length3(direct.wind);
+            std::ostringstream diffDetail;
+            diffDetail << tag << "worst |face composed - face direct| = " << worst;
+            check(worst < 1.0e-3f * windLength, diffDetail.str());
+            // Solid and enclosed cells have all faces zeroed, so the max over every cell is the fluid max.
+            float maxDiv = 0.0f;
+            for (uint32_t k = 0; k < DZ; ++k)
+                for (uint32_t j = 0; j < DY; ++j)
+                    for (uint32_t i = 0; i < DX; ++i)
+                        maxDiv = std::max(maxDiv, std::fabs(a.Divergence(i, j, k)));
+            std::ostringstream divDetail;
+            divDetail << tag << "composed max |div| = " << maxDiv;
+            check(maxDiv <= 1.0e-2f * windLength, divDetail.str());
+            worstBasisDiff = std::max(worstBasisDiff, worst);
+            worstBasisDiv = std::max(worstBasisDiv, maxDiv);
+        }
+
         std::ostringstream out;
         if (firstError.empty()) {
             out << "OK checks=" << checks << " penetrations=" << (100.0 * rate) << "% gustPenetrations=" << (100.0 * gustRate) << "% iters=" << iterations
-                << " finalDiv=" << finalDivergence;
+                << " finalDiv=" << finalDivergence << " micIters=" << micIterations << " mgIters=" << mgIterations
+                << " mgLevels=" << mgLevels << " mgMaxFaceDiff=" << worstMgDiff << " basisMaxFaceDiff=" << worstBasisDiff
+                << " basisMaxDiv=" << worstBasisDiv;
         } else {
             out << "ERR " << firstError << " (checks=" << checks << ")";
         }

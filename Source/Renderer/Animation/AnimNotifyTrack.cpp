@@ -5,7 +5,7 @@
 
 // Clip notify track (UE "Anim Notify" / "Anim Notify State", Unity "Animation Events"): notifies sorted by
 // clip time; Collect reports what a forward playhead move crossed, splitting a loop wrap into two segments.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     VoxelRegion FullVoxelRegion(const VoxelGridDesc& desc)
     {

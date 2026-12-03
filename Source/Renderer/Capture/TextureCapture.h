@@ -7,7 +7,7 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Capture
 {
     // Holds the WIC imaging factory. Defined in the .cpp so <wincodec.h> and its COM types
     // stay out of this header: Renderer.h includes this file, and a ComPtr member of an
@@ -74,4 +74,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Capture; }

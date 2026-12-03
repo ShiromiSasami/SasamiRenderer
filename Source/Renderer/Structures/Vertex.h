@@ -1,16 +1,10 @@
 #pragma once
 
-namespace SasamiEngine::Render
+#include "Common/Meshes/Vertex.h"
+
+namespace SasamiEngine::Renderer
 {
-    struct Vertex
-    {
-        float position[3];
-        float normal[3];
-        float color[4];
-        float uv[2];
-    };
+    using Common::Meshes::Vertex;
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

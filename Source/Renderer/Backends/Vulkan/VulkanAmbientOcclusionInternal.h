@@ -14,7 +14,7 @@
 
 #if RHI_VULKAN
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     // Mirrors the main skinned mesh path's per-frame slot budget (VulkanGraphicsDevice.cpp's
     // kMaxSimultaneousSkinnedDraws) and VulkanShadowMap's kMaxShadowSkinnedCasters, so a scene
@@ -79,6 +79,6 @@ namespace SasamiEngine::Render
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 
 #endif

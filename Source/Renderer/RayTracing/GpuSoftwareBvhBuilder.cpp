@@ -4,7 +4,7 @@
 #define NOMINMAX
 #include "Renderer/RayTracing/GpuSoftwareRayTracer.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -12,7 +12,7 @@
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -375,4 +375,4 @@ namespace SasamiEngine::Render
                       (uint32_t)m_topLevelInstanceOrder.size());
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

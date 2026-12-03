@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     class OccupancyBitGrid;
     class SignedDistanceGrid;
@@ -24,4 +24,4 @@ namespace SasamiEngine::Render::Voxel
     void BuildSignedDistanceField(const OccupancyBitGrid& occupancy, SignedDistanceGrid& out);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

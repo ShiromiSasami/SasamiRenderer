@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     class VirtualShadowClipmap;
     struct PageMarkingInput;
@@ -50,4 +50,4 @@ namespace SasamiEngine::Render::VirtualShadow
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

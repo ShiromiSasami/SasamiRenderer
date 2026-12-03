@@ -11,30 +11,30 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Samples\CrowdApp\CrowdApp.h">
+    <ClInclude Include="Sample\CrowdApp\CrowdApp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Samples\CrowdApp\CrowdPanel.h">
+    <ClInclude Include="Sample\CrowdApp\CrowdPanel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Samples\CrowdApp\InstancePlacementPanel.h">
+    <ClInclude Include="Sample\CrowdApp\InstancePlacementPanel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Samples\CrowdApp\ParticleCharacterPanel.h">
+    <ClInclude Include="Sample\CrowdApp\ParticleCharacterPanel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Samples\CrowdApp\CrowdApp.cpp">
+    <ClCompile Include="Sample\CrowdApp\CrowdApp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\CrowdApp\CrowdPanel.cpp">
+    <ClCompile Include="Sample\CrowdApp\CrowdPanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\CrowdApp\InstancePlacementPanel.cpp">
+    <ClCompile Include="Sample\CrowdApp\InstancePlacementPanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Samples\CrowdApp\ParticleCharacterPanel.cpp">
+    <ClCompile Include="Sample\CrowdApp\ParticleCharacterPanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

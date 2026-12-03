@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     class GpuTimestampProfiler;
     class IRenderPass;
@@ -18,6 +18,10 @@ namespace SasamiEngine::Render
     struct RenderPassExecutionServices;
     struct RenderPassRequirements;
     class RenderPassContextView;
+}
+
+namespace SasamiEngine::Renderer::Graph
+{
     class ResourceRegistry;
 
     struct ResourceHandle
@@ -49,6 +53,10 @@ namespace SasamiEngine::Render
         bool hasRtv = false;
         CpuDescriptorHandle dsv{};
         bool hasDsv = false;
+        // D3D12_DSV_FLAG_READ_ONLY_DEPTH view of the same resource, bound by passes that
+        // declare UseReadOnlyDepthTarget so the depth can be sampled while it is depth tested.
+        CpuDescriptorHandle readOnlyDsv{};
+        bool hasReadOnlyDsv = false;
         GpuDescriptorHandle gpuSrv{};
         bool hasSrv = false;
 
@@ -125,6 +133,8 @@ namespace SasamiEngine::Render
             bool hasRtv = false;
             CpuDescriptorHandle dsv{};
             bool hasDsv = false;
+            CpuDescriptorHandle readOnlyDsv{};
+            bool hasReadOnlyDsv = false;
             GpuDescriptorHandle gpuSrv{};
             bool hasSrv = false;
 
@@ -197,6 +207,11 @@ namespace SasamiEngine::Render
         void WriteAsCopyDest(NodeHandle node, ResourceHandle resource);
         void UseColorTarget(NodeHandle node, ResourceHandle resource);
         void UseDepthTarget(NodeHandle node, ResourceHandle resource);
+        // Depth test without depth writes while the pass also samples the depth: the resource
+        // goes to DEPTH_READ | PIXEL_SHADER_RESOURCE | NON_PIXEL_SHADER_RESOURCE and the
+        // read-only DSV is bound. Falls back to UseDepthTarget's DEPTH_WRITE path when the
+        // import has no read-only DSV or the pass binds through the RHI encoder.
+        void UseReadOnlyDepthTarget(NodeHandle node, ResourceHandle resource);
         void DependsOn(NodeHandle node, NodeHandle dependency);
 
         bool Execute();
@@ -235,6 +250,7 @@ namespace SasamiEngine::Render
             std::vector<ResourceHandle> copyDests;
             std::vector<ResourceHandle> colorTargets;
             ResourceHandle depthTarget{};
+            bool depthReadOnly = false;
             std::vector<size_t> explicitDependencies;
             bool preferCompute = false; // cached from IRenderPass::PreferredQueue()
         };
@@ -279,6 +295,8 @@ namespace SasamiEngine::Render
         ResourceHandle UseColorTarget(ResourceHandle handle);
         ResourceHandle UseDepthTarget(std::string_view resourceName);
         ResourceHandle UseDepthTarget(ResourceHandle handle);
+        ResourceHandle UseReadOnlyDepthTarget(std::string_view resourceName);
+        ResourceHandle UseReadOnlyDepthTarget(ResourceHandle handle);
         void DependsOnPrevious();
 
     private:
@@ -292,4 +310,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Graph; }

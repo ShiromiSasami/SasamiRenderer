@@ -222,6 +222,7 @@
     <ClInclude Include="Source\Renderer\RenderGraph\RenderGraph.h" />
     <ClInclude Include="Source\Renderer\Passes\Core\RenderNode.h" />
     <ClInclude Include="Source\Renderer\Passes\Core\RenderPassBuilder.h" />
+    <ClInclude Include="Source\Renderer\Resources\FrameConstantRing.h" />
     <ClInclude Include="Source\Renderer\Resources\RenderPipelineStateCache.h" />
     <ClInclude Include="Source\Renderer\Resources\RenderPipelineStateCacheLog.h" />
     <ClInclude Include="Source\Renderer\Resources\ShaderCompilationService.h" />
@@ -252,11 +253,14 @@
     <ClInclude Include="Source\Renderer\RayTracing\DxrRayTracerUtility.h" />
     <ClInclude Include="Source\Renderer\RayTracing\RayTracingScene.h" />
     <ClInclude Include="Source\Renderer\RayTracing\SWRTExecutor.h" />
+    <ClInclude Include="Source\Renderer\RayTracing\RayTracingSystem.h" />
     <ClInclude Include="Source\Renderer\RayTracing\GpuSoftwareRayTracer.h" />
     <ClInclude Include="Source\Renderer\RayTracing\GpuSoftwareRayTracerResourceUtility.h" />
     <ClInclude Include="Source\Renderer\GI\IrradianceProbeGrid.h" />
     <ClInclude Include="Source\Renderer\GI\ReflectionProbeConstantRing.h" />
     <ClInclude Include="Source\Renderer\GI\ReflectionProbeSet.h" />
+    <ClInclude Include="Source\Renderer\GI\ReflectionProbeSystem.h" />
+    <ClInclude Include="Source\Renderer\GI\GlobalIlluminationSystem.h" />
     <ClInclude Include="Source\Renderer\GI\ReflectionProbeCapture.h" />
     <ClInclude Include="Source\Renderer\GI\ReflectionProbeCubeFilter.h" />
     <ClInclude Include="Source\Renderer\GI\ReflectionProbeSelfTest.h" />
@@ -273,10 +277,12 @@
     <ClInclude Include="Source\Renderer\Scene\SceneSubmitter.h" />
     <ClInclude Include="Source\Renderer\Scene\DeferredUploadSink.h" />
     <ClInclude Include="Source\Renderer\Runtime\RendererReadyState.h" />
+    <ClInclude Include="Source\Renderer\Runtime\RenderEnginePasses.h" />
     <ClInclude Include="Source\Renderer\Resources\ShaderBlobCache.h" />
     <ClInclude Include="Source\Renderer\Scene\LightCBData.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\GBufferRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\WireframeOverlayRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\Geometry\DeferredDecalRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\ToonOutlineRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\ToonEdgeRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\SkinnedOpaqueDrawUtility.h" />
@@ -288,6 +294,8 @@
     <ClInclude Include="Source\Renderer\Passes\Core\IRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Core\RenderPassSetupContext.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\FxaaRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\MotionVectorRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\TemporalUpscaler.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\WatercolorRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h" />
@@ -301,6 +309,7 @@
     <ClInclude Include="Source\Renderer\Passes\Lighting\SSAOTemporalRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Lighting\ContactShadowRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Lighting\SwrtAmbientOcclusionRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\Lighting\SwrtReSTIRLightingRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionCompositeRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Reflections\SoftwareReflectionRenderPass.h" />
@@ -439,13 +448,14 @@
     <ClInclude Include="Source\Renderer\Voxel\SolidVoxelizerSelfTest.h" />
     <ClInclude Include="Source\Renderer\Voxel\GpuSolidVoxelizer.h" />
     <ClInclude Include="Source\Renderer\Voxel\GpuSolidVoxelizerSelfTest.h" />
-    <ClInclude Include="Source\Renderer\Voxel\GpuVoxelBuffers.h" />
+    <ClInclude Include="Source\Renderer\RHI\RhiBufferHelpers.h" />
     <ClInclude Include="Source\Renderer\Voxel\ParityLeakCount.h" />
     <ClInclude Include="Source\Renderer\Voxel\BrickOccupancyGrid.h" />
     <ClInclude Include="Source\Renderer\Voxel\BrickOccupancySelfTest.h" />
     <ClInclude Include="Source\Renderer\Voxel\SimGridSolidMask.h" />
     <ClInclude Include="Source\Renderer\Voxel\SimGridSolidMaskSelfTest.h" />
     <ClInclude Include="Source\Renderer\Profiling\GpuTimestampProfiler.h" />
+    <ClInclude Include="Source\Renderer\Profiling\ScopedGpuEvent.h" />
     <ClInclude Include="Source\Renderer\Capture\TextureCapture.h" />
     <ClInclude Include="Source\Renderer\Capture\PngWriter.h" />
     <ClInclude Include="Source\Renderer\Diagnostics\AdapterDiagnostics.h" />
@@ -537,6 +547,7 @@
     <ClCompile Include="Source\Renderer\Scene\SceneSubmitter.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Geometry\GBufferRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Geometry\WireframeOverlayRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\Geometry\DeferredDecalRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Geometry\ToonOutlineRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Geometry\ToonEdgeRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Geometry\SkinnedOpaqueDrawUtility.cpp" />
@@ -546,6 +557,9 @@
     <ClCompile Include="Source\Renderer\Passes\Transparency\TransparentCompositeRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Transparency\TransparentSceneColorCopyRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\FxaaRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\MotionVectorRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\TemporalUpscaler.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\FsrTemporalUpscaler.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\WatercolorRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp" />
@@ -559,6 +573,7 @@
     <ClCompile Include="Source\Renderer\Passes\Lighting\SSAOTemporalRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Lighting\ContactShadowRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Lighting\SwrtAmbientOcclusionRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\Lighting\SwrtReSTIRLightingRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionCompositeRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Reflections\SoftwareReflectionRenderPass.cpp" />
@@ -582,6 +597,9 @@
     <ClCompile Include="Source\Renderer\GI\IrradianceProbeGrid.cpp" />
     <ClCompile Include="Source\Renderer\GI\ReflectionProbeConstantRing.cpp" />
     <ClCompile Include="Source\Renderer\GI\ReflectionProbeSet.cpp" />
+    <ClCompile Include="Source\Renderer\GI\ReflectionProbeSystem.cpp" />
+    <ClCompile Include="Source\Renderer\GI\GlobalIlluminationSystem.cpp" />
+    <ClCompile Include="Source\Renderer\GI\GlobalIlluminationSurfaceCache.cpp" />
     <ClCompile Include="Source\Renderer\GI\ReflectionProbeCapture.cpp" />
     <ClCompile Include="Source\Renderer\GI\ReflectionProbeCubeFilter.cpp" />
     <ClCompile Include="Source\Renderer\GI\ReflectionProbeSelfTest.cpp" />
@@ -629,9 +647,8 @@
     <ClCompile Include="Source\Renderer\Runtime\RendererReflectionProbe.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererFrameTargets.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererPostProcessPasses.cpp" />
+    <ClCompile Include="Source\Renderer\Runtime\RendererTemporalUpscale.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererComputeQueue.cpp" />
-    <ClCompile Include="Source\Renderer\Runtime\RendererGIBakeStep.cpp" />
-    <ClCompile Include="Source\Renderer\Runtime\RendererSurfaceCache.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererNativeFrame.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererDrawCallbacks.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererClusterFrame.cpp" />
@@ -644,6 +661,7 @@
     <ClCompile Include="Source\Renderer\Resources\SrvDescriptorAllocator.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Core\RenderPassRegistry.cpp" />
     <ClCompile Include="Source\Renderer\Frame\RendererFrameCoordinator.cpp" />
+    <ClCompile Include="Source\Renderer\Resources\FrameConstantRing.cpp" />
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCache.cpp" />
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheEffects.cpp" />
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheSsr.cpp" />
@@ -760,6 +778,7 @@
     <ClCompile Include="Source\Renderer\Voxel\SimGridSolidMask.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\SimGridSolidMaskSelfTest.cpp" />
     <ClCompile Include="Source\Renderer\Profiling\GpuTimestampProfiler.cpp" />
+    <ClCompile Include="Source\Renderer\Profiling\ScopedGpuEvent.cpp" />
     <ClCompile Include="Source\Renderer\Capture\TextureCapture.cpp" />
     <ClCompile Include="Source\Renderer\Capture\PngWriter.cpp" />
     <ClCompile Include="Source\Renderer\Diagnostics\AdapterDiagnostics.cpp" />
@@ -1317,6 +1336,14 @@
       <Outputs>$(OutDir)Shaders\Effects\PostProcess\Watercolor_PS.PSMain.ps_$(RendererShaderModel).cso</Outputs>
       <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
     </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\MotionVector_PS.hlsl">
+      <FileType>Document</FileType>
+      <Message>DXC %(Filename)%(Extension)</Message>
+      <Command>if not exist "$(OutDir)Shaders\Effects\PostProcess" mkdir "$(OutDir)Shaders\Effects\PostProcess"
+"$(DxcExecutable)" -E PSMain -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Effects\PostProcess\MotionVector_PS.PSMain.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
+      <Outputs>$(OutDir)Shaders\Effects\PostProcess\MotionVector_PS.PSMain.ps_$(RendererShaderModel).cso</Outputs>
+      <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
+    </CustomBuild>
     <CustomBuild Include="Shaders\Effects\PostProcess\LensFlare_PS.hlsl">
       <FileType>Document</FileType>
       <Message>DXC %(Filename)%(Extension)</Message>
@@ -1550,6 +1577,11 @@
   <Target Name="CopyNRDRuntime" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRD.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRD.dll')" />
     <Copy SourceFiles="$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRI.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRI.dll')" />
+  </Target>
+  <!-- AMD FSR SDK DLLs, fetched by Source/NativeTools/Build/fetch-fidelityfx.ps1 (not committed). -->
+  <Target Name="CopyFidelityFXRuntime" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_loader_dx12.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_loader_dx12.dll')" />
+    <Copy SourceFiles="$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_upscaler_dx12.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_upscaler_dx12.dll')" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
     <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" />

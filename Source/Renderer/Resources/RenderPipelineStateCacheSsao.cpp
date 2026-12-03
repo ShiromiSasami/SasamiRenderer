@@ -11,12 +11,12 @@
 #include <string>
 #include <windows.h>
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -67,78 +67,95 @@ namespace SasamiEngine::Render
 
     } // anonymous namespace
 
+    // Built through IRhiDevice (todo083 phase 1); the device owns the objects and the members only
+    // borrow the bindable D3D12 pointers, like the SSR pipeline. The descs match the hand-written
+    // D3D12 ones they replace: Flags NONE (no input assembler), point-clamp sampler with MaxLOD 0,
+    // cull none, depth off.
     bool RenderPipelineStateCache::InitializeSsaoPipelines(GraphicsDevice& device,
                                                             const std::string& vertexProfile,
                                                             const std::string& pixelProfile)
     {
-        HRESULT hr = S_OK;
+        RhiStaticSamplerDesc pointClampSampler{};
+        pointClampSampler.visibility = RhiShaderStageFlags::Pixel;
+        pointClampSampler.linearFilter = false;
+        pointClampSampler.clamp = true;
 
-        auto createPso = [&](const char* label, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
-                              PipelineState& out) -> bool {
-            hr = device.CreateGraphicsPipelineState(desc, out);
-            if (FAILED(hr)) {
-                std::string ctx = "RenderPipelineStateCache::InitializeSsaoPipelines: CreateGraphicsPipelineState(";
-                ctx += label;
-                ctx += ")";
-                LogFail(ctx.c_str(), hr);
+        auto createLayout = [&](const char* label, const RhiBindingRangeDesc* bindings, uint32_t bindingCount,
+                                RhiPipelineLayoutHandle& outLayout, ID3D12RootSignature*& outBorrowed) -> bool {
+            RhiPipelineLayoutDesc desc{};
+            desc.bindings = bindings;
+            desc.bindingCount = bindingCount;
+            desc.staticSamplers = &pointClampSampler;
+            desc.staticSamplerCount = 1;
+            desc.allowInputAssembler = false;
+            outLayout = device.CreateRhiPipelineLayout(desc);
+            const RhiPipelineLayoutHandle bindable =
+                outLayout.IsValid() ? device.GetBindablePipelineLayoutHandle(outLayout) : RhiPipelineLayoutHandle{};
+            if (!bindable.IsValid()) {
+                std::string msg = "RenderPipelineStateCache: ";
+                msg += label;
+                msg += " CreateRhiPipelineLayout failed\n";
+                DebugLog(msg.c_str());
                 return false;
             }
+            outBorrowed = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindable.id));
+            return true;
+        };
+
+        auto createPso = [&](const char* label, RhiPipelineLayoutHandle layout, const ComPtr<ID3DBlob>& vs,
+                             const ComPtr<ID3DBlob>& ps, RhiFormat colorFormat, ID3D12PipelineState*& outBorrowed) -> bool {
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = vs->GetBufferPointer();
+            shaders[0].bytecodeSize = vs->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = ps->GetBufferPointer();
+            shaders[1].bytecodeSize = ps->GetBufferSize();
+            shaders[1].entryPoint = "PSMain";
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
+
+            RhiGraphicsPipelineDesc desc{};
+            desc.layout = layout;
+            desc.shaders = shaders;
+            desc.shaderCount = 2;
+            desc.raster.cullMode = RhiCullMode::None;
+            desc.depthStencil.depthTestEnabled = false;
+            desc.depthStencil.depthWriteEnabled = false;
+            desc.colorFormats = &colorFormat;
+            desc.colorFormatCount = 1;
+            const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                std::string msg = "RenderPipelineStateCache: ";
+                msg += label;
+                msg += " CreateRhiGraphicsPipeline failed\n";
+                DebugLog(msg.c_str());
+                return false;
+            }
+            outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
             return true;
         };
 
         // -------------------------------------------------------------------------
-        // SSAO root signature
+        // SSAO layout
         // [0] t0 - depth SRV (PS only, descriptor table)
         // [1] t1 - normal SRV (PS only, descriptor table)
         // [2] b0 - SSAO constant buffer (all stages, root CBV)
         // Static sampler: point-clamp at s0 (PS only)
         // -------------------------------------------------------------------------
-        D3D12_DESCRIPTOR_RANGE ssaoDepthRange{
-            D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-        D3D12_DESCRIPTOR_RANGE ssaoNormalRange{
-            D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-
-        D3D12_ROOT_PARAMETER ssaoParams[3] = {};
-        ssaoParams[0].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        ssaoParams[0].DescriptorTable.NumDescriptorRanges = 1;
-        ssaoParams[0].DescriptorTable.pDescriptorRanges   = &ssaoDepthRange;
-        ssaoParams[0].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
-
-        ssaoParams[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        ssaoParams[1].DescriptorTable.NumDescriptorRanges = 1;
-        ssaoParams[1].DescriptorTable.pDescriptorRanges   = &ssaoNormalRange;
-        ssaoParams[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
-
-        ssaoParams[2].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        ssaoParams[2].Descriptor.ShaderRegister = 0;
-        ssaoParams[2].Descriptor.RegisterSpace  = 0;
-        ssaoParams[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_STATIC_SAMPLER_DESC ssaoSampler = MakePointClampSampler();
-
-        D3D12_ROOT_SIGNATURE_DESC ssaoRsDesc = {};
-        ssaoRsDesc.NumParameters    = 3;
-        ssaoRsDesc.pParameters      = ssaoParams;
-        ssaoRsDesc.NumStaticSamplers = 1;
-        ssaoRsDesc.pStaticSamplers  = &ssaoSampler;
-        ssaoRsDesc.Flags            = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        {
-            ComPtr<ID3DBlob> sig, sigErr;
-            hr = D3D12SerializeRootSignature(&ssaoRsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &sigErr);
-            if (FAILED(hr)) {
-                if (sigErr && sigErr->GetBufferPointer() && sigErr->GetBufferSize() > 0) {
-                    DebugLog(static_cast<const char*>(sigErr->GetBufferPointer()));
-                    DebugLog("\n");
-                }
-                LogFail("RenderPipelineStateCache: SSAO SerializeRootSignature", hr);
-                return false;
-            }
-            hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_ssaoRootSignature);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: SSAO CreateRootSignature", hr); return false; }
+        RhiBindingRangeDesc ssaoBindings[3]{};
+        for (uint32_t i = 0; i < 2; ++i) {
+            ssaoBindings[i].type = RhiBindingType::ShaderResource;
+            ssaoBindings[i].visibility = RhiShaderStageFlags::Pixel;
+            ssaoBindings[i].baseRegister = i;
         }
+        ssaoBindings[2].type = RhiBindingType::ConstantBuffer;
+        ssaoBindings[2].visibility = RhiShaderStageFlags::All;
+        ssaoBindings[2].inlineRootDescriptor = true;
+        ssaoBindings[2].bufferResource = true;
+        RhiPipelineLayoutHandle ssaoLayout;
+        if (!createLayout("SSAO", ssaoBindings, 3, ssaoLayout, m_ssaoRootSignature)) return false;
 
         ComPtr<ID3DBlob> ssaoVS, ssaoPS, ssaoBlurPS, ssaoTemporalPS;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl",      "VSMain", vertexProfile.c_str(), ssaoVS))      return false;
@@ -146,108 +163,37 @@ namespace SasamiEngine::Render
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl", "PSMain", pixelProfile.c_str(),  ssaoBlurPS))  return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_Temporal_PS.hlsl", "PSMain", pixelProfile.c_str(), ssaoTemporalPS)) return false;
 
-        // SSAO PSO
-        {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = {};
-            pso.pRootSignature = m_ssaoRootSignature.Get();
-            pso.VS             = { ssaoVS->GetBufferPointer(),  ssaoVS->GetBufferSize()  };
-            pso.PS             = { ssaoPS->GetBufferPointer(),  ssaoPS->GetBufferSize()  };
-            pso.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-            pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
-            pso.BlendState     = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-            pso.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-            pso.DepthStencilState.DepthEnable   = FALSE;
-            pso.DepthStencilState.StencilEnable = FALSE;
-            pso.InputLayout    = { nullptr, 0 };
-            ApplyCommonPsoDefaults(pso);
-            pso.NumRenderTargets = 1;
-            pso.RTVFormats[0]  = DXGI_FORMAT_R8G8B8A8_UNORM;
-            if (!createPso("SSAO", pso, m_ssaoPipelineState)) return false;
-        }
+        if (!createPso("SSAO", ssaoLayout, ssaoVS, ssaoPS, RhiFormat::R8G8B8A8UNorm, m_ssaoPipelineState)) return false;
 
         // -------------------------------------------------------------------------
-        // SSAO Blur root signature
+        // SSAO Blur layout
         // [0] t0 - raw SSAO SRV (PS only)
         // [1] t1 - depth SRV   (PS only)
         // [2] t2 - normal SRV  (PS only)
         // [3] b0 - SSAO CB     (PS only, root CBV)
         // Static sampler: point-clamp at s0 (PS only)
         // -------------------------------------------------------------------------
-        D3D12_DESCRIPTOR_RANGE blurSsaoRange  { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-        D3D12_DESCRIPTOR_RANGE blurDepthRange { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-        D3D12_DESCRIPTOR_RANGE blurNormRange  { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 2, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-
-        D3D12_ROOT_PARAMETER blurParams[4] = {};
-        blurParams[0].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        blurParams[0].DescriptorTable.NumDescriptorRanges = 1;
-        blurParams[0].DescriptorTable.pDescriptorRanges   = &blurSsaoRange;
-        blurParams[0].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
-
-        blurParams[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        blurParams[1].DescriptorTable.NumDescriptorRanges = 1;
-        blurParams[1].DescriptorTable.pDescriptorRanges   = &blurDepthRange;
-        blurParams[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
-
-        blurParams[2].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        blurParams[2].DescriptorTable.NumDescriptorRanges = 1;
-        blurParams[2].DescriptorTable.pDescriptorRanges   = &blurNormRange;
-        blurParams[2].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
-
-        blurParams[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        blurParams[3].Descriptor.ShaderRegister = 0;
-        blurParams[3].Descriptor.RegisterSpace  = 0;
-        blurParams[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_PIXEL;
-
-        D3D12_STATIC_SAMPLER_DESC blurSampler = MakePointClampSampler();
-
-        D3D12_ROOT_SIGNATURE_DESC blurRsDesc = {};
-        blurRsDesc.NumParameters    = 4;
-        blurRsDesc.pParameters      = blurParams;
-        blurRsDesc.NumStaticSamplers = 1;
-        blurRsDesc.pStaticSamplers  = &blurSampler;
-        blurRsDesc.Flags            = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        {
-            ComPtr<ID3DBlob> sig, sigErr;
-            hr = D3D12SerializeRootSignature(&blurRsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &sigErr);
-            if (FAILED(hr)) {
-                if (sigErr && sigErr->GetBufferPointer() && sigErr->GetBufferSize() > 0) {
-                    DebugLog(static_cast<const char*>(sigErr->GetBufferPointer()));
-                    DebugLog("\n");
-                }
-                LogFail("RenderPipelineStateCache: SSAO Blur SerializeRootSignature", hr);
-                return false;
-            }
-            hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_ssaoBlurRootSignature);
-            if (FAILED(hr)) { LogFail("RenderPipelineStateCache: SSAO Blur CreateRootSignature", hr); return false; }
+        RhiBindingRangeDesc blurBindings[4]{};
+        for (uint32_t i = 0; i < 3; ++i) {
+            blurBindings[i].type = RhiBindingType::ShaderResource;
+            blurBindings[i].visibility = RhiShaderStageFlags::Pixel;
+            blurBindings[i].baseRegister = i;
         }
+        blurBindings[3].type = RhiBindingType::ConstantBuffer;
+        blurBindings[3].visibility = RhiShaderStageFlags::Pixel;
+        blurBindings[3].inlineRootDescriptor = true;
+        blurBindings[3].bufferResource = true;
+        RhiPipelineLayoutHandle blurLayout;
+        if (!createLayout("SSAO Blur", blurBindings, 4, blurLayout, m_ssaoBlurRootSignature)) return false;
 
-        // SSAO Blur PSO
-        {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso = {};
-            pso.pRootSignature = m_ssaoBlurRootSignature.Get();
-            pso.VS             = { ssaoVS->GetBufferPointer(),     ssaoVS->GetBufferSize()     };
-            pso.PS             = { ssaoBlurPS->GetBufferPointer(), ssaoBlurPS->GetBufferSize() };
-            pso.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-            pso.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
-            pso.BlendState     = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-            pso.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-            pso.DepthStencilState.DepthEnable   = FALSE;
-            pso.DepthStencilState.StencilEnable = FALSE;
-            pso.InputLayout    = { nullptr, 0 };
-            ApplyCommonPsoDefaults(pso);
-            pso.NumRenderTargets = 1;
-            pso.RTVFormats[0]  = DXGI_FORMAT_R8G8B8A8_UNORM;
-            if (!createPso("SSAOBlur", pso, m_ssaoBlurPipelineState)) return false;
+        if (!createPso("SSAOBlur", blurLayout, ssaoVS, ssaoBlurPS, RhiFormat::R8G8B8A8UNorm, m_ssaoBlurPipelineState)) return false;
 
-            // SSAO temporal accumulation: same root signature (t0 current AO, t1 depth, t2 history, b0),
-            // RGBA16F history (r AO, g distance to camera; no two-channel RhiFormat yet); 8-bit AO would stall a 0.1 blend.
-            pso.PS            = { ssaoTemporalPS->GetBufferPointer(), ssaoTemporalPS->GetBufferSize() };
-            pso.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
-            if (!createPso("SSAOTemporal", pso, m_ssaoTemporalPipelineState)) return false;
-        }
+        // SSAO temporal accumulation: same layout (t0 current AO, t1 depth, t2 history, b0),
+        // RGBA16F history (r AO, g distance to camera; no two-channel RhiFormat yet); 8-bit AO would stall a 0.1 blend.
+        if (!createPso("SSAOTemporal", blurLayout, ssaoVS, ssaoTemporalPS, RhiFormat::R16G16B16A16Float,
+                       m_ssaoTemporalPipelineState)) return false;
 
         return true;
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Resources

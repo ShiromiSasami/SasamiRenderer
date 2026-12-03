@@ -1,23 +1,35 @@
 #include "Renderer/Voxel/AsyncWindowProjection.h"
 
-#include "Foundation/Jobs/JobCounter.h"
-#include "Foundation/Jobs/JobSystem.h"
+#include "Common/Jobs/JobCounter.h"
+#include "Common/Jobs/JobSystem.h"
 
 #include <chrono>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     ProjectedWindowField BuildProjectedWindowField(std::unique_ptr<StreamedVoxelWindow> window, const int32_t centreChunk[3],
                                                    const ProjectedWindSettings& settings,
-                                                   const std::vector<float>* warmStartPressure, uint64_t warmCells)
+                                                   const std::vector<float>* warmStartPressure, uint64_t warmCells,
+                                                   const WindowBasisRequest* basisRequest)
     {
         ProjectedWindowField result;
         ProjectedWindSettings windowSettings = settings;
         // Only the bottom chunk row holds the scene floor; elsewhere the lower face is open air.
         windowSettings.projection.solidFloor = window->chunkLo[1] == 0;
         const auto begin = std::chrono::steady_clock::now();
-        result.field = std::make_unique<ProjectedWindField>(window->occupancy, window->sdf, window->desc, windowSettings,
-                                                            warmStartPressure);
+        if (basisRequest && basisRequest->build) {
+            const std::vector<float>* warm[3] = { nullptr, nullptr, nullptr };
+            for (int a = 0; a < 3; ++a) {
+                if (!basisRequest->warm[a].empty()) {
+                    warm[a] = &basisRequest->warm[a];
+                }
+            }
+            result.basis = std::make_unique<ProjectedWindBasis>(window->occupancy, windowSettings.projection, warm);
+            result.field = std::make_unique<ProjectedWindField>(*result.basis, window->sdf, window->desc, windowSettings.wind);
+        } else {
+            result.field = std::make_unique<ProjectedWindField>(window->occupancy, window->sdf, window->desc, windowSettings,
+                                                                warmStartPressure);
+        }
         result.projectMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
         result.window = std::move(window);
         for (int a = 0; a < 3; ++a) {
@@ -34,8 +46,9 @@ namespace SasamiEngine::Render::Voxel
         ProjectedWindSettings settings;
         std::vector<float> warm;
         uint64_t warmCells = 0;
+        WindowBasisRequest basisRequest;
         ProjectedWindowField result;
-        Foundation::JobCounter counter;
+        Common::JobSystem::JobCounter counter;
     };
 
     AsyncWindowProjection::AsyncWindowProjection() = default;
@@ -47,7 +60,7 @@ namespace SasamiEngine::Render::Voxel
 
     bool AsyncWindowProjection::Kick(std::unique_ptr<StreamedVoxelWindow> window, const int32_t centreChunk[3],
                                      const ProjectedWindSettings& settings, std::vector<float> warmStartPressure,
-                                     uint64_t warmCells)
+                                     uint64_t warmCells, WindowBasisRequest basisRequest)
     {
         if (m_job || !window) {
             return false;
@@ -60,8 +73,9 @@ namespace SasamiEngine::Render::Voxel
         m_job->settings = settings;
         m_job->warm = std::move(warmStartPressure);
         m_job->warmCells = warmCells;
+        m_job->basisRequest = std::move(basisRequest);
         m_job->counter.Reset(1);
-        Foundation::JobSystem::Kick(&AsyncWindowProjection::RunJob, m_job.get(), &m_job->counter);
+        Common::JobSystem::Kick(&AsyncWindowProjection::RunJob, m_job.get(), &m_job->counter);
         return true;
     }
 
@@ -69,7 +83,7 @@ namespace SasamiEngine::Render::Voxel
     {
         Job& job = *static_cast<Job*>(userdata);
         job.result = BuildProjectedWindowField(std::move(job.window), job.centreChunk, job.settings,
-                                               job.warm.empty() ? nullptr : &job.warm, job.warmCells);
+                                               job.warm.empty() ? nullptr : &job.warm, job.warmCells, &job.basisRequest);
     }
 
     bool AsyncWindowProjection::TryTake(ProjectedWindowField& out)

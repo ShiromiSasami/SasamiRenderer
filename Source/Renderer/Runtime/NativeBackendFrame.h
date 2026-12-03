@@ -2,7 +2,7 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     // True when the device draws its whole frame itself through ExecuteBackendFrame instead of
     // running the render-pass graph. Only D3D12 reports supportsFeatureRenderPasses; DirectX 11,
@@ -20,4 +20,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Runtime; }

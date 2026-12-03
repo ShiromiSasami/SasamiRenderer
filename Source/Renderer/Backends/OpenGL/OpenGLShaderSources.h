@@ -8,7 +8,7 @@
 // gl_VertexID), and #version 330 core where they draw a fullscreen triangle from the vertex id
 // alone. The two groups cannot be merged for that reason.
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     // Native static mesh, GLSL 1.20.
     extern const char* const kOpenGLNativeMeshVS;

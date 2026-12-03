@@ -14,13 +14,13 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Structures/Skeleton.h"
 
 #include <array>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     bool OpenGLGraphicsDevice::EnsureAoPrepassTargets(uint32_t width, uint32_t height)
     {
@@ -124,7 +124,9 @@ namespace SasamiEngine::Render
 
     bool OpenGLGraphicsDevice::EnsureAoPrepassPrograms()
     {
-        if (m_aoPrepassProgram != 0 && m_aoPrepassSkinnedProgram != 0) {
+        // A failed skinned program only drops skinned meshes from the prepass; the static AO still
+        // runs (before, one link failure there turned the whole AO off for every frame).
+        if (m_aoPrepassProgram != 0 && (m_aoPrepassSkinnedProgram != 0 || m_aoPrepassSkinnedFailed)) {
             return true;
         }
         if (m_aoPrepassFailed) {
@@ -171,21 +173,21 @@ namespace SasamiEngine::Render
             m_aoPrepassHasAlbedoLocation = getUniformLocation(m_aoPrepassProgram, "u_hasAlbedoTexture");
         }
 
-        if (m_aoPrepassSkinnedProgram == 0) {
+        if (m_aoPrepassSkinnedProgram == 0 && !m_aoPrepassSkinnedFailed) {
             m_aoPrepassSkinnedProgram = BuildGlProgram(kOpenGLAoPrepassSkinnedVS,
                                                        kOpenGLAoPrepassFS,
                                                        skinnedAttributes.data(),
                                                        skinnedAttributes.size(),
                                                        "AO prepass (skinned)");
             if (m_aoPrepassSkinnedProgram == 0) {
-                m_aoPrepassFailed = true;
-                return false;
+                m_aoPrepassSkinnedFailed = true;
+                return true;   // static geometry still gets AO
             }
             m_aoPrepassSkinnedMvpLocation          = getUniformLocation(m_aoPrepassSkinnedProgram, "u_modelViewProjection");
             m_aoPrepassSkinnedModelLocation        = getUniformLocation(m_aoPrepassSkinnedProgram, "u_model");
             m_aoPrepassSkinnedAlbedoLocation       = getUniformLocation(m_aoPrepassSkinnedProgram, "u_albedoTexture");
             m_aoPrepassSkinnedHasAlbedoLocation    = getUniformLocation(m_aoPrepassSkinnedProgram, "u_hasAlbedoTexture");
-            m_aoPrepassSkinnedBoneMatricesLocation = getUniformLocation(m_aoPrepassSkinnedProgram, "u_boneMatrices[0]");
+            m_aoPrepassSkinnedBoneMatricesLocation = getUniformLocation(m_aoPrepassSkinnedProgram, "u_boneRows[0]");
         }
 
         return true;
@@ -207,7 +209,8 @@ namespace SasamiEngine::Render
         auto vertexAttribPointer      = LoadGlProc<GlVertexAttribPointerFn>("glVertexAttribPointer");
         auto uniformMatrix4fv         = LoadGlProc<GlUniformMatrix4fvFn>("glUniformMatrix4fv");
         auto uniform1i                = LoadGlProc<GlUniform1iFn>("glUniform1i");
-        auto activeTexture            = LoadGlProc<GlActiveTextureFn>("glActiveTexture");
+        auto uniform4fv               = LoadGlProc<GlUniform4fvFn>("glUniform4fv");
+        auto activeTexture          = LoadGlProc<GlActiveTextureFn>("glActiveTexture");
         if (!bindFramebuffer || !useProgram || !bindBuffer || !enableVertexAttribArray ||
             !disableVertexAttribArray || !vertexAttribPointer || !uniformMatrix4fv || !uniform1i) {
             return false;
@@ -296,8 +299,8 @@ namespace SasamiEngine::Render
 
                 float mvp[16] = {};
                 Math::Mul4x4(draw.model, desc.viewProjection, mvp);
-                uniformMatrix4fv(m_aoPrepassMvpLocation, 1, GL_FALSE, mvp);
-                uniformMatrix4fv(m_aoPrepassModelLocation, 1, GL_FALSE, draw.model);
+                UploadRowMajorMatrix4(uniformMatrix4fv, m_aoPrepassMvpLocation, 1, mvp);
+                UploadRowMajorMatrix4(uniformMatrix4fv, m_aoPrepassModelLocation, 1, draw.model);
                 bindAlbedo(draw.albedoSrv, m_aoPrepassAlbedoLocation, m_aoPrepassHasAlbedoLocation);
 
                 bindBuffer(GL_ARRAY_BUFFER, vbIt->second);
@@ -306,7 +309,8 @@ namespace SasamiEngine::Render
             }
         }
 
-        if (desc.skinnedDraws != nullptr && desc.skinnedDrawCount > 0) {
+        if (m_aoPrepassSkinnedProgram != 0 && uniform4fv &&
+            desc.skinnedDraws != nullptr && desc.skinnedDrawCount > 0) {
             useProgram(m_aoPrepassSkinnedProgram);
             for (uint32_t i = 0; i < desc.skinnedDrawCount; ++i) {
                 const RhiBackendSkinnedMeshDrawDesc& draw = desc.skinnedDraws[i];
@@ -320,12 +324,11 @@ namespace SasamiEngine::Render
 
                 float mvp[16] = {};
                 Math::Mul4x4(draw.model, desc.viewProjection, mvp);
-                uniformMatrix4fv(m_aoPrepassSkinnedMvpLocation, 1, GL_FALSE, mvp);
-                uniformMatrix4fv(m_aoPrepassSkinnedModelLocation, 1, GL_FALSE, draw.model);
-                uniformMatrix4fv(m_aoPrepassSkinnedBoneMatricesLocation,
-                                 static_cast<GLsizei>(Skeleton::kMaxBones),
-                                 GL_FALSE,
-                                 draw.boneMatrices);
+                UploadRowMajorMatrix4(uniformMatrix4fv, m_aoPrepassSkinnedMvpLocation, 1, mvp);
+                UploadRowMajorMatrix4(uniformMatrix4fv, m_aoPrepassSkinnedModelLocation, 1, draw.model);
+                UploadBoneRows(uniform4fv, m_aoPrepassSkinnedBoneMatricesLocation,
+                               static_cast<GLsizei>(Skeleton::kMaxBones),
+                               draw.boneMatrices);
                 bindAlbedo(draw.albedoSrv,
                            m_aoPrepassSkinnedAlbedoLocation,
                            m_aoPrepassSkinnedHasAlbedoLocation);
@@ -400,5 +403,5 @@ namespace SasamiEngine::Render
         m_aoTargetWidth  = 0;
         m_aoTargetHeight = 0;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif

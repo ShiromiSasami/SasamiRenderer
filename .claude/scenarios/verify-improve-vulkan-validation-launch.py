@@ -6,7 +6,7 @@ Checks without launching anything:
   3. vvl-summary.ps1 counts a synthetic log per severity and VUID.
 With --launch (needs Build/bin/x64/Release/Vulkan/CrowdApp.exe and the Vulkan SDK layer):
   4. Starts CrowdApp Release_Vulkan headless with -VulkanValidation, waits, closes it with
-     Tools/Debug/close-app.ps1 (WM_CLOSE to the hidden window, so the layer flushes its file; taskkill
+     Source/NativeTools/Debug/close-app.ps1 (WM_CLOSE to the hidden window, so the layer flushes its file; taskkill
      without /F refuses a hidden window), checks no process is left and the log file exists
      (run-wsl.ps1 deletes it before the start, so only the layer can have created it); a non-empty
      log must also give a summary with total=. Since 2026-11-24 CrowdApp writes no message, so this
@@ -18,36 +18,25 @@ Exit code 0 when every step is OK.
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUN_WSL = os.path.join(REPO, "Tools", "Debug", "run-wsl.ps1")
-SUMMARY = os.path.join(REPO, "Tools", "Debug", "vvl-summary.ps1")
-CLOSE_APP = os.path.join(REPO, "Tools", "Debug", "close-app.ps1")
-failures = 0
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sasami_lib as lib  # noqa: E402
+
+rep = lib.Reporter()
+report = rep.report
 
 
-def report(name, ok, detail=""):
-    global failures
-    if not ok:
-        failures += 1
-    # The detail (expected / actual) is printed only for NG lines.
-    print(f"{'OK' if ok else 'NG'} {name}{(' : ' + detail) if detail and not ok else ''}")
-
-
-def ps(*args, timeout=60):
-    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", *args]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+def run_wsl(extra_args, headless=True):
+    r = lib.run_wsl("CrowdApp", "Release_Vulkan", extra_args=extra_args, headless=headless, timeout=60)
     return r.returncode, r.stdout, r.stderr
 
 
 def check_print_command(tmp):
     log = os.path.join(tmp, "dir with space", "vvl.txt")
-    code, out, err = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless",
-                        "-VulkanValidation", "-ValidationLog", log, "-PrintCommand")
+    code, out, err = run_wsl(["-VulkanValidation", "-ValidationLog", log, "-PrintCommand"])
     report("print command exit code", code == 0, f"code={code} err={err.strip()}")
     expected = [
         "set VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation&&",
@@ -61,7 +50,7 @@ def check_print_command(tmp):
         report(f"command contains {e}", e.lower() in out.lower(), f"actual={out.strip()}")
     report("print command does not create the log dir", not os.path.exists(os.path.dirname(log)))
 
-    code, out, _ = ps(RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-PrintCommand")
+    code, out, _ = run_wsl(["-PrintCommand"], headless=False)
     report("no VK_ variables without -VulkanValidation", code == 0 and "VK_" not in out, f"actual={out.strip()}")
 
 
@@ -75,7 +64,8 @@ def check_summary(tmp):
             "Validation Error: [ VUID-B-02 ] Object 0: handle = 0x3 | MessageID = 0x3 | old one-line format\n"
             "The Vulkan spec states: ... (https://example/#VUID-A-01)\n"
         )
-    code, out, err = ps(SUMMARY, "-Path", log)
+    s = lib.vvl_summary(log)
+    code, out, err = s.returncode, s.stdout, s.stderr
     lines = [l.strip() for l in out.strip().splitlines()]
     expected = ["2 Error VUID-A-01", "1 Error VUID-B-02", "1 Warning BestPractices-X", "total=4 ids=3"]
     report("summary counts per VUID", code == 0 and lines == expected, f"expected={expected} actual={lines} err={err.strip()}")
@@ -87,56 +77,27 @@ def check_layer_line(tag, applog, start, validation):
     loaded, which an empty validation log cannot."""
     fresh = os.path.exists(applog) and os.path.getmtime(applog) >= start
     report(f"{tag}: app log written by this run", fresh, applog)
-    if not fresh:
-        return
-    with open(applog, encoding="utf-8", errors="replace") as f:
-        lines = [l.strip() for l in f if "[Vulkan] instance layers:" in l]
-    line = lines[-1] if lines else ""
-    print(f"-- {tag} {line or 'no [Vulkan] instance layers line'}")
-    if validation:
-        # The name must be in the found list right after "layers:", not only after missing=.
-        report(f"{tag}: validation layer loaded (instance layers line)",
-               "instance layers: VK_LAYER_KHRONOS_validation" in line and "validationDll=1" in line,
-               line or "line missing")
-    else:
-        report(f"{tag}: no layer without -VulkanValidation (layers: none)",
-               "instance layers: none" in line and "validationDll=0" in line, line or "line missing")
+    if fresh:
+        lib.check_vulkan_layers(rep, tag, applog, validation)
 
 
 def check_launch(tmp, validation=True):
     tag = "launch" if validation else "launch without validation"
-    exe = os.path.join(REPO, "Build", "bin", "x64", "Release", "Vulkan", "CrowdApp.exe")
+    exe = lib.exe_path("CrowdApp", "Release_Vulkan")
     if not os.path.exists(exe):
         report(f"{tag}: CrowdApp Release_Vulkan exe exists", False, exe)
         return
-    log = os.path.join(REPO, "Build", "tmp", "vvl", "scenario_crowd.txt")
+    log = os.path.join(lib.REPO, "Build", "tmp", "vvl", "scenario_crowd.txt")
     if validation and os.path.exists(log):
         os.remove(log)  # run-wsl.ps1 deletes it too; kept so the check does not depend on that
     start = time.time()
-    args = [RUN_WSL, "-App", "CrowdApp", "-Configuration", "Release_Vulkan", "-Headless"]
-    if validation:
-        args += ["-VulkanValidation", "-ValidationLog", log]
-    code, out, err = ps(*args)
+    code, out, err = run_wsl(["-VulkanValidation", "-ValidationLog", log] if validation else [])
     report(f"{tag}: run-wsl.ps1", code == 0 and (not validation or "validation log:" in out),
            f"out={out.strip()} err={err.strip()}")
     time.sleep(20)
-    q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
-                        "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
-                       capture_output=True, text=True)
-    pids = [p for p in q.stdout.split() if p.isdigit()]
-    report(f"{tag}: app is running", len(pids) > 0, q.stdout.strip())
-    code, out, err = ps(CLOSE_APP, "-ExePath", exe, "-TimeoutSec", "30", timeout=90)
-    for line in out.strip().splitlines():
-        print(f"-- {line.strip()}")
-    if err.strip():
-        print(f"-- close-app.ps1 stderr: {err.strip()}")
-    report(f"{tag}: closed through WM_CLOSE (not forced)", code == 0 and "method=wm_close" in out,
-           f"exit={code} pids={pids}")
-    q = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
-                        "(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '%s' }).ProcessId" % exe],
-                       capture_output=True, text=True)
-    left = [p for p in q.stdout.split() if p.isdigit()]
-    report(f"{tag}: no process left", not left, f"left={left}")
+    pids = lib.exe_pids(exe)
+    report(f"{tag}: app is running", len(pids) > 0, " ".join(pids))
+    lib.close_exe_checked(rep, tag, exe)
     check_layer_line(tag, exe + ".log", start, validation)
     if not validation:
         return
@@ -146,7 +107,8 @@ def check_launch(tmp, validation=True):
     if size == 0:
         print(f"-- validation log is empty ({log})")
     if size > 0:
-        code, out, err = ps(SUMMARY, "-Path", log)
+        s = lib.vvl_summary(log)
+        code, out, err = s.returncode, s.stdout, s.stderr
         print(f"-- validation summary exit={code}:")
         print(out.strip())
         if err.strip():
@@ -167,8 +129,7 @@ def main():
             check_launch(tmp, validation=False)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print("PASS" if failures == 0 else f"FAIL ({failures})")
-    return 0 if failures == 0 else 1
+    return rep.finish()
 
 
 if __name__ == "__main__":

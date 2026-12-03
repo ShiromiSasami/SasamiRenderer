@@ -11,13 +11,13 @@
 
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "d3dx12.h"
 
 #include <vector>
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     inline D3D12_RESOURCE_STATES ToCompatibilityDx12State(RhiResourceState state)
     {
@@ -373,3 +373,5 @@ namespace SasamiEngine::Render
         CommandList& m_commandList;
     };
 }
+
+namespace SasamiEngine::Renderer { using namespace Runtime; }

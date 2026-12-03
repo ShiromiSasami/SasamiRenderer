@@ -2,7 +2,7 @@
 
 #include "Renderer/Fluid/ParticleSplatGrid.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {
@@ -324,7 +324,7 @@ namespace SasamiEngine::Render::Fluid
             const uint32_t numSlabs = uint32_t((layerEnd - layerBegin + SLAB_CUBE_LAYERS - 1) / SLAB_CUBE_LAYERS);
             std::vector<IsoSurfaceMesh> slabMeshes(numSlabs);
             std::vector<std::vector<uint64_t>> slabKeys(numSlabs);
-            Foundation::ParallelFor(numSlabs, [&](uint32_t s)
+            Common::JobSystem::ParallelFor(numSlabs, [&](uint32_t s)
             {
                 const int kBegin = layerBegin + int(s) * SLAB_CUBE_LAYERS;
                 const int kEnd = (std::min)(kBegin + SLAB_CUBE_LAYERS, layerEnd);

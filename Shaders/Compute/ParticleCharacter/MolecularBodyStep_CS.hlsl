@@ -19,6 +19,8 @@
 // DXIL, so DX12 only for now.
 //
 
+#include "Compute/Voxel/WindGustParams.hlsli"
+
 struct StepParams
 {
     float  halflife;
@@ -52,12 +54,7 @@ struct StepParams
     uint   fieldDimY;
     uint   fieldDimZ;
     uint   useGusts;          // 2b-3a-3: 1 = add the gust noise (WindGustNoise.hlsli) inside the field
-    float3 gustWind;
-    float  gustRampWidth;
-    float  gustTurbulence;
-    float  gustNoiseScale;
-    float  gustTime;
-    float  gustMaxSpeedScale;
+    WindGustParams gust;
     uint   gustPad0;
     uint   gustPad1;
     uint   gustPad2;
@@ -241,14 +238,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
                     air = WindFieldVelocity(grid, s.position);
                     if (sp.useGusts != 0)
                     {
-                        WindGustParams gp;
-                        gp.wind = sp.gustWind;
-                        gp.rampWidth = sp.gustRampWidth;
-                        gp.turbulence = sp.gustTurbulence;
-                        gp.noiseScale = sp.gustNoiseScale;
-                        gp.time = sp.gustTime;
-                        gp.maxSpeedScale = sp.gustMaxSpeedScale;
-                        air = air + GustVelocity(grid, gp, s.position);
+                        air = air + GustVelocity(grid, sp.gust, s.position);
                     }
                 }
             }

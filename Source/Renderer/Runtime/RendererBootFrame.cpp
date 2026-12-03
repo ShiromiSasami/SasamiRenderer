@@ -19,13 +19,13 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
-#include "Foundation/Tools/ScopedPerfTimer.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Common/Tools/ScopedPerfTimer.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    void Renderer::RenderBootFrame(const OverlayRenderCallback& overlay)
+    void RenderEngine::RenderBootFrame(const OverlayRenderCallback& overlay)
     {
         ScopedPerfTimer perfTimer("Renderer::RenderBootFrame");
 
@@ -81,4 +81,4 @@ namespace SasamiEngine::Render
         SubmitAndPresent(cmdList, backIndex);
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

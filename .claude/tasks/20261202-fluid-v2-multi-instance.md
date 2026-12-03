@@ -1,6 +1,6 @@
 ---
 title: 流体 V2 — 流体シミュレーションの複数インスタンス対応 (対象の確認待ち)
-status: waiting
+status: todo
 agent: any
 model: 
 auto: false
@@ -26,11 +26,16 @@ StaticModel / PointLight / SpotLight / SkinnedModel / Camera がこれを継承�
 ## 判断してほしいこと
 
 ### どのシミュレーションから複数にしますか
-- [ ] 煙 (SmokeVolumeSim)。焚き火を何か所も置くなど、使い道が分かりやすい
+- [x] 煙 (SmokeVolumeSim)。焚き火を何か所も置くなど、使い道が分かりやすい
 - [ ] 水面 (FluidHeightfieldSim)。池を複数置く
 - [ ] 煙と水面の両方を同じ仕組みで
 - [ ] 今は進めない
 
 ### 置き方はどうしますか
-- [ ] SObject の派生 (例 `SmokeVolume`) にして、エディタやシーンからライトと同じように置く
+- [x] SObject の派生 (例 `SmokeVolume`) にして、エディタやシーンからライトと同じように置く
 - [ ] まずはデバッグコマンドで追加・削除できればよい
+
+## 回答 (2026-12-02 23:35、Work Hub から)
+
+- どのシミュレーションから複数にしますか: 煙 (SmokeVolumeSim)。焚き火を何か所も置くなど、使い道が分かりやすい
+- 置き方はどうしますか: SObject の派生 (例 `SmokeVolume`) にして、エディタやシーンからライトと同じように置く

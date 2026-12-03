@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // GPU port of RendererMathUtility::GenerateSkyCubemapFromEquirect and its mip
     // chain builder (see Skybox::UploadHdrSkyboxTexture). Runs two compute shaders --
@@ -37,6 +37,11 @@ namespace SasamiEngine::Render
                       UINT faceSize,
                       Resource& outCube);
 
+        // Moves the source equirect texture and its upload heap into out. Only the command list the
+        // last Generate() recorded into reads them; the caller keeps them until that list has run.
+        // The next Generate() creates both again.
+        void TakeTransientResources(std::vector<Resource>& out);
+
     private:
         bool CreateFromEquirectPipeline(IRHIDevice& device, const std::string& computeProfile);
         bool CreateDownsamplePipeline(IRHIDevice& device, const std::string& computeProfile);
@@ -56,9 +61,9 @@ namespace SasamiEngine::Render
         // Memoizes shader blobs across both pipeline-init functions above.
         ShaderBlobCache m_shaderBlobCache;
 
-        // Source equirect texture + its upload heap. Both must be members so they
-        // outlive the GPU-side UpdateSubresources copy recorded into cmdList (same
-        // reason Skybox keeps m_skyboxTextureUpload alive).
+        // Source equirect texture + its upload heap. Both must outlive the GPU-side
+        // UpdateSubresources copy and the dispatches recorded into cmdList; Skybox hands them
+        // to the renderer's fence-retired list through TakeTransientResources.
         Resource m_equirectTexture;
         Resource m_equirectUpload;
 
@@ -80,4 +85,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

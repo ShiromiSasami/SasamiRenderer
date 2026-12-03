@@ -1,7 +1,8 @@
 // RendererPostProcessPasses.cpp
 //
 // Single responsibility: push this frame's settings into the screen-space post-process passes
-// (light shafts, lens flare, FXAA) and insert each pass into the pass registry on first use.
+// (light shafts, lens flare, FXAA, watercolor) and insert each pass into the pass registry whenever
+// it is missing (first frame, and again after a render-node preset switch rebuilt the list).
 //
 // Configuring passes from settings is a different responsibility from importing render-graph
 // resources, which is why it lives in its own file rather than being wedged between two
@@ -18,10 +19,14 @@
 #include "Renderer/Runtime/Renderer.h"
 
 #include <memory>
+#include <string>
+#include <string_view>
 
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Passes/PostProcess/FxaaRenderPass.h"
 #include "Renderer/Passes/PostProcess/LightShaftRenderPass.h"
 #include "Renderer/Passes/PostProcess/LensFlareRenderPass.h"
+#include "Renderer/Passes/PostProcess/WatercolorRenderPass.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros. Same
 // guard as RendererFrameGraph.cpp.
@@ -32,9 +37,9 @@
 #undef max
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
-    void Renderer::ConfigurePostProcessPasses(UINT backIndex)
+    void RenderEngine::ConfigurePostProcessPasses(UINT backIndex)
     {
         // EnsureAndImportFrameTargets() has already validated this back buffer for the frame;
         // the guard is here so this function is safe to read on its own.
@@ -54,20 +59,50 @@ namespace SasamiEngine::Render
                 },
                 sceneColorW, sceneColorH);
         }
-
         // Auto exposure's meter is size independent (fixed tile grid); also built only once used.
         if (m_settings.autoExposure) {
             m_autoExposure.EnsureResources(*m_device);
         }
 
-        // Registered before FXAA so the shafts are antialiased along with everything else
+        // The four passes below copy and draw the back buffer, so they are sized at the output
+        // resolution (m_outputWidth/Height), which differs from SceneColor when render.upscale < 1.
+        //
+        // Execution order in the "PostProcess" phase is PostProcess -> LightShaft -> LensFlare ->
+        // Fxaa -> Watercolor. AddPassAfter inserts directly after its target, so each pass is
+        // anchored to the one before it; anchoring all of them to "PostProcess" would reverse
+        // the order of registration.
+        //
+        // Presence is checked against the registry every frame instead of a one-shot flag: a
+        // render-node preset switch (UseToonRenderNodePreset / UseDefaultRenderNodePreset /
+        // SetRenderNodePreset) rebuilds the pass list from the built-in sequence, which does not
+        // contain these four, so a flag would keep them out for good after the first switch.
+        // A failed insert (anchor missing, e.g. a custom preset without "PostProcess") is retried
+        // each frame but logged only once until it succeeds again.
+        const auto ensurePassAfter = [this](std::string_view anchorTag, const std::shared_ptr<IRenderPass>& pass,
+                                            bool& failureLogged) {
+            if (HasRenderPass(pass->Tag())) {
+                return;
+            }
+            if (m_passRegistry.AddPassAfter(anchorTag, pass).IsValid()) {
+                failureLogged = false;
+                return;
+            }
+            if (!failureLogged) {
+                std::string message = "Renderer::ConfigurePostProcessPasses: failed to insert ";
+                message.append(pass->Tag());
+                message += " after ";
+                message.append(anchorTag);
+                message += " (anchor pass not found).\n";
+                DebugLog(message.c_str());
+                failureLogged = true;
+            }
+        };
+
+        // Before FXAA so the shafts are antialiased along with everything else
         // rather than being laid over an already-resolved image.
         static std::shared_ptr<LightShaftRenderPass> s_lightShaftPass = std::make_shared<LightShaftRenderPass>();
-        static bool s_lightShaftPassRegistered = false;
-        if (!s_lightShaftPassRegistered) {
-            m_passRegistry.AddPassAfter("PostProcess", s_lightShaftPass);
-            s_lightShaftPassRegistered = true;
-        }
+        static bool s_lightShaftInsertFailureLogged = false;
+        ensurePassAfter("PostProcess", s_lightShaftPass, s_lightShaftInsertFailureLogged);
         s_lightShaftPass->SetEnabled(m_settings.lightShaftEnabled);
         s_lightShaftPass->SetIntensity(m_settings.lightShaftIntensity);
         s_lightShaftPass->SetBackBufferResource(backBuffer->Get());
@@ -75,39 +110,47 @@ namespace SasamiEngine::Render
                                           [this](UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu) {
                                               return m_srvAllocator.Allocate(count, outCpu, outGpu);
                                           },
-                                          sceneColorW, sceneColorH);
+                                          m_outputWidth, m_outputHeight);
 
         // After the shafts so the flare's visibility probe sees them (a light already glowing
         // through god rays should flare too), and before FXAA so the ghost edges get resolved.
         static std::shared_ptr<LensFlareRenderPass> s_lensFlarePass = std::make_shared<LensFlareRenderPass>();
-        static bool s_lensFlarePassRegistered = false;
-        if (!s_lensFlarePassRegistered) {
-            m_passRegistry.AddPassAfter("PostProcess", s_lensFlarePass);
-            s_lensFlarePassRegistered = true;
-        }
+        static bool s_lensFlareInsertFailureLogged = false;
+        ensurePassAfter("LightShaft", s_lensFlarePass, s_lensFlareInsertFailureLogged);
         s_lensFlarePass->SetEnabled(m_settings.lensFlareEnabled);
         s_lensFlarePass->SetIntensity(m_settings.lensFlareIntensity);
         s_lensFlarePass->SetBladeCount(m_settings.lensFlareBladeCount);
+        s_lensFlarePass->SetRandomness(m_settings.lensFlareRandomness);
         s_lensFlarePass->SetMode(static_cast<LensFlareMode>(m_settings.lensFlareMode));
         s_lensFlarePass->SetBackBufferResource(backBuffer->Get());
         s_lensFlarePass->EnsureResources(*m_device,
                                          [this](UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu) {
                                              return m_srvAllocator.Allocate(count, outCpu, outGpu);
                                          },
-                                         sceneColorW, sceneColorH);
+                                         m_outputWidth, m_outputHeight);
 
         static std::shared_ptr<FxaaRenderPass> s_fxaaPass = std::make_shared<FxaaRenderPass>();
-        static bool s_fxaaPassRegistered = false;
-        if (!s_fxaaPassRegistered) {
-            m_passRegistry.AddPassAfter("PostProcess", s_fxaaPass);
-            s_fxaaPassRegistered = true;
-        }
+        static bool s_fxaaInsertFailureLogged = false;
+        ensurePassAfter("LensFlare", s_fxaaPass, s_fxaaInsertFailureLogged);
         s_fxaaPass->SetEnabled(m_settings.fxaaEnabled);
         s_fxaaPass->SetBackBufferResource(backBuffer->Get());
         s_fxaaPass->EnsureResources(*m_device,
                                     [this](UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu) {
                                         return m_srvAllocator.Allocate(count, outCpu, outGpu);
                                     },
-                                    sceneColorW, sceneColorH);
+                                    m_outputWidth, m_outputHeight);
+
+        // W1 watercolor. Goes after FXAA so it is the final look step and nothing smooths the
+        // paper grain afterwards.
+        static std::shared_ptr<WatercolorRenderPass> s_watercolorPass = std::make_shared<WatercolorRenderPass>();
+        static bool s_watercolorInsertFailureLogged = false;
+        ensurePassAfter("Fxaa", s_watercolorPass, s_watercolorInsertFailureLogged);
+        s_watercolorPass->SetSettings(m_settings.watercolor);
+        s_watercolorPass->SetBackBufferResource(backBuffer->Get());
+        s_watercolorPass->EnsureResources(*m_device,
+                                          [this](UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu) {
+                                              return m_srvAllocator.Allocate(count, outCpu, outGpu);
+                                          },
+                                          m_outputWidth, m_outputHeight);
     }
 }

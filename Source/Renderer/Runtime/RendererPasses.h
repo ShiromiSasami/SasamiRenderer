@@ -1,5 +1,5 @@
 #pragma once
-// Every render pass class that Renderer.h only forward-declares. For the Renderer*.cpp files
+// Every render pass class that Renderer.h only forward-declares (through RenderEnginePasses.h). For the Renderer*.cpp files
 // that create, wire or call the passes; other code includes the one pass header it needs.
 #include "Renderer/Runtime/Renderer.h"
 
@@ -22,15 +22,21 @@
 #include "Renderer/Passes/Sky/ProceduralSkyRenderPass.h"
 #include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
 #include "Renderer/Passes/Fluid/FluidSurfaceRenderPass.h"
+#include "Renderer/Passes/Fluid/FluidDebugParticlesRenderPass.h"
 #include "Renderer/Passes/Fluid/FoamThicknessRenderPass.h"
 #include "Renderer/Passes/Lighting/SSAOTemporalRenderPass.h"
+#include "Renderer/Passes/PostProcess/MotionVectorRenderPass.h"
+#include "Renderer/Passes/PostProcess/TemporalUpscaler.h"
 #include "Renderer/Passes/Lighting/ContactShadowRenderPass.h"
 #include "Renderer/Passes/Lighting/SwrtAmbientOcclusionRenderPass.h"
+#include "Renderer/Passes/Lighting/SwrtReSTIRLightingRenderPass.h"
 #include "Renderer/Passes/Geometry/ToonEdgeRenderPass.h"
 #include "Renderer/Passes/Lighting/VolumetricFogRenderPass.h"
+#include "Renderer/Passes/Sky/AerialPerspectiveRenderPass.h"
 #include "Renderer/Passes/Fluid/UnderwaterBackdropCopyRenderPass.h"
 #include "Renderer/Passes/Fluid/FluidBackdropCopyRenderPass.h"
 #include "Renderer/Passes/Fluid/SmokeVolumeRenderPass.h"
 #include "Renderer/Passes/Particles/ParticleRenderPass.h"
 #include "Renderer/Passes/Geometry/CrowdRenderPass.h"
 #include "Renderer/Passes/Geometry/WireframeOverlayRenderPass.h"
+#include "Renderer/Passes/Geometry/DeferredDecalRenderPass.h"

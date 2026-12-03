@@ -8,7 +8,7 @@
 #include "Renderer/Scene/DynamicVertexRing.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // Owns GPU-side buffers for a list of Meshes
     class MeshBuffer
@@ -30,8 +30,11 @@ namespace SasamiEngine::Render
 
         ~MeshBuffer();
 
+        // cpuWritableVertices (lock-step with meshes, may be null): non-zero entries keep a CpuToGpu vertex
+        // buffer whatever SetBufferMemory chose (SceneSubmitter passes RenderProxy::dynamicVertices).
         bool Upload(GraphicsDevice& device, const std::vector<Mesh>& meshes,
-                    const DeferredUploadSink* sink = nullptr);
+                    const DeferredUploadSink* sink = nullptr,
+                    const std::vector<uint8_t>* cpuWritableVertices = nullptr);
         void Release();
 
         const std::vector<GPUItem>& Items() const { return m_items; }
@@ -68,11 +71,19 @@ namespace SasamiEngine::Render
         // True once WriteDynamicVertices has given mesh i a ring: its rhiVb then changes from frame to frame.
         bool HasDynamicVertices(size_t i) const { return m_dynamicVertices.count(i) != 0; }
         // Heap of the vertex / index buffers the next Upload creates (2b-3d A/B, `render.meshheap`).
-        // CpuToGpu (default, the old behaviour) keeps UpdateRhiBuffer-based vertex edits
-        // (Renderer::UpdateStaticMeshVertices) working; GpuOnly copies through a staging buffer once
-        // and makes those edits fail. Dynamic-vertex rings stay CpuToGpu either way.
+        // The member default is CpuToGpu (native backends keep it); the DX12 frame path sets GpuOnly at init
+        // (todo005, Shadow ~-1.1 ms in 2b-3d). GpuOnly makes UpdateRhiBuffer-based vertex edits
+        // (Renderer::UpdateStaticMeshVertices) fail except on meshes Upload was told to keep CpuToGpu.
         void SetBufferMemory(RhiMemoryUsage memory) { m_bufferMemory = memory; }
         RhiMemoryUsage GetBufferMemory() const { return m_bufferMemory; }
+        // Rings created from now on (WriteDynamicVertices) use DynamicVertexRing's gpuCopy mode; then
+        // RecordDynamicVertexCopies must run on each frame's command list before the first draw.
+        void SetDynamicVertexGpuCopy(bool enabled) { m_dynamicVertexGpuCopy = enabled; }
+        bool GetDynamicVertexGpuCopy() const { return m_dynamicVertexGpuCopy; }
+        void RecordDynamicVertexCopies(IRhiCommandEncoder& encoder);
+        // False when mesh i's current vertex buffer cannot be written in place (GpuOnly, or a ring / GPU
+        // geometry replaced it).
+        bool IsVertexBufferCpuWritable(size_t i) const;
 
         // Points mesh i at geometry a compute shader writes: draws bind `vertexBuffer` (it must hold at least the
         // uploaded vertex count, same Vertex layout; the stride and size of the binding stay the uploaded ones)
@@ -102,10 +113,14 @@ namespace SasamiEngine::Render
         bool m_outlineNormalsEnabled = true;
         std::unordered_map<size_t, DynamicVertices> m_dynamicVertices;   // keyed by item index
         RhiMemoryUsage m_bufferMemory = RhiMemoryUsage::CpuToGpu;
+        bool m_dynamicVertexGpuCopy = false;
+        std::vector<uint8_t> m_cpuWritableVertices;   // by item index, from the last Upload
         std::unordered_map<size_t, RhiBufferHandle> m_gpuGeometryPreviousVb;   // item index -> rhiVb before SetGpuGeometry
     };
 }
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

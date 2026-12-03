@@ -4,7 +4,7 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // One full-screen step of the denoised directional contact shadow:
     //   Mask  (ContactShadowMask_PS)       SceneDepth + GBufferNormal  -> "ContactShadowRaw"
@@ -38,4 +38,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

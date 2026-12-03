@@ -4,7 +4,7 @@
 
 #include "d3dx12.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     // Rasterizer state of the directional cascaded shadow depth pass. One definition shared by the
     // vertex-shader shadow PSO (RenderPipelineStateCache.cpp) and the virtual-geometry mesh-shader
@@ -27,7 +27,7 @@ namespace SasamiEngine::Render
         // clamping puts an out-of-range caster at the near plane's depth, i.e. the closest
         // value possible, so it then occludes everything behind it. An A/B at camera height 20
         // showed large lit regions going fully black with clip disabled
-        // (Tools/Debug/Screenshots/height/h_20.png vs h_20_clipTRUE.png).
+        // (Source/NativeTools/Debug/Screenshots/height/h_20.png vs h_20_clipTRUE.png).
         //
         // The real fix is to make the light-space slab actually contain those casters --
         // LightSystemShadow sizes it from frustumRadius + margin while offsetting the light by
@@ -45,3 +45,5 @@ namespace SasamiEngine::Render
         return shadowRast;
     }
 }
+
+namespace SasamiEngine::Renderer { using namespace Resources; }

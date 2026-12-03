@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::RHI
 {
     // Everything the UI layer needs to stand up an ImGui renderer backend for the running device.
     //
@@ -63,5 +63,7 @@ namespace SasamiEngine::Render
 
 namespace SasamiEngine
 {
-    using namespace Render;
+    using namespace Renderer;
 }
+
+namespace SasamiEngine::Renderer { using namespace RHI; }

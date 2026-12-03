@@ -1,10 +1,10 @@
 #define NOMINMAX
 #include "Renderer/Passes/Core/RenderPassRegistry.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void RenderPassRegistry::SetBuiltinPasses(std::array<std::shared_ptr<IRenderPass>, kBuiltinPassCount> passes)
     {

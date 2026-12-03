@@ -8,8 +8,8 @@
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
-#include "Foundation/Math/MathUtil.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Math/MathUtil.h"
+#include "Common/Tools/DebugOutput.h"
 
 // NRD/NRI declarations (NRDIntegration.hpp included only in GpuSoftwareRayTracer.cpp)
 #include "NRI.h"
@@ -42,7 +42,7 @@
 using Microsoft::WRL::ComPtr;
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     namespace
     {
@@ -51,38 +51,9 @@ namespace SasamiEngine::Render
     } // anonymous namespace
 
 
-    bool GpuSoftwareRayTracer::RenderReflectionTextureReSTIR(
-                                                        const ReflectionTextureDesc& desc,
-                                                        IRHIDevice& device,
-                                                        CommandList& cmdList,
-                                                        Resource& outTexture,
-                                                        RayTracingRuntimeStats& outStats)
+    void GpuSoftwareRayTracer::UploadReSTIRLights(const ReflectionTextureDesc& desc,
+                                                  uint32_t& outPointCount, uint32_t& outSpotCount)
     {
-        (void)outStats;
-        if (!m_restirPipelineReady || !outTexture.IsValid()) return false;
-        if (desc.width == 0 || desc.height == 0) return false;
-
-        ID3D12Device*              dev = device.GetDevice();
-        ID3D12GraphicsCommandList* cl  = cmdList.Get();
-        if (!dev || !cl) return false;
-
-        // ---- Reallocate internal buffers if resolution changed ----
-        if (desc.width != m_restirWidth || desc.height != m_restirHeight)
-        {
-            if (!AllocateReSTIRBuffers(device, desc.width, desc.height)) return false;
-        }
-
-        // ---- NRD denoiser integration ----
-        // The NRI/NRD D3D12 integration can abort inside the external SDK on
-        // some debug/runtime combinations during RecreateD3D12. Keep ReSTIR
-        // executable by default and fall back to the raw shaded result below.
-        constexpr bool kEnableReSTIRNrdDenoiser = false;
-        if (kEnableReSTIRNrdDenoiser && !m_nrdReady && m_restirWidth > 0 && m_restirHeight > 0)
-        {
-            InitializeNrdIntegration(device, m_restirWidth, m_restirHeight);
-        }
-
-        // ---- Upload light data (persistently-mapped upload buffer) ----
         uint32_t nPt = 0, nSp = 0;
         if (desc.frameDesc.pointLights)
         {
@@ -126,6 +97,45 @@ namespace SasamiEngine::Render
                 dst[i].cosOuter       = std::cos(src.outerAngle);
             }
         }
+        outPointCount = nPt;
+        outSpotCount  = nSp;
+    }
+
+
+    bool GpuSoftwareRayTracer::RenderReflectionTextureReSTIR(
+                                                        const ReflectionTextureDesc& desc,
+                                                        IRHIDevice& device,
+                                                        CommandList& cmdList,
+                                                        Resource& outTexture,
+                                                        RayTracingRuntimeStats& outStats)
+    {
+        (void)outStats;
+        if (!m_restirPipelineReady || !outTexture.IsValid()) return false;
+        if (desc.width == 0 || desc.height == 0) return false;
+
+        ID3D12Device*              dev = device.GetDevice();
+        ID3D12GraphicsCommandList* cl  = cmdList.Get();
+        if (!dev || !cl) return false;
+
+        // ---- Reallocate internal buffers if resolution changed ----
+        if (desc.width != m_restirWidth || desc.height != m_restirHeight)
+        {
+            if (!AllocateReSTIRBuffers(device, desc.width, desc.height)) return false;
+        }
+
+        // ---- NRD denoiser integration ----
+        // The NRI/NRD D3D12 integration can abort inside the external SDK on
+        // some debug/runtime combinations during RecreateD3D12. Keep ReSTIR
+        // executable by default and fall back to the raw shaded result below.
+        constexpr bool kEnableReSTIRNrdDenoiser = false;
+        if (kEnableReSTIRNrdDenoiser && !m_nrdReady && m_restirWidth > 0 && m_restirHeight > 0)
+        {
+            InitializeNrdIntegration(device, m_restirWidth, m_restirHeight);
+        }
+
+        // ---- Upload light data (persistently-mapped upload buffer) ----
+        uint32_t nPt = 0, nSp = 0;
+        UploadReSTIRLights(desc, nPt, nSp);
 
         // ---- Fill constant buffer slots ----
         {
@@ -144,9 +154,7 @@ namespace SasamiEngine::Render
                 ac.spotLightCount  = nSp;
                 memcpy(m_restirConstantsMapped + (UINT64)(i + 1) * kReSTIRCbufSlotSize, &ac, sizeof(ac));
             }
-            // Slot 6: shadow ReSTIR (same as base)
-            memcpy(m_restirConstantsMapped + 6u * kReSTIRCbufSlotSize,
-                   m_restirConstantsMapped, sizeof(ReSTIRFrameConstants));
+            // Slot 6 belongs to RenderShadowReSTIR, which fills it itself.
         }
 
         // ---- Common heap / root state ----
@@ -604,19 +612,123 @@ namespace SasamiEngine::Render
             }
         }
 
+        // After A-Trous: use atrousPingPong if available, else nrdDiffOut or shadedColor
+        ID3D12Resource* srcTex;
+        if (runATrous)
+            srcTex = m_atrousPingPong.Get();
+        else if (m_nrdReady)
+            srcTex = m_nrdDiffOut.Get();
+        else
+            srcTex = m_shadedColorTexture.Get();
+
         // =========================================================================
-        // Copy NRD denoised result (or shadedColor fallback) → outTexture + prevColor
+        // Colour temporal accumulation (CS_ReflectionTemporal, shared with Legacy)
+        // NRD and the A-Trous pass above are both off, so without this the output is
+        // the raw one-sample shade of this frame: the GGX lobe sample and the reservoir
+        // pick change every frame, and with the camera moving the reservoir history is
+        // mostly rejected, so glossy reflections flickered. The history is reprojected
+        // through the primary surface (raster GBuffer distance + previous VP) and dropped
+        // on depth / normal / material mismatch (SVGF-style, Schied et al. 2017).
+        // =========================================================================
+        bool colorTemporalRan = false;
+        if (desc.denoiserEnabled && desc.restirColorTemporal && m_reflTemporalPso &&
+            desc.gbufferNormalTex && desc.gbufferMaterialTex)
+        {
+            bool firstFrame = false;
+            EnsureReflectionHistory(device, desc.width, desc.height, true, firstFrame);
+            if (m_reflHistoryA.IsValid() && m_reflHistoryB.IsValid() &&
+                m_reflHistoryMetaA.IsValid() && m_reflHistoryMetaB.IsValid() &&
+                m_reflHistoryMaterialA.IsValid() && m_reflHistoryMaterialB.IsValid())
+            {
+                Resource& histRead      = m_reflHistoryPingA ? m_reflHistoryB : m_reflHistoryA;
+                Resource& histWrite     = m_reflHistoryPingA ? m_reflHistoryA : m_reflHistoryB;
+                Resource& metaRead      = m_reflHistoryPingA ? m_reflHistoryMetaB : m_reflHistoryMetaA;
+                Resource& metaWrite     = m_reflHistoryPingA ? m_reflHistoryMetaA : m_reflHistoryMetaB;
+                Resource& materialRead  = m_reflHistoryPingA ? m_reflHistoryMaterialB : m_reflHistoryMaterialA;
+                Resource& materialWrite = m_reflHistoryPingA ? m_reflHistoryMaterialA : m_reflHistoryMaterialB;
+
+                // Own descriptor passes (8 = t0-t5, 9 = u0-u2) in this frame's slot, so
+                // nothing recorded earlier in this command list sees them change.
+                const int srvPass = kReSTIRColorTemporalSrvPass;
+                const int uavPass = kReSTIRColorTemporalUavPass;
+                WritePassSRVRaw(srvPass, 0u, srcTex, DXGI_FORMAT_R16G16B16A16_FLOAT);
+                WritePassSRV(srvPass, 1u, histRead, DXGI_FORMAT_R16G16B16A16_FLOAT);
+                WritePassSRVRaw(srvPass, 2u, desc.gbufferNormalTex, DXGI_FORMAT_R16G16B16A16_FLOAT);
+                WritePassSRV(srvPass, 3u, metaRead, DXGI_FORMAT_R16G16B16A16_FLOAT);
+                WritePassSRVRaw(srvPass, 4u, desc.gbufferMaterialTex, DXGI_FORMAT_R8G8B8A8_UNORM);
+                WritePassSRV(srvPass, 5u, materialRead, DXGI_FORMAT_R16G16B16A16_FLOAT);
+                auto writeTemporalUav = [&](UINT s, Resource& tex) {
+                    D3D12_CPU_DESCRIPTOR_HANDLE h = m_descHeap.GetCPUDescriptorHandleForHeapStart();
+                    h.ptr += (PassSrvBase(uavPass) + s) * m_descIncrementSize;
+                    CreateTex2DUav(dev, tex.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT, h);
+                };
+                writeTemporalUav(0u, histWrite);
+                writeTemporalUav(1u, metaWrite);
+                writeTemporalUav(2u, materialWrite);
+
+                ReflectionTemporalReprojectionConstants reprojection{};
+                memcpy(reprojection.invVP, desc.frameDesc.inverseViewProjection, 64);
+                memcpy(reprojection.prevVP, m_prevVP, 64);
+                memcpy(reprojection.cameraPos, desc.frameDesc.cameraPosition, sizeof(reprojection.cameraPos));
+                memcpy(reprojection.prevCameraPos, m_prevReflectionCameraPos, sizeof(reprojection.prevCameraPos));
+                const UINT64 reprojectionOffset = kReSTIRColorTemporalCbufSlot * kReSTIRCbufSlotSize;
+                memcpy(m_restirConstantsMapped + reprojectionOffset, &reprojection, sizeof(reprojection));
+
+                D3D12_RESOURCE_BARRIER pre[] = {
+                    MakeTransition(histWrite.Get(),     kSrv, kUav),
+                    MakeTransition(metaWrite.Get(),     kSrv, kUav),
+                    MakeTransition(materialWrite.Get(), kSrv, kUav),
+                };
+                cl->ResourceBarrier(_countof(pre), pre);
+
+                cl->SetPipelineState(m_reflTemporalPso.Get());
+                cl->SetComputeRootSignature(m_reflTemporalRootSignature.Get());
+                const float alpha = firstFrame ? 1.0f
+                                  : (desc.cameraChanged ? desc.motionAlpha : desc.temporalAlpha);
+                const uint32_t gbufferWidth  = desc.gbufferWidth  != 0u ? desc.gbufferWidth  : desc.width;
+                const uint32_t gbufferHeight = desc.gbufferHeight != 0u ? desc.gbufferHeight : desc.height;
+                uint32_t constants[7] = {
+                    *reinterpret_cast<const uint32_t*>(&alpha),
+                    desc.width,
+                    desc.height,
+                    1u,
+                    gbufferWidth,
+                    gbufferHeight,
+                    1u,
+                };
+                cl->SetComputeRoot32BitConstants(0, 7, constants, 0);
+                cl->SetComputeRootDescriptorTable(1, PassSrvGpu(srvPass));
+                cl->SetComputeRootDescriptorTable(2, PassSrvGpu(uavPass));
+                cl->SetComputeRootConstantBufferView(3, cbBase + reprojectionOffset);
+#if defined(_DEBUG)
+                DebugIncrementDispatchCount();
+#endif
+                cl->Dispatch(gx, gy, 1u);
+
+                D3D12_RESOURCE_BARRIER post[] = {
+                    MakeTransition(histWrite.Get(),     kUav, kSrv),
+                    MakeTransition(metaWrite.Get(),     kUav, kSrv),
+                    MakeTransition(materialWrite.Get(), kUav, kSrv),
+                };
+                cl->ResourceBarrier(_countof(post), post);
+                cl->SetComputeRootSignature(m_restirRootSignature.Get());
+
+                srcTex = histWrite.Get();
+                m_reflHistoryPingA = !m_reflHistoryPingA;
+                colorTemporalRan = true;
+            }
+        }
+        if (!colorTemporalRan)
+        {
+            // Next enable starts from that frame instead of a stale image (no realloc:
+            // the GPU may still be reading the textures).
+            m_reflHistoryOwner = ReflectionHistoryOwner::None;
+        }
+
+        // =========================================================================
+        // Copy the final result (temporal history, NRD output or shadedColor) → outTexture + prevColor
         // =========================================================================
         {
-            // After A-Trous: use atrousPingPong if available, else nrdDiffOut or shadedColor
-            ID3D12Resource* srcTex;
-            if (runATrous)
-                srcTex = m_atrousPingPong.Get();
-            else if (m_nrdReady)
-                srcTex = m_nrdDiffOut.Get();
-            else
-                srcTex = m_shadedColorTexture.Get();
-
             D3D12_RESOURCE_BARRIER pre[] = {
                 MakeTransition(srcTex,                   kSrv,                               kCopySrc),
                 MakeTransition(outTexture.Get(),         D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kCopyDst),
@@ -671,8 +783,8 @@ namespace SasamiEngine::Render
 
     // =========================================================================
     // RenderShadowReSTIR
-    // Dispatches SWRT_Shadow_ReSTIR_CS using the GBuffer populated by the most
-    // recent RenderReflectionTextureReSTIR call.
+    // Dispatches SWRT_Shadow_ReSTIR_CS on the raster GBufferNormal (desc.gbufferNormalTex,
+    // NON_PIXEL_SHADER_RESOURCE) for the deferred lighting pass.
     // outTexture: UAV on entry/exit (R16G16B16A16_FLOAT).
     // =========================================================================
 
@@ -683,13 +795,27 @@ namespace SasamiEngine::Render
                                                    RayTracingRuntimeStats& outStats)
     {
         (void)outStats;
-        if (!m_restirPipelineReady || !outTexture.IsValid()) return false;
-        if (!m_gBufferTexture.IsValid()) return false;
+        if (!m_restirPipelineReady || !m_shadowReSTIRPso || !outTexture.IsValid()) return false;
+        if (!desc.gbufferNormalTex || !m_lightDataMapped || !m_restirConstantsMapped) return false;
         if (desc.width == 0 || desc.height == 0) return false;
 
         ID3D12Device*              dev = device.GetDevice();
         ID3D12GraphicsCommandList* cl  = cmdList.Get();
         if (!dev || !cl) return false;
+
+        // ---- Lights + constants (slot 6 is this pass's own) ----
+        // The light buffer is shared with the reflection path, which uploads the same lists
+        // in the same frame. Both buffers are single-buffered across frames in flight (existing debt).
+        uint32_t nPt = 0, nSp = 0;
+        UploadReSTIRLights(desc, nPt, nSp);
+        {
+            ReSTIRFrameConstants c{};
+            FillReSTIRConstants(desc, 1.0f, c);
+            c.pointLightCount = nPt;
+            c.spotLightCount  = nSp;
+            c.frameIndex      = m_restirShadowFrameIndex;
+            memcpy(m_restirConstantsMapped + 6u * kReSTIRCbufSlotSize, &c, sizeof(c));
+        }
 
         // ---- Common setup ----
         const UINT gx = (desc.width  + 15u) / 16u;
@@ -704,11 +830,24 @@ namespace SasamiEngine::Render
 
         D3D12_GPU_DESCRIPTOR_HANDLE bvhGpu = heapGpuStart;  // slots 0-5
 
-        D3D12_GPU_DESCRIPTOR_HANDLE scratchSrvGpu = heapGpuStart;
-        scratchSrvGpu.ptr += kScratchSrvBase * m_descIncrementSize;
-
-        D3D12_GPU_DESCRIPTOR_HANDLE scratchUavGpu = heapGpuStart;
-        scratchUavGpu.ptr += kScratchUavBase * m_descIncrementSize;
+        // Dedicated pass slots, double-buffered by frame: the fixed scratch slots 8-14 are
+        // rewritten by AO / Legacy passes in the same frame, and the GPU reads descriptors at
+        // execution time, so sharing them would hand this dispatch another pass's textures.
+        // Slots 1-3 and UAV 1-2 stay null from Initialize.
+        const UINT passBase = kReSTIRPassDescBase
+            + (m_restirShadowFrameIndex & 1u) * kReSTIRPassCount * kReSTIRPassDescStride
+            + kReSTIRShadowPass * kReSTIRPassDescStride;
+        {
+            D3D12_CPU_DESCRIPTOR_HANDLE h = m_descHeap.GetCPUDescriptorHandleForHeapStart();
+            h.ptr += passBase * m_descIncrementSize;
+            CreateTex2DSrv(dev, desc.gbufferNormalTex, DXGI_FORMAT_R16G16B16A16_FLOAT, h);
+            h.ptr += 4u * m_descIncrementSize;
+            CreateTex2DUav(dev, outTexture.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT, h);
+        }
+        D3D12_GPU_DESCRIPTOR_HANDLE srvGpu = heapGpuStart;
+        srvGpu.ptr += passBase * m_descIncrementSize;
+        D3D12_GPU_DESCRIPTOR_HANDLE uavGpu = srvGpu;
+        uavGpu.ptr += 4u * m_descIncrementSize;
 
         const D3D12_GPU_VIRTUAL_ADDRESS cbSlot6 =
             m_restirConstantsBuffer.GetGPUVirtualAddress() + 6u * kReSTIRCbufSlotSize;
@@ -716,36 +855,15 @@ namespace SasamiEngine::Render
             m_lightDataBuffer.GetGPUVirtualAddress();
         const D3D12_GPU_VIRTUAL_ADDRESS spLightsVA =
             ptLightsVA + kMaxPointLights * sizeof(GpuPointLightRT);
-
-        constexpr auto kSrv = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-        constexpr auto kUav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         constexpr D3D12_GPU_VIRTUAL_ADDRESS kNullVA = 0ull;
-
-        // ---- GBuffer: UAV→SRV (was left in SRV state after ReSTIR passes) ----
-        // gBufferTexture is already SRV after RenderReflectionTextureReSTIR; just bind it.
-        SetScratchTexSRV(dev, m_gBufferTexture, DXGI_FORMAT_R16G16B16A16_FLOAT, 0);
-        for (UINT slot = 1u; slot < kScratchSrvCount; ++slot)
-        {
-            D3D12_CPU_DESCRIPTOR_HANDLE h = m_descHeap.GetCPUDescriptorHandleForHeapStart();
-            h.ptr += (kScratchSrvBase + slot) * m_descIncrementSize;
-            CreateNullTex2DSrv(dev, DXGI_FORMAT_R16G16B16A16_FLOAT, h);
-        }
-
-        // ---- outTexture: must be in UAV state (caller guarantee) ----
-        SetScratchTexUAV(dev, outTexture, DXGI_FORMAT_R16G16B16A16_FLOAT, 0);
-        for (UINT slot = 1u; slot < kScratchUavCount; ++slot)
-        {
-            D3D12_CPU_DESCRIPTOR_HANDLE h = m_descHeap.GetCPUDescriptorHandleForHeapStart();
-            h.ptr += (kScratchUavBase + slot) * m_descIncrementSize;
-            CreateNullTex2DUav(dev, DXGI_FORMAT_R16G16B16A16_FLOAT, h);
-        }
+        ++m_restirShadowFrameIndex;
 
         // ---- Bind and dispatch ----
         cl->SetPipelineState(m_shadowReSTIRPso.Get());
         cl->SetComputeRootConstantBufferView (0, cbSlot6);
         cl->SetComputeRootDescriptorTable    (1, bvhGpu);
-        cl->SetComputeRootDescriptorTable    (2, scratchSrvGpu);
-        cl->SetComputeRootDescriptorTable    (3, scratchUavGpu);
+        cl->SetComputeRootDescriptorTable    (2, srvGpu);
+        cl->SetComputeRootDescriptorTable    (3, uavGpu);
         cl->SetComputeRootShaderResourceView (4, ptLightsVA);
         cl->SetComputeRootShaderResourceView (5, spLightsVA);
         cl->SetComputeRootShaderResourceView (6, kNullVA);
@@ -784,4 +902,4 @@ namespace SasamiEngine::Render
         return RenderReflectionTextureReSTIR(desc, device, cmdList, scratchTexture, outStats);
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer

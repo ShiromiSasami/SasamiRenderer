@@ -3,12 +3,12 @@
 
 #if RHI_OPENGL
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Capture/PngWriter.h"
 
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     // Reading the back buffer back to the CPU, kept apart from the drawing paths because it is
     // the one place the OpenGL backend runs the pipeline backwards. Mirrors

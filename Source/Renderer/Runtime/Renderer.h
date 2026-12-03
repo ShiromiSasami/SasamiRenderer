@@ -1,11 +1,15 @@
 #pragma once
+
+#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+
+#include "Common/Graphics/GIBakeStatus.h"
 #include "Renderer/Runtime/ViewOutputTarget.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Config/BackendFeatureSupport.h"
 #include "Renderer/Config/RayTracingStats.h"
 #include "Renderer/Config/RenderFeatureSettings.h"
 #include "Renderer/Resources/RenderTargetPool.h"
-#include "Renderer/RayTracing/SWRTExecutor.h"
+#include "Renderer/RayTracing/RayTracingSystem.h"
 #include "Renderer/Scene/SceneSubmitter.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/VirtualGeometry/ClusterDrawSubmitter.h"
@@ -26,6 +30,8 @@
 #include "Renderer/Scene/DrawCommandBuilder.h"
 #include "Renderer/VirtualGeometry/ClusterFrameUpdate.h"
 #include "Renderer/VirtualGeometry/ClusterGpuCulling.h"
+#include "Renderer/VirtualGeometry/ClusterVertexRaster.h"
+#include "Renderer/VirtualGeometry/ClusterHzb.h"
 #include "Renderer/VirtualGeometry/ClusterInstanceBuffer.h"
 #include "Renderer/VirtualGeometry/ClusterMaterialTable.h"
 #include "Renderer/VirtualGeometry/ClusterResidencyManager.h"
@@ -39,21 +45,20 @@
 #include "Renderer/Passes/Fluid/UnderwaterRenderPass.h"
 #include "Renderer/Passes/Fluid/ParticleVolumeRenderPass.h"
 #include "Renderer/Fluid/SmokeVolumeSim.h"
+#include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/Fluid/FluidHeightfieldSim.h"
+#include "Renderer/Fluid/WaterFogSheet.h"
+#include "Renderer/Fluid/VoxelWindFieldBinding.h"
 #include "Renderer/Particles/ParticleSystem.h"
 #include "Renderer/Crowd/CrowdSystem.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
-#include "Renderer/RayTracing/DxrRayTracer.h"
-#include "Renderer/RayTracing/GpuSoftwareRayTracer.h"
-#include "Renderer/RayTracing/RayTracingScene.h"
-#include "Renderer/GI/IrradianceProbeGrid.h"
-#include "Renderer/GI/ReflectionProbeCapture.h"
-#include "Renderer/GI/ReflectionProbeConstantRing.h"
-#include "Renderer/GI/ReflectionProbeSet.h"
+#include "Renderer/GI/GlobalIlluminationSystem.h"
+#include "Renderer/GI/ReflectionProbeSystem.h"
 #include "Renderer/Scene/Skybox.h"
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Structures/RendererEnums.h"
 #include "Renderer/Runtime/RendererReadyState.h"
+#include "Renderer/Runtime/RenderEnginePasses.h"
 #include "Renderer/Capture/TextureCapture.h"
 #include "Renderer/Profiling/GpuTimestampProfiler.h"
 #include <array>
@@ -67,58 +72,34 @@
 
 // Foundation layer types: declared in their own namespace so these stay the same entities as
 // the definitions, not new SasamiEngine:: types that happen to share a name.
-namespace SasamiEngine::Foundation { class InitTaskScheduler; }
-namespace SasamiEngine::Render::Fluid { class GpuIsoSurfaceExtractor; }
-namespace SasamiEngine::Render
+namespace SasamiEngine::Common::Boot { class InitTaskScheduler; }
+namespace SasamiEngine::Renderer::Fluid { class GpuIsoSurfaceExtractor; }
+namespace SasamiEngine::Renderer::SurfaceCache
 {
-    class SceneSynchronizer;
-    class EnvironmentManager;
-    struct FrameRenderContext;
-    class D3D12CommandListRhiEncoder;
+    struct SurfaceCacheScene;
+    struct SurfaceCacheSunSettings;
+    class GpuSurfaceCacheSunLighter;
 }
-// Render passes are held through shared_ptr only; their headers are included by the .cpp files that use them.
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
-    class CrowdRenderPass;
-    class DeferredLightingRenderPass;
-    class FluidBackdropCopyRenderPass;
-    class FluidSurfaceRenderPass;
-    class FoamThicknessRenderPass;
-    class GBufferRenderPass;
-    class MeshShaderRenderPass;
-    class ParticleRenderPass;
-    class PostProcessRenderPass;
-    class ProceduralSkyRenderPass;
-    class RayTracingRenderPass;
-    class SSAOBlurRenderPass;
-    class SSAORenderPass;
-    class SSAOTemporalRenderPass;
-    class ContactShadowRenderPass;
-    class SwrtAmbientOcclusionRenderPass;
-    class ToonEdgeRenderPass;
-    class VolumetricFogRenderPass;
+    namespace Scene { class SceneSynchronizer; }
+    using Scene::SceneSynchronizer;
+    namespace Scene { class EnvironmentManager; }
+    using Scene::EnvironmentManager;
+}
+namespace SasamiEngine::Renderer
+{
+    using Common::Graphics::AerialPerspectiveSettings;
     class FroxelFogVolume;
     struct VolumetricFogSettings;
-    class ScreenSpaceReflectionCompositeRenderPass;
-    class ScreenSpaceReflectionRenderPass;
-    class ShadowRenderPass;
-    class SkyboxRenderPass;
-    class SmokeVolumeRenderPass;
-    class SoftwareReflectionCompositeRenderPass;
-    class SoftwareReflectionRenderPass;
-    class TransparentBackfaceDistanceRenderPass;
-    class TransparentCompositeRenderPass;
-    class TransparentLightingRenderPass;
-    class TransparentSceneColorCopyRenderPass;
-    class UnderwaterBackdropCopyRenderPass;
-    class VolumetricCloudRenderPass;
-    class WireframeOverlayRenderPass;
 }
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
+    class D3D12CommandListRhiEncoder;
+    struct FrameRenderContext;
 
-    class Renderer
+    class RenderEngine
     {
     public:
 
@@ -136,8 +117,8 @@ namespace SasamiEngine::Render
         using PointLight = LightSystem::PointLight;
         using SpotLight = LightSystem::SpotLight;
 
-        using RenderProxy        = SasamiEngine::Render::RenderProxy;
-        using SkinnedRenderProxy = SasamiEngine::Render::SkinnedRenderProxy;
+        using RenderProxy        = SasamiEngine::Renderer::RenderProxy;
+        using SkinnedRenderProxy = SasamiEngine::Renderer::SkinnedRenderProxy;
 
         using OverlayRenderCallback = std::function<void(CommandList&, CpuDescriptorHandle)>;
         // Records extra compute work into the frame's graphics encoder after the built-in simulations
@@ -148,61 +129,27 @@ namespace SasamiEngine::Render
         using PhaseCompletionMode = RenderGraph::PhaseCompletionMode;
         using PhaseCompletionCallback = std::function<bool(const RenderPassContextView&)>;
 
-        using RayTracingStats = SasamiEngine::Render::RayTracingStats;
+        using RayTracingStats = SasamiEngine::Renderer::RayTracingStats;
 
         using PassHandle = RenderPassRegistry::PassHandle;
         using NodeHandle = RenderPassRegistry::NodeHandle;
 
-        enum class GIBakeState
-        {
-            Idle,
-            Baking,
-            Completed,
-            Continuous,
-            WaitingForProbeGrid,
-            WaitingForBvh,
-            Failed
-        };
-
-        struct GIBakeStatus
-        {
-            struct LogEntry
-            {
-                uint32_t sequence = 0u;
-                uint32_t bakeFrame = 0u;
-                GIBakeState state = GIBakeState::Idle;
-                char phase[40] = {};
-                char message[176] = {};
-            };
-
-            static constexpr uint32_t kLogCapacity = 24u;
-
-            GIBakeState state = GIBakeState::Idle;
-            bool requested = false;
-            float progress = 0.0f;
-            uint32_t completedProbes = 0u;
-            uint32_t totalProbes = 0u;
-            uint32_t probesPerStep = 0u;
-            uint32_t estimatedFramesRemaining = 0u;
-            uint32_t stalledFrames = 0u;
-            uint32_t bvhMissingMask = 0u;
-            uint32_t sceneInstances = 0u;
-            uint32_t sceneTriangles = 0u;
-            uint64_t sceneGeometryVersion = 0u;
-            uint64_t sceneMaterialVersion = 0u;
-            uint64_t sceneInstanceVersion = 0u;
-            char currentPhase[80] = {};
-            std::array<LogEntry, kLogCapacity> logEntries{};
-            uint32_t logCount = 0u;
-        };
-
-        static constexpr uint32_t GI_BVH_MISSING_SWRT_NOT_INITIALIZED = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_SWRT_NOT_INITIALIZED;
-        static constexpr uint32_t GI_BVH_MISSING_BVH_NODES            = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_BVH_NODES;
-        static constexpr uint32_t GI_BVH_MISSING_TRIANGLES            = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_TRIANGLES;
-        static constexpr uint32_t GI_BVH_MISSING_MESH_INFO            = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_MESH_INFO;
-        static constexpr uint32_t GI_BVH_MISSING_INSTANCES            = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_INSTANCES;
-        static constexpr uint32_t GI_BVH_MISSING_TLAS_NODES           = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_TLAS_NODES;
-        static constexpr uint32_t GI_BVH_MISSING_MATERIALS            = GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_MATERIALS;
+        using GIBakeState = Common::Graphics::GIBakeState;
+        using GIBakeStatus = Common::Graphics::GIBakeStatus;
+        static constexpr uint32_t GI_BVH_MISSING_SWRT_NOT_INITIALIZED = Common::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED;
+        static_assert(GI_BVH_MISSING_SWRT_NOT_INITIALIZED == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_SWRT_NOT_INITIALIZED);
+        static constexpr uint32_t GI_BVH_MISSING_BVH_NODES = Common::Graphics::GI_BVH_MISSING_BVH_NODES;
+        static_assert(GI_BVH_MISSING_BVH_NODES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_BVH_NODES);
+        static constexpr uint32_t GI_BVH_MISSING_TRIANGLES = Common::Graphics::GI_BVH_MISSING_TRIANGLES;
+        static_assert(GI_BVH_MISSING_TRIANGLES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_TRIANGLES);
+        static constexpr uint32_t GI_BVH_MISSING_MESH_INFO = Common::Graphics::GI_BVH_MISSING_MESH_INFO;
+        static_assert(GI_BVH_MISSING_MESH_INFO == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_MESH_INFO);
+        static constexpr uint32_t GI_BVH_MISSING_INSTANCES = Common::Graphics::GI_BVH_MISSING_INSTANCES;
+        static_assert(GI_BVH_MISSING_INSTANCES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_INSTANCES);
+        static constexpr uint32_t GI_BVH_MISSING_TLAS_NODES = Common::Graphics::GI_BVH_MISSING_TLAS_NODES;
+        static_assert(GI_BVH_MISSING_TLAS_NODES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_TLAS_NODES);
+        static constexpr uint32_t GI_BVH_MISSING_MATERIALS = Common::Graphics::GI_BVH_MISSING_MATERIALS;
+        static_assert(GI_BVH_MISSING_MATERIALS == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_MATERIALS);
 
 #pragma endregion
 
@@ -214,8 +161,10 @@ namespace SasamiEngine::Render
 
         // Overwrites the uploaded vertex buffer of submitted mesh `meshIndex` (SceneSubmitter::GetMeshes()
         // order) in place, for a mesh whose topology stays fixed while its vertices animate. Fails when
-        // the mesh has no RHI vertex buffer or `count` differs from its vertex count. Debt: the buffer is
-        // CpuToGpu and written while earlier frames may still read it (no ring); the CPU copy in the
+        // the mesh has no RHI vertex buffer or `count` differs from its vertex count. On the DX12 frame path
+        // static vertex buffers are GpuOnly, so it also fails unless the mesh was marked dynamicVertices
+        // (StaticModel::SetDynamicVertices), which keeps its buffer CpuToGpu. Debt: that buffer is
+        // written while earlier frames may still read it (no ring); the CPU copy in the
         // submitter, bounds, ray-tracing BLAS and cluster DAG keep the old vertices.
         bool UpdateStaticMeshVertices(size_t meshIndex, const Vertex* vertices, size_t count);
         // Writes vertices [firstVertex, firstVertex + count) of mesh `meshIndex` into the next copy of a vertex
@@ -241,8 +190,8 @@ namespace SasamiEngine::Render
         // Created lazily on the first call; nullptr when the backend cannot run it (not DX12) or creation failed.
         Fluid::GpuIsoSurfaceExtractor* GetSmokeSurfaceExtractor(std::string* outError = nullptr);
 
-        Renderer();
-        ~Renderer();
+        RenderEngine();
+        ~RenderEngine();
 
         bool Initialize(HWND hWnd, UINT width, UINT height);
 
@@ -266,7 +215,7 @@ namespace SasamiEngine::Render
         // Registers every remaining init step (SWRT, GI probe grid, debug visualization,
         // fluid sim+pass, particles+pass, DXR) as scheduler tasks; each task publishes its
         // RendererReadyState flag and inserts its render pass on completion.
-        void RegisterDeferredInitTasks(InitTaskScheduler& scheduler);
+        void RegisterDeferredInitTasks(Common::Boot::InitTaskScheduler& scheduler);
         // Minimal presentable frame during boot: acquire, clear, optional overlay
         // (loading UI), present. Requires FinalizeCoreInitialization.
         void RenderBootFrame(const OverlayRenderCallback& overlay = {});
@@ -301,6 +250,14 @@ namespace SasamiEngine::Render
         // False means the profiler never initialized, so timings will never arrive; an empty
         // timing list while this is true just means the latency window has not filled yet.
         bool IsGpuTimingReady() const { return m_gpuTimestampProfiler.IsReady(); }
+        // Detail scopes inside passes (Shadow.Clear/Reset/Select/Args/Draw/Tail_c<N>); kept out
+        // of GetGpuPassTimings so pass totals are unchanged. Off by default.
+        void SetGpuDetailTiming(bool enabled) { m_gpuTimestampProfiler.SetDetailEnabled(enabled); }
+        bool GetGpuDetailTiming() const { return m_gpuTimestampProfiler.IsDetailEnabled(); }
+        const std::vector<GpuTimestampProfiler::ScopeResult>& GetGpuDetailTimings() const
+        {
+            return m_gpuTimestampProfiler.GetDetailResults();
+        }
         // Diagnostic counters; see GpuTimestampProfiler for what each distinguishes.
         uint32_t GetGpuTimingScopesThisFrame() const { return m_gpuTimestampProfiler.GetScopesThisFrame(); }
         uint32_t GetGpuTimingLastResolvedScopeCount() const { return m_gpuTimestampProfiler.GetLastResolvedScopeCount(); }
@@ -343,6 +300,9 @@ namespace SasamiEngine::Render
         void ClearPasses();
         const std::vector<RenderPassType>& GetRenderPassSequence() const { return m_passRegistry.GetRenderPassSequence(); }
         void SetRenderPassSequence(const std::vector<RenderPassType>& sequence);
+        // Tags of every pass in the graph in execution order: the sequence passes and the ones
+        // inserted by tag (Fxaa, VolumetricFog, ...), which GetRenderPassSequence does not list.
+        std::vector<std::string> GetRenderPassTags() const;
         void RefreshEnvironmentAssets();
         // Stage TD-2: per-frame GPU sky atmosphere (Skybox::SetAtmosphereSky). Enabling or disabling waits for
         // the GPU (descriptors are rewritten); updating the settings while enabled does not. DX12 only.
@@ -368,8 +328,38 @@ namespace SasamiEngine::Render
         void SetIblIntensity(float intensity) { m_settings.SetIblIntensity(intensity); }
         // Resizes the render resolution (m_viewport and every size-dependent target) without
         // touching the swap chain. Waits for the GPU.
+        // width / height are the output size; the scene targets get output x renderScale (see
+        // RenderSettings::renderScale), the tone map and the passes after it draw at the output size.
         void ApplyRenderSize(UINT width, UINT height);
         void ResizeViewport(UINT width, UINT height);
+        // Temporal upscaling inputs (RendererTemporalUpscale.cpp, Docs/Notes/temporal-upscaling-prereqs.md).
+        float GetRenderScale() const { return m_settings.renderScale; }
+        void SetRenderScale(float scale) { m_settings.renderScale = scale; }
+        bool GetTemporalJitterEnabled() const { return m_settings.temporalJitter; }
+        void SetTemporalJitterEnabled(bool enable) { m_settings.temporalJitter = enable; }
+        bool GetMotionVectorsEnabled() const { return m_settings.motionVectors; }
+        void SetMotionVectorsEnabled(bool enable) { m_settings.motionVectors = enable; }
+        TemporalUpscalerKind GetTemporalUpscaler() const { return m_settings.temporalUpscaler; }
+        void SetTemporalUpscaler(TemporalUpscalerKind kind) { m_settings.temporalUpscaler = kind; }
+        // TemporalUpscaler's last status ("off", "ready fsr", "failed: ..."), for render.upscaler.
+        std::string GetTemporalUpscalerStatus() const;
+        // What the last recorded frame used, for render.upscale.
+        struct TemporalUpscaleState
+        {
+            UINT renderWidth = 0;
+            UINT renderHeight = 0;
+            UINT outputWidth = 0;
+            UINT outputHeight = 0;
+            float jitterPixels[2] = {};
+            uint32_t jitterPhaseCount = 0;
+            float mipBias = 0.0f;
+            bool motionVectorsActive = false;
+            bool upscalerActive = false;
+        };
+        TemporalUpscaleState GetTemporalUpscaleState() const;
+        // CPU check of the Halton table and the jitter / motion vector sign conventions on the current
+        // camera ("OK selftest ..." / "ERR ..."); render.upscale selftest.
+        std::string RunTemporalUpscaleSelfTest() const;
         // Bloom (BloomRenderer, run inside ToneMapSceneColor). Off by default -- see RenderSettings.h.
         bool GetBloomEnabled() const { return m_settings.bloomEnabled; }
         void SetBloomEnabled(bool enable) { m_settings.bloomEnabled = enable; }
@@ -382,6 +372,9 @@ namespace SasamiEngine::Render
         void SetLightShaftEnabled(bool enable) { m_settings.lightShaftEnabled = enable; }
         float GetLightShaftIntensity() const { return m_settings.lightShaftIntensity; }
         void SetLightShaftIntensity(float intensity) { m_settings.lightShaftIntensity = intensity; }
+        // W1 watercolor post-process (WatercolorRenderPass). Off by default -- see RenderSettings.h.
+        const WatercolorSettings& GetWatercolorSettings() const { return m_settings.watercolor; }
+        void SetWatercolorSettings(const WatercolorSettings& settings) { m_settings.watercolor = settings; }
 
         // Lens flare (LensFlareRenderPass). Off by default -- see RenderSettings.h.
         bool GetLensFlareEnabled() const { return m_settings.lensFlareEnabled; }
@@ -393,6 +386,8 @@ namespace SasamiEngine::Render
         int GetLensFlareMode() const { return m_settings.lensFlareMode; }
         void SetLensFlareMode(int mode) { m_settings.lensFlareMode = mode; }
         void SetLensFlareBladeCount(int blades) { m_settings.lensFlareBladeCount = blades; }
+        const LensFlareRandomness& GetLensFlareRandomness() const { return m_settings.lensFlareRandomness; }
+        void SetLensFlareRandomness(const LensFlareRandomness& randomness) { m_settings.lensFlareRandomness = randomness; }
 
         bool GetUseTessellation() const { return m_settings.useTessellation; }
         void SetUseTessellation(bool enable) { m_settings.useTessellation = enable; }
@@ -407,6 +402,14 @@ namespace SasamiEngine::Render
         // In shadow-map texels, not screen pixels: shadow views run the ortho LOD mode.
         float GetClusterShadowLodThresholdPx() const { return m_settings.clusterShadowLodThresholdPx; }
         void SetClusterShadowLodThresholdPx(float texels) { m_settings.clusterShadowLodThresholdPx = texels; }
+        // cascade 0..3; texels < 0 = follow the shared threshold.
+        float GetClusterShadowCascadeLodOverridePx(uint32_t cascade) const { return cascade < 4u ? m_settings.clusterShadowCascadeLodThresholdPx[cascade] : -1.0f; }
+        void SetClusterShadowCascadeLodOverridePx(uint32_t cascade, float texels) { if (cascade < 4u) { m_settings.clusterShadowCascadeLodThresholdPx[cascade] = texels; } }
+        float GetEffectiveClusterShadowLodThresholdPx(uint32_t cascade) const
+        {
+            const float overridePx = GetClusterShadowCascadeLodOverridePx(cascade);
+            return overridePx >= 0.0f ? overridePx : m_settings.clusterShadowLodThresholdPx;
+        }
         bool GetClusterShadowSelectOnly() const { return m_settings.clusterShadowSelectOnly; }
         void SetClusterShadowSelectOnly(bool selectOnly) { m_settings.clusterShadowSelectOnly = selectOnly; }
         bool GetClusterSelectStats() const { return m_settings.clusterSelectStats; }
@@ -425,6 +428,31 @@ namespace SasamiEngine::Render
         void SetClusterGpuCulling(bool enable) { m_settings.clusterGpuCulling = enable; }
         bool GetClusterGpuMainView() const { return m_settings.clusterGpuMainView; }
         void SetClusterGpuMainView(bool enable) { m_settings.clusterGpuMainView = enable; }
+        uint32_t GetClusterRasterMode() const { return m_settings.clusterRasterMode; }
+        void SetClusterRasterMode(uint32_t mode) { m_settings.clusterRasterMode = mode; }
+        bool IsClusterVertexRasterValid() const { return m_clusterVertexRaster.IsValid(); }
+        bool IsClusterVertexRasterWorkGraphValid() const { return m_clusterVertexRaster.IsWorkGraphValid(); }
+        bool GetClusterOcclusion() const { return m_settings.clusterOcclusion; }
+        void SetClusterOcclusion(bool enable) { m_settings.clusterOcclusion = enable; }
+        // VG-a: occlusion counts of the main view's last completed recording (valid = it ran with occlusion).
+        struct ClusterOcclusionStats
+        {
+            bool valid = false;
+            uint32_t passOneVisible = 0;
+            uint32_t candidates = 0;
+            uint32_t drawnWhenFull = 0;
+            uint32_t recovered = 0;
+        };
+        const ClusterOcclusionStats& GetClusterOcclusionStats() const { return m_clusterOcclusionStats; }
+        bool GetClusterShadowOcclusion() const { return m_settings.clusterShadowOcclusion; }
+        void SetClusterShadowOcclusion(bool enable) { m_settings.clusterShadowOcclusion = enable; }
+        uint32_t GetClusterShadowHzbMaxSize() const { return m_settings.clusterShadowHzbMaxSize; }
+        void SetClusterShadowHzbMaxSize(uint32_t size) { m_settings.clusterShadowHzbMaxSize = size; }
+        // Per directional cascade, same counts as above (VG-a shadow, GPU-culled cascades only).
+        const ClusterOcclusionStats& GetClusterShadowOcclusionStats(uint32_t cascade) const
+        {
+            return m_clusterShadowOcclusionStats[cascade < ClusterGpuCulling::kMainViewSlot ? cascade : 0u];
+        }
         uint32_t GetClusterStreamRetentionFrames() const { return m_clusterResidency.GetStats().retentionFrames; }
         void SetClusterStreamRetentionFrames(uint32_t frames) { m_clusterResidency.SetRetentionFrames(frames); }
         uint32_t GetClusterStreamBudgetGroups() const { return m_settings.clusterStreamBudgetGroups; }
@@ -450,15 +478,12 @@ namespace SasamiEngine::Render
             const RenderFeatureSettingChanges changes =
                 m_settings.SetRasterSoftwareRayTracedDirectionalShadowEnabled(enabled);
             if (changes.invalidateShadowCache) {
-                m_swrtExecutor.InvalidateShadowCache();
+                m_rayTracing.Executor().InvalidateShadowCache();
             }
         }
-        // One-of-N view over the reflection flags. Implemented on top of the existing setters
-        // rather than replacing the flags, because those setters also carry the bookkeeping
-        // (reflection resource reallocation, SceneColor history invalidation) that the passes
-        // depend on. The flags keep the invariant "at most one is true"; the setters below
-        // enforce it and nothing else writes them.
         // Cel shading controls, forwarded to LightSystem which owns the light constant buffer.
+        void SetDirectionalBrdfApprox(uint32_t bits) { m_lightSystem.SetDirectionalBrdfApprox(bits); }
+        uint32_t GetDirectionalBrdfApprox() const { return m_lightSystem.GetDirectionalBrdfApprox(); }
         LightSystem::ToonSettings GetToonSettings() const { return m_lightSystem.GetToonSettings(); }
         void SetToonSettings(const LightSystem::ToonSettings& settings) { m_lightSystem.SetToonSettings(settings); }
         const LightSystem::ToonFaceSettings& GetToonFaceSettings() const { return m_lightSystem.GetToonFaceSettings(); }
@@ -480,58 +505,48 @@ namespace SasamiEngine::Render
         bool SetToonFaceShadowMap(const CpuTextureRgba8& map);
         bool HasToonFaceShadowMap() const { return m_toonFaceShadowMap != nullptr; }
 
-        RendererEnums::IndirectSpecularSource GetIndirectSpecularSource() const
+        // GI / SSR / SWRT / HWRT are mutually exclusive (RendererEnums::IndirectLightingMethod).
+        // The individual switches keep working and enforce it too: turning GI on clears both
+        // raster reflections, turning a reflection on turns GI off. The DXR path wins the
+        // readback because it ignores the probe flag and the raster reflection flags anyway.
+        RendererEnums::IndirectLightingMethod GetIndirectLightingMethod() const
         {
+            using Method = RendererEnums::IndirectLightingMethod;
+            if (m_settings.renderPathMode == RenderPathMode::HardwareRayTracing) {
+                return Method::HardwareRayTracing;
+            }
             if (m_settings.rasterSoftwareRayTracedReflectionEnabled) {
-                return RendererEnums::IndirectSpecularSource::SoftwareRayTracing;
+                return Method::SoftwareRayTracedReflection;
             }
             if (m_settings.rasterScreenSpaceReflectionEnabled) {
-                return RendererEnums::IndirectSpecularSource::ScreenSpace;
+                return Method::ScreenSpaceReflection;
             }
-            return RendererEnums::IndirectSpecularSource::None;
+            return m_gi.ProbeGrid().GetEnabled() ? Method::ProbeGI : Method::None;
         }
 
-        void SetIndirectSpecularSource(RendererEnums::IndirectSpecularSource source)
+        // Returns false (and changes nothing) for HardwareRayTracing when DXR is not supported.
+        bool SetIndirectLightingMethod(RendererEnums::IndirectLightingMethod method)
         {
-            using Source = RendererEnums::IndirectSpecularSource;
-            // Order matters: clear first, then enable, so the two never overlap even for an
-            // instant and the setters' "turn the other one off" paths do not fight each other.
+            using Method = RendererEnums::IndirectLightingMethod;
+            if (method == Method::HardwareRayTracing && !IsHardwareRayTracingSupported()) {
+                return false;
+            }
+            // Clear first, then enable, so no two are on even for an instant.
             SetRasterSoftwareRayTracedReflectionEnabled(false);
             SetRasterScreenSpaceReflectionEnabled(false);
-            if (source == Source::SoftwareRayTracing) {
-                SetRasterSoftwareRayTracedReflectionEnabled(true);
-            } else if (source == Source::ScreenSpace) {
-                SetRasterScreenSpaceReflectionEnabled(true);
+            m_gi.ProbeGrid().SetEnabled(false);
+            const RenderPathMode path = (method == Method::HardwareRayTracing)
+                ? RenderPathMode::HardwareRayTracing : RenderPathMode::Raster;
+            if (m_settings.renderPathMode != path) {
+                SetRenderPathMode(path);
             }
-            // HardwareRayTracing is deliberately not handled here: it is a whole-pipeline mode
-            // today (SetRenderPathMode), not a specular contributor. IsIndirectSpecularSourceAvailable
-            // reports it as unavailable so callers refuse it instead of silently doing nothing.
-        }
-
-        RendererEnums::IndirectDiffuseSource GetIndirectDiffuseSource() const
-        {
-            return m_probeGrid.GetEnabled() ? RendererEnums::IndirectDiffuseSource::ProbeGI
-                                            : RendererEnums::IndirectDiffuseSource::None;
-        }
-
-        void SetIndirectDiffuseSource(RendererEnums::IndirectDiffuseSource source)
-        {
-            m_probeGrid.SetEnabled(source == RendererEnums::IndirectDiffuseSource::ProbeGI);
-        }
-
-        // What the UI greys out and what the debug command refuses, with the reason.
-        static bool IsIndirectSpecularSourceAvailable(RendererEnums::IndirectSpecularSource source)
-        {
-            return source != RendererEnums::IndirectSpecularSource::HardwareRayTracing;
-        }
-
-        static bool IsIndirectDiffuseSourceAvailable(RendererEnums::IndirectDiffuseSource source)
-        {
-            using Source = RendererEnums::IndirectDiffuseSource;
-            // SoftwareRayTracing as a *per-pixel* diffuse source means ReSTIR GI, which is not
-            // implemented (the current SwrtMode::ReSTIR is direct lighting). Note the probe grid
-            // is already traced by SWRT, so "GI" is not a non-ray-traced alternative to it.
-            return source == Source::None || source == Source::ProbeGI;
+            switch (method) {
+                case Method::ProbeGI:                     SetGIEnabled(true); break;
+                case Method::ScreenSpaceReflection:       SetRasterScreenSpaceReflectionEnabled(true); break;
+                case Method::SoftwareRayTracedReflection: SetRasterSoftwareRayTracedReflectionEnabled(true); break;
+                default: break;
+            }
+            return true;
         }
 
         bool GetRasterSoftwareRayTracedReflectionEnabled() const
@@ -540,13 +555,16 @@ namespace SasamiEngine::Render
         }
         void SetRasterSoftwareRayTracedReflectionEnabled(bool enabled)
         {
+            if (enabled) {
+                m_gi.ProbeGrid().SetEnabled(false);
+            }
             const RenderFeatureSettingChanges changes =
                 m_settings.SetRasterSoftwareRayTracedReflectionEnabled(enabled);
             if (changes.invalidateSceneColorHistory) {
                 m_sceneColorHistoryValid = false;
             }
             if (changes.reallocateReflectionResources) {
-                m_swrtExecutor.OnReflectionResourcesReallocated();
+                m_rayTracing.Executor().OnReflectionTextureReallocated();
             }
         }
         bool GetRasterScreenSpaceReflectionEnabled() const
@@ -555,10 +573,13 @@ namespace SasamiEngine::Render
         }
         void SetRasterScreenSpaceReflectionEnabled(bool enabled)
         {
+            if (enabled) {
+                m_gi.ProbeGrid().SetEnabled(false);
+            }
             const RenderFeatureSettingChanges changes =
                 m_settings.SetRasterScreenSpaceReflectionEnabled(enabled);
             if (changes.reallocateReflectionResources) {
-                m_swrtExecutor.OnReflectionResourcesReallocated();
+                m_rayTracing.Executor().OnReflectionResourcesReallocated();
             }
             if (changes.invalidateSceneColorHistory) {
                 m_sceneColorHistoryValid = false;
@@ -580,6 +601,8 @@ namespace SasamiEngine::Render
         void SetSSRNormalOffset(float v) { m_settings.ssrNormalOffset = v; }
         float GetSSRIntensity() const { return m_settings.ssrIntensity; }
         void SetSSRIntensity(float v) { m_settings.ssrIntensity = v; }
+        float GetSSRRoughnessBlur() const { return m_settings.ssrRoughnessBlur; }
+        void SetSSRRoughnessBlur(float v) { m_settings.ssrRoughnessBlur = v; }
         float GetExposure() const { return m_settings.exposure; }
         void SetExposure(float v) { m_settings.exposure = v; }
         // Auto exposure (AutoExposure, DX12 raster tone map path). Turning it on restarts the
@@ -629,6 +652,16 @@ namespace SasamiEngine::Render
         {
             m_settings.SetRuntimeAmbientOcclusionMethod(method);
         }
+        bool GetRasterSoftwareRayTracedReSTIRLightingEnabled() const
+        {
+            return m_settings.rasterSoftwareRayTracedReSTIRLightingEnabled;
+        }
+        void SetRasterSoftwareRayTracedReSTIRLightingEnabled(bool enabled)
+        {
+            m_settings.rasterSoftwareRayTracedReSTIRLightingEnabled = enabled;
+        }
+        // True while DeferredLighting shades point / spot lights from the ReSTIR texture this frame.
+        bool IsSwrtReSTIRLightingActive() const { return m_swrtReSTIRLightingReadable; }
         bool GetSwrtUseReSTIR() const { return m_settings.swrtUseReSTIR; }
         void SetSwrtUseReSTIR(bool useReSTIR)
         {
@@ -643,40 +676,51 @@ namespace SasamiEngine::Render
         void SetSwrtMaxBounces(uint32_t n) { m_settings.SetSwrtMaxBounces(n); }
         bool GetSwrtDenoiserEnabled() const { return m_settings.swrtDenoiserEnabled; }
         void SetSwrtDenoiserEnabled(bool enabled) { m_settings.swrtDenoiserEnabled = enabled; }
+        // ReSTIR reflection colour history: on/off, current-frame weight when still / moving.
+        bool  GetSwrtReflectionReSTIRTemporal() const { return m_settings.swrtReflectionReSTIRTemporal; }
+        void  SetSwrtReflectionReSTIRTemporal(bool enabled) { m_settings.swrtReflectionReSTIRTemporal = enabled; }
+        float GetSwrtReflectionTemporalAlpha() const { return m_settings.swrtReflectionTemporalAlpha; }
+        void  SetSwrtReflectionTemporalAlpha(float a) { m_settings.swrtReflectionTemporalAlpha = a; }
+        float GetSwrtReflectionMotionAlpha() const { return m_settings.swrtReflectionMotionAlpha; }
+        void  SetSwrtReflectionMotionAlpha(float a) { m_settings.swrtReflectionMotionAlpha = a; }
         uint32_t GetSwrtReflectionAtrousIterations() const { return m_settings.swrtReflectionAtrousIterations; }
         void SetSwrtReflectionAtrousIterations(uint32_t n) { m_settings.SetSwrtReflectionAtrousIterations(n); }
-        bool GetGIEnabled()     const { return m_probeGrid.GetEnabled(); }
-        void SetGIEnabled(bool e)     { m_probeGrid.SetEnabled(e); }
-        float GetGIIntensity()  const { return m_probeGrid.GetGiIntensity(); }
-        void SetGIIntensity(float v)  { m_probeGrid.SetGiIntensity(v); }
-        float GetGIEmaAlpha()   const { return m_probeGrid.GetEmaAlpha(); }
-        void SetGIEmaAlpha(float a)   { m_probeGrid.SetEmaAlpha(a); }
-        IrradianceProbeGrid& GetProbeGrid() { return m_probeGrid; }
+        bool GetGIEnabled()     const { return m_gi.ProbeGrid().GetEnabled(); }
+        // GI on turns both raster reflections off (see SetIndirectLightingMethod).
+        void SetGIEnabled(bool e)
+        {
+            if (e) {
+                SetRasterSoftwareRayTracedReflectionEnabled(false);
+                SetRasterScreenSpaceReflectionEnabled(false);
+            }
+            m_gi.ProbeGrid().SetEnabled(e);
+        }
+        float GetGIIntensity()  const { return m_gi.ProbeGrid().GetGiIntensity(); }
+        void SetGIIntensity(float v)  { m_gi.ProbeGrid().SetGiIntensity(v); }
+        float GetGIBackfaceThreshold() const { return m_gi.ProbeGrid().GetBackfaceThreshold(); }
+        void  SetGIBackfaceThreshold(float t) { m_gi.ProbeGrid().SetBackfaceThreshold(t); }
+        float GetGIEmaAlpha()   const { return m_gi.ProbeGrid().GetEmaAlpha(); }
+        void SetGIEmaAlpha(float a)   { m_gi.ProbeGrid().SetEmaAlpha(a); }
+        IrradianceProbeGrid& GetProbeGrid() { return m_gi.ProbeGrid(); }
 
         // GI bake control (works in all render modes including Raster)
-        void  RequestGIBake();
-        void  ResetAndRebakeGI();
-        void  CancelGIBake();
-        bool  IsGIBaking()        const { return m_giBakeRequested; }
-        bool  IsGIBaked()         const { return m_probeGrid.IsBaked(); }
-        bool  HasGIProbeData()    const { return m_probeGrid.HasEverBaked(); }
+        // (GlobalIlluminationSystem; the comments on the setters are there).
+        void  RequestGIBake() { m_gi.RequestBake(); }
+        void  ResetAndRebakeGI() { m_gi.ResetAndRebake(); }
+        void  CancelGIBake() { m_gi.CancelBake(); }
+        bool  IsGIBaking()        const { return m_gi.IsBakeRequested(); }
+        bool  IsGIBaked()         const { return m_gi.ProbeGrid().IsBaked(); }
+        bool  HasGIProbeData()    const { return m_gi.ProbeGrid().HasEverBaked(); }
         float GetGIBakeProgress() const { return GetGIBakeStatus().progress; }
-        GIBakeStatus GetGIBakeStatus() const;
-        // Continuous mode: once a full pass over the probe grid completes, immediately
-        // restart it instead of stopping, so probes keep tracking scene changes (DDGI-style).
-        void  SetGIContinuousMode(bool enabled) { m_giContinuousMode = enabled; }
-        bool  GetGIContinuousMode() const { return m_giContinuousMode; }
-        // Multi-bounce (DDGI sec. 4): a one-shot bake runs `passes` full passes, each adding one
-        // bounce read from the previous pass; gain weights that bounce term (0 = single bounce).
-        // Takes effect on the next bake.
-        void     SetGIBounce(uint32_t passes, float gain) { m_giBouncePasses = passes < 1u ? 1u : passes; m_giBounceGain = gain < 0.0f ? 0.0f : gain; }
-        uint32_t GetGIBouncePasses() const { return m_giBouncePasses; }
-        float    GetGIBounceGain()   const { return m_giBounceGain; }
-        uint32_t GetGIBakePass()     const { return m_giBakePass; }
-        // Probe-ray back-face hits: 0 = reject (DDGI), 1 = shade with the flipped normal,
-        // 2 = debug, bake each probe's miss / front / back-face ray shares instead of radiance.
-        void     SetGIBackfaceMode(uint32_t mode) { m_giBackfaceMode = mode > 2u ? 0u : mode; }
-        uint32_t GetGIBackfaceMode() const { return m_giBackfaceMode; }
+        GIBakeStatus GetGIBakeStatus() const { return m_gi.GetBakeStatus(); }
+        void  SetGIContinuousMode(bool enabled) { m_gi.SetContinuousMode(enabled); }
+        bool  GetGIContinuousMode() const { return m_gi.GetContinuousMode(); }
+        void     SetGIBounce(uint32_t passes, float gain) { m_gi.SetBounce(passes, gain); }
+        uint32_t GetGIBouncePasses() const { return m_gi.GetBouncePasses(); }
+        float    GetGIBounceGain()   const { return m_gi.GetBounceGain(); }
+        uint32_t GetGIBakePass()     const { return m_gi.GetBakePass(); }
+        void     SetGIBackfaceMode(uint32_t mode) { m_gi.SetBackfaceMode(mode); }
+        uint32_t GetGIBackfaceMode() const { return m_gi.GetBackfaceMode(); }
         bool  SaveGIProbeCache(const std::string& path, uint64_t stateHash);
         bool  LoadGIProbeCache(const std::string& path, uint64_t stateHash);
 
@@ -688,7 +732,7 @@ namespace SasamiEngine::Render
 
         // World AABB over every ray-tracing scene instance. Returns false (outputs
         // untouched) while the scene has no instances yet.
-        bool GetSceneWorldBounds(float outMin[3], float outMax[3]) const;
+        bool GetSceneWorldBounds(float outMin[3], float outMax[3]) const { return m_gi.GetSceneWorldBounds(outMin, outMax); }
 
         // Fits the probe grid to the whole loaded scene, coarsening the probe spacing as
         // needed to stay within probeBudget. Returns false and leaves the grid unchanged
@@ -703,6 +747,10 @@ namespace SasamiEngine::Render
         // budget clamped it. Probe count scales with 1/spacing^3: halving the spacing is
         // eight times the probes, and eight times the bake.
         float SetProbeGridSpacing(float targetSpacing, std::uint32_t probeBudget = 16384u);
+        // Same, but fits the grid to an explicit world box instead of every instance (PBRApp.scene also
+        // holds Bistro at x=60, so the automatic box is ~195 m wide and a fine Sponza grid hits the budget).
+        float SetProbeGridSpacingInBox(float targetSpacing, const float boxMin[3], const float boxMax[3],
+                                       float margin, std::uint32_t probeBudget = 16384u);
         // Volumetric cloud
         bool  GetVolumetricCloudEnabled()  const { return m_settings.volumetricCloudEnabled; }
         void  SetVolumetricCloudEnabled(bool e);
@@ -717,24 +765,19 @@ namespace SasamiEngine::Render
         float GetCloudTopAlt()  const { return m_settings.cloudTopAlt; }
         void  SetCloudTopAlt(float v);
         // CL-1 noise-texture clouds: mode, tile scales and bake state live on the pass.
-        VolumetricCloudRenderPass* GetVolumetricCloudRenderPass() const { return m_volumetricCloudRenderPass.get(); }
+        VolumetricCloudRenderPass* GetVolumetricCloudRenderPass() const { return m_passes.volumetricCloudRenderPass.get(); }
         // VF-1a ray-marched height fog (VolumetricFogRenderPass; settings defined in its header).
         VolumetricFogSettings GetVolumetricFogSettings() const;
         void SetVolumetricFogSettings(const VolumetricFogSettings& settings);
-        // RP-1/RP-2 reflection probes (up to ReflectionProbeSet::MAX_PROBES boxes, RendererReflectionProbe.cpp).
-        // Edit the list through GetReflectionProbes(); queued captures run one at a time: a capture switches
-        // the render size to faceSize^2 and renders six frames with the cube-face cameras (the screen shows
-        // them meanwhile), copies each SceneColor into the capture cube, prefilters it into the probe's
-        // cube-array slot, and restores the size on the frame after. The queue is serviced at the start of
-        // Render, so main thread between frames is fine. DX12 raster path only (elsewhere nothing captures).
-        ReflectionProbeSet& GetReflectionProbes() { return m_reflectionProbes; }
-        const ReflectionProbeSet& GetReflectionProbes() const { return m_reflectionProbes; }
-        // Shared capture resolution (power of two 16..512); a change invalidates and requeues every probe.
-        bool SetReflectionProbeFaceSize(uint32_t faceSize);
-        void SetReflectionProbesEnabled(bool enabled) { m_reflectionProbesEnabled = enabled; }
-        bool AreReflectionProbesEnabled() const { return m_reflectionProbesEnabled; }
-        const ReflectionProbeCapture& GetReflectionProbeCapture() const { return m_reflectionProbe; }
-        bool IsReflectionProbeCapturing() const { return m_reflectionProbe.IsCapturing() || m_reflectionProbeRestorePending; }
+        // AP-1 aerial perspective of the GPU sky atmosphere (AerialPerspectiveRenderPass; settings in its header).
+        // Has an effect only while SetAtmosphereSky is enabled. IsAerialPerspectiveActive = drawn this frame.
+        AerialPerspectiveSettings GetAerialPerspectiveSettings() const;
+        void SetAerialPerspectiveSettings(const AerialPerspectiveSettings& settings);
+        bool IsAerialPerspectiveActive() const;
+        // RP-1/RP-2 reflection probes (ReflectionProbeSystem; the capture sequence is described there).
+        // The queue is serviced at the start of Render, so main thread between frames is fine.
+        ReflectionProbeSystem& GetReflectionProbes() { return m_reflectionProbes; }
+        const ReflectionProbeSystem& GetReflectionProbes() const { return m_reflectionProbes; }
         // True while a capture needs the view output at a fixed size (the face size); ViewportPresenter
         // requests that size instead of the dock's.
         bool GetViewOutputSizeOverride(UINT& width, UINT& height) const;
@@ -763,7 +806,7 @@ namespace SasamiEngine::Render
         bool SetOceanSurfaceMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount);
         bool UpdateOceanSurfaceVertices(const Vertex* vertices, size_t vertexCount);
         void ClearOceanSurfaceMesh();
-        bool HasOceanSurfaceMesh() const { return m_oceanSurfaceRenderPass && m_oceanSurfaceRenderPass->HasMesh(); }
+        bool HasOceanSurfaceMesh() const { return m_passes.oceanSurfaceRenderPass && m_passes.oceanSurfaceRenderPass->HasMesh(); }
         bool IsOceanSurfaceInGraph() const { return HasRenderPass("OceanSurface"); }
         // --- Whitewater grain sprites (FoamSpriteRenderPass; CinemaApp) ---
         // SetFoamSpriteCapacity waits for the GPU, (re)creates buffers and inserts the pass after the ocean.
@@ -776,14 +819,14 @@ namespace SasamiEngine::Render
         void SetFoamThicknessComposite(const FoamThicknessSettings& settings);
         FoamThicknessSettings GetFoamThicknessComposite() const;
         bool IsFoamThicknessCompositeEnabled() const;
-        OceanSurfaceShading GetOceanSurfaceShading() const { return m_oceanSurfaceRenderPass ? m_oceanSurfaceRenderPass->GetShading() : OceanSurfaceShading{}; }
-        void SetOceanSurfaceShading(const OceanSurfaceShading& shading) { EnsureOceanSurfacePass(); if (m_oceanSurfaceRenderPass) m_oceanSurfaceRenderPass->SetShading(shading); }
+        OceanSurfaceShading GetOceanSurfaceShading() const { return m_passes.oceanSurfaceRenderPass ? m_passes.oceanSurfaceRenderPass->GetShading() : OceanSurfaceShading{}; }
+        void SetOceanSurfaceShading(const OceanSurfaceShading& shading) { EnsureOceanSurfacePass(); if (m_passes.oceanSurfaceRenderPass) m_passes.oceanSurfaceRenderPass->SetShading(shading); }
         // Ripple slope field for per-pixel ocean normals (OceanRippleParams). UpdateOceanSurfaceRipples copies
         // resolution^2 float2 slopes (power-of-two resolution) into the pass's ring; params only take effect while
         // a field has been uploaded. ClearOceanSurfaceMesh also releases the field.
         bool UpdateOceanSurfaceRipples(const float* slopes, uint32_t resolution);
-        OceanRippleParams GetOceanSurfaceRippleParams() const { return m_oceanSurfaceRenderPass ? m_oceanSurfaceRenderPass->GetRippleParams() : OceanRippleParams{}; }
-        void SetOceanSurfaceRippleParams(const OceanRippleParams& params) { EnsureOceanSurfacePass(); if (m_oceanSurfaceRenderPass) m_oceanSurfaceRenderPass->SetRippleParams(params); }
+        OceanRippleParams GetOceanSurfaceRippleParams() const { return m_passes.oceanSurfaceRenderPass ? m_passes.oceanSurfaceRenderPass->GetRippleParams() : OceanRippleParams{}; }
+        void SetOceanSurfaceRippleParams(const OceanRippleParams& params) { EnsureOceanSurfacePass(); if (m_passes.oceanSurfaceRenderPass) m_passes.oceanSurfaceRenderPass->SetRippleParams(params); }
         // Water surface heights for the caustics on underwater receivers (OceanSurfaceHeightField, stage 4e-2):
         // side^2 floats, row-major in z, point (xi, zi) at (originX + xi * cellSize, originZ + zi * cellSize).
         // ClearOceanSurfaceMesh also releases them.
@@ -793,11 +836,11 @@ namespace SasamiEngine::Render
         UnderwaterSettings GetUnderwaterSettings() const;
         bool IsUnderwaterInGraph() const { return HasRenderPass("Underwater"); }
         // --- Ray-marched particle volume (wind fire/smoke splatted on the CPU or GPU, ParticleVolumeRenderPass) ---
-        bool GetParticleVolumeEnabled() const { return m_particleVolumeRenderPass ? m_particleVolumeRenderPass->IsEnabled() : false; }
+        bool GetParticleVolumeEnabled() const { return m_passes.particleVolumeRenderPass ? m_passes.particleVolumeRenderPass->IsEnabled() : false; }
         void SetParticleVolumeEnabled(bool e)
         {
-            if (m_particleVolumeRenderPass) {
-                m_particleVolumeRenderPass->SetEnabled(e);
+            if (m_passes.particleVolumeRenderPass) {
+                m_passes.particleVolumeRenderPass->SetEnabled(e);
                 if (e) EnsureParticleVolumePassInserted();
             }
         }
@@ -805,30 +848,30 @@ namespace SasamiEngine::Render
         bool SetParticleVolumeData(const float origin[3], float cellSize, const uint32_t dims[3], const float* cells,
                                    uint64_t version)
         {
-            return m_particleVolumeRenderPass ? m_particleVolumeRenderPass->SetVolumeData(origin, cellSize, dims, cells, version)
+            return m_passes.particleVolumeRenderPass ? m_passes.particleVolumeRenderPass->SetVolumeData(origin, cellSize, dims, cells, version)
                                               : false;
         }
         // GPU splat: particles instead of cells (ParticleVolumeRenderPass::SetVolumeParticles).
         bool SetParticleVolumeParticles(const Fluid::SplatGridDesc& desc, const Fluid::ParticleVolumeParticle* particles,
                                         uint32_t count, float smokeDensityCap, uint64_t version)
         {
-            return m_particleVolumeRenderPass
-                ? m_particleVolumeRenderPass->SetVolumeParticles(desc, particles, count, smokeDensityCap, version)
+            return m_passes.particleVolumeRenderPass
+                ? m_passes.particleVolumeRenderPass->SetVolumeParticles(desc, particles, count, smokeDensityCap, version)
                 : false;
         }
         // Waits for the GPU and compares the last GPU-splatted cells with `cpuCells` (debug check).
         bool CompareParticleVolumeGpuCells(const float* cpuCells, uint64_t cellCount, float outMaxError[4])
         {
-            return m_particleVolumeRenderPass ? m_particleVolumeRenderPass->CompareGpuCells(cpuCells, cellCount, outMaxError)
+            return m_passes.particleVolumeRenderPass ? m_passes.particleVolumeRenderPass->CompareGpuCells(cpuCells, cellCount, outMaxError)
                                               : false;
         }
         void SetParticleVolumeStyle(const ParticleVolumeStyle& style)
         {
-            if (m_particleVolumeRenderPass) m_particleVolumeRenderPass->SetStyle(style);
+            if (m_passes.particleVolumeRenderPass) m_passes.particleVolumeRenderPass->SetStyle(style);
         }
         ParticleVolumeStyle GetParticleVolumeStyle() const
         {
-            return m_particleVolumeRenderPass ? m_particleVolumeRenderPass->Style() : ParticleVolumeStyle{};
+            return m_passes.particleVolumeRenderPass ? m_passes.particleVolumeRenderPass->Style() : ParticleVolumeStyle{};
         }
 
         // --- Volumetric smoke (SmokeVolumeSim + SmokeVolumeRenderPass) ---
@@ -849,6 +892,34 @@ namespace SasamiEngine::Render
         void  SetSmokeVorticity(float v) { m_smokeSim.SetVorticity(v); }
         void  SetSmokeWind(float x, float y, float z, float strength) { m_smokeSim.SetWind(x, y, z, strength); }
         float GetSmokeWindStrength() const { return m_smokeSim.GetWindStrength(); }
+        void  GetSmokeWindVelocity(float out[3]) const { m_smokeSim.GetWindVelocity(out); }
+        // Wind-driven current of the water heightfield (W-3); its wind = smoke ambient wind + GetDynamicWind().
+        const FluidHeightfieldSim::CurrentSettings& GetFluidCurrentSettings() const { return m_fluidSim.GetCurrentSettings(); }
+        void  SetFluidCurrentSettings(const FluidHeightfieldSim::CurrentSettings& s) { m_fluidSim.SetCurrentSettings(s); }
+        float GetFluidCurrentScale() const { return m_fluidSim.GetCurrentScale(); }
+        const FluidHeightfieldSim::WindWaveSettings& GetFluidWindWaveSettings() const { return m_fluidSim.GetWindWaveSettings(); }
+        void  SetFluidWindWaveSettings(const FluidHeightfieldSim::WindWaveSettings& s) { m_fluidSim.SetWindWaveSettings(s); }
+        float GetFluidCellSize() const { return m_fluidSim.GetCellSize(); }
+        float GetFluidOriginX() const { return m_fluidSim.GetOriginX(); }
+        float GetFluidOriginZ() const { return m_fluidSim.GetOriginZ(); }
+        uint32_t GetFluidCountX() const { return m_fluidSim.GetCountX(); }
+        uint32_t GetFluidCountZ() const { return m_fluidSim.GetCountZ(); }
+        // FG-1 water fog sheet: 2D fog over the heightfield, driven by the same wind as the current. Its
+        // extinction is added to the VolumetricFog medium, so the fog pass must be enabled to see it.
+        const WaterFogSheet::Settings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
+        void  SetWaterFogSettings(const WaterFogSheet::Settings& s) { m_waterFogSheet.SetSettings(s); }
+        WaterFogSheet::Stats GetWaterFogStats() const { return m_waterFogSheet.GetStats(); }
+        const std::string& GetWaterFogError() const { return m_waterFogSheet.GetLastError(); }
+        // Wind sources added at run time (FluidApp taps, fluid.wind). Advanced and handed to the smoke
+        // sim once per frame in StepFrameTailSimulations.
+        DynamicWindSources& GetDynamicWind() { return m_dynamicWind; }
+        const DynamicWindSources& GetDynamicWind() const { return m_dynamicWind; }
+        // Projected voxel wind (voxel.wind.overlay) added to the smoke's and the water fog's ambient wind,
+        // handed to both once per frame in StepFrameTailSimulations. The buffers belong to the caller
+        // (Application::Debug::VoxelWindFluidLink): clear this and wait for the GPU before freeing them.
+        void  SetVoxelWindField(const VoxelWindFieldBinding& binding) { m_voxelWind = binding; }
+        void  ClearVoxelWindField() { m_voxelWind = VoxelWindFieldBinding{}; }
+        const VoxelWindFieldBinding& GetVoxelWindField() const { return m_voxelWind; }
         float GetSmokeVorticity() const { return m_smokeSim.GetVorticity(); }
         void  SetSmokeJacobiIterations(uint32_t n) { m_smokeSim.SetJacobiIterations(n); }
         uint32_t GetSmokeJacobiIterations() const { return m_smokeSim.GetJacobiIterations(); }
@@ -869,10 +940,16 @@ namespace SasamiEngine::Render
 
         float GetFluidRefractionStrength() const;
         void  SetFluidRefractionStrength(float s);
+        // Debug spheres per heightfield cell (FluidDebugParticlesRenderPass). Enabling inserts the
+        // pass after "FluidSurface"; the pass object carries the colour mode / ranges.
+        bool  GetFluidDebugParticlesEnabled() const;
+        void  SetFluidDebugParticlesEnabled(bool e);
+        FluidDebugParticlesRenderPass* GetFluidDebugParticlesRenderPass() const { return m_passes.fluidDebugParticlesRenderPass.get(); }
         float GetFluidWaveSpeed()     const { return m_fluidSim.GetWaveSpeed(); }
         void  SetFluidWaveSpeed(float v)     { m_fluidSim.SetWaveSpeed(v); }
         float GetFluidDamping()       const { return m_fluidSim.GetDamping(); }
         void  SetFluidDamping(float d)       { m_fluidSim.SetDamping(d); }
+        const FluidHeightfieldSim::SubstepStats& GetFluidSubstepStats() const { return m_fluidSim.GetSubstepStats(); }
         // Shader-visible SRV heap shared by the frame passes (bump allocator, never freed).
         const SrvDescriptorAllocator& GetSrvAllocator() const { return m_srvAllocator; }
         bool  GetFluidSimEnabled()    const { return m_fluidSim.GetEnabled(); }
@@ -901,10 +978,15 @@ namespace SasamiEngine::Render
         bool GetCrowdEnabled() const;
         void SetCrowdEnabled(bool e);
         Crowd::CrowdSystem& GetCrowdSystem() { return m_crowdSystem; }
-        CrowdRenderPass* GetCrowdRenderPass() { return m_crowdRenderPass.get(); }
+        CrowdRenderPass* GetCrowdRenderPass() { return m_passes.crowdRenderPass.get(); }
         // Editor wireframe view: the pass is only inserted into the graph once enabled.
         bool GetWireframeOverlayEnabled() const;
         void SetWireframeOverlayEnabled(bool e);
+        // Decals: 0 off, 1 deferred (DeferredDecalRenderPass, inserted on first use). The decal list lives on
+        // the pass and is kept while off.
+        int GetDecalMode() const;
+        void SetDecalMode(int mode);
+        DeferredDecalRenderPass* GetDeferredDecalRenderPass() { return m_passes.deferredDecalRenderPass.get(); }
         GBufferDebugView GetGBufferDebugView() const { return m_settings.gBufferDebugView; }
         void SetGBufferDebugView(GBufferDebugView view)
         {
@@ -972,6 +1054,11 @@ namespace SasamiEngine::Render
         float GetSkyAmbientIntensity() const { return m_settings.skyAmbientIntensity; }
         bool  HasEnvironmentDiffuseSh() const { return m_skybox.HasDiffuseShCoefficients(); }
         void  SetSkyAmbientIntensity(float v) { m_settings.SetSkyAmbientIntensity(v); }
+        bool  GetSkyAmbientSpecular() const { return m_settings.skyAmbientSpecular; }
+        void  SetSkyAmbientSpecular(bool enabled) { m_settings.skyAmbientSpecular = enabled; }
+        // GI probe miss radiance scale (RenderSettings::giSkyRadianceScale); next bake.
+        float GetGISkyRadianceScale() const { return m_settings.giSkyRadianceScale; }
+        void  SetGISkyRadianceScale(float v) { m_settings.SetGISkyRadianceScale(v); }
         const float* GetSkyAmbientSkyColor() const { return m_settings.skyAmbientSkyColor; }
         const float* GetSkyAmbientGroundColor() const { return m_settings.skyAmbientGroundColor; }
         void  SetSkyAmbientColors(const float sky[3], const float ground[3])
@@ -1067,9 +1154,18 @@ namespace SasamiEngine::Render
         ID3D12Device* GetNativeDevice() const { return m_device ? m_device->GetDevice() : nullptr; }
         // RHI view of the device for code that only needs IRhiDevice (e.g. Voxel::GpuSurfaceVoxelizer).
         IRHIDevice* GetRhiDevice() const { return m_device.get(); }
+
+        // Surface cache S2 (GlobalIlluminationSurfaceCache.cpp, via m_gi). The renderer owns the latest mesh-card build;
+        // the `surfacecache` command builds it on a thread and hands it over. LightSurfaceCacheSun
+        // traces one SWRT shadow ray per card texel toward the current sun (one-shot submit + wait)
+        // into scene->sun. While the SWRT BVH does not exist yet it asks the frame tail to build it
+        // (StepSurfaceCacheBvh) and returns false with `outPending` set; call it again later.
+        void SetSurfaceCacheScene(std::shared_ptr<SurfaceCache::SurfaceCacheScene> scene);
+        std::shared_ptr<SurfaceCache::SurfaceCacheScene> GetSurfaceCacheScene() const { return m_gi.GetSurfaceCacheScene(); }
+        bool LightSurfaceCacheSun(const SurfaceCache::SurfaceCacheSunSettings& settings, bool& outPending, std::string& outError);
         ID3D12CommandQueue* GetNativeCommandQueue() const { return m_device ? m_device->GetCommandQueue().Get() : nullptr; }
         bool IsHardwareRayTracingSupported() const;
-        const RayTracingStats& GetRayTracingStats() const { return m_rayTracingStats; }
+        const RayTracingStats& GetRayTracingStats() const { return m_rayTracing.Stats(); }
         Format GetBackBufferFormat() const { return DXGI_FORMAT_R8G8B8A8_UNORM; }
         Format GetDepthFormat() const { return DXGI_FORMAT_D32_FLOAT; }
         UINT GetBackBufferCount() const { return 2; }
@@ -1090,6 +1186,9 @@ namespace SasamiEngine::Render
         };
 
         void RetireDeferredUploadBatches();
+        // Hands the sky / IBL staging resources the previous Render() recorded copies from to
+        // m_deferredUploadBatches behind a fence signalled now, i.e. after that frame's list was submitted.
+        void RetireFrameEnvironmentUploads();
         // Non-DX12 backends draw their whole frame through ExecuteBackendFrame and never touch
         // the render-pass graph that the rest of Render() builds, so this path is a distinct
         // responsibility from Render() and lives in its own file, RendererNativeFrame.cpp.
@@ -1130,7 +1229,7 @@ namespace SasamiEngine::Render
         void ApplySwrtModeSetting()
         {
             using SwrtMode = GpuSoftwareRayTracer::SwrtMode;
-            m_gpuSoftwareRayTracer.SetMode(m_settings.swrtUseReSTIR ? SwrtMode::ReSTIR : SwrtMode::Legacy);
+            m_rayTracing.SoftwareTracer().SetMode(m_settings.swrtUseReSTIR ? SwrtMode::ReSTIR : SwrtMode::Legacy);
         }
         // Render()'s frame-graph construction was originally one ~1400-line function body.
         // These two stages build closures (draw callbacks, render-pass services, the
@@ -1201,20 +1300,29 @@ namespace SasamiEngine::Render
         // Inserts the fluid surface pass into the graph after Skybox/Lighting if it is
         // initialized and not already present. Idempotent; safe to call before init (no-op).
         void EnsureFluidSurfacePassInserted();
+        void EnsureFluidDebugParticlesPassInserted();
         void EnsureFluidBackdropCopyInserted();
         void EnsureSmokeVolumePassInserted();
         void EnsureParticleVolumePassInserted();
         void EnsureParticlePassInserted();
         void EnsureCrowdPassInserted();
         void EnsureWireframeOverlayPassInserted();
+        void EnsureDeferredDecalPassInserted();
         void EnsureSsaoTemporalPassInserted();
         void EnsureContactShadowPassesInserted();
         void EnsureSwrtAmbientOcclusionPassInserted();
+        void EnsureSwrtReSTIRLightingPassInserted();
         void EnsureToonEdgePassInserted();
         void EnsureVolumetricFogPassInserted();
+        void EnsureAerialPerspectivePassInserted();
+        // Runs every Ensure*Inserted above that re-adds a tag-inserted pass; the presets and SetRenderPassSequence
+        // rebuild the graph from RenderPassType entries and call this so no tag pass is lost on the way.
+        void EnsureTaggedPassesInserted();
+        // AP-1: gives the atmosphere this frame's camera before it records (RenderFrame).
+        void UpdateAerialPerspectiveCamera();
         // Per frame, from EnsureAndImportFrameTargets: the passes, the light CB flag and the inputs follow it.
         void SetContactShadowMaskActive(bool active);
-        // Creates and initializes m_oceanSurfaceRenderPass on first use (false if the pipeline failed).
+        // Creates and initializes m_passes.oceanSurfaceRenderPass on first use (false if the pipeline failed).
         bool EnsureOceanSurfacePass();
         void EnsureOceanSurfacePassInserted();
         void EnsureFoamSpritePassInserted();
@@ -1239,18 +1347,11 @@ namespace SasamiEngine::Render
         void SubmitAndPresent(CommandList* cmdList, UINT frameIndex);
         Texture* CreateTextureFromRgba8Data(const CpuTextureRgba8& src, CommandList* cmdList,
                                             std::vector<Resource>& uploads);
-        // Advances a requested GI probe bake by one frame, from Render()'s tail
-        // (RendererGIBakeStep.cpp): the two waiting states (probe grid, SWRT BVH), the SWRT BVH
-        // update the probe rays trace against, the probe dispatch itself, the progress logging
-        // and the continuous-mode restart. This is a state machine stepped once per frame, not
-        // a render stage -- it decides what the bake does next from the bake's own state, not
-        // from the frame being drawn -- so it sits apart from the frame-graph code. It is also
-        // apart from RendererGI.cpp, which owns the request/status/cache half that runs only
-        // when asked and never during a frame. A no-op unless a bake is currently requested.
+        // From Render()'s tail (RendererGI.cpp): advance a requested GI probe bake by one frame
+        // (GlobalIlluminationSystem::StepBake), and keep the SWRT BVH updated while
+        // LightSurfaceCacheSun waits for it. Both are no-ops unless a request is pending.
         void StepGIBake(CommandList* cmdList);
-        void RefreshGIBakeStatus(GIBakeState state, uint32_t bvhMissingMask = 0u);
-        void SetGIBakePhase(const char* phase);
-        void AddGIBakeLog(const char* phase, const char* format, ...);
+        void StepSurfaceCacheBvh(CommandList* cmdList);
         std::unique_ptr<IRHIDevice> m_device;
         RendererReadyState m_readyState;
         RenderPipelineStateCache m_pipelineStateCache;
@@ -1262,47 +1363,42 @@ namespace SasamiEngine::Render
         LightSystem m_lightSystem;
         RenderGraph m_renderGraph;
         RenderPassBuilderCatalog m_renderPassBuilderCatalog;
-        std::shared_ptr<ShadowRenderPass> m_shadowRenderPass;
-        std::shared_ptr<GBufferRenderPass> m_opaqueGBufferRenderPass;
-        std::shared_ptr<DeferredLightingRenderPass> m_lightingRenderPass;
-        std::shared_ptr<TransparentLightingRenderPass> m_transparentLightingRenderPass;
-        std::shared_ptr<TransparentBackfaceDistanceRenderPass> m_transparentBackfaceDistanceRenderPass;
-        std::shared_ptr<TransparentCompositeRenderPass> m_transparentCompositeRenderPass;
-        std::shared_ptr<TransparentSceneColorCopyRenderPass> m_transparentSceneColorCopyRenderPass;
-        std::shared_ptr<SkyboxRenderPass> m_skyboxRenderPass;
-        std::shared_ptr<PostProcessRenderPass> m_postProcessRenderPass;
-        std::shared_ptr<RayTracingRenderPass> m_rayTracingRenderPass;
-        std::shared_ptr<SSAORenderPass> m_ssaoRenderPass;
-        std::shared_ptr<SSAOBlurRenderPass> m_ssaoBlurRenderPass;
-        std::shared_ptr<SSAOTemporalRenderPass> m_ssaoTemporalRenderPass;
-        // Mask, horizontal blur, vertical blur (ContactShadowRenderPass::Stage order).
-        std::shared_ptr<ContactShadowRenderPass> m_contactShadowRenderPasses[3];
-        std::shared_ptr<SwrtAmbientOcclusionRenderPass> m_swrtAmbientOcclusionRenderPass;
+        RenderEnginePasses m_passes;
         bool m_contactShadowBlurEnabled = true;
-        std::shared_ptr<ToonEdgeRenderPass> m_toonEdgeRenderPass;
-        std::shared_ptr<VolumetricFogRenderPass> m_volumetricFogRenderPass;
         std::unique_ptr<FroxelFogVolume> m_froxelFogVolume;
         // RP-1/RP-2 reflection probes.
-        ReflectionProbeSet m_reflectionProbes;
-        ReflectionProbeCapture m_reflectionProbe;
-        ReflectionProbeConstantRing m_reflectionProbeConstants;
-        bool m_reflectionProbesEnabled = true;
-        ReflectionProbeSettings m_reflectionProbeCapturing;   // settings of the running capture
-        float m_reflectionProbeFarClip = 500.0f;
-        UINT m_reflectionProbeSavedWidth = 0;
-        UINT m_reflectionProbeSavedHeight = 0;
-        bool m_reflectionProbeRestorePending = false;
-        // The capture started with the view output on: ViewportPresenter resizes the view targets (through
-        // GetViewOutputSizeOverride), the renderer never does it from inside Render.
-        bool m_reflectionProbeViewOutput = false;
-        uint32_t m_reflectionProbeWaitFrames = 0;
+        ReflectionProbeSystem m_reflectionProbes;
         // Called by Render(): before the frame (restore the size / swap in the face camera) and after a
         // recorded view (copy SceneColor into the current face). See RendererReflectionProbe.cpp.
         void BeginReflectionProbeFrame();
         void EndReflectionProbeFrame(CommandList* cmdList);
+        // Temporal upscaling inputs (RendererTemporalUpscale.cpp): called by Render() after
+        // BeginReflectionProbeFrame. Re-applies the render size when renderScale changed, applies the
+        // Halton jitter to m_cameraState and prepares the motion vector pass.
+        void BeginTemporalUpscaleFrame();
+        // renderScale clamped to 0.25..1, or 1 while a reflection probe capture needs face-sized targets.
+        float GetEffectiveRenderScale() const;
+        // True while a reflection probe capture runs or the hardware ray tracing path is selected: scale 1,
+        // no jitter, no motion vectors, history dropped.
+        bool IsTemporalUpscaleSuspended() const;
+        // Output (swap chain / view output) size: the tone map and the passes after it draw at this size,
+        // everything before them at m_viewport = output x GetEffectiveRenderScale().
+        UINT m_outputWidth = 0;
+        UINT m_outputHeight = 0;
+        Viewport m_outputViewport{};
+        Rect m_outputScissorRect{};
+        float m_appliedRenderScale = 1.0f;
+        uint32_t m_jitterFrameIndex = 0;
+        uint32_t m_jitterPhaseCount = 0;
+        float m_jitterPixels[2] = {};
+        float m_prevUnjitteredPV[16] = {};
+        bool m_motionVectorHistoryValid = false;
+        // SDK upscaler run by ToneMapSceneColor (created on first use); active / reset are this frame's.
+        std::shared_ptr<TemporalUpscaler> m_temporalUpscaler;
+        bool m_temporalUpscalerActive = false;
+        bool m_temporalUpscalerReset = false;
+        // Backend / render path half of "can capture" (the system adds whether its capture initialized).
         bool CanCaptureReflectionProbes() const;
-        bool StartNextReflectionProbeCapture();
-        void FillReflectionProbeInputs(RenderPassLightingData& lighting);
         bool m_contactShadowMaskActiveThisFrame = false;
         SsaoStabilitySettings m_ssaoStability;
         // Temporal history: which of the two targets this frame writes, whether the other one holds a
@@ -1313,44 +1409,33 @@ namespace SasamiEngine::Render
         bool m_ssaoTemporalActiveThisFrame = false;
         float m_ssaoPrevCameraPV[16]{};
         float m_ssaoPrevCameraPos[3]{};
-        std::shared_ptr<ScreenSpaceReflectionRenderPass> m_screenSpaceReflectionRenderPass;
-        std::shared_ptr<ScreenSpaceReflectionCompositeRenderPass> m_screenSpaceReflectionCompositeRenderPass;
-        std::shared_ptr<SoftwareReflectionRenderPass> m_softwareReflectionRenderPass;
-        std::shared_ptr<SoftwareReflectionCompositeRenderPass> m_softwareReflectionCompositeRenderPass;
-        std::shared_ptr<ProceduralSkyRenderPass> m_proceduralSkyRenderPass;
-        std::shared_ptr<VolumetricCloudRenderPass> m_volumetricCloudRenderPass;
-        std::shared_ptr<MeshShaderRenderPass> m_meshShaderRenderPass;
         ClusterDrawStats m_lastClusterDrawStats{};
         ClusterDrawStats m_lastClusterShadowStats{};
         DebugVisualizationSystem m_debugVisualization;
-        std::shared_ptr<FluidSurfaceRenderPass> m_fluidSurfaceRenderPass;
-        // Snapshots SceneColor for the water to refract; inserted alongside the fluid pass.
-        std::shared_ptr<FluidBackdropCopyRenderPass> m_fluidBackdropCopyRenderPass;
-        std::shared_ptr<SmokeVolumeRenderPass> m_smokeVolumeRenderPass;
-        std::shared_ptr<ParticleVolumeRenderPass> m_particleVolumeRenderPass;
         FluidHeightfieldSim m_fluidSim;
+        WaterFogSheet       m_waterFogSheet;
         SmokeVolumeSim m_smokeSim;
+        DynamicWindSources m_dynamicWind;
+        VoxelWindFieldBinding m_voxelWind;
         std::unique_ptr<Fluid::GpuIsoSurfaceExtractor> m_smokeSurfaceGpu;
-        std::shared_ptr<ParticleRenderPass> m_particleRenderPass;
         ParticleSystem m_particleSystem;
-        std::shared_ptr<CrowdRenderPass> m_crowdRenderPass;
-        std::shared_ptr<WireframeOverlayRenderPass> m_wireframeOverlayRenderPass;
-        std::shared_ptr<OceanSurfaceRenderPass> m_oceanSurfaceRenderPass;
         OceanSurfaceHeightField m_oceanSurfaceHeights;
-        std::shared_ptr<FoamSpriteRenderPass> m_foamSpriteRenderPass;
-        std::shared_ptr<FoamThicknessRenderPass> m_foamThicknessRenderPass;
-        std::shared_ptr<UnderwaterBackdropCopyRenderPass> m_underwaterBackdropCopyRenderPass;
-        std::shared_ptr<UnderwaterRenderPass> m_underwaterRenderPass;
         Crowd::CrowdSystem m_crowdSystem;
 
         SrvDescriptorAllocator m_srvAllocator;
         BloomRenderer m_bloomRenderer;
         AutoExposure m_autoExposure;
         ClusterGpuCulling m_clusterGpuCulling;
+        ClusterVertexRaster m_clusterVertexRaster; // render.vgraster cpu|compute
         ClusterInstanceBuffer m_clusterInstanceBuffer;
         ClusterMaterialTable m_clusterMaterialTable;
         ClusterStreamingFeedback m_clusterStreamingFeedback;
         ClusterFeedbackReadout m_clusterFeedbackScratch;
+        ClusterHzb m_clusterHzb[ClusterGpuCulling::kMaxViews];   // VG-a: one main-view HZB per frame view
+        ClusterOcclusionStats m_clusterOcclusionStats;
+        // VG-a shadow: one HZB per (frame view, cascade); slots 0..3 of ClusterGpuCulling are the cascades.
+        ClusterHzb m_clusterShadowHzb[ClusterGpuCulling::kMaxViews][ClusterGpuCulling::kMainViewSlot];
+        ClusterOcclusionStats m_clusterShadowOcclusionStats[ClusterGpuCulling::kMainViewSlot];
         ClusterResidencyManager m_clusterResidency;
         ClusterPagePool m_clusterPagePool;
         // Owns the once-per-frame sequencing of the four above (instance refresh, residency
@@ -1397,30 +1482,23 @@ namespace SasamiEngine::Render
         uint64_t             m_renderCallCounter = 0;
 
         std::vector<DeferredUploadBatch> m_deferredUploadBatches;
-        RayTracingScene m_rayTracingScene;
-        GpuSoftwareRayTracer m_gpuSoftwareRayTracer;
-        IrradianceProbeGrid m_probeGrid;
-        bool     m_giBakeRequested    = false;
-        bool     m_giContinuousMode   = false;
-        bool     m_giBakeClearPending = false;
-        uint32_t m_giBakeFrameIndex   = 0u;
-        uint32_t m_giBouncePasses     = 4u;
-        float    m_giBounceGain       = 1.0f;
-        uint32_t m_giBackfaceMode     = 0u;
-        uint32_t m_giBakePass         = 0u; // full passes finished by the current one-shot bake
-        GIBakeStatus m_giBakeStatus{};
-        uint32_t m_giBakeLogSequence = 0u;
-        uint32_t m_giBakeLastLoggedMissingMask = 0xFFFFFFFFu;
-        uint32_t m_giBakeLastLoggedCompletedProbes = 0xFFFFFFFFu;
-        DxrRayTracer m_dxrRayTracer;
-        DxrRayTracer::DescriptorSet m_rayTracingDescriptors{};
-
-        SWRTExecutor  m_swrtExecutor;
+        // Filled by EnvironmentManager::EnsureTexturesUploaded during this frame's recording; see
+        // RetireFrameEnvironmentUploads. Before, Skybox / IblSystem kept these upload heaps forever.
+        std::vector<Resource> m_frameEnvironmentUploads;
+        // Scene, SWRT / DXR tracers, SWRTExecutor and their stats. m_gi bakes against it, so it comes first.
+        RayTracingSystem m_rayTracing;
+        // Irradiance probe grid with its bake, and the surface cache.
+        GlobalIlluminationSystem m_gi;
         SceneSubmitter m_sceneSubmitter;
 
         RenderFeatureSettings m_settings;
-        RayTracingStats m_rayTracingStats{};
         bool m_sceneColorHistoryValid = false;
+        // SWRT reflection texture readable for this frame, decided once in
+        // BuildRenderPassExecutionPolicy (lighting reflectionMode) and reused by the composite.
+        bool m_swrtReflectionReadable = false;
+        // ReSTIR lighting texture readable for this frame (same snapshot rule): drives the LightCB
+        // bit 8 and the t23 SRV of DeferredLighting.
+        bool m_swrtReSTIRLightingReadable = false;
         // Whether the swap chain is *actually* running HDR10 right now, as decided by the last
         // Renderer::ResizeViewport call (m_settings.enableHdrOutput alone can lag this by one
         // resize -- see the comment there). ToneMapSceneColor reads this, not the raw setting, so
@@ -1486,4 +1564,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Runtime; }

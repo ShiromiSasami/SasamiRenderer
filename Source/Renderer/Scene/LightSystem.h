@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Effects/StylizedSettings.h"
+
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Scene/RenderLightProxy.h"
@@ -10,8 +12,14 @@
 #include <functional>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
+    class GpuTimestampProfiler;
+}
+
+namespace SasamiEngine::Renderer::Scene
+{
+
     class LightSystem
     {
     public:
@@ -183,6 +191,10 @@ namespace SasamiEngine::Render
         ShadowMapManager& GetShadowMapManager() { return m_shadowMapManager; }
         const ShadowMapManager& GetShadowMapManager() const { return m_shadowMapManager; }
 
+        // Optional: lets the directional shadow pass record detail GPU scopes (per-cascade
+        // clear / static draw / tail) while `render.gputime detail 1` is on. Not owned.
+        void SetDetailProfiler(GpuTimestampProfiler* profiler) { m_detailProfiler = profiler; }
+
         // Lazily creates the raster directional shadow map resources/SRV without rendering into
         // them. Used by Renderer::BuildRenderPassFrameInputs to guarantee a dimension-matching,
         // validly-allocated fallback descriptor for ShadowMapTex when the SWRT directional shadow
@@ -199,28 +211,7 @@ namespace SasamiEngine::Render
             m_directionalShadowSourceMode = !useSwrt ? 0.0f : (swrtDataTrustworthy ? 1.0f : 2.0f);
         }
 
-        // Cel shading controls, driven by the toon sample's UI. Global rather than per-material
-        // because the GBuffer has no spare channel to carry them per surface.
-        struct ToonSettings
-        {
-            float bandCount = 3.0f;
-            float bandSoftness = 0.03f;
-            float specularThreshold = 0.85f;
-            float specularSoftness = 0.02f;
-            float rimStrength = 0.25f;
-            float rimPower = 3.0f;
-            float specularIntensity = 0.25f;
-            float shadowFloor = 0.28f;
-            float ambientScale = 0.35f;
-            float outlineWidth = 0.02f;
-            float outlineColor[3] = { 0.05f, 0.04f, 0.05f };
-            // Screen-space depth rim (Genshin-style): sample the GBuffer distance a few pixels
-            // along the screen-projected normal; a much farther neighbour marks a silhouette.
-            // depthRimWidth is in pixels at 1 m and shrinks with distance (0 disables).
-            float depthRimWidth = 0.0f;
-            float depthRimThreshold = 0.25f; // metres of distance jump that counts as an edge
-            float depthRimStrength = 0.6f;
-        };
+        using ToonSettings = Common::Effects::ToonSettings;
         ToonSettings GetToonSettings() const
         {
             ToonSettings settings{};
@@ -240,10 +231,25 @@ namespace SasamiEngine::Render
             settings.depthRimWidth = m_toonDepthRimWidth;
             settings.depthRimThreshold = m_toonDepthRimThreshold;
             settings.depthRimStrength = m_toonDepthRimStrength;
+            settings.shadowTint[0] = m_toonShadowTint[0];
+            settings.shadowTint[1] = m_toonShadowTint[1];
+            settings.shadowTint[2] = m_toonShadowTint[2];
+            settings.halftoneStrength = m_toonHalftoneStrength;
+            settings.halftoneCellPx = m_toonHalftoneCellPx;
+            settings.halftoneAngleDeg = m_toonHalftoneAngleDeg;
+            settings.halftoneMode = m_toonHalftoneMode;
             return settings;
         }
         // Whether DeferredLighting reads the denoised contact shadow mask this frame (LightCB lightCounts[2]).
         void SetContactShadowMaskActive(bool active) { m_contactShadowMaskActive = active; }
+        // BRDF-1: directional-light specular approximation bits (1 = visibility, 2 = Fresnel,
+        // 16 = neural MLP in place of D * Vis * F, PBR_NeuralBrdf.hlsli; LightCB lightCounts[3]).
+        // Neural replaces the whole specular term, so it does not combine with the vis / Fresnel bits.
+        void SetDirectionalBrdfApprox(uint32_t bits) { m_directionalBrdfApprox = (bits & 16u) ? 16u : (bits & 3u); }
+        uint32_t GetDirectionalBrdfApprox() const { return m_directionalBrdfApprox; }
+        // Whether DeferredLighting shades point / spot lights from the SWRT ReSTIR texture (t23)
+        // instead of its loops this frame (LightCB lightCounts[3] bit 8).
+        void SetReSTIRPunctualLightingActive(bool active) { m_restirPunctualLightingActive = active; }
 
         void SetToonSettings(const ToonSettings& settings)
         {
@@ -263,7 +269,20 @@ namespace SasamiEngine::Render
             m_toonDepthRimWidth     = (settings.depthRimWidth > 0.0f) ? settings.depthRimWidth : 0.0f;
             m_toonDepthRimThreshold = (settings.depthRimThreshold > 1e-4f) ? settings.depthRimThreshold : 1e-4f;
             m_toonDepthRimStrength  = settings.depthRimStrength;
+            m_toonShadowTint[0]     = (settings.shadowTint[0] > 0.0f) ? settings.shadowTint[0] : 0.0f;
+            m_toonShadowTint[1]     = (settings.shadowTint[1] > 0.0f) ? settings.shadowTint[1] : 0.0f;
+            m_toonShadowTint[2]     = (settings.shadowTint[2] > 0.0f) ? settings.shadowTint[2] : 0.0f;
+            m_toonHalftoneStrength  = (settings.halftoneStrength > 0.0f)
+                ? ((settings.halftoneStrength < 1.0f) ? settings.halftoneStrength : 1.0f) : 0.0f;
+            m_toonHalftoneCellPx    = (settings.halftoneCellPx > 1.0f) ? settings.halftoneCellPx : 1.0f;
+            m_toonHalftoneAngleDeg  = settings.halftoneAngleDeg;
+            m_toonHalftoneMode      = (settings.halftoneMode >= 0.5f) ? 1.0f : 0.0f;
         }
+
+        // Material texture mip bias for temporal upscaling (LightCB u_temporalParams.x); the
+        // renderer sets log2(render / output) each frame, 0 at full resolution.
+        void SetTextureMipBias(float bias) { m_textureMipBias = bias; }
+        float GetTextureMipBias() const { return m_textureMipBias; }
 
         // SDF face shadow (stage 2): materials flagged SurfaceMaterial::toonFaceShadow replace
         // N.L with a threshold-map lookup driven by the light angle in the face's frame
@@ -372,9 +391,11 @@ namespace SasamiEngine::Render
 
         // Sky ambient (see RenderSettings::skyAmbientIntensity). Colours are the hemisphere
         // fallback used only when the environment has no diffuse SH.
-        void SetSkyAmbient(float intensity, const float skyColor[3], const float groundColor[3])
+        // specular: also the environment-specular fallback (SA-2; LightCB lightCounts[3] bit 4).
+        void SetSkyAmbient(float intensity, const float skyColor[3], const float groundColor[3], bool specular)
         {
             m_skyAmbientIntensity = intensity < 0.0f ? 0.0f : intensity;
+            m_skyAmbientSpecular = specular;
             for (int i = 0; i < 3; ++i) {
                 m_skyAmbientSky[i] = skyColor[i];
                 m_skyAmbientGround[i] = groundColor[i];
@@ -436,6 +457,7 @@ namespace SasamiEngine::Render
                                           const DrawShadowCallback& drawClusterCallback = {});
 
         IRHIDevice* m_device = nullptr;
+        GpuTimestampProfiler* m_detailProfiler = nullptr;
 
         ShadowMapManager m_shadowMapManager;
 
@@ -449,6 +471,7 @@ namespace SasamiEngine::Render
         float m_dirIntensity = 1.0f;
         float m_aoMinOcclusion = 0.0f;
         float m_skyAmbientIntensity = 0.0f;
+        bool  m_skyAmbientSpecular = true;
         float m_skyAmbientSky[3] = {};
         float m_skyAmbientGround[3] = {};
         float m_aoDirectLightingStrength = 0.5f;
@@ -475,6 +498,12 @@ namespace SasamiEngine::Render
         float m_toonDepthRimWidth     = 0.0f;
         float m_toonDepthRimThreshold = 0.25f;
         float m_toonDepthRimStrength  = 0.6f;
+        float m_toonShadowTint[3]     = { 1.0f, 1.0f, 1.0f };
+        float m_toonHalftoneStrength  = 0.0f;
+        float m_toonHalftoneCellPx    = 6.0f;
+        float m_toonHalftoneAngleDeg  = 45.0f;
+        float m_toonHalftoneMode      = 0.0f;
+        float m_textureMipBias        = 0.0f;
         ToonFaceSettings m_toonFace{};
         ToonHairSettings m_toonHair{};
         ToonHairShadowSettings m_toonHairShadow{};
@@ -491,6 +520,8 @@ namespace SasamiEngine::Render
         float m_shadowFarBiasScale = 1.5f;
         bool  m_contactShadowEnabled = true;
         bool  m_contactShadowMaskActive = false;
+        bool  m_restirPunctualLightingActive = false;
+        uint32_t m_directionalBrdfApprox = 0;
 
         std::vector<PointLight> m_pointLights = { PointLight{} };
         std::vector<SpotLight> m_spotLights;
@@ -499,4 +530,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

@@ -1,9 +1,9 @@
 #include "Renderer/Passes/Transparency/TransparentBackfaceDistanceRenderPass.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void TransparentBackfaceDistanceRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -17,7 +17,9 @@ namespace SasamiEngine::Render
         builder.Read("SceneDepth");
         builder.Write("TransparentBackfaceDistance");
         builder.UseColorTarget("TransparentBackfaceDistance");
-        builder.UseDepthTarget("SceneDepth");
+        // Depth-tested without writes (both backface-distance PSOs inherit the transparent
+        // PSOs' DepthWriteMask ZERO).
+        builder.UseReadOnlyDepthTarget("SceneDepth");
         builder.DependsOnPrevious();
     }
 
@@ -63,7 +65,7 @@ namespace SasamiEngine::Render
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
         enc->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(srvHeap));
 
-        enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetRootSignature()));
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
         enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTransparentBackfaceDistancePipelineState()));
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
         if (lightCbGpu != 0) {
@@ -74,7 +76,7 @@ namespace SasamiEngine::Render
         }
 
         if (drawSkinnedCallback) {
-            enc->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(pipelineStateCache.GetSkinnedRootSignature()));
+            enc->SetGraphicsPipelineLayout(pipelineStateCache.GetSkinnedRootLayout());
             enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetSkinnedTransparentBackfaceDistancePipelineState()));
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
             if (lightCbGpu != 0) {

@@ -2,11 +2,12 @@
 
 #if RHI_DIRECTX11
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
+#include "Renderer/Structures/Skeleton.h"
 
 #include <cstring>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
     namespace
     {
@@ -20,7 +21,7 @@ namespace SasamiEngine::Render
 
         struct Dx11ShadowBoneConstants
         {
-            float boneMatrices[128 * 16];
+            float boneMatrices[SasamiEngine::Renderer::Skeleton::kMaxBones * 16];   // u_boneMatrices in NativeShadowDepthSkinned_VS
         };
         static_assert((sizeof(Dx11ShadowBoneConstants) % 16) == 0,
                       "D3D11 constant buffers must be 16-byte aligned.");

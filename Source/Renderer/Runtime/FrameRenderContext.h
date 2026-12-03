@@ -40,7 +40,7 @@
 #include <optional>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Runtime
 {
     struct FrameRenderContext
     {
@@ -73,6 +73,7 @@ namespace SasamiEngine::Render
         bool useShadowTessPath = false;
         bool useSoftwareRayTracedReflections = false;
         bool useSoftwareRayTracedAmbientOcclusion = false;
+        bool useSoftwareRayTracedReSTIRLighting = false;
 
         // --- Produced by stage 5 (RendererPassServices.cpp), consumed by stages 6-9 -----
         RenderPassExecutionPolicy executionPolicy{};
@@ -87,3 +88,5 @@ namespace SasamiEngine::Render
         RenderGraphExecuteContext executeContext{};
     };
 }
+
+namespace SasamiEngine::Renderer { using namespace Runtime; }

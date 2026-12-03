@@ -1,6 +1,6 @@
 ---
 title: "anim.character の確認手順をシナリオにして、pipe の応答を自動で判定する"
-status: verify
+status: done
 agent: claude
 model: 
 auto: true
@@ -75,3 +75,17 @@ exe は Build/bin/x64/Release と Debug の PBRApp.exe とも 11-24 9:26。
 
 2026-11-24 に流した結果 (exe はどちらも 11-24 9:26): Debug は 14 項目すべて OK、PASS、終了コード 0、39 秒 (送り直しは起きなかった)。
 Release も PASS、終了コード 0。Release の on.png / off.png は耳と脚の位置が少し違って見えた (判定は人に残す)。
+
+## 動作確認の結果 (2026-11-24、2 回目)
+
+exe は前回と同じ (Release / Debug とも 11-24 9:26)。
+
+1. Release: `python .claude/scenarios/verify-improve-anim-character-scenario.py` -> pipe ready を含む 14 項目すべて OK、PASS、
+   終了コード 0、所要 16 秒。起動したアプリはスクリプトが止めた (`-- stopped pid`)。合格。
+2. Debug: `python .claude/scenarios/verify-improve-anim-character-scenario.py --config Debug` -> 14 項目すべて OK、PASS、
+   終了コード 0、所要 37 秒。`ERR timeout, resend` の行は出なかった (待ち合わせの 3 回連続 OK で足りた)。合格。
+3. 画像: `Build/tmp/anim_character_scenario/Release/` と `Debug/` に on.png / off.png が別々に残り、上書きは起きなかった。
+   Release の 2 枚を見ると、どちらにも Fox が映り、耳の開き方と脚の付け根の輪郭がわずかに違う。
+
+ユーザーに確かめてほしいこと: `Build/tmp/anim_character_scenario/Release/on.png` と `off.png` の姿勢の違いが、
+アニメーションの有無として十分かどうか (差は小さい。on.png の直前のコマンドは `clip=nosuch` の ERR なので、そのとき動いているのは walk の状態のはず)。

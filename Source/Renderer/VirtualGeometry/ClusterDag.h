@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Mesh-space bounding sphere plus the accumulated simplification error (mesh units).
     struct ClusterDagBounds
@@ -89,4 +89,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

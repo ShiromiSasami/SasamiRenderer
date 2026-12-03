@@ -1,12 +1,12 @@
 ---
 title: FluidApp がエラーなしで勝手に終了する原因を調べる
-status: verify
+status: done
 agent: any
 model:
 auto: false
 priority: 3
 created: 2026-11-15
-updated: 2026-11-28
+updated: 2026-12-01
 source: タスク 20261109-water-fog-sheet (FG-1) の確認中に見つけた
 ---
 
@@ -51,3 +51,16 @@ source: タスク 20261109-water-fog-sheet (FG-1) の確認中に見つけた
   - 期待する結果は終了コード 0 で、最後の行が `PASS`。
   - 各試行で `still running after N s idle` と `after close-app: first reason is WM_CLOSE` が OK になること。
 - 放置中に終了した場合は NG になり、そのときの `[Exit]` 行が `-- [wind] log:` として出る。これが原因を調べる手がかりになる。
+
+## 動作確認の結果
+2026-12-01 に `python -I .claude/scenarios/20261115-fluidapp-silent-exit.py --launch` を流した (FluidApp Release、exe は 2026-11-29 23:30 のビルド、ほかの FluidApp なし)。
+終了コード 0、最後の行は `PASS`、所要 487 秒。
+
+| 試行 | 放置 | 結果 | close-app 後の first reason |
+|------|------|------|------------------------------|
+| wind (fog + froxel + windwave + 寿命なしの風源) | 300 s | 生存、`fluid.fog status` OK | `WM_CLOSE received` (sceneFrames=30148、wm_close 140 ms) |
+| nowind (fog + froxel) | 180 s | 生存、`fluid.fog status` OK | `WM_CLOSE received` (sceneFrames=18077、wm_close 142 ms) |
+
+どちらも `[Exit]` 行が WM_CLOSE → WM_DESTROY → WM_QUIT → `main loop ended` の順に出ており、終了の発生元がログに残ることを確かめた。
+今回も勝手な終了は再現しなかった。完了条件の「再現しないなら試行条件を記録する」は、上と 2026-11-28 の試行の表で満たしている。
+原因は未確認のまま。次に同じ終了が起きたら exe.log の `[Exit]` の first reason を見る (`[Exit]` 行がなければメインループの外からの終了)。

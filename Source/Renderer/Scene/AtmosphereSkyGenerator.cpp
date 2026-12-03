@@ -3,7 +3,7 @@
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include "d3dx12.h"
 
@@ -16,7 +16,7 @@
 #include <system_error>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     namespace
     {
@@ -115,6 +115,7 @@ namespace SasamiEngine::Render
                 L"Compute/Sky/AtmosphereIrradiance_CS.hlsl",
                 L"Compute/Sky/AtmospherePrefilter_CS.hlsl",
                 L"Compute/Sky/AtmosphereSkyMean_CS.hlsl",
+                L"Compute/Sky/AtmosphereAerialPerspective_CS.hlsl",
             };
             return kPaths[kernel];
         }
@@ -262,6 +263,27 @@ namespace SasamiEngine::Render
         if (!textures) {
             return false;
         }
+        {
+            D3D12_RESOURCE_DESC desc = {};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+            desc.Width = kAerialSize;
+            desc.Height = kAerialSize;
+            desc.DepthOrArraySize = static_cast<UINT16>(kAerialSize);
+            desc.MipLevels = 1;
+            desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            const CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_DEFAULT);
+            m_aerialVolume.Reset();
+            if (FAILED(device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                                                      D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, m_aerialVolume))) {
+                return false;
+            }
+            if (m_aerialVolume.Get()) {
+                m_aerialVolume.Get()->SetName(L"atmosphereAerialPerspectiveVolume");
+            }
+        }
 
         // Sky mean (TD-3): a 16-byte UAV buffer and persistently mapped readback copies of it.
         const auto buffer = [&device](D3D12_HEAP_TYPE heapType, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state,
@@ -402,6 +424,29 @@ namespace SasamiEngine::Render
             desc.Buffer.NumElements = 1;
             desc.Buffer.StructureByteStride = 16;
             nativeDevice->CreateUnorderedAccessView(m_skyMeanBuffer.Get(), nullptr, &desc, cpu);
+        }
+        {
+            CpuDescriptorHandle cpu{};
+            if (!m_srvAlloc(1, cpu, m_aerialUav)) {
+                return false;
+            }
+            D3D12_UNORDERED_ACCESS_VIEW_DESC desc{};
+            desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            desc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE3D;
+            desc.Texture3D.WSize = kAerialSize;
+            nativeDevice->CreateUnorderedAccessView(m_aerialVolume.Get(), nullptr, &desc, cpu);
+        }
+        {
+            CpuDescriptorHandle cpu{};
+            if (!m_srvAlloc(1, cpu, m_aerialSrv)) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC desc = {};
+            desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+            desc.Texture3D.MipLevels = 1;
+            m_device->CreateShaderResourceView(m_aerialVolume, &desc, cpu);
         }
         return true;
     }
@@ -547,6 +592,37 @@ namespace SasamiEngine::Render
                 transition(m_prefilterCube, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadable),
             };
             cmdList->ResourceBarrier(2, barriers);
+        }
+
+        // AP-1: aerial perspective volume for this frame's camera. Only the LUTs are read (t0, t1).
+        m_aerialBuilt = false;
+        if (m_aerialCamera.enabled) {
+            if (m_aerialReadable) {
+                const D3D12_RESOURCE_BARRIER b = transition(m_aerialVolume, kReadable, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                cmdList->ResourceBarrier(1, &b);
+            }
+            AtmosphereConstants saved = constants;
+            const float fallbackForward[3] = { 0.0f, 0.0f, 1.0f };
+            const float fallbackRight[3] = { 1.0f, 0.0f, 0.0f };
+            NormalizeInto(m_aerialCamera.forward, constants.stars, fallbackForward);
+            constants.stars[3] = m_aerialCamera.tanHalfFovY;
+            NormalizeInto(m_aerialCamera.right, constants.starAxis, fallbackRight);
+            constants.starAxis[3] = m_aerialCamera.aspectRatio;
+            NormalizeInto(m_aerialCamera.up, constants.filter, up);
+            const float maxKm = (std::max)(m_aerialCamera.maxKm, 1e-3f);
+            constants.size[0] = kAerialSize;
+            constants.size[1] = kAerialSize;
+            constants.size[2] = kAerialSize;
+            cmdList->SetPipelineState(m_pipelines[static_cast<int>(Kernel::AerialPerspective)]);
+            constants.filter[3] = maxKm;
+            cmdList->SetComputeRoot32BitConstants(0, sizeof(AtmosphereConstants) / 4, &constants, 0);
+            cmdList->SetComputeRootDescriptorTable(2, m_aerialUav);
+            cmdList->Dispatch(Groups(kAerialSize), Groups(kAerialSize), 1);
+            const D3D12_RESOURCE_BARRIER b = transition(m_aerialVolume, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadable);
+            cmdList->ResourceBarrier(1, &b);
+            constants = saved;
+            m_aerialReadable = true;
+            m_aerialBuilt = true;
         }
 
         // Sky mean (TD-3) from the now readable sky cube, then into this record's readback slot.

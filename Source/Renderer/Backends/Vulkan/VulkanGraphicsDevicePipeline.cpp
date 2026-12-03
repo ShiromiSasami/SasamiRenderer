@@ -5,7 +5,7 @@
 
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <vector>
 
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
 
     RhiShaderHandle VulkanGraphicsDevice::CreateRhiShaderModule(const RhiShaderModuleDesc& desc)
@@ -113,8 +113,18 @@ namespace SasamiEngine::Render
                 : VK_SAMPLER_ADDRESS_MODE_REPEAT;
             samplerInfo.addressModeV = samplerInfo.addressModeU;
             samplerInfo.addressModeW = samplerInfo.addressModeU;
+            if (source.comparison) {
+                samplerInfo.magFilter = VK_FILTER_LINEAR;
+                samplerInfo.minFilter = VK_FILTER_LINEAR;
+                samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+                samplerInfo.compareEnable = VK_TRUE;
+                samplerInfo.compareOp = ToVkCompareOp(source.compareOp);
+            } else if (source.linearFilter && source.maxAnisotropy > 1 && m_maxSamplerAnisotropy > 1.0f) {
+                samplerInfo.anisotropyEnable = VK_TRUE;
+                samplerInfo.maxAnisotropy = (std::min)(static_cast<float>(source.maxAnisotropy), m_maxSamplerAnisotropy);
+            }
             samplerInfo.minLod = 0.0f;
-            samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
+            samplerInfo.maxLod = source.maxLod;
             VkSampler sampler = VK_NULL_HANDLE;
             if (vkCreateSampler(m_device, &samplerInfo, nullptr, &sampler) != VK_SUCCESS) {
                 for (VkSampler created : layout.immutableSamplers) {
@@ -284,8 +294,9 @@ namespace SasamiEngine::Render
 
         std::vector<VkPipelineColorBlendAttachmentState> blendAttachments(desc.colorFormatCount);
         for (auto& attachment : blendAttachments) {
-            attachment.colorWriteMask =
-                VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            attachment.colorWriteMask = desc.blend.colorWriteEnabled
+                ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT)
+                : 0;
             if (desc.blend.alphaBlendEnabled) {
                 attachment.blendEnable = VK_TRUE;
                 attachment.srcColorBlendFactor =
@@ -295,10 +306,19 @@ namespace SasamiEngine::Render
                 attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
                 attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
                 attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+                if (desc.blend.alphaMode == RhiBlendAlphaMode::KeepDest) {
+                    attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+                    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                } else if (desc.blend.alphaMode == RhiBlendAlphaMode::Over) {
+                    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                }
+                if (desc.blend.transmittance) {
+                    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                }
                 if (desc.blend.additive) {
                     attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
                     attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-                    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
                 }
             }
         }
@@ -633,5 +653,5 @@ namespace SasamiEngine::Render
         return CreateRhiShaderResourceView(texture, viewDesc, destination);
     }
 
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

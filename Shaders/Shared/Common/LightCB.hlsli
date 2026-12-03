@@ -45,8 +45,8 @@ cbuffer LightCB : register(b1)
     // x: ポイントライト数（StructuredBuffer の要素数）
     // y: スポットライト数
     // z: 1 = DeferredLighting は方向ライトのコンタクトシャドウをブラー済みマスク (t21) から読む
-    // w: 未使用
-    float4 u_lightCounts; // x: pointCount, y: spotCount, z: contact shadow mask active
+    // w: ディレクショナルライトの BRDF 近似モード（bit1 = 可視項近似, bit2 = Fresnel 近似。0 = 厳密）
+    float4 u_lightCounts; // x: pointCount, y: spotCount, z: contact shadow mask active, w: directional BRDF approx bits
 
     // カメラのワールド座標。
     // xyz: カメラ位置（視線ベクトル・反射方向の計算に使用）
@@ -150,6 +150,12 @@ cbuffer LightCB : register(b1)
     float4 u_toonEdge2;
     // Hull outline width scaling: x width px (0 = fixed world width u_toonOutline.x), y max world width (m, 0 = no cap).
     float4 u_toonOutline2;
+    // P1 shadow tint: xyz colour multiplied in at the shadow floor, fading to 1 at the lit band; w unused.
+    float4 u_toonShadowTint;
+    // P2 shadow halftone: x ink strength (0 disables), y cell size px, z screen angle rad, w pattern (0 dots, 1 lines).
+    float4 u_toonHalftone;
+    // Temporal upscaling: x material texture mip bias (log2(render / output), 0 at full resolution), yzw unused.
+    float4 u_temporalParams;
 }
 
 #endif

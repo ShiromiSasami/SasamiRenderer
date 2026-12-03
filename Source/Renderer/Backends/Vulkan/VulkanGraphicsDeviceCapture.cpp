@@ -17,14 +17,14 @@
 // another backend compiles this file to nothing. Matches VulkanGraphicsDevice.cpp.
 #if RHI_VULKAN
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Capture/PngWriter.h"
 
 #include <cstring>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     bool VulkanGraphicsDevice::EnsureCaptureBuffer(uint32_t width, uint32_t height)
     {

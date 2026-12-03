@@ -8,7 +8,7 @@
 #include <d3d11.h>
 #endif
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     // Screen-space ambient occlusion for the DirectX 11 native path: the runtimeAo term the native
@@ -100,4 +100,4 @@ namespace SasamiEngine::Render
 #endif
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

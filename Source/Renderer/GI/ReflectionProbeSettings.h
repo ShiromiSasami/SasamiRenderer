@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // One box reflection probe (RP-1/RP-2, static, DX12 raster path). A cube capture of the lit scene
     // (SceneColor before tone mapping) at `position`, GGX-prefiltered, sampled by DeferredLighting_PS with
@@ -22,4 +22,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

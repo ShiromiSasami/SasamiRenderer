@@ -7,7 +7,7 @@
 #include <array>
 #include <functional>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Physically based bloom as a mip chain blur of the HDR SceneColor -- Jimenez, "Next
     // Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014), in the
@@ -77,4 +77,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

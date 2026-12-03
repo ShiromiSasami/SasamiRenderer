@@ -2,7 +2,7 @@
 
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     bool GpuTimestampProfiler::Initialize(ID3D12Device* device, ID3D12CommandQueue* queue)
     {
@@ -77,14 +77,17 @@ namespace SasamiEngine::Render
             m_frameSlots[ring].scopeCount    = 0;
             m_frameSlots[ring].valid         = false;
             m_frameSlots[ring].scopeNames.assign(kMaxScopesPerFrame, std::string());
+            m_frameSlots[ring].scopeFlags.assign(kMaxScopesPerFrame, 0u);
         }
 
         m_currentRing      = 0;
         m_currentFrameBase = 0;
         m_scopesThisFrame  = 0;
         m_openScopeIndex   = -1;
+        m_openDetailIndex  = -1;
         m_overflowLogged   = false;
         m_results.clear();
+        m_detailResults.clear();
 
         m_ready = true;
         return true;
@@ -105,6 +108,7 @@ namespace SasamiEngine::Render
         m_currentFrameBase    = 0;
         m_scopesThisFrame     = 0;
         m_openScopeIndex      = -1;
+        m_openDetailIndex     = -1;
         m_overflowLogged      = false;
 
         for (uint32_t ring = 0; ring < kFrameLatency; ++ring) {
@@ -112,9 +116,11 @@ namespace SasamiEngine::Render
             m_frameSlots[ring].scopeCount    = 0;
             m_frameSlots[ring].valid         = false;
             m_frameSlots[ring].scopeNames.clear();
+            m_frameSlots[ring].scopeFlags.clear();
         }
 
         m_results.clear();
+        m_detailResults.clear();
         m_ready = false;
     }
 
@@ -128,11 +134,44 @@ namespace SasamiEngine::Render
         m_currentFrameBase = m_currentRing * kMaxScopesPerFrame * 2u;
         m_scopesThisFrame  = 0;
         m_openScopeIndex   = -1;
+        m_openDetailIndex  = -1;
 
         FrameSlot& slot = m_frameSlots[m_currentRing];
         slot.appFrameIndex = frameIndex;
         slot.scopeCount    = 0;
         slot.valid         = false;
+    }
+
+    int32_t GpuTimestampProfiler::OpenScope(ID3D12GraphicsCommandList* cmdList, std::string_view name, bool detail)
+    {
+        if (m_scopesThisFrame >= kMaxScopesPerFrame) {
+            if (!m_overflowLogged) {
+                LogFail("GpuTimestampProfiler::BeginScope (kMaxScopesPerFrame exceeded)", E_FAIL);
+                m_overflowLogged = true;
+            }
+            return -1;
+        }
+
+        // The pair is reserved at Begin (not at End) so a detail scope opened inside a pass
+        // scope gets its own slots instead of sharing the pass scope's.
+        const uint32_t index = m_scopesThisFrame++;
+
+        FrameSlot& slot = m_frameSlots[m_currentRing];
+        slot.scopeNames[index].assign(m_scopePrefix);
+        slot.scopeNames[index].append(name);
+        slot.scopeFlags[index] = detail ? kScopeDetail : 0u;
+
+        cmdList->EndQuery(m_queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, m_currentFrameBase + index * 2u);
+        return static_cast<int32_t>(index);
+    }
+
+    void GpuTimestampProfiler::CloseScope(ID3D12GraphicsCommandList* cmdList, int32_t index, bool closed)
+    {
+        const uint32_t i = static_cast<uint32_t>(index);
+        cmdList->EndQuery(m_queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, m_currentFrameBase + i * 2u + 1u);
+        if (closed) {
+            m_frameSlots[m_currentRing].scopeFlags[i] |= kScopeClosed;
+        }
     }
 
     void GpuTimestampProfiler::BeginScope(ID3D12GraphicsCommandList* cmdList, std::string_view name)
@@ -141,28 +180,13 @@ namespace SasamiEngine::Render
             return;
         }
 
-        // Nesting is unsupported; a stray Begin while one is already open would corrupt the
-        // slot indexing, so just ignore it rather than let it clobber another scope's result.
+        // Nesting of pass scopes is unsupported; a stray Begin while one is already open is
+        // ignored rather than allowed to clobber another scope's result.
         if (m_openScopeIndex >= 0) {
             return;
         }
 
-        if (m_scopesThisFrame >= kMaxScopesPerFrame) {
-            if (!m_overflowLogged) {
-                LogFail("GpuTimestampProfiler::BeginScope (kMaxScopesPerFrame exceeded)", E_FAIL);
-                m_overflowLogged = true;
-            }
-            return;
-        }
-
-        const uint32_t index = m_scopesThisFrame;
-        m_openScopeIndex = static_cast<int32_t>(index);
-
-        FrameSlot& slot = m_frameSlots[m_currentRing];
-        slot.scopeNames[index].assign(m_scopePrefix);
-        slot.scopeNames[index].append(name);
-
-        cmdList->EndQuery(m_queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, m_currentFrameBase + index * 2u);
+        m_openScopeIndex = OpenScope(cmdList, name, false);
     }
 
     void GpuTimestampProfiler::EndScope(ID3D12GraphicsCommandList* cmdList)
@@ -177,11 +201,25 @@ namespace SasamiEngine::Render
             return;
         }
 
-        const uint32_t index = static_cast<uint32_t>(m_openScopeIndex);
-        cmdList->EndQuery(m_queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, m_currentFrameBase + index * 2u + 1u);
-
+        CloseScope(cmdList, m_openScopeIndex, true);
         m_openScopeIndex = -1;
-        ++m_scopesThisFrame;
+    }
+
+    void GpuTimestampProfiler::BeginDetailScope(ID3D12GraphicsCommandList* cmdList, std::string_view name)
+    {
+        if (!m_ready || !m_detailEnabled || !cmdList || m_openDetailIndex >= 0) {
+            return;
+        }
+        m_openDetailIndex = OpenScope(cmdList, name, true);
+    }
+
+    void GpuTimestampProfiler::EndDetailScope(ID3D12GraphicsCommandList* cmdList)
+    {
+        if (!m_ready || !cmdList || m_openDetailIndex < 0) {
+            return;
+        }
+        CloseScope(cmdList, m_openDetailIndex, true);
+        m_openDetailIndex = -1;
     }
 
     void GpuTimestampProfiler::EndFrame(ID3D12GraphicsCommandList* cmdList)
@@ -190,9 +228,17 @@ namespace SasamiEngine::Render
             return;
         }
 
-        // A dangling Begin without a matching End never wrote its end-query, so its slot holds
-        // no valid pair; drop it rather than resolve garbage.
+        // A dangling Begin without a matching End still owns a reserved pair: write its end
+        // query so every resolved query was written, but leave it unflagged so UpdateResults
+        // drops it instead of reporting a half-measured interval.
+        if (m_openDetailIndex >= 0) {
+            CloseScope(cmdList, m_openDetailIndex, false);
+        }
+        if (m_openScopeIndex >= 0) {
+            CloseScope(cmdList, m_openScopeIndex, false);
+        }
         m_openScopeIndex = -1;
+        m_openDetailIndex = -1;
 
         FrameSlot& slot = m_frameSlots[m_currentRing];
         slot.scopeCount = m_scopesThisFrame;
@@ -239,8 +285,13 @@ namespace SasamiEngine::Render
         const uint32_t frameBase = ring * kMaxScopesPerFrame * 2u;
 
         std::vector<ScopeResult> results;
+        std::vector<ScopeResult> detailResults;
         results.reserve(slot.scopeCount);
         for (uint32_t i = 0; i < slot.scopeCount; ++i) {
+            const uint8_t flags = slot.scopeFlags[i];
+            if ((flags & kScopeClosed) == 0u) {
+                continue;
+            }
             const uint64_t begin = timestamps[frameBase + i * 2u];
             const uint64_t end   = timestamps[frameBase + i * 2u + 1u];
 
@@ -249,9 +300,14 @@ namespace SasamiEngine::Render
             result.milliseconds = (end > begin && m_timestampFrequency > 0)
                                        ? static_cast<double>(end - begin) * 1000.0 / static_cast<double>(m_timestampFrequency)
                                        : 0.0;
-            results.push_back(std::move(result));
+            if ((flags & kScopeDetail) != 0u) {
+                detailResults.push_back(std::move(result));
+            } else {
+                results.push_back(std::move(result));
+            }
         }
 
         m_results = std::move(results);
+        m_detailResults = std::move(detailResults);
     }
 }

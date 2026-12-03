@@ -1,6 +1,6 @@
 #include "Renderer/Backends/OpenGL/OpenGLShaderSources.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::OpenGL
 {
     extern const char* const kOpenGLNativeMeshVS = R"GLSL(
 #version 120
@@ -196,28 +196,37 @@ attribute vec4 a_boneWeights;
 uniform mat4 u_modelViewProjection;
 uniform mat4 u_model;
 uniform vec4 u_baseColor;
-uniform mat4 u_boneMatrices[128];
+// Three rows per bone (UploadBoneRows): a mat4[256] palette exceeded the vertex uniform limit.
+uniform vec4 u_boneRows[768];   // = 3 * Skeleton::kMaxBones
 varying vec3 v_worldPos;
 varying vec3 v_worldNormal;
 varying vec4 v_color;
 varying vec2 v_uv;
+vec3 SkinPosition(float boneIndex, vec4 pos4)
+{
+    int base = int(boneIndex + 0.5) * 3;
+    return vec3(dot(u_boneRows[base], pos4), dot(u_boneRows[base + 1], pos4), dot(u_boneRows[base + 2], pos4));
+}
+vec3 SkinNormal(float boneIndex, vec3 n)
+{
+    int base = int(boneIndex + 0.5) * 3;
+    return vec3(dot(u_boneRows[base].xyz, n), dot(u_boneRows[base + 1].xyz, n), dot(u_boneRows[base + 2].xyz, n));
+}
 void main()
 {
     vec4 pos4 = vec4(a_position, 1.0);
-    mat4 boneX = u_boneMatrices[int(a_boneIndices.x + 0.5)];
-    mat4 boneY = u_boneMatrices[int(a_boneIndices.y + 0.5)];
-    mat4 boneZ = u_boneMatrices[int(a_boneIndices.z + 0.5)];
-    mat4 boneW = u_boneMatrices[int(a_boneIndices.w + 0.5)];
-    vec4 skinnedPos =
-        a_boneWeights.x * (boneX * pos4) +
-        a_boneWeights.y * (boneY * pos4) +
-        a_boneWeights.z * (boneZ * pos4) +
-        a_boneWeights.w * (boneW * pos4);
+    // w = sum of the weights, as the mat4 palette gave for affine bones.
+    vec4 skinnedPos = vec4(
+        a_boneWeights.x * SkinPosition(a_boneIndices.x, pos4) +
+        a_boneWeights.y * SkinPosition(a_boneIndices.y, pos4) +
+        a_boneWeights.z * SkinPosition(a_boneIndices.z, pos4) +
+        a_boneWeights.w * SkinPosition(a_boneIndices.w, pos4),
+        dot(a_boneWeights, vec4(1.0)));
     vec3 skinnedNormal =
-        a_boneWeights.x * (mat3(boneX) * a_normal) +
-        a_boneWeights.y * (mat3(boneY) * a_normal) +
-        a_boneWeights.z * (mat3(boneZ) * a_normal) +
-        a_boneWeights.w * (mat3(boneW) * a_normal);
+        a_boneWeights.x * SkinNormal(a_boneIndices.x, a_normal) +
+        a_boneWeights.y * SkinNormal(a_boneIndices.y, a_normal) +
+        a_boneWeights.z * SkinNormal(a_boneIndices.z, a_normal) +
+        a_boneWeights.w * SkinNormal(a_boneIndices.w, a_normal);
     gl_Position = u_modelViewProjection * skinnedPos;
     v_worldPos = (u_model * skinnedPos).xyz;
     v_worldNormal = mat3(u_model) * skinnedNormal;
@@ -774,26 +783,33 @@ attribute vec4 a_boneIndices;
 attribute vec4 a_boneWeights;
 uniform mat4 u_modelViewProjection;
 uniform mat4 u_model;
-uniform mat4 u_boneMatrices[128];
+uniform vec4 u_boneRows[768];   // = 3 * Skeleton::kMaxBones (UploadBoneRows)
 varying vec3 v_worldNormal;
 varying vec2 v_uv;
+vec3 SkinPosition(float boneIndex, vec4 pos4)
+{
+    int base = int(boneIndex + 0.5) * 3;
+    return vec3(dot(u_boneRows[base], pos4), dot(u_boneRows[base + 1], pos4), dot(u_boneRows[base + 2], pos4));
+}
+vec3 SkinNormal(float boneIndex, vec3 n)
+{
+    int base = int(boneIndex + 0.5) * 3;
+    return vec3(dot(u_boneRows[base].xyz, n), dot(u_boneRows[base + 1].xyz, n), dot(u_boneRows[base + 2].xyz, n));
+}
 void main()
 {
     vec4 pos4 = vec4(a_position, 1.0);
-    mat4 boneX = u_boneMatrices[int(a_boneIndices.x + 0.5)];
-    mat4 boneY = u_boneMatrices[int(a_boneIndices.y + 0.5)];
-    mat4 boneZ = u_boneMatrices[int(a_boneIndices.z + 0.5)];
-    mat4 boneW = u_boneMatrices[int(a_boneIndices.w + 0.5)];
-    vec4 skinnedPos =
-        a_boneWeights.x * (boneX * pos4) +
-        a_boneWeights.y * (boneY * pos4) +
-        a_boneWeights.z * (boneZ * pos4) +
-        a_boneWeights.w * (boneW * pos4);
+    vec4 skinnedPos = vec4(
+        a_boneWeights.x * SkinPosition(a_boneIndices.x, pos4) +
+        a_boneWeights.y * SkinPosition(a_boneIndices.y, pos4) +
+        a_boneWeights.z * SkinPosition(a_boneIndices.z, pos4) +
+        a_boneWeights.w * SkinPosition(a_boneIndices.w, pos4),
+        dot(a_boneWeights, vec4(1.0)));
     vec3 skinnedNormal =
-        a_boneWeights.x * (mat3(boneX) * a_normal) +
-        a_boneWeights.y * (mat3(boneY) * a_normal) +
-        a_boneWeights.z * (mat3(boneZ) * a_normal) +
-        a_boneWeights.w * (mat3(boneW) * a_normal);
+        a_boneWeights.x * SkinNormal(a_boneIndices.x, a_normal) +
+        a_boneWeights.y * SkinNormal(a_boneIndices.y, a_normal) +
+        a_boneWeights.z * SkinNormal(a_boneIndices.z, a_normal) +
+        a_boneWeights.w * SkinNormal(a_boneIndices.w, a_normal);
     gl_Position = u_modelViewProjection * skinnedPos;
     v_worldNormal = mat3(u_model) * skinnedNormal;
     v_uv = a_uv;

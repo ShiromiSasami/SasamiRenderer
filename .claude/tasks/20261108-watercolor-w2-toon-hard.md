@@ -1,6 +1,6 @@
 ---
 title: 水彩の段W2 (手ぶれ・ドライブラシ・ToonApp UI) とハードコントラスト段P1/P2
-status: verify
+status: done
 agent: any
 model: 
 auto: false
@@ -189,3 +189,29 @@ dry の曲線を `Shaders/Effects/PostProcess/Watercolor_PS.hlsl` だけで直�
    - `render.watercolor 1 wobble=0 dry=0` が `render.watercolor 1` と一致する (分岐を飛ばすので変わらないはず)。
 3. ToonApp の「Toon Shading」タブの Watercolor チェックボックスと Shadow Tint はマウス操作が要るため、ユーザーに目で確かめてもらう (前回から未確認)。
 4. 結果を AGENTS.md の Watercolor W2 の「Dry curve 2026-11-24」の段落に追記する (今は "NOT run")。
+
+## 動作確認の結果 (2026-11-24 3回目)
+
+結論は done。手順 1・2・4 は通った。手順 3 (UI) はユーザーに確かめてもらう。
+
+1. シナリオ `python -I .claude/scenarios/20261108-watercolor-w2-toon-hard.py` は終了コード 0 で、9 項目すべて OK だった。完全エッジで抜ける割合は dry 0.25 / 0.5 / 0.75 / 1 で 0.032 / 0.063 / 0.095 / 0.127。
+2. `Tools/Build/build-app.ps1 -App ToonApp -Configuration Release` は 4.2 s で成功した。run-wsl.ps1 -Headless で起動し、ログで Watercolor_PS が実行時に再コンパイルされたことを確かめた。`app.ui hide`、`camera.setTarget 0 1.5 -7.5`、`camera.setYawPitch 0 0.15` の条件で撮影した (Build/tmp/verify_w2c/、1264x681)。`render.watercolor 1` との imgdiff は次のとおり。
+
+   | 条件 | changed | changed>8 | maxAbs |
+   |------|---------|-----------|--------|
+   | `render.watercolor 1` をもう 1 枚 / wobble=0 dry=0 | 0% | 0% | 0 |
+   | dry=0.25 | 0.031% | 0.029% | 197 |
+   | dry=0.5 | 0.072% | 0.066% | 199 |
+   | dry=0.6 | 0.087% | 0.080% | 199 |
+   | dry=0.75 | 0.114% | 0.105% | 199 |
+   | dry=1 | 0.156% | 0.145% | 199 |
+
+   - changed は dry にほぼ比例し、dry=0.5 は dry=1 の 46% だった (見込みの 0.05〜0.1% に入る)。
+   - dry=0.5 では、立方体と球の輪郭に白いかすれが目で分かる (crop_compare.png、3 倍拡大。上から on / dry0.5 / dry1)。
+   - dry=0.6 では、RGB 差の合計が 24 を超える画素が 680 あり、空 (y<220) と床 (y 470〜640) には 1 つもなかった。
+   - dry=1 では輪郭の暗い線が残り、その外側に白点が増える。白いふちには置き換わらない。
+   - wobble=0 dry=0 は `render.watercolor 1` と一致した (0%)。
+3. 未確認 (ユーザーに確かめてほしいこと):
+   - ToonApp の「Toon Shading」タブにある Watercolor のチェックボックスとパラメータ (wobble、wobble scale、dry など) を動かして、画面が変わること。
+   - 同じタブの Shadow Tint の色を変えて、トゥーンの影の色が変わること。
+4. AGENTS.md の「Dry curve 2026-11-24」の段落を "run below" に直し、上の数値を追記した。

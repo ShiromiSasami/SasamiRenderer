@@ -8,7 +8,7 @@
 #include <array>
 #include <chrono>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // GPU-metered automatic exposure -- the photographic key of Reinhard, Stark, Shirley &
     // Ferwerda 2002 (eq. 1-2: L_avg = exp(mean log(delta + L)), exposure = key / L_avg) with the
@@ -77,4 +77,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

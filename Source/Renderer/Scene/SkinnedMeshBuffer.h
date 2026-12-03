@@ -6,7 +6,7 @@
 #include "Renderer/Scene/DeferredUploadSink.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Scene
 {
     // GPU-side vertex/index buffers for a list of SkinnedMeshes (68-byte stride)
     class SkinnedMeshBuffer
@@ -42,4 +42,6 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }
+
+namespace SasamiEngine::Renderer { using namespace Scene; }

@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     // Who advances the agents each frame. Gpu keeps the state resident (GpuCrowdUpdater);
     // Cpu steps the CrowdStore with StepCrowdCpu(CpuParallel) and re-uploads it (reference path);
@@ -112,4 +112,4 @@ namespace SasamiEngine::Render::Crowd
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

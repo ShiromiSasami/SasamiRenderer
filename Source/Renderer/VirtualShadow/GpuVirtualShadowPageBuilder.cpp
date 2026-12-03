@@ -3,17 +3,17 @@
 #include "Renderer/VirtualShadow/VirtualShadowClipmap.h"
 #include "Renderer/VirtualShadow/VirtualShadowPageMarker.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Renderer/Voxel/GpuVoxelBuffers.h"
+#include "Renderer/RHI/RhiBufferHelpers.h"
 
 #include <algorithm>
 #include <cstring>
 #include <memory>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     namespace
     {
-        using namespace Voxel::GpuVoxelBuffers;
+        using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kGroupSize = 8;
         constexpr uint32_t kCounterCount = 4;

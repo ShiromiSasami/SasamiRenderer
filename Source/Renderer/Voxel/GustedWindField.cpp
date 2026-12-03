@@ -1,6 +1,6 @@
 #include "Renderer/Voxel/GustedWindField.h"
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     GustedWindField::GustedWindField(const IWindVelocityField& base, const IWindVelocityField& gusts)
         : m_base(base)

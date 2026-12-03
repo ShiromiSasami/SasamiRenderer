@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
@@ -9,19 +11,14 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Foam composite after Akinci et al. 2013 (stage 4b-2b-2): FoamThicknessRenderPass sums the foam grains'
     // coverage T per pixel; FoamSprites then gives the foam layer the opacity C(T) = (s(T) - s(0)) / (1 - s(0)),
     // s(T) = 1 / (1 + exp(-k (T - t0))), shared among the grains by their own coverage (alpha_i = C(T) c_i / T).
     // The paper maps thickness through a sigmoid; the normalisation (C(0) = 0, C(inf) = 1), the per-grain share
     // and k, t0 are ours (by eye).
-    struct FoamThicknessSettings
-    {
-        bool enabled = false;
-        float sharpness = 6.0f;   // k
-        float midpoint = 0.6f;    // t0, in summed coverage
-    };
+    using Common::Graphics::FoamThicknessSettings;
 
     // Whitewater grains (spray / foam / bubbles) drawn as camera-facing soft sprites, after the scaled-down
     // screen-space foam of Akinci, Dippel, Akinci & Teschner 2013 ("Screen Space Foam Rendering", WSCG 21(3)):
@@ -49,6 +46,9 @@ namespace SasamiEngine::Render
         bool SetCapacity(IRHIDevice& device, uint32_t grainCapacity);
         // Writes the first liveGrains * 4 vertices of `vertices` (capacity * 4 entries) and draws only those.
         bool Update(IRHIDevice& device, const Vertex* vertices, size_t vertexCount, uint32_t liveGrains, uint64_t frame);
+        // Copies what Update wrote into the ring's GpuOnly copy (DynamicVertexRing::RecordCopies). Once per
+        // frame, before the grains are drawn.
+        void RecordVertexCopies(IRhiCommandEncoder& encoder) { m_ring.RecordCopies(encoder); }
         void Release(IRHIDevice& device);
         bool HasCapacity() const { return m_capacity != 0; }
         bool IsInitialized() const { return m_initialized; }
@@ -84,4 +84,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

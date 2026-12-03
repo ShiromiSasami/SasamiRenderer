@@ -2,12 +2,13 @@
 
 #include "Renderer/ParticleCharacter/MolecularBody.h"
 #include "Renderer/RHI/RhiDevice.h"
+#include "Renderer/Voxel/WindGustParamsGpu.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::ParticleCharacter
+namespace SasamiEngine::Renderer::ParticleCharacter
 {
     // The HLSL StepParams of MolecularBodyStep_CS.hlsl (112 bytes). One entry per step: the CPU fills
     // bondGoal / sinceGoalChange exactly as MolecularBody would see them in that Step.
@@ -44,12 +45,7 @@ namespace SasamiEngine::Render::ParticleCharacter
         uint32_t fieldDimY;
         uint32_t fieldDimZ;
         uint32_t useGusts;           // Wind (2b-3a-3): 1 = add the gust noise of Voxel::SdfWindField (laminar off)
-        float gustWind[3];
-        float gustRampWidth;
-        float gustTurbulence;
-        float gustNoiseScale;
-        float gustTime;
-        float gustMaxSpeedScale;
+        Voxel::WindGustParamsGpu gust;
         uint32_t gustPad[3];
     };
     static_assert(sizeof(MolecularStepParamsGpu) == 192, "MolecularStepParamsGpu must match the HLSL StepParams layout");

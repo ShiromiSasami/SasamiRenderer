@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // CPU-only checks of BuildSignedDistanceField (VoxelDistanceTransform.h) against a brute
     // force over every voxel pair on small grids: random occupancy at several densities and odd
@@ -11,4 +11,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunVoxelSdfSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

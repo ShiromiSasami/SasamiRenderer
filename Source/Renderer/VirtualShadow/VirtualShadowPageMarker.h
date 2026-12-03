@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Render::VirtualShadow
+namespace SasamiEngine::Renderer::VirtualShadow
 {
     class VirtualShadowClipmap;
     class VirtualShadowPageTable;
@@ -36,4 +36,4 @@ namespace SasamiEngine::Render::VirtualShadow
                                       VirtualShadowPageTable& table);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

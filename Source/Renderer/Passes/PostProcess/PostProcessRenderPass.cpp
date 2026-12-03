@@ -1,7 +1,7 @@
 #include "Renderer/Passes/PostProcess/PostProcessRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     void PostProcessRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -12,6 +12,9 @@ namespace SasamiEngine::Render
     void PostProcessRenderPass::Setup(RenderGraphBuilder& builder) const
     {
         builder.Read("SceneColor");
+        if (m_readsSceneDepth) {
+            builder.Read("SceneDepth");
+        }
         builder.Write("BackBuffer");
         builder.UseColorTarget("BackBuffer");
         builder.DependsOnPrevious();

@@ -7,7 +7,7 @@
 
 // Inertialization: Bollo, GDC 2018 "Inertialization: High-Performance Animation Transitions in Gears of War";
 // offset + decay-spring form after Holden, "Spring-It-On" (theorangeduck.com).
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     void ComputePoseVelocity(const LocalPose& prev, const LocalPose& curr, float dt, PoseVelocity& out)
     {

@@ -1,11 +1,11 @@
 #include "Renderer/Voxel/WindParticleSystem.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
+#include "Common/Jobs/ParallelFor.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     namespace
     {
@@ -107,7 +107,7 @@ namespace SasamiEngine::Render::Voxel
         const uint32_t chunkCount = (count + CHUNK_SIZE - 1) / CHUNK_SIZE;
         std::vector<ChunkStats> chunks(chunkCount);
 
-        Foundation::ParallelFor(chunkCount, [&](uint32_t chunk) {
+        Common::JobSystem::ParallelFor(chunkCount, [&](uint32_t chunk) {
             ChunkStats& out = chunks[chunk];
             const uint32_t begin = chunk * CHUNK_SIZE;
             const uint32_t end = std::min(begin + CHUNK_SIZE, count);

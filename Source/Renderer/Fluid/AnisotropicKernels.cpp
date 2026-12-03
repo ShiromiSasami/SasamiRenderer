@@ -1,7 +1,7 @@
 #include "Renderer/Fluid/AnisotropicKernels.h"
 
-#include "Foundation/Jobs/ParallelFor.h"
-#include "Foundation/Math/SymmetricEigen3.h"
+#include "Common/Jobs/ParallelFor.h"
+#include "Common/Math/SymmetricEigen3.h"
 
 #include <algorithm>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render::Fluid
+namespace SasamiEngine::Renderer::Fluid
 {
     namespace
     {
@@ -122,7 +122,7 @@ namespace SasamiEngine::Render::Fluid
             const uint32_t jobs = (count + PARTICLES_PER_JOB - 1) / PARTICLES_PER_JOB;
             for (uint32_t step = 0; step < 2 * iterations; ++step) {
                 const double factor = (step % 2 == 0) ? lambda : mu;
-                Foundation::ParallelFor(jobs, [&](uint32_t job) {
+                Common::JobSystem::ParallelFor(jobs, [&](uint32_t job) {
                     const uint32_t first = job * PARTICLES_PER_JOB;
                     const uint32_t last = (std::min)(first + PARTICLES_PER_JOB, count);
                     for (uint32_t i = first; i < last; ++i) {
@@ -229,7 +229,7 @@ namespace SasamiEngine::Render::Fluid
         const double hd = h;
 
         const uint32_t jobs = (count + PARTICLES_PER_JOB - 1) / PARTICLES_PER_JOB;
-        Foundation::ParallelFor(jobs, [&](uint32_t job) {
+        Common::JobSystem::ParallelFor(jobs, [&](uint32_t job) {
             const uint32_t first = job * PARTICLES_PER_JOB;
             const uint32_t last = (std::min)(first + PARTICLES_PER_JOB, count);
             for (uint32_t i = first; i < last; ++i) {
@@ -298,7 +298,7 @@ namespace SasamiEngine::Render::Fluid
                         v /= sumW;
                     }
                     double values[3];
-                    Foundation::SymmetricEigen3(c, values, R); // eq. 12-13
+                    Common::Math::SymmetricEigen3(c, values, R); // eq. 12-13
                     const double floorValue = values[0] / kr;  // eq. 15
                     if (values[2] < floorValue) {
                         clamped[i] = 1;

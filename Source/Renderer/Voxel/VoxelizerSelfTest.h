@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Voxelizes fixed test meshes with both the CPU reference (VoxelizeSurface) and
     // GpuSurfaceVoxelizer and compares the two grids word for word. Blocks until the GPU is
@@ -13,4 +13,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunVoxelizerSelfTest(IRhiDevice& device);
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

@@ -25,9 +25,9 @@
 #undef max
 #endif
 
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -530,5 +530,5 @@ namespace SasamiEngine::Render
         if (psModule != VK_NULL_HANDLE) vkDestroyShaderModule(m_device, psModule, nullptr);
         return created;
     }
-} // namespace SasamiEngine::Render
+} // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

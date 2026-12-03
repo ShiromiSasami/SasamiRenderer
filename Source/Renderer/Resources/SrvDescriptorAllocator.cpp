@@ -1,10 +1,10 @@
 #define NOMINMAX
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 
 #include <string>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     bool SrvDescriptorAllocator::Initialize(IRHIDevice& device, UINT capacity)
     {

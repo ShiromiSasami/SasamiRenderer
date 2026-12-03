@@ -7,7 +7,7 @@
 // A notify is a point in clip time (duration 0) or a window [time, time + duration] (a notify state
 // with begin/end). Collect reports what a playhead move from t0 to t1 crossed, so a game can play
 // footstep sounds, spawn effects or open hit windows exactly once per crossing.
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     struct AnimNotify
     {
@@ -57,4 +57,4 @@ namespace SasamiEngine::Render::Anim
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

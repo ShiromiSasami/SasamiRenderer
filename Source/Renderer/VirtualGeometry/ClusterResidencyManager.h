@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     struct ClusterResidencyStats
     {
@@ -62,4 +62,4 @@ namespace SasamiEngine::Render
         uint32_t m_retentionFrames = 60;
     };
 }
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

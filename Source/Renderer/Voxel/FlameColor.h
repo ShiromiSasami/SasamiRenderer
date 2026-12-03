@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Colour helpers for the stylised fire of WindEffectsOverlay (CPU, no GPU state).
 

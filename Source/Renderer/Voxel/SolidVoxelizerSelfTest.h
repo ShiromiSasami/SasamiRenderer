@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Render::Voxel
+namespace SasamiEngine::Renderer::Voxel
 {
     // Checks VoxelizeSolidParity against an analytic inside test on fixed closed meshes (convex
     // boxes, rotated and off-grid, and a box with an inner cavity). CPU only. Returns a one-line
@@ -10,4 +10,4 @@ namespace SasamiEngine::Render::Voxel
     std::string RunSolidVoxelizerSelfTest();
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

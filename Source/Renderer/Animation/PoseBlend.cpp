@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-namespace SasamiEngine::Render::Anim
+namespace SasamiEngine::Renderer::Anim
 {
     namespace
     {

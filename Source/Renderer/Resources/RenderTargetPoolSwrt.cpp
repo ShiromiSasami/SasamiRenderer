@@ -3,10 +3,10 @@
 // Separated from RenderTargetPool.cpp to isolate advanced RT targets.
 #include "Renderer/Resources/RenderTargetPool.h"
 #include "d3dx12.h"
-#include "Foundation/Tools/DebugOutput.h"
+#include "Common/Tools/DebugOutput.h"
 #include "Renderer/Scene/LightSystem.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer::Resources
 {
     void RenderTargetPool::ReleaseCompatibleRhiTexture(IRHIDevice& device, Resource& texture, RhiTextureHandle& textureHandle)
     {

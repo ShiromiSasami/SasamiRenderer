@@ -8,15 +8,7 @@
 // Needs WindFieldSampling.hlsli (WindFieldGrid, WindFieldDistance) included first.
 //
 
-struct WindGustParams
-{
-    float3 wind;            // m/s, scroll direction and amplitude reference
-    float  rampWidth;       // m
-    float  turbulence;
-    float  noiseScale;      // m
-    float  time;            // s
-    float  maxSpeedScale;
-};
+#include "Compute/Voxel/WindGustParams.hlsli"
 
 uint GustHashLattice(int ix, int iy, int iz, uint channel)
 {

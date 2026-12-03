@@ -3,7 +3,7 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Renderer
 {
     // Runs the SWRT ambient occlusion (SWRTExecutor::ExecuteAmbientOcclusion: SWRT_AO_CS + the
     // SwrtAoDenoiser) inside the Scene phase right before "Lighting", after the GBuffer it reads.
@@ -24,4 +24,4 @@ namespace SasamiEngine::Render
 
 // Same reason as the Foundation headers: the directive sits on
 // SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

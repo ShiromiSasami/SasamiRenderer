@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Render
+namespace SasamiEngine::Common::Meshes { struct Mesh; }
+
+namespace SasamiEngine::Renderer
 {
-    struct Mesh;
+    using Common::Meshes::Mesh;
     class ClusterDagStore;
 
     // Matches HLSL ClusterDesc (48 bytes)
@@ -103,6 +105,10 @@ namespace SasamiEngine::Render
         const std::vector<GpuClusterDesc>& GetClusters() const { return m_clusters; }
         const std::vector<uint32_t>& GetClusterVertices() const { return m_clusterVertices; }
         const std::vector<uint32_t>& GetClusterTriangles() const { return m_clusterTriangles; }
+        // Frees the CPU copies of the cluster vertex ids / triangles once the GPU buffers and the page store
+        // have been built from them (their only CPU reader); on Bistro they duplicate ~51 MB of page bodies.
+        // Build must run again before the next Upload or ClusterPageStore::Build.
+        void ReleaseCpuClusterGeometry();
         uint32_t GetTotalNodeCount()      const { return static_cast<uint32_t>(m_nodes.size()); }
         uint32_t GetSkippedClusterCount() const { return m_skippedClusters; }
 
@@ -140,4 +146,4 @@ namespace SasamiEngine::Render
     };
 }
 
-namespace SasamiEngine { using namespace Render; }
+namespace SasamiEngine { using namespace Renderer; }

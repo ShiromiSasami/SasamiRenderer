@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Clouds
+namespace SasamiEngine::Renderer::Clouds
 {
     // CPU bake of the three tiling textures a Nubis-style cloud reads (Schneider 2015, "The
     // Real-time Volumetric Cloudscapes of Horizon Zero Dawn"; GPU Pro 7 ch. 4.2):

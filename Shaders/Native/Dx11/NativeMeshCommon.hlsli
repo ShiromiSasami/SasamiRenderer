@@ -24,7 +24,7 @@ cbuffer MeshCB : register(b0)
 
 cbuffer SkinnedBoneCB : register(b1)
 {
-    row_major float4x4 u_boneMatrices[128];
+    row_major float4x4 u_boneMatrices[256];   // = Skeleton::kMaxBones
 }
 
 struct VSInput

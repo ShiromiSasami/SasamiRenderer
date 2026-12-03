@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Render::Crowd
+namespace SasamiEngine::Renderer::Crowd
 {
     namespace
     {
@@ -180,6 +180,28 @@ namespace SasamiEngine::Render::Crowd
         }
 
         const size_t lod0Count = indices.size();
+        // Simplify on the mesh welded by bind position, compacted to its unique positions. A
+        // non-indexed mesh (Fox.gltf: 1728 vertices, no index accessor, 290 unique positions) has
+        // no shared vertices, so meshopt_simplify could not collapse a single edge and the asset
+        // ended up with LOD0 only (2026-11-16). Welding through a shadow index buffer alone was not
+        // enough: with the duplicates left in the vertex array (unreferenced) the simplifier still
+        // collapsed nothing, so the duplicates are removed from what it sees. Simplified indices are
+        // mapped back to the first original vertex of each position, so the VAT lookup is unchanged;
+        // LOD1+ take that vertex's normal/uv at seams.
+        std::vector<uint32_t> weldRemap(static_cast<size_t>(baked.vertexCount));
+        const size_t weldedCount = meshopt_generateVertexRemap(weldRemap.data(), indices.data(), lod0Count,
+                                                               positions.data(), static_cast<size_t>(baked.vertexCount),
+                                                               sizeof(float) * 3);
+        std::vector<float> weldedPositions(weldedCount * 3);
+        meshopt_remapVertexBuffer(weldedPositions.data(), positions.data(), static_cast<size_t>(baked.vertexCount),
+                                  sizeof(float) * 3, weldRemap.data());
+        std::vector<uint32_t> weldedIndices(lod0Count);
+        meshopt_remapIndexBuffer(weldedIndices.data(), indices.data(), lod0Count, weldRemap.data());
+        std::vector<uint32_t> weldedToOriginal(weldedCount, 0);
+        for (size_t i = lod0Count; i-- > 0;)
+        {
+            weldedToOriginal[weldedIndices[i]] = indices[i];
+        }
         CrowdLodRange lodRanges[CROWD_MAX_LODS]{};
         lodRanges[0] = { 0, static_cast<uint32_t>(lod0Count) };
         uint32_t lodCount = 1;
@@ -193,8 +215,8 @@ namespace SasamiEngine::Render::Crowd
                 static_cast<size_t>(static_cast<double>(lod0Count) * lodRatios[lod - 1]) / 3 * 3);
             std::vector<uint32_t> simplified(lod0Count);
             float resultError = 0.0f;
-            const size_t resultCount = meshopt_simplify(simplified.data(), indices.data(), lod0Count,
-                                                        positions.data(), static_cast<size_t>(baked.vertexCount),
+            const size_t resultCount = meshopt_simplify(simplified.data(), weldedIndices.data(), lod0Count,
+                                                        weldedPositions.data(), weldedCount,
                                                         sizeof(float) * 3, targetCount, lodErrors[lod - 1], 0,
                                                         &resultError);
             if (resultCount == 0 || resultCount >= previousCount)
@@ -202,6 +224,10 @@ namespace SasamiEngine::Render::Crowd
                 break;
             }
             simplified.resize(resultCount);
+            for (uint32_t& index : simplified)
+            {
+                index = weldedToOriginal[index];
+            }
             lodRanges[lod] = { static_cast<uint32_t>(allIndices.size()), static_cast<uint32_t>(resultCount) };
             allIndices.insert(allIndices.end(), simplified.begin(), simplified.end());
             previousCount = resultCount;
