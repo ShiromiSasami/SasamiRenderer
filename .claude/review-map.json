@@ -662,6 +662,7 @@
   "cpp:SasamiEngine::Renderer::SurfaceCache::SurfaceCacheSunSettings": "seg.render-core",
   "cpp:SasamiEngine::Renderer::SurfaceCache::SurfaceCacheTexelSampleGpu": "seg.render-core",
   "cpp:SasamiEngine::Renderer::SwrtAoDenoiser::FrameInputs": "seg.render-core",
+  "cpp:SasamiEngine::Renderer::SwrtReSTIRLightingRenderPass": "seg.render-graph",
   "cpp:SasamiEngine::Renderer::TextureDesc": "seg.render-core",
   "cpp:SasamiEngine::Renderer::TextureMipChain": "seg.render-core",
   "cpp:SasamiEngine::Renderer::TextureMipChain::Level": "seg.render-core",
