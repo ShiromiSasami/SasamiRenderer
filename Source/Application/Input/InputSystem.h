@@ -4,6 +4,7 @@
 #include <vector>
 #include <boost/signals2.hpp>
 #include <windowsx.h>
+#include "Input/TapGesture.h"
 
 namespace SasamiEngine::Application
 {
@@ -55,6 +56,9 @@ namespace SasamiEngine::Application::Input
         bool IsWindowFocused() const { return m_focused; }
         const GamepadState& GetGamepadState(int index = 0) const;
         bool IsGamepadConnected(int index = 0) const;
+        // Left-button tap / drag in the view for this frame. A press that ImGui captures does not
+        // start one; once started it follows the pointer over UI windows until release.
+        const TapGesture::State& GetLeftTap() const { return m_leftTap.Frame(); }
 
     private:
         friend class Runtime::ApplicationCore;
@@ -76,6 +80,7 @@ namespace SasamiEngine::Application::Input
         MouseMoveSignal  onMouseMove_;
         MouseWheelSignal onMouseWheel_;
         GamepadState m_gamepads[kMaxGamepads] = {};
+        TapGesture m_leftTap;
 
         bool m_rightButtonDown = false;
         bool m_rawRegistered = false;

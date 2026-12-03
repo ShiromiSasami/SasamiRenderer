@@ -4,7 +4,7 @@
 #include "Common/Math/ViewProjection.h"
 #include "Object/StaticModel.h"
 #include "Common/Graphics/RenderCameraProxy.h"
-#include "imgui.h"
+#include "Input/InputSystem.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,6 @@ namespace SasamiEngine::Application::Input
 {
     namespace
     {
-        constexpr float TAP_MAX_PIXELS = 6.0f;
         constexpr float FALLBACK_DISTANCE = 10.0f;
 
         bool MakeViewRay(ApplicationCore& app, float clientX, float clientY, float origin[3], float dir[3], float forwardXz[2])
@@ -126,47 +125,43 @@ namespace SasamiEngine::Application::Input
         if (!m_armed) {
             return false;
         }
-        const ImGuiIO& io = ImGui::GetIO();
+        const TapGesture::State& pointer = InputSystem::Instance().GetLeftTap();
 
-        if (!m_dragging) {
-            if (io.WantCaptureMouse || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                return false;
-            }
-            m_pressHit = ResolveWindTapPoint(app, io.MousePos.x, io.MousePos.y, m_settings.lift, m_pressPoint, m_tapDirection);
-            if (m_pressHit == WindTapHit::None) {
-                return false;
-            }
-            m_dragging = true;
-            m_pressScreen[0] = io.MousePos.x;
-            m_pressScreen[1] = io.MousePos.y;
+        if (pointer.began) {
+            m_pressHit = ResolveWindTapPoint(app, pointer.startX, pointer.startY, m_settings.lift, m_pressPoint, m_tapDirection);
+            m_dragging = m_pressHit != WindTapHit::None;
             std::copy(m_pressPoint, m_pressPoint + 3, m_currentPoint);
-        } else {
-            // The drag runs on the horizontal plane through the press point (no scene ray per frame).
-            float origin[3];
-            float dir[3];
-            float forward[2];
-            if (MakeViewRay(app, io.MousePos.x, io.MousePos.y, origin, dir, forward)) {
-                const float t = PlaneT(origin, dir, m_pressPoint[1], (std::numeric_limits<float>::max)());
-                if (t < (std::numeric_limits<float>::max)()) {
-                    for (int i = 0; i < 3; ++i) {
-                        m_currentPoint[i] = origin[i] + dir[i] * t;
-                    }
+        }
+        if (!m_dragging) {
+            return false;
+        }
+        if (!pointer.pressed && !pointer.ended) {
+            m_dragging = false; // cancelled (focus lost)
+            return false;
+        }
+        // The drag runs on the horizontal plane through the press point (no scene ray per frame).
+        float origin[3];
+        float dir[3];
+        float forward[2];
+        if (MakeViewRay(app, pointer.x, pointer.y, origin, dir, forward)) {
+            const float t = PlaneT(origin, dir, m_pressPoint[1], (std::numeric_limits<float>::max)());
+            if (t < (std::numeric_limits<float>::max)()) {
+                for (int i = 0; i < 3; ++i) {
+                    m_currentPoint[i] = origin[i] + dir[i] * t;
                 }
             }
         }
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (!pointer.ended) {
             return false;
         }
 
         // Released: a tap blows along the view ray through the pressed pixel (so it blows down onto the
         // water when looking down at it), a drag along the drag on the horizontal plane.
         m_dragging = false;
-        const float screenDx = io.MousePos.x - m_pressScreen[0];
-        const float screenDy = io.MousePos.y - m_pressScreen[1];
         const float dx = m_currentPoint[0] - m_pressPoint[0];
         const float dz = m_currentPoint[2] - m_pressPoint[2];
         const float dragLength = std::sqrt(dx * dx + dz * dz);
-        const bool tap = screenDx * screenDx + screenDy * screenDy < TAP_MAX_PIXELS * TAP_MAX_PIXELS || dragLength < 1e-3f;
+        const bool tap = pointer.tap || dragLength < 1e-3f;
 
         out = Common::Simulation::DynamicWindSource{};
         std::copy(m_pressPoint, m_pressPoint + 3, out.position);

@@ -675,6 +675,8 @@
     <ClCompile Include="Source\Application\Debug\SmokeLookControls.cpp" />
     <ClInclude Include="Source\Application\Input\WindTapGesture.h" />
     <ClCompile Include="Source\Application\Input\WindTapGesture.cpp" />
+    <ClInclude Include="Source\Application\Input\TapGesture.h" />
+    <ClCompile Include="Source\Application\Input\TapGesture.cpp" />
     <ClCompile Include="Source\Application\Debug\FluidDiagnostics.cpp" />
     <ClInclude Include="Source\Application\Debug\FluidDiagnostics.h" />
   </ItemGroup>

@@ -87,6 +87,7 @@ namespace SasamiEngine::Application::Input
     {
         UpdateFocusState();
         UpdateGamepads();
+        m_leftTap.NextFrame();
     }
 
     // RIDEV_INPUTSINK keeps raw keyboard and mouse input flowing while another application is
@@ -121,6 +122,7 @@ namespace SasamiEngine::Application::Input
         }
         m_mouseButtons[0] = m_mouseButtons[1] = m_mouseButtons[2] = false;
         m_rightButtonDown = false;
+        m_leftTap.Cancel();
     }
 
     const InputSystem::GamepadState& InputSystem::GetGamepadState(int index) const
@@ -284,6 +286,8 @@ namespace SasamiEngine::Application::Input
                         }
                         if ((!io || !io->WantCaptureMouse) && index == ImGuiMouseButton_Right)
                             OnMouseDown(pt.x, pt.y);
+                        if ((!io || !io->WantCaptureMouse) && index == ImGuiMouseButton_Left)
+                            m_leftTap.Press(static_cast<float>(pt.x), static_cast<float>(pt.y));
                     }
                     if (rm.usButtonFlags & upFlag) {
                         m_mouseButtons[index] = false;
@@ -292,12 +296,16 @@ namespace SasamiEngine::Application::Input
                         }
                         if ((!io || !io->WantCaptureMouse) && index == ImGuiMouseButton_Right)
                             OnMouseUp();
+                        if (index == ImGuiMouseButton_Left)
+                            m_leftTap.Release(static_cast<float>(pt.x), static_cast<float>(pt.y));
                     }
                 };
                 handleButton(ImGuiMouseButton_Left, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP);
                 handleButton(ImGuiMouseButton_Right, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP);
                 handleButton(ImGuiMouseButton_Middle, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP);
 
+                if (rm.lLastX != 0 || rm.lLastY != 0)
+                    m_leftTap.Move(static_cast<float>(pt.x), static_cast<float>(pt.y));
                 if ((rm.lLastX != 0 || rm.lLastY != 0) && (!io || !io->WantCaptureMouse))
                     OnMouseMove(pt.x, pt.y, m_mouseButtons[ImGuiMouseButton_Right]);
                 return true;
@@ -308,6 +316,11 @@ namespace SasamiEngine::Application::Input
         if (m_rawRegistered && msg == WM_INPUT)
         {
             return processRawInput(reinterpret_cast<HRAWINPUT>(lParam));
+        }
+        // Raw input already gave the left button to ImGui and the tap gesture; leave the legacy
+        // message to the default handling untouched, as before it was routed here.
+        if (m_rawRegistered && (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP)) {
+            return false;
         }
 
         // Fallback: let ImGui backend track message (DPI etc.)
@@ -360,7 +373,17 @@ namespace SasamiEngine::Application::Input
             if (!ImGuiCoordinator::Instance().WantsMouseCapture())
                 OnMouseUp();
             return true;
+        // Left button (raw input inactive): only the tap gesture listens, and the message still goes
+        // on to the default handling.
+        case WM_LBUTTONDOWN:
+            if (!ImGuiCoordinator::Instance().WantsMouseCapture())
+                m_leftTap.Press(static_cast<float>(GET_X_LPARAM(lParam)), static_cast<float>(GET_Y_LPARAM(lParam)));
+            return false;
+        case WM_LBUTTONUP:
+            m_leftTap.Release(static_cast<float>(GET_X_LPARAM(lParam)), static_cast<float>(GET_Y_LPARAM(lParam)));
+            return false;
         case WM_MOUSEMOVE:
+            m_leftTap.Move(static_cast<float>(GET_X_LPARAM(lParam)), static_cast<float>(GET_Y_LPARAM(lParam)));
             if (!ImGuiCoordinator::Instance().WantsMouseCapture())
                 OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), m_rightButtonDown);
             return true;

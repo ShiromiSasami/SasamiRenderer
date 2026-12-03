@@ -27,8 +27,8 @@ namespace SasamiEngine::Application::Input
                                    float outRayDir[3]);
     const char* ToString(WindTapHit hit);
 
-    // Left press / drag in the view turns into one DynamicWindSource. Call Update once per frame
-    // from an ImGui overlay callback (it reads the ImGui mouse state).
+    // Left press / drag in the view turns into one DynamicWindSource. Call Update once per frame; it
+    // reads the tap / drag recognised by InputSystem::GetLeftTap.
     class WindTapGesture
     {
     public:
@@ -58,7 +58,6 @@ namespace SasamiEngine::Application::Input
         Settings m_settings;
         bool m_armed = false;
         bool m_dragging = false;
-        float m_pressScreen[2] = {0.0f, 0.0f};
         WindTapHit m_pressHit = WindTapHit::None;
         float m_pressPoint[3] = {0.0f, 0.0f, 0.0f};
         float m_currentPoint[3] = {0.0f, 0.0f, 0.0f};

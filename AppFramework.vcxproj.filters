@@ -1167,6 +1167,12 @@
     <ClCompile Include="Source\Application\Input\WindTapGesture.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClInclude Include="Source\Application\Input\TapGesture.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="Source\Application\Input\TapGesture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\Debug\FluidDiagnostics.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
