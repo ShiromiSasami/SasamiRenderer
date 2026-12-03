@@ -879,12 +879,6 @@
   "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MeshCodecCase",
   "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MeshLoadCase",
   "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::MeshQuantizeCase",
-  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase",
-  "f.dup.cpp:SasamiEngine::Sample::Crowd::CrowdApp|cpp:SasamiEngine::Sample::NeuralShader::NeuralShaderApp",
-  "f.dup.cpp:SasamiEngine::Sample::Crowd::CrowdApp|cpp:SasamiEngine::Sample::RayMarch::RayMarchApp",
-  "f.dup.cpp:SasamiEngine::Sample::Crowd::CrowdApp|cpp:SasamiEngine::Sample::Toon::ToonApp",
-  "f.dup.cpp:SasamiEngine::Sample::NeuralShader::NeuralShaderApp|cpp:SasamiEngine::Sample::RayMarch::RayMarchApp",
-  "f.dup.cpp:SasamiEngine::Sample::NeuralShader::NeuralShaderApp|cpp:SasamiEngine::Sample::Toon::ToonApp",
-  "f.dup.cpp:SasamiEngine::Sample::RayMarch::RayMarchApp|cpp:SasamiEngine::Sample::Toon::ToonApp"
+  "f.dup.cpp:SasamiEngine::Application::Diagnostics::TextureUploadCase|cpp:SasamiEngine::Sample::PerfLab::VertexCacheCase"
  ]
 }
