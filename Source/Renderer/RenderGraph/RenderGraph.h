@@ -234,6 +234,9 @@ namespace SasamiEngine::Renderer::Graph
         IRhiCommandEncoder* GetCommandEncoder() const;
         bool TransitionResource(ResourceRegistry::ResourceRecord& resource, D3D12_RESOURCE_STATES requiredState);
         bool PreparePassResources(const PassNode& pass);
+        // Moves a compute-preferred pass's declared resources into compute-legal states, recorded
+        // on the graphics command list (see the definition for why there).
+        bool PrepareComputePassResources(const PassNode& pass);
         void FinalizeExternalResources();
 
         struct PassNode

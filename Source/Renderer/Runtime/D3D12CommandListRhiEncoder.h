@@ -55,15 +55,20 @@ namespace SasamiEngine::Renderer::Runtime
     public:
         D3D12CommandListRhiEncoder(IRHIDevice& device, CommandList& commandList)
             : m_device(device)
-            , m_commandList(commandList)
+            , m_commandList(&commandList)
         {
         }
+
+        // Points the encoder at another command list. Used when the graphics command list is
+        // rotated at a cross-queue join, so closures holding this encoder by reference record
+        // into the new list instead of the closed one. The encoder caches no list state.
+        void Retarget(CommandList& commandList) { m_commandList = &commandList; }
 
         void UavBarrier(const RhiResourceHandle* resources, uint32_t count) override
         {
             if (!resources || count == 0) {
                 const ResourceBarrier barrier = CD3DX12_RESOURCE_BARRIER::UAV(nullptr);
-                m_commandList.ResourceBarrier(1, &barrier);
+                m_commandList->ResourceBarrier(1, &barrier);
                 return;
             }
 
@@ -77,7 +82,7 @@ namespace SasamiEngine::Renderer::Runtime
                 barriers.push_back(CD3DX12_RESOURCE_BARRIER::UAV(resource->Get()));
             }
             if (!barriers.empty()) {
-                m_commandList.ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
+                m_commandList->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
             }
         }
 
@@ -103,7 +108,7 @@ namespace SasamiEngine::Renderer::Runtime
             }
 
             if (!barriers.empty()) {
-                m_commandList.ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
+                m_commandList->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
             }
         }
 
@@ -124,7 +129,7 @@ namespace SasamiEngine::Renderer::Runtime
                     viewports[i].maxDepth,
                 };
             }
-            m_commandList.RSSetViewports(count, dxViewports.data());
+            m_commandList->RSSetViewports(count, dxViewports.data());
         }
 
         void SetScissors(const RhiRect* scissors, uint32_t count) override
@@ -137,14 +142,14 @@ namespace SasamiEngine::Renderer::Runtime
             for (uint32_t i = 0; i < count; ++i) {
                 dxRects[i] = { scissors[i].left, scissors[i].top, scissors[i].right, scissors[i].bottom };
             }
-            m_commandList.RSSetScissorRects(count, dxRects.data());
+            m_commandList->RSSetScissorRects(count, dxRects.data());
         }
 
         void SetGraphicsPipeline(RhiPipelineHandle handle) override
         {
             if (!handle.IsValid()) return;
             auto* pso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(handle.id));
-            m_commandList.Get()->SetPipelineState(pso);
+            m_commandList->Get()->SetPipelineState(pso);
         }
 
         void SetComputePipeline(RhiPipelineHandle handle) override
@@ -154,7 +159,7 @@ namespace SasamiEngine::Renderer::Runtime
 
         void SetPrimitiveTopology(RhiPrimitiveTopology topology) override
         {
-            m_commandList.IASetPrimitiveTopology(ToCompatibilityDx12Topology(topology));
+            m_commandList->IASetPrimitiveTopology(ToCompatibilityDx12Topology(topology));
         }
 
         void Draw(const RhiDrawDesc& desc) override
@@ -162,7 +167,7 @@ namespace SasamiEngine::Renderer::Runtime
 #if defined(_DEBUG)
             DebugIncrementDrawCount();
 #endif
-            m_commandList.DrawInstanced(desc.vertexCount,
+            m_commandList->DrawInstanced(desc.vertexCount,
                                         desc.instanceCount,
                                         desc.startVertex,
                                         desc.startInstance);
@@ -173,7 +178,7 @@ namespace SasamiEngine::Renderer::Runtime
 #if defined(_DEBUG)
             DebugIncrementDrawCount();
 #endif
-            m_commandList.DrawIndexedInstanced(desc.indexCount,
+            m_commandList->DrawIndexedInstanced(desc.indexCount,
                                                desc.instanceCount,
                                                desc.startIndex,
                                                desc.baseVertex,
@@ -191,7 +196,7 @@ namespace SasamiEngine::Renderer::Runtime
 #if defined(_DEBUG)
             DebugIncrementDrawCount();
 #endif
-            m_commandList.Get()->ExecuteIndirect(signature,
+            m_commandList->Get()->ExecuteIndirect(signature,
                                                  desc.maxDrawCount,
                                                  args->Get(),
                                                  desc.argsOffsetInBytes,
@@ -201,7 +206,7 @@ namespace SasamiEngine::Renderer::Runtime
 
         void Dispatch(const RhiDispatchDesc& desc) override
         {
-            m_commandList.Dispatch(desc.groupCountX, desc.groupCountY, desc.groupCountZ);
+            m_commandList->Dispatch(desc.groupCountX, desc.groupCountY, desc.groupCountZ);
         }
 
         // Same bounds checks as the native DX12 encoder; out-of-range copies are skipped.
@@ -223,7 +228,7 @@ namespace SasamiEngine::Renderer::Runtime
                 copy.sizeInBytes > destinationDesc.Width - copy.destinationOffsetInBytes) {
                 return;
             }
-            m_commandList.CopyBufferRegion(*destination, copy.destinationOffsetInBytes, *source,
+            m_commandList->CopyBufferRegion(*destination, copy.destinationOffsetInBytes, *source,
                                            copy.sourceOffsetInBytes, copy.sizeInBytes);
         }
 
@@ -231,56 +236,56 @@ namespace SasamiEngine::Renderer::Runtime
         {
             if (!handle.IsValid()) return;
             auto* sig = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(handle.id));
-            m_commandList.Get()->SetGraphicsRootSignature(sig);
+            m_commandList->Get()->SetGraphicsRootSignature(sig);
         }
 
         void SetComputePipelineLayout(RhiPipelineLayoutHandle handle) override
         {
             if (!handle.IsValid()) return;
             auto* sig = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(handle.id));
-            m_commandList.Get()->SetComputeRootSignature(sig);
+            m_commandList->Get()->SetComputeRootSignature(sig);
         }
 
         void SetDescriptorHeap(RhiDescriptorHeapHandle handle) override
         {
             if (!handle.IsValid()) return;
             auto* heap = reinterpret_cast<ID3D12DescriptorHeap*>(static_cast<uintptr_t>(handle.id));
-            m_commandList.SetDescriptorHeaps(1, &heap);
+            m_commandList->SetDescriptorHeaps(1, &heap);
         }
 
         void SetGraphicsDescriptorTable(uint32_t slot, RhiGpuDescriptorHandle table) override
         {
-            m_commandList.SetGraphicsRootDescriptorTable(slot, { table.ptr });
+            m_commandList->SetGraphicsRootDescriptorTable(slot, { table.ptr });
         }
 
         void SetComputeDescriptorTable(uint32_t slot, RhiGpuDescriptorHandle table) override
         {
-            m_commandList.SetComputeRootDescriptorTable(slot, { table.ptr });
+            m_commandList->SetComputeRootDescriptorTable(slot, { table.ptr });
         }
 
         void SetGraphicsConstantBufferView(uint32_t slot, RhiGpuAddress address) override
         {
-            m_commandList.SetGraphicsRootConstantBufferView(slot, address);
+            m_commandList->SetGraphicsRootConstantBufferView(slot, address);
         }
 
         void SetComputeConstantBufferView(uint32_t slot, RhiGpuAddress address) override
         {
-            m_commandList.SetComputeRootConstantBufferView(slot, address);
+            m_commandList->SetComputeRootConstantBufferView(slot, address);
         }
 
         void SetGraphicsShaderResourceView(uint32_t slot, RhiGpuAddress address) override
         {
-            m_commandList.SetGraphicsRootShaderResourceView(slot, address);
+            m_commandList->SetGraphicsRootShaderResourceView(slot, address);
         }
 
         void SetComputeShaderResourceView(uint32_t slot, RhiGpuAddress address) override
         {
-            m_commandList.SetComputeRootShaderResourceView(slot, address);
+            m_commandList->SetComputeRootShaderResourceView(slot, address);
         }
 
         void SetComputeUnorderedAccessView(uint32_t slot, RhiGpuAddress address) override
         {
-            m_commandList.Get()->SetComputeRootUnorderedAccessView(slot, address);
+            m_commandList->Get()->SetComputeRootUnorderedAccessView(slot, address);
         }
 
         void SetRenderTargets(uint32_t numRtvs,
@@ -296,7 +301,7 @@ namespace SasamiEngine::Renderer::Runtime
                 dxDsv = { static_cast<SIZE_T>(dsv->ptr) };
                 dsvPtr = &dxDsv;
             }
-            m_commandList.OMSetRenderTargets(numRtvs,
+            m_commandList->OMSetRenderTargets(numRtvs,
                                               numRtvs > 0 ? dxRtvs.data() : nullptr,
                                               FALSE,
                                               dsvPtr);
@@ -305,12 +310,12 @@ namespace SasamiEngine::Renderer::Runtime
         void ClearRenderTarget(RhiCpuDescriptorHandle rtv, const RhiClearColor& color) override
         {
             const float rgba[4] = { color.r, color.g, color.b, color.a };
-            m_commandList.ClearRenderTargetView({ static_cast<SIZE_T>(rtv.ptr) }, rgba, 0, nullptr);
+            m_commandList->ClearRenderTargetView({ static_cast<SIZE_T>(rtv.ptr) }, rgba, 0, nullptr);
         }
 
         void ClearDepthStencil(RhiCpuDescriptorHandle dsv, float depth, uint8_t stencil) override
         {
-            m_commandList.ClearDepthStencilView({ static_cast<SIZE_T>(dsv.ptr) },
+            m_commandList->ClearDepthStencilView({ static_cast<SIZE_T>(dsv.ptr) },
                                                 D3D12_CLEAR_FLAG_DEPTH,
                                                 depth,
                                                 stencil,
@@ -326,7 +331,7 @@ namespace SasamiEngine::Renderer::Runtime
                 dxViews[i].StrideInBytes  = views[i].strideInBytes;
                 dxViews[i].SizeInBytes    = views[i].sizeInBytes;
             }
-            m_commandList.IASetVertexBuffers(startSlot, count, dxViews.data());
+            m_commandList->IASetVertexBuffers(startSlot, count, dxViews.data());
         }
 
         void SetIndexBuffer(const RhiIndexBufferView& view) override
@@ -335,7 +340,7 @@ namespace SasamiEngine::Renderer::Runtime
             ibv.BufferLocation = view.gpuAddress;
             ibv.SizeInBytes    = view.sizeInBytes;
             ibv.Format         = view.is32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
-            m_commandList.IASetIndexBuffer(&ibv);
+            m_commandList->IASetIndexBuffer(&ibv);
         }
 
         void SetVertexBufferBindings(uint32_t startSlot, uint32_t count,
@@ -352,7 +357,7 @@ namespace SasamiEngine::Renderer::Runtime
                 dxViews[i].StrideInBytes  = bindings[i].strideInBytes;
                 dxViews[i].SizeInBytes    = bindings[i].sizeInBytes;
             }
-            m_commandList.IASetVertexBuffers(startSlot, count, dxViews.data());
+            m_commandList->IASetVertexBuffers(startSlot, count, dxViews.data());
         }
 
         void SetIndexBufferBinding(const RhiIndexBufferBinding& binding) override
@@ -365,12 +370,12 @@ namespace SasamiEngine::Renderer::Runtime
             ibv.BufferLocation = resource->GetGPUVirtualAddress() + binding.offsetInBytes;
             ibv.SizeInBytes    = binding.sizeInBytes;
             ibv.Format         = binding.is32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
-            m_commandList.IASetIndexBuffer(&ibv);
+            m_commandList->IASetIndexBuffer(&ibv);
         }
 
     private:
         IRHIDevice& m_device;
-        CommandList& m_commandList;
+        CommandList* m_commandList;
     };
 }
 

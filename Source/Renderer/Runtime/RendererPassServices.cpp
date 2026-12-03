@@ -290,7 +290,7 @@ namespace SasamiEngine::Renderer::Runtime
             }
         };
 
-        auto drawSkinnedShadowItems = [this, cmdList, &graphicsCommandEncoder, frame](const LightSystem::ShadowPassContext& shadowContext) {
+        auto drawSkinnedShadowItems = [this, &cmdList, &graphicsCommandEncoder, frame](const LightSystem::ShadowPassContext& shadowContext) {
             auto* enc = &graphicsCommandEncoder;
             using SkinnedItem = std::decay_t<decltype(m_sceneSubmitter.GetSkinnedDrawItems().front())>;
             // glTF MASK casters, drawn after the rest with the alpha-tested PSO (same as the static callback).
@@ -364,7 +364,7 @@ namespace SasamiEngine::Renderer::Runtime
             // GPU crowd (VAT instancing) casts into the same map. It records the frame's pending
             // GPU step itself, so the shadow is not one step behind the Crowd pass.
             if (m_passes.crowdRenderPass) {
-                m_passes.crowdRenderPass->DrawShadowDepth(graphicsCommandEncoder, m_frameCoordinator, *frame,
+                m_passes.crowdRenderPass->DrawShadowDepth(graphicsCommandEncoder, frame->constants,
                                                    shadowContext.lightViewProjection, shadowContext.d16Target);
             }
         };
@@ -376,7 +376,7 @@ namespace SasamiEngine::Renderer::Runtime
         RenderPassExecutionServices& executionServices = context.executionServices;
         // Virtual-geometry cluster path (MeshShaderRenderPass, after OpaqueGBuffer): the pass
         // itself checks policy.useMeshShader, so the service is always provided.
-        executionServices.drawClusterItems = [this, cmdList, frame, backIndex, &graphicsCommandEncoder]() {
+        executionServices.drawClusterItems = [this, &cmdList, frame, backIndex, &graphicsCommandEncoder]() {
             const ClusterDagGpuBuffer& clusterBuffer = m_sceneSubmitter.EnsureClusterDagGpuBuilt();
 
             // GPU-driven path: compute cluster selection + ExecuteIndirect mesh-shader dispatch,
@@ -466,7 +466,7 @@ namespace SasamiEngine::Renderer::Runtime
         };
         // Depth-only cluster path for the directional shadow cascades: invoked once per cascade
         // by LightSystem with the cascade DSV, viewport and scissor already set.
-        executionServices.drawClusterShadowItems = [this, cmdList, frame, backIndex, &graphicsCommandEncoder, &executionPolicy](const LightSystem::ShadowPassContext& ctx) {
+        executionServices.drawClusterShadowItems = [this, &cmdList, frame, backIndex, &graphicsCommandEncoder, &executionPolicy](const LightSystem::ShadowPassContext& ctx) {
             const ClusterDagGpuBuffer& clusterBuffer = m_sceneSubmitter.EnsureClusterDagGpuBuilt();
 
             // cascadeTexelSize is computed against the SWRT shadow-map size, not the raster
@@ -585,27 +585,27 @@ namespace SasamiEngine::Renderer::Runtime
         if (!m_sceneSubmitter.GetSkinnedDrawItems().empty() || m_passes.crowdRenderPass) {
             executionServices.drawSkinnedShadowItems = drawSkinnedShadowItems;
         }
-        executionServices.toneMapSceneColor = [this, cmdList, backIndex]() {
+        executionServices.toneMapSceneColor = [this, &cmdList, backIndex]() {
             return ToneMapSceneColor(cmdList, backIndex);
         };
-        executionServices.copySceneColorForTransmission = [this, cmdList]() {
+        executionServices.copySceneColorForTransmission = [this, &cmdList]() {
             return CopySceneColorForTransmission(cmdList);
         };
-        executionServices.executeSoftwareDirectionalShadow = [this, cmdList, partialBehavior](const LightSystem::ShadowPassContext& shadowContext) {
+        executionServices.executeSoftwareDirectionalShadow = [this, &cmdList, partialBehavior](const LightSystem::ShadowPassContext& shadowContext) {
             if (!m_readyState.IsFeatureReady(m_readyState.swrtReady)) {
                 return false;
             }
             const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
             return m_rayTracing.Executor().ExecuteDirectionalShadow(cmdList, shadowContext, ctx, partialBehavior, m_settings, m_rayTracing.Stats());
         };
-        executionServices.executeSoftwareReflections = [this, cmdList, partialBehavior]() {
+        executionServices.executeSoftwareReflections = [this, &cmdList, partialBehavior]() {
             if (!m_readyState.IsFeatureReady(m_readyState.swrtReady)) {
                 return false;
             }
             const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
             return m_rayTracing.Executor().ExecuteReflections(cmdList, ctx, partialBehavior, m_settings, m_rayTracing.Stats());
         };
-        executionServices.executeRayTracing = [this, cmdList, backIndex]() {
+        executionServices.executeRayTracing = [this, &cmdList, backIndex]() {
             if (!m_readyState.IsFeatureReady(m_readyState.dxrReady)) {
                 return false;
             }
@@ -622,14 +622,14 @@ namespace SasamiEngine::Renderer::Runtime
         // Run by SwrtAmbientOcclusionRenderPass right before Lighting. As a Scene completion node it
         // ran after Lighting, so every frame was shaded with the previous frame's AO.
         if (useSoftwareRayTracedAmbientOcclusion) {
-            executionServices.executeSoftwareAmbientOcclusion = [this, cmdList]() -> bool {
+            executionServices.executeSoftwareAmbientOcclusion = [this, &cmdList]() -> bool {
                 const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
                 return m_rayTracing.Executor().ExecuteAmbientOcclusion(cmdList, ctx, m_settings, m_rayTracing.Stats());
             };
         }
         // Run by SwrtReSTIRLightingRenderPass right before Lighting, which reads its result at t23.
         if (useSoftwareRayTracedReSTIRLighting) {
-            executionServices.executeSoftwareReSTIRLighting = [this, cmdList]() -> bool {
+            executionServices.executeSoftwareReSTIRLighting = [this, &cmdList]() -> bool {
                 const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
                 return m_rayTracing.Executor().ExecuteReSTIRLighting(cmdList, ctx, m_settings, m_rayTracing.Stats());
             };
@@ -640,7 +640,7 @@ namespace SasamiEngine::Renderer::Runtime
                 m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectTotal ||
                 m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::SwrtReflectionComposite) {
                 executionServices.compositeSoftwareReflections =
-                    [this, cmdList, backIndex, lightCbGpu]() -> bool {
+                    [this, &cmdList, backIndex, lightCbGpu]() -> bool {
                         return CompositeSoftwareReflections(cmdList, backIndex, lightCbGpu);
                     };
             }
@@ -665,9 +665,9 @@ namespace SasamiEngine::Renderer::Runtime
         // available compute queue) — see the callbacks below. With zero passes preferring
         // the compute queue today, this path is never invoked and `cmdList` keeps pointing
         // at the single frame-long command list BeginFrame opened, so behaviour is unchanged.
-        // extraGraphicsEncoders keeps each rotated node's encoder alive for the rest of the
-        // frame, since frameInputs.execution.commandEncoder only stores a raw pointer to it.
-        std::vector<std::unique_ptr<D3D12CommandListRhiEncoder>>& extraGraphicsEncoders = context.extraGraphicsEncoders;
+        // Rotation retargets the one graphics encoder rather than creating a new one: the draw
+        // and cluster closures above hold it by reference, and frameInputs.execution.commandEncoder
+        // already points at it.
         size_t& nextGraphicsNodeSlot = context.nextGraphicsNodeSlot;
         auto submitCurrentGraphicsNode = [&]() -> bool {
             if (!cmdList) {
@@ -708,10 +708,9 @@ namespace SasamiEngine::Renderer::Runtime
                 return false;
             }
 
-            extraGraphicsEncoders.push_back(std::make_unique<D3D12CommandListRhiEncoder>(*m_device, slot.cmdList));
+            graphicsCommandEncoder.Retarget(slot.cmdList);
             cmdList = &slot.cmdList;
-            frameInputs.execution.cmdList        = cmdList;
-            frameInputs.execution.commandEncoder = extraGraphicsEncoders.back().get();
+            frameInputs.execution.cmdList = cmdList;
             return true;
         };
 

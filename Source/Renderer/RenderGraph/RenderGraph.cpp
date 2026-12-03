@@ -501,6 +501,65 @@ namespace SasamiEngine::Renderer::Graph
         return true;
     }
 
+    bool RenderGraph::PrepareComputePassResources(const PassNode& pass)
+    {
+        // Cross-queue handoff, recorded on the GRAPHICS command list before the join's Signal.
+        // A compute command list may not record barriers to or from graphics-only states
+        // (RENDER_TARGET, DEPTH_*, PIXEL_SHADER_RESOURCE), so the queue that left the resource in
+        // such a state moves it into the state the compute pass uses: reads to
+        // NON_PIXEL_SHADER_RESOURCE (COPY_SOURCE for copies), writes to UNORDERED_ACCESS (COPY_DEST
+        // for copies). The compute queue then records no transition of its own, so the tracked
+        // state stays what it really is when the graphics queue resumes after the Wait, and the
+        // next graphics pass's PreparePassResources transitions out of it as usual. Same pattern
+        // as Microsoft's D3D12 multi-engine guidance and UE's RDG async-compute "acquire on the
+        // producer queue" (state change before the fence, not after).
+        if (!pass.colorTargets.empty() || pass.depthTarget.IsValid()) {
+            const std::string message = "RenderGraph::PrepareComputePassResources: compute pass '" + pass.name +
+                "' declares a color or depth target.\n";
+            DebugLog(message.c_str());
+            return false;
+        }
+
+        const auto contains = [](const std::vector<ResourceHandle>& list, ResourceHandle handle) {
+            return std::find(list.begin(), list.end(), handle) != list.end();
+        };
+        const auto transition = [&](ResourceHandle handle, D3D12_RESOURCE_STATES state) -> bool {
+            ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(handle);
+            if (!resource || !resource->hasExternalResource ||
+                (!resource->rhiResource.IsValid() && resource->resource == nullptr)) {
+                return true;
+            }
+            if (!TransitionResource(*resource, state)) {
+                const std::string message = "RenderGraph::PrepareComputePassResources: failed to transition '" +
+                    resource->name + "' for compute pass '" + pass.name + "'.\n";
+                DebugLog(message.c_str());
+                return false;
+            }
+            return true;
+        };
+
+        for (const ResourceHandle handle : pass.reads) {
+            if (contains(pass.writes, handle)) {
+                continue; // read-write: the write state below covers it
+            }
+            const D3D12_RESOURCE_STATES state = contains(pass.copySources, handle)
+                ? D3D12_RESOURCE_STATE_COPY_SOURCE
+                : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            if (!transition(handle, state)) {
+                return false;
+            }
+        }
+        for (const ResourceHandle handle : pass.writes) {
+            const D3D12_RESOURCE_STATES state = contains(pass.copyDests, handle)
+                ? D3D12_RESOURCE_STATE_COPY_DEST
+                : D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            if (!transition(handle, state)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool RenderGraph::PreparePassResources(const PassNode& pass)
     {
         if (pass.reads.empty() && pass.copyDests.empty() && pass.colorTargets.empty() && !pass.depthTarget.IsValid()) {
@@ -845,16 +904,11 @@ namespace SasamiEngine::Renderer::Graph
                 profileCmdList ? profileCmdList->Get() : nullptr,
                 pass.name);
 
-            // Compute-preferred passes bypass RTV/DSV setup (no rasterization).
-            // NOTE: this also means compute passes get no resource-state transition
-            // handoff at all. Cross-queue resource-state transitions (e.g. a resource
-            // written by a graphics pass and read by a compute pass, or vice versa)
-            // are NOT implemented anywhere in RenderGraph yet. The Signal/Wait pair
-            // around the compute dispatch below only orders GPU timelines; it does
-            // NOT insert the barriers a resource would need to safely cross queues.
-            // Until that handoff exists, opting a real pass into preferCompute is
-            // unsafe beyond passes that touch no resource shared with the graphics
-            // queue in the same frame.
+            // Compute-preferred passes bypass RTV/DSV setup (no rasterization). Their
+            // resource states are handed off by the level loop below, which calls
+            // PrepareComputePassResources on the graphics command list before the
+            // cross-queue Signal (or right before each one runs on graphics when there is
+            // no compute queue).
             if (!pass.preferCompute) {
                 if (!PreparePassResources(pass)) {
                     DebugLog("RenderGraph::Execute: failed to prepare pass resources.\n");
@@ -928,6 +982,20 @@ namespace SasamiEngine::Renderer::Graph
                 }
                 if (!executeSucceeded) break;
 
+                // ---- Compute resource handoff, on the graphics command list ----
+                // All compute passes of the level are prepared before the Signal, so two of
+                // them must not need different states of one resource (not checked yet).
+                if (levelHasCompute && asyncComputeEnabled) {
+                    for (const size_t passIdx : levelNodes) {
+                        const auto& pass = m_passes[passIdx];
+                        if (pass.preferCompute && !PrepareComputePassResources(pass)) {
+                            executeSucceeded = false;
+                            break;
+                        }
+                    }
+                    if (!executeSucceeded) break;
+                }
+
                 // ---- Cross-queue sync and compute dispatch ----
                 if (levelHasCompute && asyncComputeEnabled) {
                     // Close and submit the graphics command list holding this Node's
@@ -975,11 +1043,12 @@ namespace SasamiEngine::Renderer::Graph
                         break;
                     }
                 } else if (levelHasCompute) {
-                    // No async compute queue: fall back to sequential execution on graphics.
+                    // No async compute queue: fall back to sequential execution on graphics,
+                    // preparing each pass right before it runs.
                     for (const size_t passIdx : levelNodes) {
                         const auto& pass = m_passes[passIdx];
                         if (pass.preferCompute) {
-                            if (!executePass(pass)) {
+                            if (!PrepareComputePassResources(pass) || !executePass(pass)) {
                                 executeSucceeded = false;
                                 break;
                             }

@@ -461,7 +461,11 @@ namespace SasamiEngine::Renderer::Runtime
         //    cannot by itself attribute the cost to per-draw overhead.
         FrameRenderContext::ShadowRecordStats& shadowRecordStats = context.shadowRecordStats;
 
-        context.drawShadowItems = [this, &graphicsCommandEncoder, cmdList, frame, &shadowRecordStats](const LightSystem::ShadowPassContext& shadowContext) {
+        // Holds Render()'s command-list slot, not its value: a cross-queue join rotates the
+        // graphics command list mid-frame (see FrameRenderContext.h).
+        CommandList** const cmdListSlot = context.cmdList;
+        context.drawShadowItems = [this, &graphicsCommandEncoder, cmdListSlot, frame, &shadowRecordStats](const LightSystem::ShadowPassContext& shadowContext) {
+            CommandList* const cmdList = *cmdListSlot;
             const auto recordBegin = std::chrono::steady_clock::now();
             auto* enc = &graphicsCommandEncoder;
             // Per-cascade culling. This is the whole point of having cascades: cascade 0 covers a

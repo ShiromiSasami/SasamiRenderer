@@ -83,7 +83,6 @@ namespace SasamiEngine::Renderer::Runtime
         RenderPassFrameInputs computeFrameInputs{};
         UINT computeSlot = 0;
         RenderPassExecutionServices executionServices{};
-        std::vector<std::unique_ptr<D3D12CommandListRhiEncoder>> extraGraphicsEncoders;
         size_t nextGraphicsNodeSlot = 0;
         RenderGraphExecuteContext executeContext{};
     };
