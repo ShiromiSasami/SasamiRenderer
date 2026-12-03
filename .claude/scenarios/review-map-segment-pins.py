@@ -9,7 +9,7 @@ Work Hub (D:/AI/work-hub) の codemap を読み込み、保存済みの graph.js
 3. Source/Application と Source/Common/Ocean のクラスが「サンプルアプリ」に入っていない
 4. Claude の割り当てが無い (heuristic) Source/ と Sample/ のクラスが残っていない
 6. 20261202-inittaskscheduler の 6 件 (Renderer / Common から出る依存違反) が出ない。Renderer / Common に入るクラスが無い
-(graph.json を出し直した後は 2 の依存線が 0 本になる。指摘が消えたので OK とする)
+(graph.json を出し直した後は 2 の指摘 id が無いので、Sample/ と Source/Application/ から出る線をすべて調べる)
 """
 import json
 import os
@@ -55,14 +55,19 @@ graph = annotate.apply(graph, notes, cfg)
 
 segs = {s["id"]: s for s in graph["segments"]}
 nodes = {n["id"]: n for n in graph["nodes"]}
+# graph.json を出し直した後は 9 件の指摘 id が無く target_edges が空になる。そのときは同じ範囲 (Sample/ と
+# Source/Application/ から出る線) をすべて調べ、0 本で素通りしないようにする
+if not target_edges:
+    target_edges = {e["id"] for e in graph["edges"]
+                    if not nodes[e["dst"]].get("external")
+                    and nodes[e["src"]]["file"].startswith(("Sample/", "Source/Application/"))}
 still = []
 for e in graph["edges"]:
     if e["id"] in target_edges:
         a, b = nodes[e["src"]]["segment"], nodes[e["dst"]]["segment"]
         if a != b and b not in (segs[a].get("allowed") or []):
             still.append(f"{e['id']} ({a}->{b})")
-# graph.json を出し直した後は 9 件の指摘そのものが無く、target_edges は空になる (その場合は消えたことを OK とする)
-check(f"2 9 件の依存線 {len(target_edges)} 本が許可された組になる", not still, still[:5])
+check(f"2 9 件の依存線 {len(target_edges)} 本が許可された組になる", target_edges and not still, still[:5])
 
 real = [n for n in graph["nodes"] if not n.get("external")]
 wrong = [n["name"] for n in real if n["segment"] == "seg.samples"
@@ -74,7 +79,9 @@ check("4 heuristic のクラスが残らない", not heur, heur[:10])
 OLD_SEGS = {"seg.renderer", "seg.common"}
 left = [f["id"] for f in graph["findings"] if f["id"].startswith("f.segv.") and OLD_SEGS & set(f["id"][7:].split("|"))]
 old = [n["name"] for n in real if n["segment"] in OLD_SEGS]
-check("6 Renderer / Common の依存違反とクラスが無い", not left and not old, left + old[:10])
+swrt = nodes.get("cpp:SasamiEngine::Renderer::SwrtReSTIRLightingRenderPass", {}).get("segment")
+check("6 Renderer / Common の依存違反とクラスが無い、SwrtReSTIRLightingRenderPass は render-graph",
+      not left and not old and swrt == "seg.render-graph", left + old[:10] + [swrt])
 
 print("残りのセグメント違反:", sorted(f["id"] for f in graph["findings"] if f["id"].startswith("f.segv.")))
 sys.exit(rep.finish())

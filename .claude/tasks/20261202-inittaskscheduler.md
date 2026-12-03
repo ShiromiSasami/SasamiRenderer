@@ -442,7 +442,7 @@ review_findings: f.segv.seg.renderer|seg.common, f.segv.seg.renderer|seg.foundat
 
 出し直し後に残るセグメント違反は f.segv.seg.render-graph|seg.render-runtime (パスが RendererFrameCoordinator を参照、6 本) と f.segv.seg.render-sim|seg.app-framework (WaterFogSheet → WindTapGesture::Settings、1 本) の 2 件で、このタスクの対象外。対象のクラス同士でも、AutoExposure / BloomRenderer / CrowdRenderPass / RayMarchRenderPass / SWRTExecutor から `FrameContext` (seg.render-runtime) への線は許可外のまま残る。上の関係の一覧には無い向きで、前者の指摘に含まれる。
 
-`.claude/scenarios/review-map-segment-pins.py` に項目 6 (Renderer / Common の依存違反とクラスが無い) を足した。項目 2 は graph.json を出し直すと元の 9 件の指摘 id が無くなり、対象 0 本で NG になっていたので、0 本でも OK にした。
+`.claude/scenarios/review-map-segment-pins.py` に項目 6 (Renderer / Common の依存違反とクラスが無い) を足した。項目 2 は graph.json を出し直すと元の 9 件の指摘 id が無くなり、対象 0 本で NG になっていた。そのときは同じ範囲 (Sample/ と Source/Application/ から外部以外へ出る線、今の graph で 3289 本) をすべて調べるようにした。項目 6 では SwrtReSTIRLightingRenderPass がグラフにあり seg.render-graph に入っていることも見る。
 
 ## 動作確認
 
