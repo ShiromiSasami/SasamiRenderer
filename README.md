@@ -675,11 +675,11 @@ msbuild SasamiRenderer.vcxproj /p:Configuration=Release /p:Platform=x64
 
 `SasamiRenderer.vcxproj` はレンダラーの static library です。実行確認にはソリューションをビルドし、`PBRApp` などのサンプルをスタートアッププロジェクトに指定してください。バックエンド別構成は `Debug_Vulkan` / `Release_Vulkan`、`Debug_DX11` / `Release_DX11`、`Debug_OpenGL` / `Release_OpenGL` です。Vulkan 構成には `VULKAN_SDK` が必要です。出力は `Build/bin/<Platform>/<Debug|Release>/`（非 DX12 はその下の backend サブディレクトリ）に生成されます。
 
-1 つのアプリとそれが使う 2 つのライブラリだけを増分ビルドするには `Source/NativeTools/Build/build-app.ps1` を使います（ログは `Build/tmp/build_<App>_<構成>.log`、かかった時間を表示）:
+1 つのアプリとそれが使う 2 つのライブラリだけを増分ビルドするには `Source/NativeTools/Compile/Build/build-app.ps1` を使います（ログは `Build/tmp/build_<App>_<構成>.log`、かかった時間を表示）:
 
 ```bat
-powershell -ExecutionPolicy Bypass -File Source\NativeTools\Build\build-app.ps1 -App CinemaApp -Configuration Release
-powershell -ExecutionPolicy Bypass -File Source\NativeTools\Build\build-app.ps1 -App PBRApp -Configuration Debug -Rebuild -CompileJobs 8
+powershell -ExecutionPolicy Bypass -File Source\NativeTools\Compile\Build\build-app.ps1 -App CinemaApp -Configuration Release
+powershell -ExecutionPolicy Bypass -File Source\NativeTools\Compile\Build\build-app.ps1 -App PBRApp -Configuration Debug -Rebuild -CompileJobs 8
 ```
 
 build-app.ps1 は vswhere が返すインストールを新しい順に見て、v145 ツールセットを持ち、`MSBuild.exe -version` が成功する最初のものを使います。Installer が更新中のインストールのように起動しない MSBuild は "Skipping ..." と出して飛ばし、使えるものがなければエラーで止まります。
@@ -1706,7 +1706,7 @@ Microsoft 系ツールは以下の役割で使います。
 | `Application` | [Runtime](Source/Application/ApplicationCore.h)、[Boot](Source/Application/Boot/StartupCoordinator.h)、[Editor](Source/Application/Editor)、[Input](Source/Application/Input)、[Loader](Source/Application/Loader)、[UI](Source/Application/UI)、[Debug](Source/Application/Debug)、[Viewport](Source/Application/Viewport)、[Config](Source/Application/Config)、[Placement](Source/Application/Placement)、[ECS](Source/Application/ECS)、[Gameplay](Source/Application/Gameplay)、[BootProgressWindow](Source/Application/UI/BootProgressWindow.h)、[Crowd](Source/Application/Crowd)、[Diagnostics](Source/Application/Diagnostics) |
 | `Renderer` | [Runtime](Source/Renderer/Runtime/Renderer.h)、[RHI](Source/Renderer/RHI)、[Backends](Source/Renderer/Backends)、[Graph](Source/Renderer/RenderGraph)、[Config](Source/Renderer/Config)、[Frame](Source/Renderer/Frame)、[Capture](Source/Renderer/Capture)、[Diagnostics](Source/Renderer/Diagnostics)、[Particles](Source/Renderer/Particles)、[Voxel](Source/Renderer/Voxel)、[Fluid](Source/Renderer/Fluid)、[Anim](Source/Renderer/Animation)、[Clouds](Source/Renderer/Clouds)、[Crowd](Source/Renderer/Crowd)、[Culling](Source/Renderer/Culling)、[Geometry](Source/Renderer/Geometry)、[Lightmap](Source/Renderer/Lightmap)、[ParticleCharacter](Source/Renderer/ParticleCharacter)、[SurfaceCache](Source/Renderer/SurfaceCache)、[Toon](Source/Renderer/Toon)、[VirtualShadow](Source/Renderer/VirtualShadow)、[ReflectionProbeMath](Source/Renderer/GI/ReflectionProbeMath.h)、[ShaderCompilationService](Source/Renderer/Resources/ShaderCompilationService.h)、[Resources](Source/Renderer/Resources)、[Scene](Source/Renderer/Scene) |
 | `Common` | [Boot](Source/Common/Boot)、[Math](Source/Common/Math)、[JobSystem](Source/Common/Jobs)、[Profiler](Source/Common/Profiling)、[Logging](Source/Common/Tools/DebugOutput.h)、[Performance](Source/Common/Tools/ScopedPerfTimer.h)、[Meshes](Source/Common/Meshes)、[Materials](Source/Common/Materials)、[Simulation](Source/Common/Simulation)、[Effects](Source/Common/Effects)、[Graphics](Source/Common/Graphics)、[Ocean](Source/Common/Ocean) |
-| `NativeTools` | [Logging](Source/NativeTools/Logging/LogSinks.inl) の内部ファイル出力、ローテーション、時刻整形、[Build](Source/NativeTools/Build)、[Debug](Source/NativeTools/Debug)、[DXC](Source/NativeTools/DXC) |
+| `NativeTools` | [Logging](Source/NativeTools/Logging/LogSinks.inl) の内部ファイル出力、ローテーション、時刻整形、[Build](Source/NativeTools/Compile/Build)、[Debug](Source/NativeTools/Debug)、[DXC](Source/NativeTools/Compile/DXC) |
 
 `Renderer::Backends` の下には `DirectX12`、`DirectX11`、`Vulkan`、`OpenGL` があります。
 外部やサンプルが使う共通 API は `Common` に置きます。`NativeTools` のコードは実装ファイル内に閉じています。
@@ -1715,7 +1715,7 @@ Microsoft 系ツールは以下の役割で使います。
 既存の `SasamiRenderer.lib` と `SasamiAppFramework.lib` は、対応する機能別ライブラリと残りのオブジェクトをまとめます。
 サンプルの Visual Studio プロジェクト参照は AppFramework に向け、Renderer は AppFramework の推移的なリンク依存にしています。
 Sample の描画操作は Application の API を通し、設定値や計測結果は Common の型でやり取りします。Renderer へアクセスする入口は Application の内部ヘッダーにあります。
-Sample と Renderer の直接インクルード、名前空間参照、プロジェクト参照はビルドで検査します。ソース検査は [check-layer-dependencies.ps1](Source/NativeTools/Build/check-layer-dependencies.ps1) から単独でも実行できます。
+Sample と Renderer の直接インクルード、名前空間参照、プロジェクト参照はビルドで検査します。ソース検査は [check-layer-dependencies.ps1](Source/NativeTools/Compile/Build/check-layer-dependencies.ps1) から単独でも実行できます。
 サンプル同士の直接参照もビルドで検査します。CinemaApp と WaveApp の波シミュレーションは `Common::Ocean` を使います。
 レイヤーごとの Unit / E2E テストの配置は [Tests/README.md](Tests/README.md) を参照してください。
 

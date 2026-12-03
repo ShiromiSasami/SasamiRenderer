@@ -19,7 +19,7 @@ namespace SasamiEngine::Renderer
         {
             static HMODULE mod = []() -> HMODULE {
                 const std::filesystem::path bundledDllPath =
-                    GetExeDir() / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64" / L"dxcompiler.dll";
+                    GetExeDir() / L"Source" / L"NativeTools" / L"Compile" / L"DXC" / L"bin" / L"x64" / L"dxcompiler.dll";
                 if (HMODULE module = LoadLibraryW(bundledDllPath.c_str())) {
                     return module;
                 }

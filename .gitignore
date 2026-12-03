@@ -433,5 +433,5 @@ Docs/
 # of the renderer. Kept on disk (AGENTS.md points at them) but out of the repository.
 Source/NativeTools/Skills/
 
-# AMD FSR SDK: binary-only redistribution, fetched by Source/NativeTools/Build/fetch-fidelityfx.ps1
+# AMD FSR SDK: binary-only redistribution, fetched by Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1
 Libraries/FidelityFX/

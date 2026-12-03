@@ -2,7 +2,7 @@
 #define SASAMI_PBR_NEURAL_BRDF_HLSLI
 
 // Neural directional specular (`render.brdf neural`, LightCB u_lightCounts.w bit 16; task 20260804-todo219).
-// A small MLP trained offline (Source/NativeTools/ShaderGen/neural_brdf_train.py) stands in for D * Vis * F of the
+// A small MLP trained offline (Source/NativeTools/Compile/ShaderGen/neural_brdf_train.py) stands in for D * Vis * F of the
 // exact terms in PBR_BRDF.hlsli. It predicts A = D Vis (1 - Fc) and B = D Vis Fc in log2(1 + x) space; Schlick is
 // linear in F0, so spec = F0 * A + B.
 //

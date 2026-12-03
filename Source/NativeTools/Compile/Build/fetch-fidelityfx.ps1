@@ -4,7 +4,7 @@
 # in binary form only, so these files are not committed (.gitignore) and every checkout fetches them here.
 # Without them the build still succeeds and render.upscaler fsr reports the SDK as missing.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File Source/NativeTools/Build/fetch-fidelityfx.ps1 [-Force]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1 [-Force]
 param(
     [switch]$Force
 )
@@ -15,7 +15,7 @@ $ProgressPreference = 'SilentlyContinue'
 # Pinned: the headers and the signed DLLs must come from the same SDK release (hashes below).
 $tag = 'v2.4.0'
 $base = "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/$tag"
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')
 $dest = Join-Path $repoRoot 'Libraries\FidelityFX'
 
 # Source path in the SDK -> path under Libraries/FidelityFX (the header layout is kept so their

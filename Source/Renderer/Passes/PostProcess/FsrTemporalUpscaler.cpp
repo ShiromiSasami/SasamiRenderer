@@ -1,6 +1,6 @@
 // FsrTemporalUpscaler.cpp
 // AMD FSR (FidelityFX SDK v2 "ffx-api") behind ITemporalUpscalerBackend. The SDK is fetched by
-// Source/NativeTools/Build/fetch-fidelityfx.ps1 into Libraries/FidelityFX (binary-only license, not
+// Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1 into Libraries/FidelityFX (binary-only license, not
 // committed); without its headers this file builds a backend that only reports them missing.
 #include "Renderer/Passes/PostProcess/TemporalUpscaler.h"
 
@@ -43,7 +43,7 @@ namespace SasamiEngine::Renderer
                                               LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
                     if (!m_module) {
                         error = "amd_fidelityfx_loader_dx12.dll not found next to the exe "
-                                "(run Source/NativeTools/Build/fetch-fidelityfx.ps1 and rebuild)";
+                                "(run Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1 and rebuild)";
                         return false;
                     }
                     ffxLoadFunctions(&m_ffx, m_module);
@@ -130,7 +130,7 @@ namespace SasamiEngine::Renderer
             bool CreateContext(ID3D12Device*, UINT, UINT, UINT, UINT, std::string& error) override
             {
                 error = "built without the FidelityFX SDK headers "
-                        "(run Source/NativeTools/Build/fetch-fidelityfx.ps1 and rebuild)";
+                        "(run Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1 and rebuild)";
                 return false;
             }
             bool Dispatch(const TemporalUpscalerDispatch&, std::string& error) override

@@ -4,7 +4,7 @@ What it checks (Source/Renderer/Passes/PostProcess/TemporalUpscaler.cpp, FsrTemp
 RendererTemporalUpscale.cpp, ToneMapSceneColor in RendererGraphicsCommands.cpp):
   - optional --build: PBRApp <config> builds with no error lines
   - the FSR runtime DLLs (amd_fidelityfx_loader_dx12.dll / amd_fidelityfx_upscaler_dx12.dll) sit next to the exe
-    (copied by the CopyFidelityFXRuntime target after Source/NativeTools/Build/fetch-fidelityfx.ps1)
+    (copied by the CopyFidelityFXRuntime target after Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1)
   - defaults: upscaler=none active=0; bad arguments are rejected and change nothing
   - render.upscaler fsr at scale 1 without jitter / mv: active=0 and the status names what is missing
   - render.upscale 0.5 1 1 + render.upscaler fsr: active=1 status=ready
@@ -75,7 +75,7 @@ def main():
 
     missing = [d for d in DLLS if not os.path.exists(os.path.join(lib.exe_dir(args.config), d))]
     rep.report("FSR runtime DLLs next to the exe", not missing,
-               f"missing {missing}: run Source/NativeTools/Build/fetch-fidelityfx.ps1 and build")
+               f"missing {missing}: run Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1 and build")
 
     work = tempfile.mkdtemp(prefix="upscaler_")
     pipe_name = f"sasami_upscaler_{os.getpid()}"

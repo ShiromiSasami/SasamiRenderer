@@ -1014,7 +1014,7 @@
     <IntDir>$(MSBuildThisFileDirectory)Build\obj\$(MSBuildProjectName)\$(Platform)\$(BaseConfiguration)\$(RhiOutputSubdir)</IntDir>
   </PropertyGroup>
   <PropertyGroup>
-    <BundledDxcRoot>$(ProjectDir)Source\NativeTools\DXC\bin\x64</BundledDxcRoot>
+    <BundledDxcRoot>$(ProjectDir)Source\NativeTools\Compile\DXC\bin\x64</BundledDxcRoot>
     <ShaderSourceRoot>$(ProjectDir)Shaders</ShaderSourceRoot>
     <RendererShaderModel>6_9</RendererShaderModel>
     <RendererShaderModel Condition="'$(RENDERER_SHADER_MODEL)'!=''">$(RENDERER_SHADER_MODEL)</RendererShaderModel>
@@ -1448,7 +1448,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\Compile\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <Link>
@@ -1467,7 +1467,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\Compile\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
@@ -1491,7 +1491,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\Compile\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BOOST_ROOT);$(BOOST_INCLUDEDIR);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -1515,7 +1515,7 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ProjectDir)Source\Renderer;$(ProjectDir)Source\NativeTools\Compile\DXC\inc;$(ProjectDir)Libraries;$(ProjectDir)Libraries\rapidjson\include;$(ProjectDir)src\header;$(BoostIncludeDir);$(RhiVulkanIncludeDirectories);$(ProjectDir)Libraries\NRD\_NRD_SDK\Include;$(ProjectDir)Libraries\NRD\_NRD_SDK\Integration;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include;$(ProjectDir)Libraries\NRD\_Build\_deps\nri-src\Include\Extensions</AdditionalIncludeDirectories>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
     </ClCompile>
@@ -1578,7 +1578,7 @@
     <Copy SourceFiles="$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRD.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRD.dll')" />
     <Copy SourceFiles="$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRI.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\NRD\_Bin\$(BaseConfiguration)\NRI.dll')" />
   </Target>
-  <!-- AMD FSR SDK DLLs, fetched by Source/NativeTools/Build/fetch-fidelityfx.ps1 (not committed). -->
+  <!-- AMD FSR SDK DLLs, fetched by Source/NativeTools/Compile/Build/fetch-fidelityfx.ps1 (not committed). -->
   <Target Name="CopyFidelityFXRuntime" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_loader_dx12.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_loader_dx12.dll')" />
     <Copy SourceFiles="$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_upscaler_dx12.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_upscaler_dx12.dll')" />

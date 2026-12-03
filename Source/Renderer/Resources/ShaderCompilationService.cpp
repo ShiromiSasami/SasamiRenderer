@@ -124,9 +124,9 @@ namespace
     {
         const std::filesystem::path projectRoot = FindProjectRootWithShaders(GetExecutableDir());
         if (!projectRoot.empty()) {
-            return projectRoot / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64";
+            return projectRoot / L"Source" / L"NativeTools" / L"Compile" / L"DXC" / L"bin" / L"x64";
         }
-        return GetExecutableDir() / L"Source" / L"NativeTools" / L"DXC" / L"bin" / L"x64";
+        return GetExecutableDir() / L"Source" / L"NativeTools" / L"Compile" / L"DXC" / L"bin" / L"x64";
     }
 
     static std::optional<std::wstring> TryGetEnvironmentValue(const wchar_t* name)

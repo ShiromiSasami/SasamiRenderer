@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\.."))
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\..\.."))
 $sampleDirectory = Join-Path $repoRoot "Sample"
 $sourceExtensions = @(".cpp", ".cc", ".cxx", ".h", ".hpp", ".hxx", ".inl", ".ixx")
 $tokenPattern = @'

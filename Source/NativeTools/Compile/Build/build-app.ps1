@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 # AppFramework.lib). MSBuild skips up-to-date projects and files, so an unchanged library costs
 # only its dependency check. /m runs the projects in parallel, /MP (SasamiBuild.props) runs the
 # .cpp files inside each project in parallel. The log goes to Build\tmp\build_<App>_<cfg>.log.
-$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\.."))
+$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\..\.."))
 $project = Join-Path $repoRoot "$App.vcxproj"
 if (-not (Test-Path -LiteralPath $project)) {
     throw "Project not found: $project"

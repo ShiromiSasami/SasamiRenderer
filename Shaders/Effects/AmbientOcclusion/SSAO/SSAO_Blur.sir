@@ -1,5 +1,5 @@
 // SSAO bilateral blur, written once for HLSL (DX12 / DX11 / Vulkan) and GLSL 330 (OpenGL).
-// Source/NativeTools/ShaderGen/ssao_shadergen.py turns this into SSAO_Blur_PS.hlsl and
+// Source/NativeTools/Compile/ShaderGen/ssao_shadergen.py turns this into SSAO_Blur_PS.hlsl and
 // Source/Renderer/Backends/OpenGL/Generated/SsaoBlurFS.glsl.inl. Edit this file, not those.
 //
 // Dialect of the @code section (HLSL spelling, translated for GLSL):
