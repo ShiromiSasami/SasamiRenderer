@@ -70,23 +70,21 @@ for proj in sorted(glob.glob(os.path.join(REPO, "*.vcxproj"))):
         continue
     with open(proj, encoding="utf-8-sig") as a, open(filters, encoding="utf-8-sig") as b:
         items = [set(ITEM.findall(t)) for t in (a.read(), b.read())]
-    kinds = {k for k, _ in items[1]}
-    in_proj = {i for i in items[0] if i[0] in kinds and i[1].startswith("Source\\")}
-    diff = sorted(in_proj ^ {i for i in items[1] if i[1].startswith("Source\\")})
+    diff = sorted({i for i in items[0] ^ items[1] if i[1].startswith("Source\\")})
     check(f"{os.path.basename(proj)} Source items match its .filters", not diff, str(diff[:5]))
 
-tmp = tempfile.mkdtemp(prefix="compile-layout-")
+os.makedirs(os.path.join(REPO, "Build", "tmp"), exist_ok=True)
+tmp = tempfile.mkdtemp(prefix="compile-layout-", dir=os.path.join(REPO, "Build", "tmp"))
 try:
     sir = os.path.join(REPO, "Shaders", "Effects", "AmbientOcclusion", "SSAO", "SSAO_Blur.sir")
     gen = subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "Compile", "ShaderGen", "ssao_shadergen.py"),
                           sir, "--out-dir", tmp], cwd=REPO, capture_output=True, text=True, errors="replace")
     check("ssao_shadergen.py runs", gen.returncode == 0, gen.stderr.strip()[-300:])
-    for out in glob.glob(os.path.join(tmp, "**", "*.*"), recursive=True):
-        rel = os.path.relpath(out, tmp)
-        committed = os.path.join(REPO, rel)
-        with open(out, "rb") as a:
-            fresh = a.read().replace(b"\r\n", b"\n")
-        same = os.path.exists(committed) and open(committed, "rb").read().replace(b"\r\n", b"\n") == fresh
+    for rel in (os.path.join("Shaders", "Effects", "AmbientOcclusion", "SSAO", "SSAO_Blur_PS.hlsl"),
+                os.path.join("Source", "Renderer", "Backends", "OpenGL", "Generated", "SsaoBlurFS.glsl.inl")):
+        fresh, committed = (os.path.join(root, rel) for root in (tmp, REPO))
+        same = os.path.exists(fresh) and (open(fresh, "rb").read().replace(b"\r\n", b"\n") ==
+                                          open(committed, "rb").read().replace(b"\r\n", b"\n"))
         check(f"regenerated {rel} matches the committed file", same)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
