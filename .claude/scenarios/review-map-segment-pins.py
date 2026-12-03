@@ -10,6 +10,7 @@ Work Hub (D:/AI/work-hub) の codemap を読み込み、保存済みの graph.js
 4. Claude の割り当てが無い (heuristic) Source/ と Sample/ のクラスが残っていない
 5. CrowdCase と CoastalWindField のセグメント
 6. 20261202-inittaskscheduler の 6 件 (Renderer / Common から出る依存違反) が出ない。Renderer / Common に入るクラスが無い
+7. 20261201-framecontext の 3 本 (FrameRenderContext → ShadowRecordStats / PartialBehavior / FrameContext) が許可された組
 (graph.json を出し直した後は 2 の指摘 id が無いので、Sample/ と Source/Application/ から出る線をすべて調べる)
 """
 import json
@@ -87,6 +88,16 @@ old = [n["name"] for n in real if n["segment"] in OLD_SEGS]
 swrt = nodes.get("cpp:SasamiEngine::Renderer::SwrtReSTIRLightingRenderPass", {}).get("segment")
 check("6 Renderer / Common の依存違反とクラスが無い、SwrtReSTIRLightingRenderPass は render-graph",
       not left and not old and swrt == "seg.render-graph", left + old[:10] + [swrt])
+
+FRC = "cpp:SasamiEngine::Renderer::Runtime::FrameRenderContext"
+frc_dst = {FRC + "::ShadowRecordStats", "cpp:SasamiEngine::Renderer::SWRTExecutor::PartialBehavior",
+           "cpp:SasamiEngine::Renderer::Frame::RendererFrameCoordinator::FrameContext"}
+frc = [e for e in graph["edges"] if e["src"] == FRC and e["dst"] in frc_dst]
+frc_bad = [f"{e['dst']} ({nodes[e['src']]['segment']}->{nodes[e['dst']]['segment']})" for e in frc
+           if nodes[e["src"]]["segment"] != nodes[e["dst"]]["segment"]
+           and nodes[e["dst"]]["segment"] not in (segs[nodes[e["src"]]["segment"]].get("allowed") or [])]
+check(f"7 FrameRenderContext から ShadowRecordStats / PartialBehavior / FrameContext への線 {len(frc)} 本が許可された組",
+      len({e["dst"] for e in frc}) == 3 and not frc_bad, frc_bad or sorted(e["dst"] for e in frc))
 
 print("残りのセグメント違反:", sorted(f["id"] for f in graph["findings"] if f["id"].startswith("f.segv.")))
 sys.exit(rep.finish())
