@@ -195,6 +195,9 @@ namespace SasamiEngine::Renderer
         HashBytes(hash, &settings.iblIntensity, sizeof(settings.iblIntensity));
         HashBytes(hash, &iblPrefilterMaxMip, sizeof(iblPrefilterMaxMip));
         HashBytes(hash, &settings.gBufferDebugView, sizeof(settings.gBufferDebugView));
+        float ambientColor[3];
+        m_lightSystem->GetSkyAmbientFlatColor(ambientColor);
+        HashBytes(hash, ambientColor, sizeof(ambientColor));
         return hash;
     }
 
@@ -630,6 +633,7 @@ namespace SasamiEngine::Renderer
         reflectionDesc.frameDesc.spotLights       = &m_lightSystem->GetSpotLights();
         reflectionDesc.frameDesc.aoDirectLightingStrength = settings.aoDirectLightingStrength;
         reflectionDesc.frameDesc.punctualLightFalloff     = static_cast<uint32_t>(settings.punctualLightFalloff);
+        m_lightSystem->GetSkyAmbientFlatColor(reflectionDesc.frameDesc.ambientColor);
         std::memcpy(reflectionDesc.frameDesc.inverseViewProjection, ctx.cameraInvPV, sizeof(ctx.cameraInvPV));
         std::memcpy(reflectionDesc.frameDesc.cameraPosition, ctx.cameraPos, sizeof(ctx.cameraPos));
 
@@ -667,9 +671,7 @@ namespace SasamiEngine::Renderer
                 giDesc.dirLightColor[0]  = dirLight.color[0];
                 giDesc.dirLightColor[1]  = dirLight.color[1];
                 giDesc.dirLightColor[2]  = dirLight.color[2];
-                giDesc.ambientColor[0]   = 0.1f;
-                giDesc.ambientColor[1]   = 0.1f;
-                giDesc.ambientColor[2]   = 0.1f;
+                m_lightSystem->GetSkyAmbientFlatColor(giDesc.ambientColor);
                 giDesc.ambientIntensity  = 1.0f;
                 giDesc.skyRadianceScale  = settings.giSkyRadianceScale;
                 giDesc.shadowBias        = 0.005f;
@@ -957,6 +959,7 @@ namespace SasamiEngine::Renderer
         desc.frameDesc.spotLights       = &m_lightSystem->GetSpotLights();
         desc.frameDesc.aoDirectLightingStrength = settings.aoDirectLightingStrength;
         desc.frameDesc.punctualLightFalloff     = static_cast<uint32_t>(settings.punctualLightFalloff);
+        m_lightSystem->GetSkyAmbientFlatColor(desc.frameDesc.ambientColor);
         std::memcpy(desc.frameDesc.inverseViewProjection, ctx.cameraInvPV, sizeof(ctx.cameraInvPV));
         std::memcpy(desc.frameDesc.cameraPosition, ctx.cameraPos, sizeof(ctx.cameraPos));
         desc.gbufferNormalTex = gbufferNormal.Get();

@@ -133,6 +133,8 @@ namespace SasamiEngine::Renderer
         float aoDirectLightingStrength = 0.5f;
         // RendererEnums::PunctualLightFalloff as uint; shared with the raster paths.
         uint32_t punctualLightFalloff = 2u;
+        // Flat ambient added at SWRT reflection / ReSTIR hits (LightSystem::GetSkyAmbientFlatColor).
+        float ambientColor[3] = { 0.1f, 0.1f, 0.1f };
         bool directionalLightMarkerEnabled = false;
         float directionalLightMarkerAngularRadius = 0.02f;
         float directionalLightMarkerHaloAngularRadius = 0.08f;

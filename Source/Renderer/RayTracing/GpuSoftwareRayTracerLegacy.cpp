@@ -87,9 +87,9 @@ namespace SasamiEngine::Renderer
         out.dirLightColor[1]  = dirLight.color[1];
         out.dirLightColor[2]  = dirLight.color[2];
         out.shadowBias        = 0.002f;
-        out.ambientColor[0]   = 0.1f;
-        out.ambientColor[1]   = 0.1f;
-        out.ambientColor[2]   = 0.1f;
+        out.ambientColor[0]   = desc.frameDesc.ambientColor[0];
+        out.ambientColor[1]   = desc.frameDesc.ambientColor[1];
+        out.ambientColor[2]   = desc.frameDesc.ambientColor[2];
         out.ambientIntensity  = 1.0f;
         out.iblEnabled           = desc.iblEnabled ? 1.0f : 0.0f;
         out.iblIntensity         = desc.iblIntensity;

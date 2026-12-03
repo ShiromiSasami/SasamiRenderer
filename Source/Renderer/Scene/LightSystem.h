@@ -401,6 +401,15 @@ namespace SasamiEngine::Renderer::Scene
                 m_skyAmbientGround[i] = groundColor[i];
             }
         }
+        // Flat (direction-free) version of the sky ambient: the hemisphere's average, (sky + ground) / 2
+        // x intensity. Used as the flat ambient added at ray hits by GI probes and SWRT reflection / ReSTIR,
+        // which used to hard-code 0.1 grey (task 20260825-todo185).
+        void GetSkyAmbientFlatColor(float out[3]) const
+        {
+            for (int i = 0; i < 3; ++i) {
+                out[i] = 0.5f * (m_skyAmbientSky[i] + m_skyAmbientGround[i]) * m_skyAmbientIntensity;
+            }
+        }
 
         float GetAoMinOcclusion() const { return m_aoMinOcclusion; }
         void SetAoMinOcclusion(float v)

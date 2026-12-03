@@ -46,7 +46,8 @@ namespace SasamiEngine::Renderer
         // v4 (2026-11-08): DDGI visibility moments after the SH block (IrradianceProbeGrid::kElementsPerProbe)
         // v5 (2026-11-08): SH coefficient 0 .w holds the back-face share (probe classification)
         // v6 (2026-11-18): miss rays see the sky x giSkyRadianceScale (default 4, SA-3c)
-        constexpr uint32_t kGIProbeCacheVersion = 6u;
+        // v7 (2026-12-04): hit-point flat ambient = sky ambient average instead of 0.1 grey (todo185)
+        constexpr uint32_t kGIProbeCacheVersion = 7u;
 
         constexpr uint32_t kGIProbeCacheCoeffCount = 9u;
 
@@ -553,9 +554,7 @@ namespace SasamiEngine::Renderer
                         giDesc.dirLightColor[0]   = dirLight.color[0];
                         giDesc.dirLightColor[1]   = dirLight.color[1];
                         giDesc.dirLightColor[2]   = dirLight.color[2];
-                        giDesc.ambientColor[0]    = 0.1f;
-                        giDesc.ambientColor[1]    = 0.1f;
-                        giDesc.ambientColor[2]    = 0.1f;
+                        lights.GetSkyAmbientFlatColor(giDesc.ambientColor);
                         giDesc.ambientIntensity   = 1.0f;
                         giDesc.skyRadianceScale   = inputs.skyRadianceScale;
                         giDesc.shadowBias         = 0.005f;

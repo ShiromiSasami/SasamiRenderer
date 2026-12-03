@@ -504,7 +504,9 @@ namespace SasamiEngine::Renderer
         out.maxPrimaryHitDistance = desc.maxReflectionTraceDistance;
         out.minReflectionEnergy   = desc.minReflectionEnergy;
         out.microShadowStrength   = std::clamp(desc.frameDesc.aoDirectLightingStrength, 0.0f, 1.0f);
-        out.ambientColor[0] = out.ambientColor[1] = out.ambientColor[2] = 0.1f;
+        out.ambientColor[0] = desc.frameDesc.ambientColor[0];
+        out.ambientColor[1] = desc.frameDesc.ambientColor[1];
+        out.ambientColor[2] = desc.frameDesc.ambientColor[2];
         out.ambientIntensity = 1.0f;
         out.cbPad0 = desc.gbufferWidth ? desc.gbufferWidth : desc.width;
         out.cbPad1 = desc.gbufferHeight ? desc.gbufferHeight : desc.height;
