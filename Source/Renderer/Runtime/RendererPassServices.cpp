@@ -596,7 +596,12 @@ namespace SasamiEngine::Renderer::Runtime
                 return false;
             }
             const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
-            return m_rayTracing.Executor().ExecuteDirectionalShadow(cmdList, shadowContext, ctx, partialBehavior, m_settings, m_rayTracing.Stats());
+            const bool ok = m_rayTracing.Executor().ExecuteDirectionalShadow(cmdList, shadowContext, ctx, partialBehavior, m_settings, m_rayTracing.Stats());
+            // BuildRenderPassExecutionPolicy set dirColor.w from the cache state before this dispatch;
+            // refresh it so the frame that first writes the texture is also the first one to sample it.
+            // ShadowRenderPass writes the light CB after this callback.
+            m_lightSystem.SetDirectionalShadowSourceState(true, m_rayTracing.Executor().IsShadowCacheValid());
+            return ok;
         };
         executionServices.executeSoftwareReflections = [this, &cmdList, partialBehavior]() {
             if (!m_readyState.IsFeatureReady(m_readyState.swrtReady)) {

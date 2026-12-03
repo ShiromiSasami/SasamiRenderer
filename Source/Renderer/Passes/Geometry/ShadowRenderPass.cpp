@@ -90,6 +90,18 @@ namespace SasamiEngine::Renderer
                                    const DrawCallback& drawClusterCallback) const
     {
         if (useSoftwareRayTracedDirectionalShadow) {
+            // Dispatch first: the callback updates the shadow source mode (dirColor.w) to the
+            // cache state after this frame's trace, and UpdateFrameLighting below writes it.
+            if (softwareShadowCallback) {
+                LightSystem::ShadowPassContext shadowContext{};
+                lightSystem.BuildStableDirectionalShadowPassContext(shadowContext,
+                                                                    softwareRayTracedShadowMapSize,
+                                                                    softwareRayTracedShadowMapSize);
+                if (!softwareShadowCallback(shadowContext)) {
+                    DebugLog("ShadowRenderPass::Execute: software shadow callback failed.\n");
+                }
+            }
+
             lightSystem.UpdateFrameLighting(frameLight,
                                             cameraPos,
                                             cameraPV,
@@ -110,14 +122,6 @@ namespace SasamiEngine::Renderer
             if (!softwareShadowCallback) {
                 DebugLog("ShadowRenderPass::Execute: software shadow callback is missing.\n");
                 return;
-            }
-
-            LightSystem::ShadowPassContext shadowContext{};
-            lightSystem.BuildStableDirectionalShadowPassContext(shadowContext,
-                                                                softwareRayTracedShadowMapSize,
-                                                                softwareRayTracedShadowMapSize);
-            if (!softwareShadowCallback(shadowContext)) {
-                DebugLog("ShadowRenderPass::Execute: software shadow callback failed.\n");
             }
 
             // SWRT replaces only the directional cascade rendering; spot/point shadow maps

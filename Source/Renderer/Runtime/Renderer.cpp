@@ -150,9 +150,9 @@ namespace SasamiEngine::Renderer::Runtime
             m_settings.rasterSoftwareRayTracedDirectionalShadowEnabled &&
             m_renderTargetPool.GetSWRTShadowTexture().IsValid();
         // Tells LightSystem::UpdateFrameLighting (via dirColor.w) whether the SWRT directional
-        // shadow texture is trustworthy this frame, so the pixel shader can fall back to fully
-        // lit instead of sampling a never-rendered raster cascade (see BuildRenderPassFrameInputs,
-        // which uses the identical condition to pick the SRV bound at ShadowMapTex).
+        // shadow texture is trustworthy, so the pixel shader can fall back to fully lit instead of
+        // sampling a never-traced texture. This is the pre-dispatch value; the SWRT shadow callback
+        // refreshes it after this frame's trace, before ShadowRenderPass writes the light CB.
         m_lightSystem.SetDirectionalShadowSourceState(
             policy.useSoftwareRayTracedDirectionalShadow,
             policy.useSoftwareRayTracedDirectionalShadow && m_rayTracing.Executor().IsShadowCacheValid());
@@ -241,21 +241,17 @@ namespace SasamiEngine::Renderer::Runtime
         inputs.camera.forward = m_cameraState.GetForward();
         inputs.camera.proj = m_cameraState.GetProj();
         inputs.camera.mode = m_cameraState.GetCameraMode();
-        // Same condition as the dirColor.w write in BuildRenderPassExecutionPolicy: whenever SWRT
-        // directional shadow is enabled but not trustworthy this frame, the raster cascade texture
-        // may never have been rendered (ShadowRenderPass replaces raster cascade rendering entirely
-        // while SWRT is active, see ShadowRenderPass::Execute), so binding it here would just make
-        // shadow sampling read undefined/stale data instead of failing safely. We still need a
-        // validly-allocated, dimension-matching descriptor at the ShadowMapTex slot (the root
-        // signature requires one even though the shader will not sample it), so lazily ensure the
-        // raster shadow resources exist (without rendering into them) and bind that; the pixel
-        // shader's dirColor.w == 2 branch skips sampling it entirely (see PBR_Shadow.hlsli).
-        const bool swrtDirectionalShadowTrustworthy =
+        // Same condition as policy.useSoftwareRayTracedDirectionalShadow. The SWRT texture is bound
+        // whether or not it holds a trace yet: this runs before ShadowRenderPass dispatches, so the
+        // cache state is the previous frame's. Readers skip it while dirColor.w == 2 (PBR_Shadow.hlsli,
+        // VolumetricFog_Common.hlsli), and the dispatch callback sets that mode from the cache state
+        // after the trace (RendererPassServices.cpp). Without SWRT, lazily ensure the raster shadow
+        // resources so ShadowMapTex always gets a validly-allocated descriptor.
+        const bool useSwrtDirectionalShadow =
             (m_settings.renderPathMode == RenderPathMode::Raster) &&
             m_settings.rasterSoftwareRayTracedDirectionalShadowEnabled &&
-            m_renderTargetPool.GetSWRTShadowTexture().IsValid() &&
-            m_rayTracing.Executor().IsShadowCacheValid();
-        if (swrtDirectionalShadowTrustworthy) {
+            m_renderTargetPool.GetSWRTShadowTexture().IsValid();
+        if (useSwrtDirectionalShadow) {
             inputs.shadow.shadowSrv = m_renderTargetPool.GetSWRTShadowSrv();
         } else {
             m_lightSystem.EnsureDirectionalShadowResources();

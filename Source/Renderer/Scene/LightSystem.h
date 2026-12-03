@@ -196,15 +196,14 @@ namespace SasamiEngine::Renderer::Scene
         void SetDetailProfiler(GpuTimestampProfiler* profiler) { m_detailProfiler = profiler; }
 
         // Lazily creates the raster directional shadow map resources/SRV without rendering into
-        // them. Used by Renderer::BuildRenderPassFrameInputs to guarantee a dimension-matching,
-        // validly-allocated fallback descriptor for ShadowMapTex when the SWRT directional shadow
-        // path is enabled but its texture is not trustworthy this frame (its content is never
-        // sampled in that case, see SetDirectionalShadowSourceState / dirColor.w mode 2).
+        // them. Used by Renderer::BuildRenderPassFrameInputs to guarantee a validly-allocated
+        // descriptor for ShadowMapTex when the SWRT directional shadow texture is not bound.
         bool EnsureDirectionalShadowResources() { return m_shadowMapManager.EnsureShadowResources(); }
 
         // Records whether the SWRT directional shadow path is active this frame and, if so,
         // whether its texture currently holds trustworthy visibility data. Must be called before
-        // UpdateFrameLighting() runs each frame (see Renderer::BuildRenderPassExecutionPolicy);
+        // UpdateFrameLighting() runs each frame (see Renderer::BuildRenderPassExecutionPolicy and the
+        // SWRT shadow callback in RendererPassServices.cpp, which refreshes it after the dispatch);
         // consumed by UpdateFrameLighting() to set the LightCB dirColor.w shadow-source-mode flag.
         void SetDirectionalShadowSourceState(bool useSwrt, bool swrtDataTrustworthy)
         {
