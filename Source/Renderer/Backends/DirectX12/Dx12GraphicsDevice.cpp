@@ -19,7 +19,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
         class Dx12RhiCommandEncoder final : public IRhiCommandEncoder
         {
         public:
-            Dx12RhiCommandEncoder(Dx12GraphicsDevice& device, RhiQueueType queueType)
+            Dx12RhiCommandEncoder(IRHIDevice& device, RhiQueueType queueType)
                 : m_device(device)
                 , m_queueType(queueType)
             {
@@ -366,7 +366,8 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
             }
 
         private:
-            Dx12GraphicsDevice& m_device;
+            // Only IRHIDevice calls are needed, so the encoder does not depend back on Dx12GraphicsDevice.
+            IRHIDevice& m_device;
             RhiQueueType m_queueType = RhiQueueType::Graphics;
             CommandAllocator m_allocator;
             CommandList m_commandList;
