@@ -90,14 +90,16 @@ check("6 Renderer / Common の依存違反とクラスが無い、SwrtReSTIRLigh
       not left and not old and swrt == "seg.render-graph", left + old[:10] + [swrt])
 
 FRC = "cpp:SasamiEngine::Renderer::Runtime::FrameRenderContext"
-frc_dst = {FRC + "::ShadowRecordStats", "cpp:SasamiEngine::Renderer::SWRTExecutor::PartialBehavior",
-           "cpp:SasamiEngine::Renderer::Frame::RendererFrameCoordinator::FrameContext"}
-frc = [e for e in graph["edges"] if e["src"] == FRC and e["dst"] in frc_dst]
+# 指摘に載っていた 3 本 (own 2 本と ref 1 本)。include の線は違反の判定に使われないので見ない
+frc_want = {("own", FRC + "::ShadowRecordStats"), ("own", "cpp:SasamiEngine::Renderer::SWRTExecutor::PartialBehavior"),
+            ("ref", "cpp:SasamiEngine::Renderer::Frame::RendererFrameCoordinator::FrameContext")}
+frc = [e for e in graph["edges"] if e["src"] == FRC and (e["kind"], e["dst"]) in frc_want]
+frc_missing = sorted(frc_want - {(e["kind"], e["dst"]) for e in frc})
 frc_bad = [f"{e['dst']} ({nodes[e['src']]['segment']}->{nodes[e['dst']]['segment']})" for e in frc
            if nodes[e["src"]]["segment"] != nodes[e["dst"]]["segment"]
            and nodes[e["dst"]]["segment"] not in (segs[nodes[e["src"]]["segment"]].get("allowed") or [])]
 check(f"7 FrameRenderContext から ShadowRecordStats / PartialBehavior / FrameContext への線 {len(frc)} 本が許可された組",
-      len({e["dst"] for e in frc}) == 3 and not frc_bad, frc_bad or sorted(e["dst"] for e in frc))
+      not frc_missing and not frc_bad, frc_missing + frc_bad)
 
 print("残りのセグメント違反:", sorted(f["id"] for f in graph["findings"] if f["id"].startswith("f.segv.")))
 sys.exit(rep.finish())
