@@ -10,6 +10,9 @@ graph.build と annotate.apply を通す (「構造を読む」の静的な段�
 3. render-sim から app-framework への依存違反が出ない
 4. IPerfCase の実装 10 クラスの責務重複 25 件 (20261202-brickgridcase) が ignore_findings にあり、指摘に出ない
 5. その 10 クラスが今もあり、最初の基底が IPerfCase (クラスが消えたり基底が変わったら無視を見直す)
+6. IApplication の実装 4 クラス (Crowd / NeuralShader / RayMarch / Toon) の責務重複 6 件 (20261202-crowdapp) が
+   ignore_findings にあり、指摘に出ない
+7. その 4 クラスが今もあり、最初の基底が IApplication
 """
 import hashlib
 import importlib.util
@@ -85,6 +88,16 @@ nodes = {n["id"]: n for n in g["nodes"]}
 stale = [f"{n}: {nodes[n]['bases'] if n in nodes else '無い'}" for n in DIAG + PERF
          if n not in nodes or nodes[n]["bases"][:1] != ["IPerfCase"]]
 check("5 その 10 クラスがどれも残っていて、最初の基底が IPerfCase", not stale, stale[:3])
+
+# 6-7: IApplication の実装同士も OnInit / OnUpdate / OnRender / OnShutdown がそろうだけで重複扱いになる (20261202-crowdapp)
+APPS = ["cpp:SasamiEngine::Sample::Crowd::CrowdApp", "cpp:SasamiEngine::Sample::NeuralShader::NeuralShaderApp",
+        "cpp:SasamiEngine::Sample::RayMarch::RayMarchApp", "cpp:SasamiEngine::Sample::Toon::ToonApp"]
+expected = [f"f.dup.{a}|{b}" for i, a in enumerate(APPS) for b in APPS[i + 1:]]
+bad = [i for i in expected if i not in ignored] + [f["id"] for f in g["findings"] if f["id"] in expected]
+check(f"6 IApplication 実装の責務重複 {len(expected)} 件が ignore_findings にあり、指摘に出ない", not bad, bad[:3])
+stale = [f"{n}: {nodes[n]['bases'] if n in nodes else '無い'}" for n in APPS
+         if n not in nodes or nodes[n]["bases"][:1] != ["IApplication"]]
+check("7 その 4 クラスがどれも残っていて、最初の基底が IApplication", not stale, stale[:3])
 
 print("残りのセグメント違反:", sorted(f["id"] for f in g["findings"] if f["id"].startswith("f.segv.")))
 sys.exit(rep.finish())
