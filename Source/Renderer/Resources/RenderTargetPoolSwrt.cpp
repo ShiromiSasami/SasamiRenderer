@@ -3,7 +3,7 @@
 // Separated from RenderTargetPool.cpp to isolate advanced RT targets.
 #include "Renderer/Resources/RenderTargetPool.h"
 #include "d3dx12.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Scene/LightSystem.h"
 
 namespace SasamiEngine::Renderer::Resources

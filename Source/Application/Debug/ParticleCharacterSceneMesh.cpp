@@ -3,7 +3,7 @@
 
 #include "Application/ApplicationCore.h"
 #include "Application/Object/StaticModel.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Scene/SurfaceMaterialFactory.h"
 

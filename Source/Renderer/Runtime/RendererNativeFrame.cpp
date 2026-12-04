@@ -23,9 +23,7 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 using namespace std;
 

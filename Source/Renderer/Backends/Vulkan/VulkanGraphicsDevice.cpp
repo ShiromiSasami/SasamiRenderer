@@ -4,11 +4,10 @@
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Skeleton.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 #if RHI_VULKAN
 
-#include "Common/Tools/DebugOutput.h"
 
 #include <algorithm>
 #include <array>

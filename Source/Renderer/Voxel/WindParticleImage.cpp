@@ -2,7 +2,7 @@
 
 #include "Renderer/Voxel/SdfSphereTracer.h"
 #include "Renderer/Voxel/WindParticleSystem.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

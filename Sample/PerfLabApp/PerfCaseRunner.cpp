@@ -1,5 +1,5 @@
 #include "PerfCaseRunner.h"
-#include "Common/Profiling/Profiler.h"
+import Sasami.Common;
 
 #include <algorithm>
 

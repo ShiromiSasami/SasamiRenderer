@@ -1,9 +1,11 @@
-#include "Common/Boot/InitTaskScheduler.h"
-
-#include "Common/Jobs/JobSystem.h"
+module;
 
 #include <chrono>
 #include <cstring>
+#include <functional>
+#include <vector>
+
+module Sasami.Common;
 
 namespace SasamiEngine::Common::Boot
 {

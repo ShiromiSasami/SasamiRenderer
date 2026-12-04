@@ -5,7 +5,7 @@
 #include "Renderer/Voxel/ParityLeakCount.h"
 #include "Renderer/Voxel/VoxelGridFit.h"
 #include "Renderer/Voxel/WorldTriangleGather.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <bitset>
 #include <cstddef>

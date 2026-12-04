@@ -1,11 +1,12 @@
-#include "Common/Profiling/Profiler.h"
-#include "Common/Profiling/CpuZoneRecorder.h"
+module;
 
 #define NOMINMAX
+#include <windows.h>
 #include <TraceLoggingProvider.h>
 #include <atomic>
 #include <cstring>
-#include <windows.h>
+
+module Sasami.Common;
 
 #pragma comment(lib, "advapi32.lib")
 

@@ -1,8 +1,7 @@
 #include "Application/Diagnostics/BrickGridCase.h"
 
 #include "Application/Diagnostics/PerfMeshSource.h"
-#include "Common/Math/Pcg32.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "Renderer/Voxel/CpuSolidVoxelizer.h"
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
 

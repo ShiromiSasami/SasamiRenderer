@@ -1,6 +1,6 @@
 #include "Renderer/Utilities/RendererMathUtility.h"
 
-#include "Common/Math/Float3.h"
+import Sasami.Common;
 
 #include <array>
 #include <cmath>

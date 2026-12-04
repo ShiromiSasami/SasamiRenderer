@@ -21,7 +21,7 @@
 #include "Config/IniWriter.h"
 #include "ApplicationCore.h"
 #include "Application/Editor/DirectionalLightGizmo.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "RenderingAppSessionFiles.h"
 
 // The renderer headers above pull in the Windows headers, whose min / max macros break the

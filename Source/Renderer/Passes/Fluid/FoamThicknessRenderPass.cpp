@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Fluid/FoamThicknessRenderPass.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Passes/Fluid/FoamSpriteRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 

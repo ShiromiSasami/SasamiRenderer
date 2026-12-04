@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::Debug
 {

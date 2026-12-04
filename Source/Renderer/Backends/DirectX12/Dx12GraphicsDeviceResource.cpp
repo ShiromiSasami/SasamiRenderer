@@ -13,7 +13,7 @@
 #include <cstring>
 #include <utility>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 
 namespace SasamiEngine::Renderer::Backends::DirectX12

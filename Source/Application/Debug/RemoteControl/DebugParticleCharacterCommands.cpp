@@ -9,7 +9,7 @@
 #include "Application/Debug/ParticleCharacterOverlay.h"
 #include "Renderer/ParticleCharacter/MolecularBody.h"
 #include "Renderer/ParticleCharacter/ParticleCharacterSelfTest.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 
 #include <algorithm>

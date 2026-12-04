@@ -466,9 +466,6 @@
     <ClInclude Include="Source\Renderer\Structures\Mesh.h">
       <Filter>Header Files\Struct</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Math\Float3.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Renderer\Scene\Material.h">
       <Filter>Header Files\Struct</Filter>
     </ClInclude>
@@ -499,9 +496,6 @@
     <ClInclude Include="Source\NativeTools\Logging\LogSinks.inl">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Tools\DebugLogSystem.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Renderer\Geometry\MeshCutDetail.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
@@ -525,33 +519,6 @@
     </ClInclude>
     <ClInclude Include="Source\Renderer\Utilities\HashUtility.h">
       <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\MathUtil.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Profiling\Profiler.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Profiling\CpuZoneRecorder.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\JobTypes.h">
-      <Filter>Header Files\Jobs</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\JobCounter.h">
-      <Filter>Header Files\Jobs</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\WorkStealingDeque.h">
-      <Filter>Header Files\Jobs</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\JobWorker.h">
-      <Filter>Header Files\Jobs</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\JobSystem.h">
-      <Filter>Header Files\Jobs</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\ParallelFor.h">
-      <Filter>Header Files\Jobs</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Geometry\GBufferRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
@@ -745,15 +712,6 @@
     <ClInclude Include="Source\Renderer\Scene\DeferredUploadSink.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Boot\BootStatus.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Boot\InitTaskScheduler.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Boot\MainThreadTaskPump.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Renderer\Runtime\RendererReadyState.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -906,12 +864,6 @@
     <ClCompile Include="Source\Renderer\Resources\ShaderCompilationServiceDxc.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Common\Boot\InitTaskScheduler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Boot\MainThreadTaskPump.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Renderer\Resources\ShaderBlobCache.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1049,9 +1001,6 @@
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\PostProcess\PostProcessRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Tools\DebugLogSystem.cpp">
-      <Filter>Source Files\Tools</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Utilities\ResourceUploadUtility.cpp">
       <Filter>Source Files\Tools</Filter>
@@ -1220,18 +1169,6 @@
     </ClCompile>
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheSsr.cpp">
       <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Profiling\Profiler.cpp">
-      <Filter>Source Files\Tools</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Profiling\CpuZoneRecorder.cpp">
-      <Filter>Source Files\Tools</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Jobs\JobWorker.cpp">
-      <Filter>Source Files\Jobs</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Jobs\JobSystem.cpp">
-      <Filter>Source Files\Jobs</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\RayTracing\DxrRayTracerSetup.cpp">
       <Filter>Source Files</Filter>
@@ -1771,12 +1708,6 @@
     <ClCompile Include="Source\Renderer\Fluid\GpuBufferReadbackRing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Common\Math\SymmetricEigen3.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Common\Math\ViewProjectionSelfTest.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Renderer\Fluid\PbfIsoSurfaceSelfTest.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2200,18 +2131,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\GpuBufferReadbackRing.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\SymmetricEigen3.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\Pcg32.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\ViewProjection.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\ViewProjectionSelfTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Fluid\IsoSurfaceMesh.h">

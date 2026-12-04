@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Common/Materials/SurfaceMaterial.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Common::Materials
 {

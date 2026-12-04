@@ -1,6 +1,6 @@
 #include "Renderer/Utilities/AdHocShaderCompileUtility.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <cstring>
 #include <filesystem>

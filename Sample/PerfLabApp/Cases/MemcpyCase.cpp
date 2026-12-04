@@ -1,6 +1,6 @@
 #include "Cases/MemcpyCase.h"
 
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <cstring>
 

@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include "Renderer/Resources/PerFrameGrowableUploadBuffer.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
 #include <cstdio>

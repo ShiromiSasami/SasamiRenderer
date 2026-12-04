@@ -4,8 +4,7 @@
 #include "Renderer/Voxel/StreamedVoxelWindow.h"
 #include "Renderer/Voxel/VoxelDistanceTransform.h"
 
-#include "Common/Jobs/JobCounter.h"
-#include "Common/Jobs/JobSystem.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <chrono>

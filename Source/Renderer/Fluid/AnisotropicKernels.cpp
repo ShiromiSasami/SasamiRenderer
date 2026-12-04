@@ -1,7 +1,6 @@
 #include "Renderer/Fluid/AnisotropicKernels.h"
 
-#include "Common/Jobs/ParallelFor.h"
-#include "Common/Math/SymmetricEigen3.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <chrono>

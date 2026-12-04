@@ -1,8 +1,7 @@
 #define NOMINMAX
 #include "Renderer/Fluid/FluidHeightfieldSim.h"
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 

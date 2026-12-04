@@ -9,7 +9,7 @@
 
 #if RHI_VULKAN
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <cstring>

@@ -14,7 +14,7 @@
 #include "Application/Light/DirectionalLight.h"
 #include "Application/Config/IniStreamParser.h"
 #include "Application/Loader/AsyncAssetLoadService.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Runtime/Renderer.h"
 
 namespace SasamiEngine::Application::Runtime

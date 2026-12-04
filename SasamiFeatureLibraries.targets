@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'SasamiRenderer'">
-    <ClCompile Update="Source\Common\Jobs\**\*.cpp" FeatureLibrary="Common.JobSystem" />
-    <ClCompile Update="Source\Common\Math\**\*.cpp" FeatureLibrary="Common.Math" />
-    <ClCompile Update="Source\Common\Profiling\**\*.cpp" FeatureLibrary="Common.Profiler" />
-    <ClCompile Update="Source\Common\Boot\**\*.cpp" FeatureLibrary="Common.Boot" />
-    <ClCompile Update="Source\Common\Tools\DebugLogSystem.cpp" FeatureLibrary="Common.Logging" />
     <ClCompile Update="Source\Common\Graphics\**\*.cpp" FeatureLibrary="Common.Graphics" />
     <ClCompile Update="Source\Common\Simulation\**\*.cpp" FeatureLibrary="Common.Simulation" />
     <ClCompile Update="Source\Common\Ocean\**\*.cpp" FeatureLibrary="Common.Ocean" />

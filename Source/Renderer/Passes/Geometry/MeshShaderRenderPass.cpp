@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include "Renderer/Passes/Geometry/MeshShaderRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer
 {

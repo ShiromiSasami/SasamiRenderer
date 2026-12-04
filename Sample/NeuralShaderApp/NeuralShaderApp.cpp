@@ -10,8 +10,7 @@
 #include "Common/Materials/SurfaceMaterial.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIVolume.h"
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "imgui.h"
 
 #include <windows.h>

@@ -1,7 +1,7 @@
 #include "Renderer/Geometry/MeshPlaneSlicer.h"
 #include "Renderer/Geometry/MeshCutDetail.h"
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <array>

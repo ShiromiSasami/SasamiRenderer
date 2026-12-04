@@ -2,7 +2,7 @@
 
 // Helpers shared by the mesh cutters (MeshPlaneSlicer, MeshStrokeCutter). Not a public API.
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Geometry/MeshPlaneSlicer.h"
 
 #include <algorithm>

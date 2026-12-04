@@ -1,7 +1,7 @@
 #include "Application/Debug/ParticleCharacterModel.h"
 
 #include "Application/ApplicationResourcePaths.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <chrono>
 #include <cmath>

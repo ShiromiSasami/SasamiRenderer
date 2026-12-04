@@ -13,6 +13,7 @@
 #include <wrl.h>
 #include "d3dx12.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
+import Sasami.Common;
 
 using Microsoft::WRL::ComPtr;
 

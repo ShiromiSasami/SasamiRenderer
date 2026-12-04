@@ -4,8 +4,7 @@
 
 #if RHI_OPENGL
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Capture/PngWriter.h"
 #include "Renderer/Structures/Skeleton.h"
 

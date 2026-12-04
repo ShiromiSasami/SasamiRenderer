@@ -1,6 +1,6 @@
 #include "Renderer/Fluid/GpuParticleVolumeSplatter.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/RHI/RhiBufferHelpers.h"
 

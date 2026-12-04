@@ -14,8 +14,7 @@
 #include "Renderer/Passes/Sky/AerialPerspectiveRenderPass.h"
 #include "Renderer/VirtualShadow/GpuVirtualShadowSelfTest.h"
 #include "Renderer/VirtualShadow/VirtualShadowSelfTest.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 
 #include <algorithm>

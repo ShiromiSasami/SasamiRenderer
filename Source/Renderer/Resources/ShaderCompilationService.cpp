@@ -16,7 +16,7 @@
 #include <vector>
 #include <windows.h>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 
 #pragma comment(lib, "d3dcompiler.lib")

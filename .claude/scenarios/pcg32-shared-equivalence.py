@@ -21,6 +21,8 @@ VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Bu
 TEST_CPP = r"""
 #include <cstdint>
 #include <cstdio>
+// Pcg32.h belongs to the Sasami.Common module; this standalone test reads it textually.
+#define SASAMI_COMMON_MODULE_INTERFACE
 #include "Common/Math/Pcg32.h"
 
 // Copies of the removed per-file classes (2026-12-01).

@@ -1,7 +1,7 @@
 #include "Application/Debug/ParticleSampleColors.h"
 
 #include "Application/Loader/AssetLoader.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <chrono>

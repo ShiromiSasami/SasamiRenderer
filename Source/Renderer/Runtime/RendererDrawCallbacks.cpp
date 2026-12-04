@@ -19,8 +19,7 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros, which
 // breaks std::max and std::numeric_limits<T>::max(). Same guard as RendererFrameGraph.cpp.

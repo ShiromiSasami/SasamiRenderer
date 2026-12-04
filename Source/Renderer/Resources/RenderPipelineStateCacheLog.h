@@ -6,7 +6,7 @@
 #include <windows.h>
 #include <wrl/client.h>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Resources
 {

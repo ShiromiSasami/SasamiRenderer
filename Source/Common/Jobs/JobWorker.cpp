@@ -1,12 +1,12 @@
-#include "Common/Jobs/JobWorker.h"
+module;
 
-#include "Common/Jobs/JobCounter.h"
-#include "Common/Profiling/Profiler.h"
-#include "Common/Profiling/CpuZoneRecorder.h"
+#define NOMINMAX
+#include <windows.h>
 
+#include <optional>
 #include <string>
 
-#include <windows.h>
+module Sasami.Common;
 
 namespace SasamiEngine::Common::JobSystem
 {

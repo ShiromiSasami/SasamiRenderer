@@ -1,6 +1,6 @@
 #define NOMINMAX
 #include "Renderer/Passes/Core/RenderPassRegistry.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 

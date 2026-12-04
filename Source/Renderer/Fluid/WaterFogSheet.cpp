@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include "Renderer/Fluid/WaterFogSheet.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Fluid/FluidHeightfieldSim.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"

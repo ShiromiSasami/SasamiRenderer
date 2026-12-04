@@ -2,8 +2,7 @@
 
 #include "Renderer/VirtualShadow/VirtualShadowClipmap.h"
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 #include <cmath>
 

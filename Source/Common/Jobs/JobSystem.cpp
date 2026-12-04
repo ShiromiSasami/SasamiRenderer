@@ -1,23 +1,16 @@
-#include "Common/Jobs/JobSystem.h"
+module;
 
 #define NOMINMAX
-#include "Common/Jobs/JobCounter.h"
-#include "Common/Jobs/JobWorker.h"
-
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <semaphore>
 #include <thread>
-
-#if defined(_DEBUG)
-#include "Common/Jobs/ParallelFor.h"
-#include "Common/Tools/DebugOutput.h"
-
-#include <cstdio>
 #include <vector>
-#endif
+
+module Sasami.Common;
 
 namespace SasamiEngine::Common::JobSystem
 {

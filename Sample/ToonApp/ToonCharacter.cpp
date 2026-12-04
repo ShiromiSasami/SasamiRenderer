@@ -3,7 +3,7 @@
 #include "ApplicationCore.h"
 #include "Object/StaticModel.h"
 #include "Common/Materials/SurfaceMaterial.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cstdio>

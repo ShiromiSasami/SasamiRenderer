@@ -3,10 +3,9 @@
 
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include "Renderer/Scene/LightSystem.h"
-#include "Common/Math/MathUtil.h"
 
 #include <string>
 #include <vector>

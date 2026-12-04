@@ -6,7 +6,7 @@
 // before this runs.
 #include "Renderer/Runtime/Renderer.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Runtime/RendererPasses.h"
 
 #include <algorithm>

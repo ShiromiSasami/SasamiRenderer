@@ -14,8 +14,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# Builds only what the app links: the app project plus its ProjectReferences (SasamiRenderer.lib,
-# AppFramework.lib). MSBuild skips up-to-date projects and files, so an unchanged library costs
+# Builds only what the app links: the app project plus its ProjectReferences (SasamiCommon.lib,
+# SasamiRenderer.lib, AppFramework.lib). MSBuild skips up-to-date projects and files, so an unchanged library costs
 # only its dependency check. /m runs the projects in parallel, /MP (SasamiBuild.props) runs the
 # .cpp files inside each project in parallel. The log goes to Build\tmp\build_<App>_<cfg>.log.
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\..\.."))

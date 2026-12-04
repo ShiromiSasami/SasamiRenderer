@@ -165,29 +165,11 @@
     <ClInclude Include="Source\Application\UI\BootProgressWindow.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Boot\BootStatus.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Boot\InitTaskScheduler.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Boot\MainThreadTaskPump.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Application\Component\IComponent.h">
       <Filter>Header Files\Component</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Component\TransformComponent.h">
       <Filter>Header Files\Component</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\MathUtil.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\JobSystem.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Jobs\ParallelFor.h">
-      <Filter>Header Files\Tool</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Loader\ModelLoader.h">
       <Filter>Header Files\Tool</Filter>
@@ -251,15 +233,6 @@
     </ClInclude>
     <ClInclude Include="Source\Application\Config\IniWriter.h">
       <Filter>Header Files\Config</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\Color.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\Rotation3.h">
-      <Filter>Header Files\Tool</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Math\Vector3.h">
-      <Filter>Header Files\Tool</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Debug\RemoteControl\IDebugTransport.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>

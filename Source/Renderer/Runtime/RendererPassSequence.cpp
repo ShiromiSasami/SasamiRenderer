@@ -7,7 +7,7 @@
 // response to a setting changing, never inside a frame.
 #include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Passes/Debug/DebugProbeGridRenderPass.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <memory>
 #include <vector>

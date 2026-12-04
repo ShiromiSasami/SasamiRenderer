@@ -4,7 +4,7 @@
 #include <cstring>
 #include <fstream>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #define BCDEC_IMPLEMENTATION
 #include "bcdec/bcdec.h"

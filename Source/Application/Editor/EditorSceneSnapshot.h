@@ -2,8 +2,7 @@
 
 #include "Application/Editor/EditorSelection.h"
 #include "Application/Light/DirectionalLight.h"
-#include "Common/Math/Rotation3.h"
-#include "Common/Math/Vector3.h"
+import Sasami.Common;
 
 #include <array>
 #include <cstdint>

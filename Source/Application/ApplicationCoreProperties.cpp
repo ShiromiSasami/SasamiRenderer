@@ -9,9 +9,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "Input/InputSystem.h"
 #include "Loader/AssetLoader.h"
 #include "Object/Camera.h"

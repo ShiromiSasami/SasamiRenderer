@@ -2,8 +2,7 @@
 
 #include <windows.h>
 
-#include "Common/Jobs/JobSystem.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Loader/AssetLoader.h"
 
 namespace SasamiEngine::Application::Loader

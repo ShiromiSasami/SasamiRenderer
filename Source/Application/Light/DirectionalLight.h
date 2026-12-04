@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Math/Color.h"
+import Sasami.Common;
 #include "Renderer/Scene/RenderLightProxy.h"
 
 namespace SasamiEngine::Application

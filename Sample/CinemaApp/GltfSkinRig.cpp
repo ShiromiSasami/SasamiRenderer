@@ -6,7 +6,7 @@
 
 #include <rapidjson/document.h>
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Loader/ModelLoaderGlb.h"
 #include "Loader/ModelLoaderGltfUtility.h"
 

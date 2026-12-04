@@ -6,7 +6,7 @@
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Skeleton.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <array>
 #include <cstring>

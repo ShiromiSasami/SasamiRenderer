@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Reflections/ScreenSpaceReflectionRenderPass.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"

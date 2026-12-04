@@ -7,7 +7,7 @@
 #include "Renderer/GI/ReflectionProbeMath.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer
 {

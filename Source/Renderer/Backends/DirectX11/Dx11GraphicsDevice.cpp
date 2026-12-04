@@ -3,7 +3,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Capture/PngWriter.h"
 #include "Renderer/Structures/Skeleton.h"
 

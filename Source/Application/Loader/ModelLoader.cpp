@@ -13,7 +13,7 @@
 #include <sstream>
 #include <array>
 #include <unordered_map>
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include <rapidjson/document.h>
 
 namespace SasamiEngine::Application::Loader

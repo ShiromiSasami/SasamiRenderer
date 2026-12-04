@@ -8,7 +8,7 @@
 #include <windows.h>
 #include "ApplicationCore.h"
 #include "Application/Tools/AppTools.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "backends/imgui_impl_win32.h"
 
 namespace SasamiEngine::Application::Runtime

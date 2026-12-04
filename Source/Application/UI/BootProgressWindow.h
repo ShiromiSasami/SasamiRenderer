@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Boot/BootStatus.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::BootProgressWindow
 {

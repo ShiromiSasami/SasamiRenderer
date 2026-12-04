@@ -1,6 +1,6 @@
 #include "Renderer/ParticleCharacter/MolecularBody.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 #include "Renderer/Animation/SpringDamper.h"
 
 #include <algorithm>

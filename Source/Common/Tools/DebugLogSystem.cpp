@@ -1,6 +1,9 @@
-#include "Common/Tools/DebugLogSystem.h"
-#include "Common/Tools/DebugOutput.h"
+module;
 
+#define NOMINMAX
+#include <windows.h>
+
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
@@ -9,7 +12,9 @@
 #include <fstream>
 #include <mutex>
 #include <string>
-#include <windows.h>
+#include <string_view>
+
+module Sasami.Common;
 
 #define SASAMI_COMPILE_LOG_SINKS
 #include "../../NativeTools/Logging/LogSinks.inl"

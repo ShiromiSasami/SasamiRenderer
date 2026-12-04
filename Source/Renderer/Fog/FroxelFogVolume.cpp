@@ -1,7 +1,7 @@
 #include "Renderer/Fog/FroxelFogVolume.h"
 
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 namespace SasamiEngine::Renderer

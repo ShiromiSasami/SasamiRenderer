@@ -4,7 +4,7 @@
 #include "Application/Placement/InstanceScatter.h"
 #include "Application/Placement/SplinePlacement.h"
 #include "Object/StaticModel.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "UI/UIVolume.h"
 #include "imgui.h"
 

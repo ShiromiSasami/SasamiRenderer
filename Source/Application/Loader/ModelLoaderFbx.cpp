@@ -15,8 +15,7 @@
 #include <unordered_set>
 #include <utility>
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Application/Loader/DdsTextureLoader.h"
 
 #include "ufbx/ufbx.h"

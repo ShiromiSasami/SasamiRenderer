@@ -1,5 +1,5 @@
 #include "Renderer/Passes/PostProcess/TemporalUpscaler.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 #include <algorithm>

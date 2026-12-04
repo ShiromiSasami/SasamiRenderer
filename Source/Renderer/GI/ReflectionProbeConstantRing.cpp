@@ -2,7 +2,7 @@
 // RP-2: upload ring for the reflection probe constants.
 #include "Renderer/GI/ReflectionProbeConstantRing.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include "d3dx12.h"
 

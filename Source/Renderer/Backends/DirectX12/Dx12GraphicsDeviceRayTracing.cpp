@@ -17,7 +17,7 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 

@@ -1711,7 +1711,8 @@ Microsoft 系ツールは以下の役割で使います。
 `Renderer::Backends` の下には `DirectX12`、`DirectX11`、`Vulkan`、`OpenGL` があります。
 外部やサンプルが使う共通 API は `Common` に置きます。`NativeTools` のコードは実装ファイル内に閉じています。
 
-機能別の静的ライブラリはビルド出力の `Features/` に生成します（例 `Common.JobSystem.lib`、`Application.Editor.lib`、`Renderer.RHI.lib`）。
+機能別の静的ライブラリはビルド出力の `Features/` に生成します（例 `Common.Graphics.lib`、`Application.Editor.lib`、`Renderer.RHI.lib`）。
+Common の Boot、Math、JobSystem、Profiler、Logging、Performance は名前付きモジュール `Sasami.Common` (`SasamiCommon.lib`) で、`import Sasami.Common;` で使います。
 既存の `SasamiRenderer.lib` と `SasamiAppFramework.lib` は、対応する機能別ライブラリと残りのオブジェクトをまとめます。
 サンプルの Visual Studio プロジェクト参照は AppFramework に向け、Renderer は AppFramework の推移的なリンク依存にしています。
 Sample の描画操作は Application の API を通し、設定値や計測結果は Common の型でやり取りします。Renderer へアクセスする入口は Application の内部ヘッダーにあります。

@@ -11,7 +11,7 @@
 #include <string>
 #include <windows.h>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 

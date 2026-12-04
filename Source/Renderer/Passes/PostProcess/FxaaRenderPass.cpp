@@ -1,6 +1,6 @@
 #include "Renderer/Passes/PostProcess/FxaaRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 namespace SasamiEngine::Renderer

@@ -6,7 +6,7 @@
 #include "Application/ApplicationCore.h"
 #include "Application/Debug/IsoSurfaceOverlayDraw.h"
 #include "Application/Debug/WindFlowOverlay.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Voxel/FlameColor.h"
 

@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Lighting/SSAORenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer
 {

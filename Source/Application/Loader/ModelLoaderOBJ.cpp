@@ -11,7 +11,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::Loader
 {

@@ -1,6 +1,6 @@
 #include "Renderer/Clouds/VoxelCloudField.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 #include "Renderer/Clouds/TileableNoise.h"
 #include "Renderer/Voxel/VoxelDistanceTransform.h"
 

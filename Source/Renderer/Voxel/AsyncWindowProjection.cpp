@@ -1,7 +1,6 @@
 #include "Renderer/Voxel/AsyncWindowProjection.h"
 
-#include "Common/Jobs/JobCounter.h"
-#include "Common/Jobs/JobSystem.h"
+import Sasami.Common;
 
 #include <chrono>
 

@@ -22,7 +22,7 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Backends::Vulkan
 {

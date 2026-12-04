@@ -1,6 +1,6 @@
 #include "Renderer/Config/BackendFeatureSupport.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <iterator>
 #include <string>

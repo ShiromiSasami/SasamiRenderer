@@ -11,7 +11,7 @@
 
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 #include <vector>

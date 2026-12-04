@@ -1,8 +1,7 @@
 #include "Application/Debug/WindOverlayProjection.h"
 
 #include "Renderer/Voxel/SdfSphereTracer.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 #include <cmath>
 

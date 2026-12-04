@@ -13,8 +13,7 @@
 #include <cmath>
 #include <cstdio>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 namespace SasamiEngine::Renderer::Scene

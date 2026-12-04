@@ -2,7 +2,7 @@
 // ResourceRegistry  Enamed resource tracking for the RenderGraph.
 // Handles registration, lookup, and external resource import.
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Graph
 {

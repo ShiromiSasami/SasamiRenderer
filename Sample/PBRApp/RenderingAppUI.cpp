@@ -18,7 +18,7 @@
 #include "UI/UIColor.h"
 #include "UI/UILayout.h"
 #include "UI/UIGate.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "imgui.h"
 
 #include <algorithm>

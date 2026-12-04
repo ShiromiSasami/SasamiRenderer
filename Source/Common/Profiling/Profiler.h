@@ -1,4 +1,7 @@
 #pragma once
+#ifndef SASAMI_COMMON_MODULE_INTERFACE
+#error This header belongs to the Sasami.Common module; write "import Sasami.Common;" instead.
+#endif
 
 // GPU event markers take a CommandList, so they live in Renderer/Profiling/ScopedGpuEvent.h.
 namespace SasamiEngine::Common::Profiler

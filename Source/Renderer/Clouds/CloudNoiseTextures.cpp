@@ -1,8 +1,7 @@
 #include "Renderer/Clouds/CloudNoiseTextures.h"
 
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <chrono>
 #include <vector>

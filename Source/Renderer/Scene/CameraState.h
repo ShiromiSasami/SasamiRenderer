@@ -1,6 +1,6 @@
 #pragma once
 #include "Renderer/Scene/RenderCameraProxy.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include <cstring>
 
 namespace SasamiEngine::Renderer::Scene

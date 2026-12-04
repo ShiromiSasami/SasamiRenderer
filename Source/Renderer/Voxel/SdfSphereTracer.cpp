@@ -1,6 +1,6 @@
 #include "Renderer/Voxel/SdfSphereTracer.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 
 #include <algorithm>

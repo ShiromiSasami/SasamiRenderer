@@ -6,9 +6,7 @@
 #include <DirectXPackedVector.h>
 #include <utility>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/RendererMathUtility.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"

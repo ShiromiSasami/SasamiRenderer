@@ -11,7 +11,7 @@
 
 #if RHI_VULKAN
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <array>

@@ -7,7 +7,7 @@
 #include "Application/Debug/VoxelOccupancyViewer.h"
 #include "Application/Debug/VoxelStreamOverlay.h"
 #include "Application/Debug/WindEffectsOverlay.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 #include "Application/Debug/WindFlowOverlay.h"
 #include "Application/Debug/WindParticleGpuCheck.h"
 #include "Application/ApplicationCore.h"

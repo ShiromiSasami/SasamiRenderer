@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <string>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Diagnostics
 {

@@ -12,7 +12,7 @@
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 #include "Input/CameraInputBinding.h"
 #include "UI/ImGuiCoordinator.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Cases/MemcpyCase.h"
 #include "Cases/MeshCodecCase.h"
 #include "Cases/MeshQuantizeCase.h"

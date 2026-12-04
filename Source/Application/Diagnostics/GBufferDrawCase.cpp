@@ -8,7 +8,7 @@
 #include "Object/Camera.h"
 #include "Common/Materials/SurfaceMaterialFactory.h"
 #include "Renderer/Runtime/Renderer.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cstdio>

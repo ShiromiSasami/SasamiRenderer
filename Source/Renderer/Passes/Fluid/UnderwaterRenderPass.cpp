@@ -1,8 +1,7 @@
 #define NOMINMAX
 #include "Renderer/Passes/Fluid/UnderwaterRenderPass.h"
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Passes/Fluid/OceanSurfaceRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"

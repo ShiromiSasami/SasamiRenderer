@@ -1,5 +1,5 @@
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Backends/DirectX11/Dx11GraphicsDevice.h"
 #include "Renderer/Backends/DirectX12/Dx12GraphicsDevice.h"
 #include "Renderer/Backends/OpenGL/OpenGLGraphicsDevice.h"

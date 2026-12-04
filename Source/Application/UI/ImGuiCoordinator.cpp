@@ -1,6 +1,6 @@
 #include "ImGuiCoordinator.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <imgui_internal.h>
 

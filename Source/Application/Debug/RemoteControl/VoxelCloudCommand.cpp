@@ -5,7 +5,7 @@
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "Application/Object/Camera.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 #include "Renderer/Capture/PngWriter.h"
 #include "Renderer/Clouds/VoxelCloudField.h"
 #include "Renderer/Clouds/VoxelCloudMarcher.h"

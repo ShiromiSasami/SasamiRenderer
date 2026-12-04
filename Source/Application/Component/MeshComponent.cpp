@@ -2,7 +2,7 @@
 
 #include "ApplicationResourcePaths.h"
 #include "Component/CpuTextureLoader.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Loader/ModelLoader.h"
 
 #include <algorithm>

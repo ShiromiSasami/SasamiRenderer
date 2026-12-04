@@ -6,7 +6,7 @@
 
 #if RHI_DIRECTX11
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Structures/Skeleton.h"
 
 #include <cstring>

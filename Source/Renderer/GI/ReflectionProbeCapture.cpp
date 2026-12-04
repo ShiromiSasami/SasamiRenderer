@@ -2,7 +2,7 @@
 // RP-1/RP-2: the capture cube, the prefilter cube array, their descriptors, and the six-face capture sequence.
 #include "Renderer/GI/ReflectionProbeCapture.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include "d3dx12.h"
 

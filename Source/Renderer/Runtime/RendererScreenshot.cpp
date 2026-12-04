@@ -6,7 +6,7 @@
 
 #include <windows.h>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 namespace SasamiEngine::Renderer::Runtime

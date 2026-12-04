@@ -7,7 +7,7 @@
 #include <memory>
 
 #include "Application/Component/IComponent.h"
-#include "Common/Math/Vector3.h"
+import Sasami.Common;
 #include "Renderer/Scene/RenderProxy.h"
 #include "Renderer/Structures/Mesh.h"
 

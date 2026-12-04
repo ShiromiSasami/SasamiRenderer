@@ -9,7 +9,7 @@
 
 #include <windows.h>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::Loader
 {

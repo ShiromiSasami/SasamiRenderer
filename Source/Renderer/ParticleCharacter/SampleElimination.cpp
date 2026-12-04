@@ -1,6 +1,6 @@
 #include "Renderer/ParticleCharacter/SampleElimination.h"
 
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <chrono>

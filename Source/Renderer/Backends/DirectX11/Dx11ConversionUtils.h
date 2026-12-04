@@ -7,7 +7,7 @@
 #include "Renderer/Backends/DirectX11/Dx11ShaderInclude.h"
 
 #if RHI_DIRECTX11
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include <array>
 #include <cstring>
 #include <filesystem>

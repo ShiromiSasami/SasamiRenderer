@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros. Same
 // guard as RendererFrameGraph.cpp, kept so this file stays safe if std::min/std::max are

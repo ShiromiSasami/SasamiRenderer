@@ -12,7 +12,7 @@
 #include <cstring>
 #include <utility>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Diagnostics/AdapterDiagnostics.h"
 
 

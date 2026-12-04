@@ -6,8 +6,7 @@
 #include "Application/Object/SkinnedModel.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

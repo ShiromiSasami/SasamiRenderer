@@ -3,7 +3,7 @@
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 #include "Renderer/Voxel/SdfSphereTracer.h"
 #include "Renderer/Voxel/SignedDistanceGrid.h"
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <chrono>

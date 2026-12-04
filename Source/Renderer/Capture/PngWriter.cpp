@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-#include "Common/Tools/DebugOutput.h" // pulls in <windows.h>, needed before <wincodec.h>
+import Sasami.Common;
 
 #include <wincodec.h>
 #include <wrl/client.h>

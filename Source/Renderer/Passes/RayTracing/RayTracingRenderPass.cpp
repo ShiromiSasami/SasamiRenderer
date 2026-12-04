@@ -1,6 +1,6 @@
 #include "Renderer/Passes/RayTracing/RayTracingRenderPass.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 

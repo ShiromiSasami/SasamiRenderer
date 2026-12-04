@@ -8,8 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Profiling/Profiler.h"
+import Sasami.Common;
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Profiling/GpuTimestampProfiler.h"

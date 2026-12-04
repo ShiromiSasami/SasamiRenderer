@@ -3,7 +3,7 @@
 #include "ApplicationResourcePaths.h"
 #include "Loader/ModelLoader.h"
 #include "Loader/StaticMeshCache.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <cctype>
 #include <cstdio>

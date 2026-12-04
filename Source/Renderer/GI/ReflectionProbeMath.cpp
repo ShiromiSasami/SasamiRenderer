@@ -2,8 +2,7 @@
 // Face order and orientation follow CubemapTexelDirection in Shaders/Compute/Sky/AtmosphereCommon.hlsli.
 #include "Renderer/GI/ReflectionProbeMath.h"
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

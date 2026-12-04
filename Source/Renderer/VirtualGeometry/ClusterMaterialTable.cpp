@@ -5,7 +5,7 @@
 #include "Renderer/Structures/Texture.h"
 #include "Renderer/Scene/MaterialConstants.h"
 #include "Renderer/VirtualGeometry/ClusterInstanceBuffer.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cstdio>

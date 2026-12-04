@@ -2,8 +2,7 @@
 #include "Renderer/VirtualGeometry/ClusterDrawSubmitter.h"
 
 #include "d3dx12.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Culling/Frustum.h"
 #include "Renderer/Profiling/GpuTimestampProfiler.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"

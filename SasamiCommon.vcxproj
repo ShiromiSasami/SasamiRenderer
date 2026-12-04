@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- SasamiCommon.lib: the Sasami.Common module (Source/Common Math / Jobs / Tools / Profiling / Boot).
+       Source\Common\Sasami.Common.ixx is the only interface; the .cpp files are its implementation units.
+       Every other project imports it through SasamiBuild.props (SasamiCommonModuleFile). No PCH here:
+       a module unit has to start with "module;", so SasamiPch.h cannot be force-included. -->
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug_Vulkan|x64">
+      <Configuration>Debug_Vulkan</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release_Vulkan|x64">
+      <Configuration>Release_Vulkan</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug_DX11|x64">
+      <Configuration>Debug_DX11</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release_DX11|x64">
+      <Configuration>Release_DX11</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug_OpenGL|x64">
+      <Configuration>Debug_OpenGL</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release_OpenGL|x64">
+      <Configuration>Release_OpenGL</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Source\Common\Sasami.Common.ixx" />
+    <ClCompile Include="Source\Common\Boot\InitTaskScheduler.cpp" />
+    <ClCompile Include="Source\Common\Boot\MainThreadTaskPump.cpp" />
+    <ClCompile Include="Source\Common\Jobs\JobSystem.cpp" />
+    <ClCompile Include="Source\Common\Jobs\JobWorker.cpp" />
+    <ClCompile Include="Source\Common\Math\SymmetricEigen3.cpp" />
+    <ClCompile Include="Source\Common\Math\ViewProjectionSelfTest.cpp" />
+    <ClCompile Include="Source\Common\Profiling\CpuZoneRecorder.cpp" />
+    <ClCompile Include="Source\Common\Profiling\Profiler.cpp" />
+    <ClCompile Include="Source\Common\Tools\DebugLogSystem.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Common\SasamiCommonStd.h" />
+    <ClInclude Include="Source\Common\Boot\*.h" />
+    <ClInclude Include="Source\Common\Jobs\*.h" />
+    <ClInclude Include="Source\Common\Math\*.h" />
+    <ClInclude Include="Source\Common\Profiling\*.h" />
+    <ClInclude Include="Source\Common\Tools\*.h" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>15.0</VCProjectVersion>
+    <ProjectGuid>{9E499B66-10E1-43CA-9BFA-8D84FC97F1D5}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>SasamiCommon</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="$(Configuration.StartsWith('Debug'))">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="!$(Configuration.StartsWith('Debug'))">false</UseDebugLibraries>
+    <WholeProgramOptimization Condition="!$(Configuration.StartsWith('Debug'))">true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="RhiBuild.props" />
+  <Import Project="SasamiPaths.props" />
+  <Import Project="SasamiBuild.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(MSBuildThisFileDirectory)Build\bin\$(Platform)\$(BaseConfiguration)\$(RhiOutputSubdir)</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)Build\obj\$(MSBuildProjectName)\$(Platform)\$(BaseConfiguration)\$(RhiOutputSubdir)</IntDir>
+    <TargetName>SasamiCommon</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <ScanSourceForModuleDependencies>true</ScanSourceForModuleDependencies>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_CONSOLE;PLATFORM_WINDOWS=1;PLATFORM_LINUX=0;PLATFORM_MACOS=0;PLATFORM_ANDROID=0;$(RhiPreprocessorDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Platform)'=='Win32'">WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="$(Configuration.StartsWith('Debug'))">_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="!$(Configuration.StartsWith('Debug'))">NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization Condition="$(Configuration.StartsWith('Debug'))">Disabled</Optimization>
+      <Optimization Condition="!$(Configuration.StartsWith('Debug'))">MaxSpeed</Optimization>
+      <FunctionLevelLinking Condition="!$(Configuration.StartsWith('Debug'))">true</FunctionLevelLinking>
+      <IntrinsicFunctions Condition="!$(Configuration.StartsWith('Debug'))">true</IntrinsicFunctions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Update="Source\Common\Sasami.Common.ixx">
+      <ModuleOutputFile>$(SasamiCommonModuleFile)</ModuleOutputFile>
+    </ClCompile>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

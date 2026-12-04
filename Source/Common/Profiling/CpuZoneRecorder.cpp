@@ -1,4 +1,4 @@
-#include "Common/Profiling/CpuZoneRecorder.h"
+module;
 
 #define NOMINMAX
 #include <windows.h>
@@ -8,7 +8,11 @@
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <string>
 #include <unordered_map>
+#include <vector>
+
+module Sasami.Common;
 
 namespace SasamiEngine::Common::Profiler
 {

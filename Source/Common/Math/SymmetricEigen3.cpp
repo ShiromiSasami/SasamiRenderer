@@ -1,7 +1,9 @@
-#include "Common/Math/SymmetricEigen3.h"
+module;
 
 #include <cmath>
 #include <utility>
+
+module Sasami.Common;
 
 namespace SasamiEngine::Common::Math
 {

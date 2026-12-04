@@ -5,14 +5,13 @@
 #include "Application/Editor/EditorPicking.h"
 #include "Application/Editor/EditorSelection.h"
 #include "Application/Editor/EditorTransformMath.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 #include "Application/Light/DirectionalLight.h"
 #include "Application/Object/Camera.h"
 #include "Application/Object/PointLight.h"
 #include "Application/Object/SkinnedModel.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
-#include "Common/Math/MathUtil.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 
 #include "imgui.h"

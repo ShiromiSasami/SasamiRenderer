@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Lighting/ContactShadowRenderPass.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 

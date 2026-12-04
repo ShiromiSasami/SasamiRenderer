@@ -1,6 +1,6 @@
 #include "Renderer/Fluid/PbfIsoSurfaceSelfTest.h"
 
-#include "Common/Math/SymmetricEigen3.h"
+import Sasami.Common;
 #include "Renderer/Fluid/AnisotropicKernels.h"
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
 #include "Renderer/Fluid/PbfIsoSurface.h"

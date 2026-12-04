@@ -49,10 +49,7 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
-#include "Common/Profiling/Profiler.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Runtime/FrameRenderContext.h"
 

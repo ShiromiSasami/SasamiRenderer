@@ -23,8 +23,7 @@
 #undef max
 #endif
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/RayTracing/DxrRayTracerUtility.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"

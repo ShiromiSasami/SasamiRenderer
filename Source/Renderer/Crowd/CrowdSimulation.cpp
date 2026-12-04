@@ -1,6 +1,6 @@
 #include "Renderer/Crowd/CrowdSimulation.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 
 #include <algorithm>
 

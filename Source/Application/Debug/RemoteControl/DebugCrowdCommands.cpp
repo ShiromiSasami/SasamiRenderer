@@ -17,7 +17,7 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Scene/AnimationController.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 
 #include <algorithm>

@@ -2,7 +2,7 @@
 
 #include "Application/ApplicationCore.h"
 #include "Application/Light/DirectionalLight.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "imgui.h"
 
 #include <cmath>

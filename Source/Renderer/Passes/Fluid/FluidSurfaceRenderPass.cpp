@@ -1,11 +1,10 @@
 #define NOMINMAX
 #include "Renderer/Scene/LightSystem.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Passes/Fluid/FluidSurfaceRenderPass.h"
 
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Common/Tools/DebugOutput.h"
 
 #include <string>
 #include <vector>

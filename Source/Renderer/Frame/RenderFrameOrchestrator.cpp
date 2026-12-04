@@ -10,7 +10,7 @@
 #include <wrl/client.h>
 #endif
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Frame/RendererFrameCoordinator.h"
 
 namespace SasamiEngine::Renderer::Frame

@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "Component/MeshComponent.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Loader/AsyncAssetLoadService.h"
 #include "Object/Camera.h"
 #include "Object/PointLight.h"

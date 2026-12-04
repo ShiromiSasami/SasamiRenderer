@@ -1,6 +1,6 @@
 #include "Application/Diagnostics/StreamCase.h"
 #include "Application/Diagnostics/PerfMeshSource.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 #include "Renderer/Voxel/ChunkSignedDistance.h"
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
 #include "Renderer/Voxel/VoxelDistanceTransform.h"

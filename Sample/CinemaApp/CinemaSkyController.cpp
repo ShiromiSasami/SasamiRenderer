@@ -10,7 +10,7 @@
 #include "CinemaShot.h"
 #include "Common/Graphics/BrightStarCatalog.h"
 #include "Common/Graphics/WaterAndAtmosphereSettings.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "imgui.h"
 
 #include <algorithm>

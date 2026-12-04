@@ -5,9 +5,7 @@
 #include <cstring>
 #include <limits>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Scene/SkinnedMeshBuffer.h"
 #include "Renderer/RayTracing/RayTracingScene.h"

@@ -3,7 +3,7 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 
-#include "Common/Jobs/JobCounter.h"
+import Sasami.Common;
 
 #include <atomic>
 #include <cstdint>

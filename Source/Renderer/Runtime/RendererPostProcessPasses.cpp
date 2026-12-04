@@ -22,7 +22,7 @@
 #include <string>
 #include <string_view>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Passes/PostProcess/FxaaRenderPass.h"
 #include "Renderer/Passes/PostProcess/LightShaftRenderPass.h"
 #include "Renderer/Passes/PostProcess/LensFlareRenderPass.h"

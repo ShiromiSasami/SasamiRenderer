@@ -1,6 +1,6 @@
 #include "Renderer/Clouds/VoxelCloudMarcher.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

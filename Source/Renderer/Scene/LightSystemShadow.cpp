@@ -23,11 +23,9 @@
 #include <limits>
 #include <string>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Scene/LightCBData.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
-#include "Common/Tools/ScopedPerfTimer.h"
 #include "d3dx12.h"
 
 namespace

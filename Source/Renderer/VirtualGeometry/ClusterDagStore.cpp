@@ -5,9 +5,7 @@
 #include "Renderer/VirtualGeometry/ClusterDagCache.h"
 #include "Renderer/Structures/Mesh.h"
 
-#include "Common/Jobs/ParallelFor.h"
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <atomic>

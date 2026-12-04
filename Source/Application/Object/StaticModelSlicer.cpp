@@ -3,7 +3,7 @@
 
 #include "Application/ApplicationCore.h"
 #include "Application/Object/StaticModel.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Geometry/MeshStrokeCutter.h"
 #include "Renderer/Runtime/Renderer.h"
 

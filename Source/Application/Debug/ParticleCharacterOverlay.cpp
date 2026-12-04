@@ -15,7 +15,7 @@
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 #include "imgui.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <chrono>

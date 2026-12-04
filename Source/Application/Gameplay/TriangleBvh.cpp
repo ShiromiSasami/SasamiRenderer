@@ -1,6 +1,6 @@
 #include "Gameplay/TriangleBvh.h"
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Object/StaticModel.h"
 
 #include <algorithm>

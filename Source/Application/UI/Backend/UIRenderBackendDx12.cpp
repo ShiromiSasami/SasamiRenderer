@@ -2,7 +2,7 @@
 
 #if RHI_DIRECTX12
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::UI
 {

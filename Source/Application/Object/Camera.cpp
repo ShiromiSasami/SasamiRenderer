@@ -2,8 +2,7 @@
 #include <windows.h>
 #include <cmath>
 #include <cstring>
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application
 {

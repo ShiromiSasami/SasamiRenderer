@@ -37,9 +37,7 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "d3dx12.h"

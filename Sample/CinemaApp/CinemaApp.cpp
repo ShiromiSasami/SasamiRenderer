@@ -10,8 +10,7 @@
 #include "CinemaBeach.h"
 #include "CausticEstimate.h"
 #include "CinemaRocks.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
 #include "LoopedWaves.h"

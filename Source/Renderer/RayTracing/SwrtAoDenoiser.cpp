@@ -4,8 +4,7 @@
 #include "Renderer/RayTracing/GpuSoftwareRayTracerResourceUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 #include <algorithm>

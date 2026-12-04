@@ -11,7 +11,7 @@
 #include "Renderer/Runtime/RendererPasses.h"
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
-#include "Common/Boot/InitTaskScheduler.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <array>
@@ -36,9 +36,6 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
-#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Passes/Geometry/ToonOutlineRenderPass.h"

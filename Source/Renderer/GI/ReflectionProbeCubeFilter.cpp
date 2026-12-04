@@ -6,7 +6,7 @@
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include "d3dx12.h"
 

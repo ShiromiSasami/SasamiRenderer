@@ -2,7 +2,7 @@
 #include "Application/Diagnostics/MeshReorder.h"
 #include "Application/Diagnostics/PerfMeshSource.h"
 
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <cstdio>
 

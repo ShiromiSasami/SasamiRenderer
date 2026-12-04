@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Structures/Skeleton.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 

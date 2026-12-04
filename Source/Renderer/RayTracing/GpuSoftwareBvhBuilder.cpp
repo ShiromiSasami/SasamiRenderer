@@ -4,7 +4,7 @@
 #define NOMINMAX
 #include "Renderer/RayTracing/GpuSoftwareRayTracer.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cfloat>

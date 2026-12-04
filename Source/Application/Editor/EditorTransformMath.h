@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Common/Math/Rotation3.h"
-#include "Common/Math/Vector3.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::Editor
 {

@@ -1,6 +1,6 @@
 #define NOMINMAX
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <string>
 

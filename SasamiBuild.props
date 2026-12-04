@@ -7,9 +7,13 @@
        msbuild ... /p:SasamiMpCount=8 or Source/NativeTools/Compile/Build/build-app.ps1 -CompileJobs 8. -->
   <PropertyGroup Label="SasamiBuild">
     <SasamiMpCount Condition="'$(SasamiMpCount)' == ''">0</SasamiMpCount>
+    <!-- Sasami.Common module interface (SasamiCommon.vcxproj writes it; the others import it).
+         Every project builds after SasamiCommon through its ProjectReference chain. -->
+    <SasamiCommonModuleFile>$(MSBuildThisFileDirectory)Build\bin\$(Platform)\$(BaseConfiguration)\$(RhiOutputSubdir)Modules\Sasami.Common.ifc</SasamiCommonModuleFile>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <AdditionalModuleDependencies Condition="'$(MSBuildProjectName)' != 'SasamiCommon'">$(SasamiCommonModuleFile);%(AdditionalModuleDependencies)</AdditionalModuleDependencies>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <ProcessorNumber Condition="'$(SasamiMpCount)' != '0'">$(SasamiMpCount)</ProcessorNumber>
       <!-- Extra cl.exe switches for one build, e.g. /p:SasamiExtraCl=/Bt+ (front/back-end time per file). -->

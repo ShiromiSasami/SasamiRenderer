@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include "Renderer/VirtualGeometry/ClusterInstanceBuffer.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Resources/SrvDescriptorAllocator.h"
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Structures/Vertex.h"

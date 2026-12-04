@@ -9,7 +9,7 @@
 #include <numeric>
 
 #include "d3dx12.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/VirtualGeometry/ClusterPageStore.h"
 
 namespace

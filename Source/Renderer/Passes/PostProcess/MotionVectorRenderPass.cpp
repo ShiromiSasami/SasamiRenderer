@@ -1,6 +1,6 @@
 #include "Renderer/Passes/PostProcess/MotionVectorRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "d3dx12.h"
 
 #include <cstring>

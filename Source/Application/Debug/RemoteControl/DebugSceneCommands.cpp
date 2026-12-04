@@ -10,7 +10,7 @@
 #include "Application/Object/Camera.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
-#include "Common/Math/ViewProjectionSelfTest.h"
+import Sasami.Common;
 
 #include <charconv>
 #include <optional>

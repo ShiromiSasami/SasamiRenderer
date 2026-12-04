@@ -1,6 +1,6 @@
 #include "RenderDocCapture.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "renderdoc/renderdoc_app.h"
 
 #include <filesystem>

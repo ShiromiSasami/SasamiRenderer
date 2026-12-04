@@ -8,8 +8,7 @@
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <array>

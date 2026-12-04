@@ -1,8 +1,6 @@
 #include "Renderer/Passes/RayMarch/RayMarchRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer
 {

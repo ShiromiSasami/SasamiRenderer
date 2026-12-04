@@ -13,10 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Common::JobSystem
-{
-    class JobCounter;
-}
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Voxel
 {

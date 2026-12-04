@@ -164,25 +164,8 @@
     <None Include="Shaders\Native\NativeTonemap.hlsli" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Profiling\Profiler.h" />
-    <ClInclude Include="Source\Common\Profiling\CpuZoneRecorder.h" />
-    <ClInclude Include="Source\Common\Math\MathUtil.h" />
-    <ClInclude Include="Source\Common\Math\SymmetricEigen3.h" />
-    <ClInclude Include="Source\Common\Math\Pcg32.h" />
-    <ClInclude Include="Source\Common\Math\ViewProjection.h" />
-    <ClInclude Include="Source\Common\Math\ViewProjectionSelfTest.h" />
     <ClInclude Include="Source\Renderer\Fluid\AnisotropicKernels.h" />
-    <ClInclude Include="Source\Common\Jobs\JobTypes.h" />
-    <ClInclude Include="Source\Common\Jobs\JobCounter.h" />
-    <ClInclude Include="Source\Common\Jobs\WorkStealingDeque.h" />
-    <ClInclude Include="Source\Common\Jobs\JobWorker.h" />
-    <ClInclude Include="Source\Common\Jobs\JobSystem.h" />
-    <ClInclude Include="Source\Common\Boot\BootStatus.h" />
-    <ClInclude Include="Source\Common\Boot\InitTaskScheduler.h" />
-    <ClInclude Include="Source\Common\Boot\MainThreadTaskPump.h" />
-    <ClInclude Include="Source\Common\Jobs\ParallelFor.h" />
     <ClInclude Include="Source\NativeTools\Logging\LogSinks.inl" />
-    <ClInclude Include="Source\Common\Tools\DebugLogSystem.h" />
     <ClInclude Include="Source\Renderer\Backends\DirectX11\Dx11GraphicsDevice.h" />
     <ClInclude Include="Source\Renderer\Backends\DirectX11\Dx11ConversionUtils.h" />
     <ClInclude Include="Source\Renderer\Backends\DirectX11\Dx11ShadowMap.h" />
@@ -506,7 +489,6 @@
     <ClInclude Include="Source\Renderer\Scene\BrightStarCatalog.h" />
     <ClInclude Include="Source\Renderer\Scene\AtmosphereSkySettings.h" />
     <ClInclude Include="Source\Renderer\Scene\Skybox.h" />
-    <ClInclude Include="Source\Common\Math\Float3.h" />
     <ClInclude Include="Source\Common\Meshes\Mesh.h" />
     <ClInclude Include="Source\Common\Meshes\Vertex.h" />
     <ClInclude Include="Source\Common\Meshes\SkinnedVertex.h" />
@@ -529,13 +511,6 @@
     <ClInclude Include="Source\Renderer\Utilities\HashUtility.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Source\Common\Profiling\Profiler.cpp" />
-    <ClCompile Include="Source\Common\Profiling\CpuZoneRecorder.cpp" />
-    <ClCompile Include="Source\Common\Jobs\JobWorker.cpp" />
-    <ClCompile Include="Source\Common\Jobs\JobSystem.cpp" />
-    <ClCompile Include="Source\Common\Boot\InitTaskScheduler.cpp" />
-    <ClCompile Include="Source\Common\Boot\MainThreadTaskPump.cpp" />
-    <ClCompile Include="Source\Common\Tools\DebugLogSystem.cpp" />
     <ClCompile Include="Source\Renderer\Scene\DynamicVertexRing.cpp" />
     <ClCompile Include="Source\Renderer\Scene\MeshBuffer.cpp" />
     <ClCompile Include="Source\Renderer\Scene\SkinnedMeshBuffer.cpp" />
@@ -686,8 +661,6 @@
     <ClCompile Include="Source\Renderer\Fluid\PbfSelfTest.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\PbfIsoSurface.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\AnisotropicKernels.cpp" />
-    <ClCompile Include="Source\Common\Math\SymmetricEigen3.cpp" />
-    <ClCompile Include="Source\Common\Math\ViewProjectionSelfTest.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\PbfIsoSurfaceSelfTest.cpp" />
     <ClCompile Include="Source\Renderer\Toon\FaceShadowThresholdMap.cpp" />
     <ClCompile Include="Source\Renderer\Toon\FaceShadowSelfTest.cpp" />
@@ -902,6 +875,12 @@
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceResource.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceRayTracing.cpp" />
     <ClCompile Include="Source\Renderer\Backends\Vulkan\VulkanGraphicsDeviceAccelerationStructure.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="SasamiCommon.vcxproj">
+      <Project>{9E499B66-10E1-43CA-9BFA-8D84FC97F1D5}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>15.0</VCProjectVersion>

@@ -7,8 +7,7 @@
 #include <cstring>
 #include <limits>
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Resources/RenderTargetPool.h"
 #include "Renderer/RayTracing/GpuSoftwareRayTracer.h"
 #include "Renderer/RayTracing/DxrRayTracer.h"

@@ -1,6 +1,9 @@
-#include "Common/Boot/MainThreadTaskPump.h"
+module;
 
 #include <chrono>
+#include <functional>
+
+module Sasami.Common;
 
 namespace SasamiEngine::Common::Boot
 {

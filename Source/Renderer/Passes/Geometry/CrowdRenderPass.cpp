@@ -5,7 +5,7 @@
 #include "Renderer/Crowd/CrowdSystem.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <cstring>
 #include <iterator>

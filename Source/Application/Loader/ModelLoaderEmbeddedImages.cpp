@@ -1,6 +1,6 @@
 #include "ModelLoaderEmbeddedImages.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <windows.h>
 

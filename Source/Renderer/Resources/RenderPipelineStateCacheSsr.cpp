@@ -3,7 +3,7 @@
 #include "Renderer/Resources/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <d3dcompiler.h>
 #include <cstdio>

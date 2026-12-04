@@ -28,7 +28,7 @@
 #include "Application/Editor/EditorStartupSettings.h"
 #include "Application/Editor/EditorWindows.h"
 #include "Application/UI/ImGuiCoordinator.h"
-#include "Common/Profiling/Profiler.h"
+import Sasami.Common;
 
 #include <stdexcept>
 #include <string>

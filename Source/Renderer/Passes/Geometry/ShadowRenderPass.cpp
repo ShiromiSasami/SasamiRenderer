@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Geometry/ShadowRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Scene/Skybox.h"
 
 namespace SasamiEngine::Renderer

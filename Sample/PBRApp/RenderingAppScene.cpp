@@ -9,8 +9,7 @@
 #include "Object/StaticModel.h"
 #include "Object/SampleFloorBox.h"
 #include "Object/SkinnedModel.h"
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Sample::PBR
 {

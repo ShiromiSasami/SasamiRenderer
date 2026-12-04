@@ -7,7 +7,7 @@
 #include "ApplicationCore.h"
 #include "ApplicationEntryPoint.h"
 #include "Object/StaticModel.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Sample::PBR
 {

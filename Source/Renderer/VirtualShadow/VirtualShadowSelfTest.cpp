@@ -5,8 +5,7 @@
 #include "Renderer/VirtualShadow/VirtualShadowPageTable.h"
 #include "Renderer/VirtualShadow/VirtualShadowSyntheticView.h"
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

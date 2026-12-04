@@ -1,10 +1,10 @@
-#include "Common/Math/ViewProjectionSelfTest.h"
+module;
 
 #include <cmath>
 #include <cstring>
+#include <string>
 
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+module Sasami.Common;
 
 namespace SasamiEngine::Common::Math
 {

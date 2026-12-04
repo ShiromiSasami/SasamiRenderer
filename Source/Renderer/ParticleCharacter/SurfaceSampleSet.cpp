@@ -1,6 +1,6 @@
 #include "Renderer/ParticleCharacter/SurfaceSampleSet.h"
 
-#include "Common/Math/Pcg32.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

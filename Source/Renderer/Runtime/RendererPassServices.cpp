@@ -22,7 +22,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Scene/SceneSynchronizer.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros, which

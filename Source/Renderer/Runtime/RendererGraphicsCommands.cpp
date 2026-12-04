@@ -4,7 +4,7 @@
 #define NOMINMAX
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Runtime/NativeBackendFrame.h"
-#include "Common/Profiling/Profiler.h"
+import Sasami.Common;
 #include "Renderer/Scene/SceneSynchronizer.h"
 #include "Renderer/Scene/EnvironmentManager.h"
 
@@ -30,9 +30,6 @@
 #undef max
 #endif
 
-#include "Common/Tools/DebugOutput.h"
-#include "Common/Tools/ScopedPerfTimer.h"
-#include "Common/Math/MathUtil.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Passes/PostProcess/MotionVectorRenderPass.h"

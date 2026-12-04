@@ -5,7 +5,7 @@
 #include "Renderer/VirtualShadow/VirtualShadowPageMarker.h"
 #include "Renderer/VirtualShadow/VirtualShadowPageTable.h"
 #include "Renderer/VirtualShadow/VirtualShadowSyntheticView.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <iomanip>
 #include <sstream>

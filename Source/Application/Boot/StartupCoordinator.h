@@ -3,9 +3,7 @@
 #include <cstdint>
 #include <windows.h>
 
-#include "Common/Boot/BootStatus.h"
-#include "Common/Boot/InitTaskScheduler.h"
-#include "Common/Boot/MainThreadTaskPump.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Application::Runtime { class ApplicationCore; }
 

@@ -7,8 +7,7 @@
 #include "Application/Object/PointLight.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Viewport/EngineViewport.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 #include "imgui.h"
 
 #include <algorithm>

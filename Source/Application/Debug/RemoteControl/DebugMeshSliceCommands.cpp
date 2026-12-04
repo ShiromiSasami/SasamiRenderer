@@ -10,7 +10,7 @@
 #include "Application/Viewport/EngineViewport.h"
 #include "Application/Object/StaticModel.h"
 #include "Application/Object/StaticModelSlicer.h"
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Geometry/MeshPlaneSlicer.h"
 #include "Renderer/Geometry/MeshStrokeCutter.h"
 #include "Renderer/Runtime/Renderer.h"

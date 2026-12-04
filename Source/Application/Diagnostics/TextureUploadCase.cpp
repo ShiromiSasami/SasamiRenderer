@@ -6,7 +6,7 @@
 #include "ApplicationResourcePaths.h"
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Common/Tools/ScopedPerfTimer.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cstdio>

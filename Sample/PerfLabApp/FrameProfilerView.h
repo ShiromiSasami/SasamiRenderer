@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Profiling/CpuZoneRecorder.h"
+import Sasami.Common;
 #include "Common/Graphics/GpuPassTiming.h"
 
 #include <cstdint>

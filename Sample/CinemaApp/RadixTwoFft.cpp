@@ -1,6 +1,6 @@
 #include "RadixTwoFft.h"
 
-#include "Common/Jobs/ParallelFor.h"
+import Sasami.Common;
 
 #include <cmath>
 #include <utility>

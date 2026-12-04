@@ -1,6 +1,6 @@
 #include "SkinPoseBaker.h"
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 
 #include <cmath>
 

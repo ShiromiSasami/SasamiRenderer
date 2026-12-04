@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Geometry/GBufferRenderPass.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Passes/Geometry/SkinnedOpaqueDrawUtility.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 

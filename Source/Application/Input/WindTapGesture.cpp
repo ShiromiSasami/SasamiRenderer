@@ -1,7 +1,7 @@
 #include "WindTapGesture.h"
 #include "ApplicationCore.h"
 #include "Object/Camera.h"
-#include "Common/Math/ViewProjection.h"
+import Sasami.Common;
 #include "Object/StaticModel.h"
 #include "Common/Graphics/RenderCameraProxy.h"
 #include "Input/InputSystem.h"

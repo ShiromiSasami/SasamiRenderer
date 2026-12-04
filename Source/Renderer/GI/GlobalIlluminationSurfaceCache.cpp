@@ -4,7 +4,7 @@
 // frame tail only keeps the SWRT BVH updated while a light request waits for it.
 #include "Renderer/GI/GlobalIlluminationSystem.h"
 
-#include "Common/Math/MathUtil.h"
+import Sasami.Common;
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/SurfaceCache/GpuSurfaceCacheSunLighter.h"
 #include "Renderer/SurfaceCache/SurfaceCacheScene.h"

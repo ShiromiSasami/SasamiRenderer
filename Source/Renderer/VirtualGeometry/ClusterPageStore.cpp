@@ -1,8 +1,7 @@
 #define NOMINMAX
 #include "Renderer/VirtualGeometry/ClusterPageStore.h"
 
-#include "Common/Jobs/JobSystem.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <windows.h>
 

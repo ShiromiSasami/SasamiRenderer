@@ -5,7 +5,7 @@
 
 #include "ApplicationCore.h"
 #include "Application/Debug/ParticleCharacterOverlay.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "UI/UIVolume.h"
 #include "imgui.h"
 

@@ -1,6 +1,6 @@
 #include "Renderer/Passes/Fluid/OceanSurfaceHeightField.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>

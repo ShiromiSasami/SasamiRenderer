@@ -6,7 +6,7 @@
 
 #if RHI_OPENGL
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Backends::OpenGL
 {

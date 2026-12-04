@@ -3,7 +3,7 @@
 
 #include "Renderer/Structures/Mesh.h"
 #include "Renderer/VirtualGeometry/ClusterDagStore.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include "meshoptimizer/meshoptimizer.h"
 

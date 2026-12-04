@@ -18,3 +18,6 @@ namespace std {
     }
 }
 #endif
+
+// Before any "import Sasami.Common;" (see SasamiCommonStd.h).
+#include "Common/SasamiCommonStd.h"

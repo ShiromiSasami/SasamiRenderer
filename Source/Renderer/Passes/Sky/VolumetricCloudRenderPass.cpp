@@ -1,7 +1,6 @@
 #include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
-#include "Common/Math/MathUtil.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 namespace SasamiEngine::Renderer
 {

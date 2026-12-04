@@ -114,14 +114,6 @@
     <ClInclude Include="Source\Application\Config\IniStreamParser.h" />
     <ClInclude Include="Source\Application\Config\IniDocument.h" />
     <ClInclude Include="Source\Application\Config\IniWriter.h" />
-    <ClInclude Include="Source\Common\Math\Color.h" />
-    <ClInclude Include="Source\Common\Math\Rotation3.h" />
-    <ClInclude Include="Source\Common\Math\Vector3.h" />
-    <ClInclude Include="Source\Common\Math\MathUtil.h" />
-    <ClInclude Include="Source\Common\Jobs\JobSystem.h" />
-    <ClInclude Include="Source\Common\Boot\BootStatus.h" />
-    <ClInclude Include="Source\Common\Boot\InitTaskScheduler.h" />
-    <ClInclude Include="Source\Common\Boot\MainThreadTaskPump.h" />
     <ClInclude Include="Source\Application\Boot\StartupCoordinator.h" />
     <ClInclude Include="Source\Application\Loader\AsyncAssetLoadService.h" />
     <ClInclude Include="Source\Application\Loader\CrowdVatAssetLoader.h" />
@@ -131,7 +123,6 @@
     <ClInclude Include="Libraries\ufbx\ufbx.h" />
     <ClInclude Include="Libraries\bcdec\bcdec.h" />
     <ClInclude Include="Source\Application\UI\BootProgressWindow.h" />
-    <ClInclude Include="Source\Common\Jobs\ParallelFor.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\IDebugTransport.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugNamedPipeTransport.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCommandQueue.h" />
@@ -407,6 +398,10 @@
     <ClCompile Include="Source\Application\Debug\MolecularBodyGpuCheck.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="SasamiCommon.vcxproj">
+      <Project>{9E499B66-10E1-43CA-9BFA-8D84FC97F1D5}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="SasamiRenderer.vcxproj">
       <Project>{3D92F90C-6C3D-4A78-B8F5-8E564888CAFC}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>

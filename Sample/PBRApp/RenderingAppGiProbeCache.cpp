@@ -12,7 +12,7 @@
 #include "ApplicationCore.h"
 #include "ApplicationResourcePaths.h"
 #include "Object/StaticModel.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <array>
 #include <cstdint>

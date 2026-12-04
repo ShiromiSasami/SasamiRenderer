@@ -6,7 +6,7 @@
 #include <string>
 
 #include "d3dx12.h"
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Culling/GpuHzbBuilder.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 

@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "Component/MeshComponent.h"
-#include "Common/Jobs/JobCounter.h"
+import Sasami.Common;
 #include "Renderer/Scene/IblSystem.h"
 
 namespace SasamiEngine::Application::Loader

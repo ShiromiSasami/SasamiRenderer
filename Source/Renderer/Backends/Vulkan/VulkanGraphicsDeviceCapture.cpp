@@ -17,7 +17,7 @@
 // another backend compiles this file to nothing. Matches VulkanGraphicsDevice.cpp.
 #if RHI_VULKAN
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 #include "Renderer/Capture/PngWriter.h"
 
 #include <cstring>

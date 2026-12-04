@@ -4,7 +4,7 @@
 
 #if RHI_OPENGL
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <string>
 

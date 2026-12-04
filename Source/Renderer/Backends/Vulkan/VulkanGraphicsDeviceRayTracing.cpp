@@ -26,7 +26,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #if RHI_VULKAN
 #include <filesystem>

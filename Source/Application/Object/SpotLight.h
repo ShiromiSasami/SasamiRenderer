@@ -4,7 +4,7 @@
 
 #include "Object/SObject.h"
 #include "Application/Component/TransformComponent.h"
-#include "Common/Math/Color.h"
+import Sasami.Common;
 #include "Renderer/Scene/RenderLightProxy.h"
 
 namespace SasamiEngine::Application

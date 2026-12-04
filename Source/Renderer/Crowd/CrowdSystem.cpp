@@ -1,6 +1,6 @@
 #include "Renderer/Crowd/CrowdSystem.h"
 
-#include "Common/Tools/DebugOutput.h"
+import Sasami.Common;
 
 #include <algorithm>
 
