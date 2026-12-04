@@ -30,6 +30,7 @@ namespace SasamiEngine::Application
         std::mutex m_mutex;
         std::unordered_map<std::wstring, std::shared_ptr<Slot>> m_slots;
         std::atomic<uint64_t> m_nextId{ 1 };
+        std::atomic<uint32_t> m_trimmedTextures{ 0 };
     };
 }
 namespace SasamiEngine { using namespace Application; }

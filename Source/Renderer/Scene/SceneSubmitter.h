@@ -228,6 +228,7 @@ namespace SasamiEngine::Renderer::Scene
         uint32_t                                    m_blockTextureUploads = 0; // BC uploads since start, for the log
         uint32_t                                    m_blockTextureUploadsLogged = 0; // value at the last totals line
         std::map<int, uint32_t>                     m_blockTextureUploadsByFormat; // DXGI_FORMAT -> BC uploads
+        uint32_t                                    m_blockTextureMaxEdge = 0; // largest top-mip edge of any BC upload
     };
 }
 

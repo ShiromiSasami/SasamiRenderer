@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include <atomic>
 #include <cstdio>
 #include <string>
 
@@ -33,6 +34,13 @@ namespace SasamiEngine::Renderer::Diagnostics
             }
             return utf8;
         }
+
+        std::atomic<bool> g_startupVideoMemoryConstrained{ false };
+    }
+
+    bool IsStartupVideoMemoryConstrained()
+    {
+        return g_startupVideoMemoryConstrained.load(std::memory_order_acquire);
     }
 
     void LogAdapterDiagnostics(IDXGIAdapter1* adapter)
@@ -83,6 +91,7 @@ namespace SasamiEngine::Renderer::Diagnostics
         // us ~15 fps without any visible symptom.
         if (desc.DedicatedVideoMemory > 0 &&
             static_cast<double>(info.Budget) < static_cast<double>(desc.DedicatedVideoMemory) * 0.5) {
+            g_startupVideoMemoryConstrained.store(true, std::memory_order_release);
             char warnMsg[320] = {};
             std::snprintf(warnMsg, sizeof(warnMsg),
                           "[Adapter] 警告: VRAMバジェット(%llu MiB)が搭載量(%llu MiB)の半分未満です。"

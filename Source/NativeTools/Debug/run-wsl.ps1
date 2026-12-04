@@ -19,6 +19,10 @@ param(
     [string]$ValidationLog = "",
     # Sets SASAMI_RENDERDOC to the portable RenderDoc from fetch-renderdoc.ps1, so debug.gpucapture works.
     [switch]$RenderDoc,
+    # Sets SASAMI_TEXTURE_MAX_SIZE: largest top mip a BC (DDS) texture keeps, larger top levels are
+    # dropped at load while the next level stays a multiple of 4 on both axes (0 = no limit, even under
+    # VRAM pressure). -1 leaves it unset.
+    [int]$TextureMaxSize = -1,
     # Prints the cmd.exe command line and does not start anything.
     [switch]$PrintCommand
 )
@@ -50,6 +54,7 @@ $envs = "set SASAMI_DEBUG_REMOTE=1&&"
 if ($Headless) { $envs += " set SASAMI_HEADLESS=1&&" }
 if ($Dx11DebugLayer) { $envs += " set SASAMI_DX11_DEBUG_LAYER=1&&" }
 if ($Pipe) { $envs += " set SASAMI_DEBUG_PIPE=$Pipe&&" }
+if ($TextureMaxSize -ge 0) { $envs += " set SASAMI_TEXTURE_MAX_SIZE=$TextureMaxSize&&" }
 if ($RenderDoc) {
     $renderDocDll = Join-Path $repoRoot "Build\keep\tools\RenderDoc_1.47_64\renderdoc.dll"
     if (-not $PrintCommand -and -not (Test-Path -LiteralPath $renderDocDll)) {

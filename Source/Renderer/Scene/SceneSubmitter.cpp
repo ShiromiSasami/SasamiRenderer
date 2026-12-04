@@ -475,6 +475,7 @@ namespace SasamiEngine::Renderer::Scene
     {
         ++m_blockTextureUploads;
         ++m_blockTextureUploadsByFormat[static_cast<int>(format)];
+        m_blockTextureMaxEdge = (std::max)(m_blockTextureMaxEdge, (std::max)(width, height));
         if (m_blockTextureUploads == 1 || m_blockTextureUploads % 100 == 0) {
             char message[160];
             sprintf_s(message, "[SceneTexture] BC upload #%u fmt=%d %ux%u mips=%u\n",
@@ -495,7 +496,7 @@ namespace SasamiEngine::Renderer::Scene
         for (const auto& [format, count] : m_blockTextureUploadsByFormat) {
             totals += " fmt" + std::to_string(format) + "=" + std::to_string(count);
         }
-        totals += "\n";
+        totals += " maxEdge=" + std::to_string(m_blockTextureMaxEdge) + "\n";
         DebugLog(totals.c_str());
     }
 
