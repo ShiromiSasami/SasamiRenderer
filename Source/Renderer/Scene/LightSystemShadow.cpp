@@ -337,8 +337,12 @@ namespace SasamiEngine::Renderer::Scene
             const float stableHalfExtent = (std::max)(m_lightOrthoHalf, frustumRadius + xyMargin);
             const float halfWidth = stableHalfExtent;
             const float halfHeight = stableHalfExtent;
-            const float texelWorldX = (halfWidth * 2.0f) / static_cast<float>((std::max)(1u, shadowMapWidth));
-            const float texelWorldY = (halfHeight * 2.0f) / static_cast<float>((std::max)(1u, shadowMapHeight));
+            // In the atlas the far cascades have fewer texels than cascade 0; scale the size the
+            // context is built with by the same ratio (1 in the array layout).
+            const float cascadeScale = static_cast<float>(m_shadowMapManager.GetCascadeRect(cascadeIndex).size) /
+                                       static_cast<float>((std::max)(1u, m_shadowMapManager.GetShadowMapSize()));
+            const float texelWorldX = (halfWidth * 2.0f) / ((std::max)(1.0f, static_cast<float>(shadowMapWidth) * cascadeScale));
+            const float texelWorldY = (halfHeight * 2.0f) / ((std::max)(1.0f, static_cast<float>(shadowMapHeight) * cascadeScale));
 
             // Snap the light origin to the shadow texel grid along lightRight/lightUp. The light
             // view is built around the cascade centre, so the centre always lands at light-space
@@ -658,6 +662,26 @@ namespace SasamiEngine::Renderer::Scene
             const float cascadeBiasScale = 1.0f + (m_shadowFarBiasScale - 1.0f) * cascadeFarT;
             cb.shadowCascadeTexelSize[cascadeIndex][2] = (m_shadowDepthBias * 1.0e-6f) * cascadeBiasScale;
             cb.shadowCascadeTexelSize[cascadeIndex][3] = (m_shadowSlopeScaleBias * 5.0e-4f) * cascadeBiasScale;
+
+            // The SWRT texture bound in the same slot is one plain map: identity there.
+            float rect[4] = { 1.0f, 1.0f, 0.0f, 0.0f };
+            float info[4] = { static_cast<float>(cascadeIndex), 1.0f, 0.0f, 0.0f };
+            if (!useStableDirectionalShadowProjection &&
+                m_shadowMapManager.GetShadowLayout() == ShadowMapManager::DirectionalShadowLayout::Atlas) {
+                const ShadowMapManager::CascadeRect& r = m_shadowMapManager.GetCascadeRect(cascadeIndex);
+                const float texW = static_cast<float>((std::max)(1u, m_shadowMapManager.GetShadowTextureWidth()));
+                const float texH = static_cast<float>((std::max)(1u, m_shadowMapManager.GetShadowTextureHeight()));
+                const float size = static_cast<float>((std::max)(1u, r.size));
+                rect[0] = size / texW;
+                rect[1] = size / texH;
+                rect[2] = static_cast<float>(r.x) / texW;
+                rect[3] = static_cast<float>(r.y) / texH;
+                info[0] = static_cast<float>(r.slice);
+                info[1] = static_cast<float>(m_shadowMapManager.GetShadowMapSize()) / size;
+                info[2] = 0.5f / size;
+            }
+            std::memcpy(cb.shadowCascadeAtlasRect[cascadeIndex], rect, sizeof(rect));
+            std::memcpy(cb.shadowCascadeAtlasInfo[cascadeIndex], info, sizeof(info));
         }
         cb.shadowCascadeParams[0] = m_shadowDistance;
         cb.shadowCascadeParams[1] = m_cascadeBlendFraction;
@@ -943,9 +967,16 @@ namespace SasamiEngine::Renderer::Scene
         Resource* lightCB = frame.GetLightCBResource();
 
         // --- ステップ2: シャドウマップリソースを遅延生成（初回のみ）---
-        if (!m_shadowMapManager.EnsureShadowResources()) {
+        if (!m_shadowMapManager.EnsureShadowResources(GetWantedDirectionalShadowLayout())) {
             return false;
         }
+        const bool atlasLayout = m_shadowMapManager.GetShadowLayout() == ShadowMapManager::DirectionalShadowLayout::Atlas;
+        const auto setCascadeViewport = [&](uint32_t cascadeIndex) {
+            const Viewport viewport = m_shadowMapManager.GetCascadeViewport(cascadeIndex);
+            const Rect scissor = m_shadowMapManager.GetCascadeScissor(cascadeIndex);
+            cmdList->RSSetViewports(1, &viewport);
+            cmdList->RSSetScissorRects(1, &scissor);
+        };
 
         // --- ステップ3: シャドウマップを深度書き込み状態へ遷移 ---
         // 生成直後(ライフタイム中で最初の1回のみ通過)の実際の状態は ShadowMapManager 側の
@@ -972,8 +1003,7 @@ namespace SasamiEngine::Renderer::Scene
         cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv()); // シャドウマップ SRV（自身）
         cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable); // ライト StructuredBuffer SRV
 
-        cmdList->RSSetViewports(1, &m_shadowMapManager.GetShadowViewport());
-        cmdList->RSSetScissorRects(1, &m_shadowMapManager.GetShadowScissor());
+        setCascadeViewport(0);
         // テッセレーションパスはコントロールポイントパッチリストで描画
         cmdList->IASetPrimitiveTopology(useTessellationPath
             ? D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST
@@ -984,6 +1014,8 @@ namespace SasamiEngine::Renderer::Scene
         cmdList->OMSetRenderTargets(0, nullptr, FALSE, &dsv); // カラーターゲットなし（深度のみ）
         // Cascade 0 is cleared again inside the cascade loop below; this one is timed on its own
         // ("Shadow.ClearPre") so its share can be read before deciding whether to drop it.
+        // In the atlas every cascade DSV is the same single slice, so this full clear is the only
+        // one: it keeps the driver's fast clear, which a per-cascade rect clear would lose.
         const bool detailPre = m_detailProfiler && m_detailProfiler->IsDetailEnabled();
         if (detailPre) {
             m_detailProfiler->BeginDetailScope(cmdList->Get(), "Shadow.ClearPre");
@@ -1068,9 +1100,12 @@ namespace SasamiEngine::Renderer::Scene
                             sizeof(cascadeContext.lightViewProjection));
                 auto cascadeDsv = m_shadowMapManager.GetDirectionalCascadeDsv(cascadeIndex);
                 cmdList->OMSetRenderTargets(0, nullptr, FALSE, &cascadeDsv);
-                beginDetail("Clear", cascadeIndex);
-                cmdList->ClearDepthStencilView(cascadeDsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
-                endDetail();
+                setCascadeViewport(cascadeIndex);
+                if (!atlasLayout) {
+                    beginDetail("Clear", cascadeIndex);
+                    cmdList->ClearDepthStencilView(cascadeDsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
+                    endDetail();
+                }
                 if (drawClusterCallback) {
                     // The cluster callback sets the mesh-shader root signature/PSO itself; static
                     // opaque items must not also go through drawCallback or they would be
@@ -1106,7 +1141,9 @@ namespace SasamiEngine::Renderer::Scene
         // --- ステップ6b: VSM シャドウパス（Vsm / Vsm4 モード）---
         const bool isVsmMode = (m_shadowMode == DirectionalShadowMode::Vsm ||
                                 m_shadowMode == DirectionalShadowMode::Vsm4);
-        if (isVsmMode && m_shadowMapManager.EnsureVsmResources() && m_shadowMapManager.EnsureShadowResources())
+        // GetWantedDirectionalShadowLayout() is always Array in VSM modes, so the slices below match.
+        if (isVsmMode && m_shadowMapManager.EnsureVsmResources() &&
+            m_shadowMapManager.EnsureShadowResources(GetWantedDirectionalShadowLayout()))
         {
             // vsmMap をレンダーターゲット状態に遷移
             {
@@ -1128,8 +1165,7 @@ namespace SasamiEngine::Renderer::Scene
             DescriptorHeap* heapsVsm[] = { &srvHeap };
             cmdList->SetDescriptorHeaps(1, heapsVsm);
             cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
-            cmdList->RSSetViewports(1, &m_shadowMapManager.GetShadowViewport());
-            cmdList->RSSetScissorRects(1, &m_shadowMapManager.GetShadowScissor());
+            setCascadeViewport(0);
             cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
             if (drawCallback) {

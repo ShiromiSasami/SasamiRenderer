@@ -191,7 +191,7 @@ float FogShadow(float3 p)
     float2 suv = float2(sc.x * 0.5f + 0.5f, -sc.y * 0.5f + 0.5f);
     if (any(suv < 0.0f) || any(suv > 1.0f)) return 1.0f;
     // Reverse-Z compare (GREATER_EQUAL): lit when at or in front of the caster.
-    return g_shadowMap.SampleCmpLevelZero(g_shadowCmp, float3(suv, cascade), sc.z + u_shadowCascadeTexelSize[cascade].z);
+    return g_shadowMap.SampleCmpLevelZero(g_shadowCmp, ShadowCascadeTexCoord(suv, cascade), sc.z + u_shadowCascadeTexelSize[cascade].z);
 }
 
 // VF-2: in-scatter from point and spot lights, the same falloff and cone as the surface lighting

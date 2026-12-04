@@ -476,8 +476,10 @@ namespace SasamiEngine::Renderer::Runtime
             // half that many NDC units span a texel row, hence * 0.5f * shadowMapHeight.
             const float* vp = ctx.lightViewProjection;
             const float ndcYPerWorldUnit = std::sqrt(vp[1] * vp[1] + vp[5] * vp[5] + vp[9] * vp[9]);
-            // Real pixel size of the raster cascade maps (not the SWRT size the pass context is built with).
-            const float shadowMapHeight = static_cast<float>(m_lightSystem.GetDirectionalShadowMapSize());
+            // Real pixel size of this raster cascade (not the SWRT size the pass context is built with);
+            // the far cascades of the shadow atlas are smaller than cascade 0.
+            const ShadowMapManager::CascadeRect& cascadeRect = m_lightSystem.GetDirectionalCascadeRect(ctx.activeCascadeIndex);
+            const float shadowMapHeight = static_cast<float>(cascadeRect.size);
             const float texelsPerWorldUnit = ndcYPerWorldUnit * 0.5f * shadowMapHeight;
 
             // GPU-driven path: one compute cluster-selection dispatch + one ExecuteIndirect
@@ -520,7 +522,7 @@ namespace SasamiEngine::Renderer::Runtime
                 if (m_settings.clusterShadowOcclusion && ctx.activeCascadeIndex < ClusterGpuCulling::kMainViewSlot) {
                     // Level 0 of the cascade HZB is kept at <= clusterShadowHzbMaxSize^2 (default 1024:
                     // 4096^2 -> shift 2, ~5.6 MB): a pyramid per cascade at full size would be ~89 MB each.
-                    const uint32_t mapSize = m_lightSystem.GetDirectionalShadowMapSize();
+                    const uint32_t mapSize = cascadeRect.size;
                     const uint32_t maxSize = (std::max)(16u, m_settings.clusterShadowHzbMaxSize);
                     uint32_t shift = 0;
                     while ((mapSize >> shift) > maxSize) {
@@ -533,6 +535,9 @@ namespace SasamiEngine::Renderer::Runtime
                     indirectIn.shadowArraySrv    = m_lightSystem.GetShadowSrv();
                     indirectIn.shadowMapSize     = mapSize;
                     indirectIn.hzbReduceShift    = shift;
+                    indirectIn.shadowSlice       = cascadeRect.slice;
+                    indirectIn.shadowOriginX     = cascadeRect.x;
+                    indirectIn.shadowOriginY     = cascadeRect.y;
                 }
 
                 // Feedback here is from whatever frame last used this (backIndex, viewSlot)

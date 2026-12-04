@@ -581,8 +581,8 @@ namespace SasamiEngine::Renderer
             const D3D12_RESOURCE_BARRIER toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
                 in.shadowMapResource, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             in.cmdList->Get()->ResourceBarrier(1, &toSrv);
-            in.hzb->RecordArraySlice(*in.cmdList, in.shadowArraySrv, in.cascadeIndex, in.shadowMapSize, in.shadowMapSize,
-                                     in.hzbReduceShift, in.lightViewProjection);
+            in.hzb->RecordArraySlice(*in.cmdList, in.shadowArraySrv, in.shadowSlice, in.shadowOriginX, in.shadowOriginY,
+                                     in.shadowMapSize, in.shadowMapSize, in.hzbReduceShift, in.lightViewProjection);
             const D3D12_RESOURCE_BARRIER toDepth = CD3DX12_RESOURCE_BARRIER::Transition(
                 in.shadowMapResource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
             in.cmdList->Get()->ResourceBarrier(1, &toDepth);

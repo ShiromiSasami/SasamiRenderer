@@ -51,14 +51,14 @@ float4 PSMain(PSInput input) : SV_TARGET
     float bias = 0.0005;
     float visibility = 1.0;
     if (all(suv >= 0.0) && all(suv <= 1.0)) {
-        float2 texel = max(u_shadowParams.xy, float2(1e-5, 1e-5));
+        float2 texel = max(u_shadowParams.xy, float2(1e-5, 1e-5)) * u_shadowCascadeAtlasInfo[0].y;
         float acc = 0.0;
         [unroll]
         for (int dy = 0; dy < 2; ++dy) {
             [unroll]
             for (int dx = 0; dx < 2; ++dx) {
                 float2 uv = suv + float2(dx, dy) * texel;
-                float sd = shadowMap.SampleLevel(samp0, float3(uv, 0.0f), 0).r;
+                float sd = shadowMap.SampleLevel(samp0, ShadowCascadeTexCoord(uv, 0), 0).r;
                 // Reverse-Z: larger depth = nearer to the light, so biasing the receiver
                 // toward the light (reducing shadow acne) means adding bias, and the lit
                 // test flips from "receiver <= caster" to "receiver >= caster".

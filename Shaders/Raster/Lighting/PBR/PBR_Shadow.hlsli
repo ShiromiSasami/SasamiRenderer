@@ -42,7 +42,8 @@ float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int c
 
     const float bias  = u_shadowCascadeTexelSize[cascadeIndex].z +
                         u_shadowCascadeTexelSize[cascadeIndex].w * (1.0 - saturate(NdotL));
-    float2 texel  = max(u_shadowParams.xy, float2(1e-5, 1e-5));
+    // Atlas cascades smaller than cascade 0 have larger texels in their own UV (info.y, 1 otherwise).
+    float2 texel  = max(u_shadowParams.xy, float2(1e-5, 1e-5)) * u_shadowCascadeAtlasInfo[cascadeIndex].y;
     // PCF disk radius in texels (default 2.0) at cascade 0. u_shadowCascadeTexelSize.x is the
     // world-space size of one texel, so scaling by texel0 / texelN keeps the world footprint
     // of the kernel constant across cascades. Floored at the old 0.5 texel minimum.
@@ -67,7 +68,7 @@ float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int c
         // in front of the caster, and the bias has to push it toward the light by adding
         // rather than subtracting. ShadowCmp (GREATER_EQUAL, clamp) compares each texel
         // before filtering, so the bilinear footprint averages test results, not depths.
-        acc += ShadowMapTex.SampleCmpLevelZero(ShadowCmp, float3(uv, cascadeIndex), sdepth + bias);
+        acc += ShadowMapTex.SampleCmpLevelZero(ShadowCmp, ShadowCascadeTexCoord(uv, cascadeIndex), sdepth + bias);
     }
     return acc / 16.0;
 }

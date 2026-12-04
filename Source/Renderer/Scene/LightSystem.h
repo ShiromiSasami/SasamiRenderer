@@ -185,6 +185,11 @@ namespace SasamiEngine::Renderer::Scene
         // Pixel size of the raster directional cascade maps (the cluster shadow path converts
         // mesh-space LOD error into shadow-map texels with it).
         UINT GetDirectionalShadowMapSize() const { return m_shadowMapManager.GetShadowMapSize(); }
+        // Placement of one cascade in the current texture (size differs per cascade in the atlas).
+        const ShadowMapManager::CascadeRect& GetDirectionalCascadeRect(uint32_t cascadeIndex) const
+        {
+            return m_shadowMapManager.GetCascadeRect(cascadeIndex);
+        }
         GpuDescriptorHandle GetSpotShadowSrv()  const { return m_shadowMapManager.GetSpotShadowSrv(); }
         GpuDescriptorHandle GetPointShadowSrv() const { return m_shadowMapManager.GetPointShadowSrv(); }
         GpuDescriptorHandle GetVsmSrv()         const { return m_shadowMapManager.GetVsmSrv(); }
@@ -198,7 +203,19 @@ namespace SasamiEngine::Renderer::Scene
         // Lazily creates the raster directional shadow map resources/SRV without rendering into
         // them. Used by Renderer::BuildRenderPassFrameInputs to guarantee a validly-allocated
         // descriptor for ShadowMapTex when the SWRT directional shadow texture is not bound.
-        bool EnsureDirectionalShadowResources() { return m_shadowMapManager.EnsureShadowResources(); }
+        bool EnsureDirectionalShadowResources() { return m_shadowMapManager.EnsureShadowResources(GetWantedDirectionalShadowLayout()); }
+
+        // `render.shadowatlas` (task 20260829-todo144). Off keeps the 4096^2 x4 array; on packs the
+        // far two cascades at 2048^2 into one atlas. DX12 only (the other backends draw their own
+        // shadow maps). VSM modes stay on the array: the moments targets are full-size slices.
+        void SetDirectionalShadowAtlasRequested(bool requested) { m_directionalShadowAtlasRequested = requested; }
+        bool IsDirectionalShadowAtlasRequested() const { return m_directionalShadowAtlasRequested; }
+        ShadowMapManager::DirectionalShadowLayout GetWantedDirectionalShadowLayout() const
+        {
+            const bool vsm = (m_shadowMode == DirectionalShadowMode::Vsm || m_shadowMode == DirectionalShadowMode::Vsm4);
+            return (m_directionalShadowAtlasRequested && !vsm) ? ShadowMapManager::DirectionalShadowLayout::Atlas
+                                                               : ShadowMapManager::DirectionalShadowLayout::Array;
+        }
 
         // Records whether the SWRT directional shadow path is active this frame and, if so,
         // whether its texture currently holds trustworthy visibility data. Must be called before
@@ -499,6 +516,7 @@ namespace SasamiEngine::Renderer::Scene
         // 2 = SWRT enabled but not trustworthy this frame (fallback, unshadowed).
         float m_directionalShadowSourceMode = 0.0f;
         DirectionalShadowMode m_shadowMode = DirectionalShadowMode::Csm4;
+        bool m_directionalShadowAtlasRequested = false;
 
         // Cel shading controls (see LightCBData.h). Global rather than per-material because the
         // GBuffer has no spare channel; a toon style wants one consistent look anyway.

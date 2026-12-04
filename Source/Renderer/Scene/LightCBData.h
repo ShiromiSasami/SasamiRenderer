@@ -189,6 +189,14 @@ namespace SasamiEngine::Renderer::Scene
             // Temporal upscaling (LightSystem::SetTextureMipBias): x material texture mip bias
             // (log2(render / output), 0 at full resolution), yzw unused.
             float temporalParams[4];
+            // Directional cascade placement (ShadowMapManager::DirectionalShadowLayout, task
+            // 20260829-todo144). Rect: (scaleU, scaleV, offsetU, offsetV) from the cascade's own UV
+            // into the shadow texture. Info: x array slice, y PCF texel scale relative to
+            // shadowParams.xy, z clamp margin in the cascade's UV (half a texel in the atlas so
+            // filtering cannot read a neighbour), w unused. Identity (rect 1,1,0,0 / info c,1,0,0)
+            // for the array layout and for the SWRT texture.
+            float shadowCascadeAtlasRect[kDirectionalCascadeCount][4];
+            float shadowCascadeAtlasInfo[kDirectionalCascadeCount][4];
         };
     }
 }

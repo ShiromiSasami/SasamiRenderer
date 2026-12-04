@@ -83,7 +83,8 @@ namespace SasamiEngine::Renderer::Runtime
                 if (shadowMap.IsValid()) {
                     target.resource = shadowMap.Get();
                 }
-                target.subresource = static_cast<UINT>(name[6] - '0');
+                // In the shadow atlas every cascade is in slice 0, so this captures the whole atlas.
+                target.subresource = lightSystem.GetDirectionalCascadeRect(static_cast<uint32_t>(name[6] - '0')).slice;
                 target.restingState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             } else if (name == "gbuffer.albedo") {
                 Resource& res = renderTargetPool.GetGBufferAlbedo();

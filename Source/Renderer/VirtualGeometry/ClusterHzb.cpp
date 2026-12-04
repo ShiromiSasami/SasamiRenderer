@@ -26,8 +26,11 @@ namespace
         uint32_t dstHeight = 0;
         uint32_t arraySlice = 0;   // CSCopyDepthArray only
         uint32_t reduceShift = 0;  // CSCopyDepthArray only
+        uint32_t srcOriginX = 0;   // CSCopyDepthArray only: cascade rect origin in the atlas
+        uint32_t srcOriginY = 0;
     };
-    static_assert(sizeof(HzbLevelConstants) == 32, "HzbLevelConstants must match the 8 root constants of ClusterHzb_CS.");
+    constexpr UINT kHzbConstantCount = sizeof(HzbLevelConstants) / sizeof(uint32_t);
+    static_assert(sizeof(HzbLevelConstants) == 40, "HzbLevelConstants must match the 10 root constants of ClusterHzb_CS.");
 
     uint32_t GroupCount(uint32_t texels)
     {
@@ -88,7 +91,7 @@ namespace SasamiEngine::Renderer
         ID3D12Device* dev = m_device ? m_device->GetDevice() : nullptr;
         if (!dev) return false;
 
-        // [0] 8 root constants (b0): HzbLevelConstants
+        // [0] 10 root constants (b0): HzbLevelConstants
         // [1] descriptor table, SRV t0: scene depth
         // [2] root UAV (u0): pyramid
         // [3] descriptor table, SRV t0 space1: shadow cascade array (CSCopyDepthArray)
@@ -97,7 +100,7 @@ namespace SasamiEngine::Renderer
         CD3DX12_DESCRIPTOR_RANGE depthArrayRange;
         depthArrayRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 1);
         CD3DX12_ROOT_PARAMETER params[4];
-        params[0].InitAsConstants(8, 0);
+        params[0].InitAsConstants(kHzbConstantCount, 0);
         params[1].InitAsDescriptorTable(1, &depthRange);
         params[2].InitAsUnorderedAccessView(0);
         params[3].InitAsDescriptorTable(1, &depthArrayRange);
@@ -229,7 +232,7 @@ namespace SasamiEngine::Renderer
         constants.dstWidth = width;
         constants.dstHeight = height;
         cl->SetPipelineState(m_copyPso.Get());
-        cl->SetComputeRoot32BitConstants(0, 8, &constants, 0);
+        cl->SetComputeRoot32BitConstants(0, kHzbConstantCount, &constants, 0);
         cl->Dispatch(GroupCount(width), GroupCount(height), 1);
 
         RecordDownsampleAndFinish(cl, width, height, viewProj);
@@ -237,6 +240,7 @@ namespace SasamiEngine::Renderer
     }
 
     bool ClusterHzb::RecordArraySlice(CommandList& cmdList, D3D12_GPU_DESCRIPTOR_HANDLE depthArraySrv, uint32_t arraySlice,
+                                      uint32_t originX, uint32_t originY,
                                       uint32_t width, uint32_t height, uint32_t reduceShift, const float viewProj[16])
     {
         ID3D12GraphicsCommandList* cl = cmdList.Get();
@@ -270,8 +274,10 @@ namespace SasamiEngine::Renderer
         constants.dstHeight = levelHeight;
         constants.arraySlice = arraySlice;
         constants.reduceShift = reduceShift;
+        constants.srcOriginX = originX;
+        constants.srcOriginY = originY;
         cl->SetPipelineState(m_copyArrayPso.Get());
-        cl->SetComputeRoot32BitConstants(0, 8, &constants, 0);
+        cl->SetComputeRoot32BitConstants(0, kHzbConstantCount, &constants, 0);
         cl->Dispatch(GroupCount(levelWidth), GroupCount(levelHeight), 1);
 
         RecordDownsampleAndFinish(cl, width, height, viewProj);
@@ -295,7 +301,7 @@ namespace SasamiEngine::Renderer
             constants.dstOffset = layout[i].offset;
             constants.dstWidth = layout[i].width;
             constants.dstHeight = layout[i].height;
-            cl->SetComputeRoot32BitConstants(0, 8, &constants, 0);
+            cl->SetComputeRoot32BitConstants(0, kHzbConstantCount, &constants, 0);
             cl->Dispatch(GroupCount(layout[i].width), GroupCount(layout[i].height), 1);
         }
 

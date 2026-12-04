@@ -115,15 +115,20 @@ namespace SasamiEngine::Renderer
         GpuTimestampProfiler* detailProfiler = nullptr;
         uint32_t cascadeIndex = 0;
         // VG-a two-pass occlusion of this cascade (render.vgocclusion shadow 1): pass 1 tests against
-        // hzb as built from this cascade last frame, then hzb is rebuilt from slice cascadeIndex of
+        // hzb as built from this cascade last frame, then hzb is rebuilt from the cascade's rect of
         // shadowMapResource (the whole cascade array, DEPTH_WRITE while the pass runs) through
         // shadowArraySrv (Texture2DArray SRV) at shadowMapSize >> hzbReduceShift, and the occluded
         // clusters are retested and drawn in pass 2. Off when hzb is null or selectOnly is set.
         ClusterHzb* hzb = nullptr;
         ID3D12Resource* shadowMapResource = nullptr;
         D3D12_GPU_DESCRIPTOR_HANDLE shadowArraySrv{};
-        uint32_t shadowMapSize = 0;
+        uint32_t shadowMapSize = 0;     // this cascade's size (smaller for the far cascades of the atlas)
         uint32_t hzbReduceShift = 0;
+        // Where the cascade lives in shadowMapResource (ShadowMapManager::CascadeRect): slice and
+        // texel origin. Slice = cascadeIndex and origin 0 for the array layout.
+        uint32_t shadowSlice = 0;
+        uint32_t shadowOriginX = 0;
+        uint32_t shadowOriginY = 0;
     };
 
     // GPU-driven counterpart of ClusterDrawInputs for the camera's GBuffer view: the same

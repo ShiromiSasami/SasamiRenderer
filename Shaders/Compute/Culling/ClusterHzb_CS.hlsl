@@ -24,6 +24,8 @@ cbuffer HzbLevelConstants : register(b0)
     uint g_dstHeight;
     uint g_arraySlice;   // CSCopyDepthArray: cascade slice of g_depthArray
     uint g_reduceShift;  // CSCopyDepthArray: level 0 texel = min over (1 << shift)^2 source texels
+    uint g_srcOriginX;   // CSCopyDepthArray: origin of the cascade rect in the slice (shadow atlas)
+    uint g_srcOriginY;
 };
 
 Texture2D<float> g_depth : register(t0);
@@ -51,7 +53,7 @@ void CSCopyDepthArray(uint3 dtid : SV_DispatchThreadID)
     {
         for (uint x = x0; x < x1; ++x)
         {
-            result = min(result, g_depthArray.Load(int4(x, y, g_arraySlice, 0)));
+            result = min(result, g_depthArray.Load(int4(x + g_srcOriginX, y + g_srcOriginY, g_arraySlice, 0)));
         }
     }
     g_pyramid[g_dstOffset + dtid.y * g_dstWidth + dtid.x] = result;

@@ -30,8 +30,10 @@ namespace SasamiEngine::Renderer
 
         // Shadow-cascade variant: depthArraySrv is a Texture2DArray SRV of the cascade maps and level 0
         // is built directly at (width >> reduceShift) x (height >> reduceShift), each texel the min of
-        // its footprint in slice arraySlice. Same states and retirement as Record.
+        // its footprint in slice arraySlice. originX/Y offset the width x height source region inside the
+        // slice (the cascade rect of a shadow atlas; 0 for the array layout). Same states and retirement as Record.
         bool RecordArraySlice(CommandList& cmdList, D3D12_GPU_DESCRIPTOR_HANDLE depthArraySrv, uint32_t arraySlice,
+                              uint32_t originX, uint32_t originY,
                               uint32_t width, uint32_t height, uint32_t reduceShift, const float viewProj[16]);
 
         // width/height are the SOURCE depth size (level 0 may be smaller, see RecordArraySlice).

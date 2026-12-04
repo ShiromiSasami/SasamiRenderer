@@ -1094,6 +1094,12 @@ namespace SasamiEngine::Renderer::Runtime
         LightSystem::LocalShadowSlotMode GetLocalShadowSlotMode() const { return m_lightSystem.GetLocalShadowSlotMode(); }
         void SetLocalShadowSlotMode(LightSystem::LocalShadowSlotMode mode) { m_lightSystem.SetLocalShadowSlotMode(mode); }
         int GetPointShadowSlot(size_t lightIndex) const { return m_lightSystem.GetPointShadowSlot(lightIndex); }
+        // Debug-only (`render.shadowatlas`, not saved, DX12): directional cascades in one atlas with the
+        // far two at half size, or the 4-slice array. The texture is rebuilt before the next frame.
+        bool GetDirectionalShadowAtlasRequested() const { return m_lightSystem.IsDirectionalShadowAtlasRequested(); }
+        void SetDirectionalShadowAtlasRequested(bool v) { m_lightSystem.SetDirectionalShadowAtlasRequested(v); }
+        ShadowMapManager::DirectionalShadowLayout GetWantedDirectionalShadowLayout() const { return m_lightSystem.GetWantedDirectionalShadowLayout(); }
+        const ShadowMapManager& GetDirectionalShadowMapManager() const { return m_lightSystem.GetShadowMapManager(); }
         DirectionalLightSettings GetDirectionalLightSettings() const;
         void SetDirectionalLightSettings(const DirectionalLightSettings& settings);
         float GetShadowDistance() const { return m_lightSystem.GetShadowDistance(); }

@@ -14,6 +14,22 @@ namespace SasamiEngine::Renderer::Scene
         static constexpr uint32_t kMaxSpotShadows = 8u;
         static constexpr uint32_t kMaxPointShadows = 4u;
 
+        // How the directional cascades are stored (task 20260829-todo144, `render.shadowatlas`).
+        // Array: one Texture2DArray, every cascade m_shadowMapSize^2 in its own slice (256 MiB).
+        // Atlas: one Texture2D, cascades 0-1 at m_shadowMapSize^2 and 2-3 at half that, packed by
+        // ComputeCascadeRects into 4096x10240 (160 MiB). Shaders read both through a
+        // Texture2DArray SRV; LightCB shadowCascadeAtlasRect/Info map a cascade's UV into it.
+        enum class DirectionalShadowLayout : uint8_t { Array, Atlas };
+
+        // Where one cascade lives in the shadow texture, in texels.
+        struct CascadeRect
+        {
+            uint32_t x = 0;
+            uint32_t y = 0;
+            uint32_t size = 0;
+            uint32_t slice = 0;
+        };
+
         using AllocateSrvRangeCallback = std::function<bool(UINT count,
                                                             CpuDescriptorHandle& outCpu,
                                                             GpuDescriptorHandle& outGpu)>;
@@ -22,7 +38,9 @@ namespace SasamiEngine::Renderer::Scene
 
         bool Initialize(IRHIDevice& device, const AllocateSrvRangeCallback& allocateSrvRange);
 
-        bool EnsureShadowResources();
+        // Creates the cascade texture in `layout`. A live texture in the other layout is released
+        // after WaitForGPU (frames in flight still read it) and rebuilt.
+        bool EnsureShadowResources(DirectionalShadowLayout layout);
         bool EnsureSpotShadowResources();
         bool EnsurePointShadowResources();
         bool EnsureVsmResources();
@@ -37,11 +55,26 @@ namespace SasamiEngine::Renderer::Scene
         CpuDescriptorHandle GetSpotDsv(uint32_t shadowIndex) const;
         CpuDescriptorHandle GetPointFaceDsv(uint32_t shadowIndex, uint32_t face) const;
 
+        // Size of cascade 0 (and of every cascade and VSM slice in the array layout).
         UINT GetShadowMapSize()      const { return m_shadowMapSize; }
         UINT GetSpotShadowMapSize()  const { return m_spotShadowMapSize; }
         UINT GetPointShadowMapSize() const { return m_pointShadowMapSize; }
-        const Viewport& GetShadowViewport() const { return m_shadowViewport; }
-        const Rect&     GetShadowScissor()  const { return m_shadowScissor; }
+        // Layout of the texture that currently exists (Array before the first Ensure).
+        DirectionalShadowLayout GetShadowLayout() const { return m_shadowLayout; }
+        const CascadeRect& GetCascadeRect(uint32_t cascadeIndex) const;
+        Viewport GetCascadeViewport(uint32_t cascadeIndex) const;
+        Rect     GetCascadeScissor(uint32_t cascadeIndex) const;
+        UINT GetShadowTextureWidth()  const { return m_shadowTextureWidth; }
+        UINT GetShadowTextureHeight() const { return m_shadowTextureHeight; }
+        uint64_t GetShadowTextureBytes() const;
+
+        // Places the cascades for `layout` (shelf packing in cascade order, rows as wide as the
+        // largest cascade) and returns the texture extent. Pure; checked by `render.shadowatlas`.
+        static void ComputeCascadeRects(DirectionalShadowLayout layout,
+                                        uint32_t baseSize,
+                                        CascadeRect (&outRects)[kDirectionalCascadeCount],
+                                        uint32_t& outWidth,
+                                        uint32_t& outHeight);
 
         // Raw resource access (needed by LightSystem::ExecuteShadowPass for barriers)
         Resource& GetShadowMap()      { return *GetShadowMapResource(); }
@@ -57,6 +90,7 @@ namespace SasamiEngine::Renderer::Scene
         Resource* GetPointShadowMapResource() const;
         Resource* GetVsmMapResource() const;
         Resource* GetVsmMapTempResource() const;
+        void ReleaseShadowMap();
 
         IRHIDevice* m_device = nullptr;
 
@@ -67,8 +101,10 @@ namespace SasamiEngine::Renderer::Scene
         CpuDescriptorHandle m_shadowSrvCpu{};
         GpuDescriptorHandle m_shadowSrv{};
         UINT m_shadowMapSize = 4096;
-        Viewport m_shadowViewport{};
-        Rect m_shadowScissor{};
+        DirectionalShadowLayout m_shadowLayout = DirectionalShadowLayout::Array;
+        CascadeRect m_cascadeRects[kDirectionalCascadeCount]{};
+        UINT m_shadowTextureWidth = 0;
+        UINT m_shadowTextureHeight = 0;
 
         Resource m_spotShadowMap;   // Texture2DArray, kMaxSpotShadows スライス（1 ライトにつき 1 スライス）
         RhiTextureHandle m_spotShadowMapHandle{};

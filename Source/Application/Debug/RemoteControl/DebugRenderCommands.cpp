@@ -1719,6 +1719,43 @@ namespace SasamiEngine::Application::Debug
                 return report();
             });
 
+        // Task 20260829-todo144: directional cascades as the 4096^2 x4 array (0, default) or one atlas
+        // with the far two at 2048^2 (1). DX12 only; VSM modes stay on the array. The texture is
+        // rebuilt before the next frame, so `texture=` shows the switch from the following query on.
+        // `plan=` is ShadowMapManager::ComputeCascadeRects for the wanted layout (x,y,size,slice).
+        registry.Register("render.shadowatlas", "[0|1] - directional shadow cascades as array (0) or atlas with half-size far cascades (1) (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                using Layout = Renderer::ShadowMapManager::DirectionalShadowLayout;
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    if (args[0] == "1")      { renderer.SetDirectionalShadowAtlasRequested(true); }
+                    else if (args[0] == "0") { renderer.SetDirectionalShadowAtlasRequested(false); }
+                    else { return "ERR value must be 0|1"; }
+                }
+                const Renderer::ShadowMapManager& manager = renderer.GetDirectionalShadowMapManager();
+                const Layout wanted = renderer.GetWantedDirectionalShadowLayout();
+                Renderer::ShadowMapManager::CascadeRect plan[Renderer::ShadowMapManager::kDirectionalCascadeCount];
+                uint32_t planWidth = 0;
+                uint32_t planHeight = 0;
+                Renderer::ShadowMapManager::ComputeCascadeRects(wanted, manager.GetShadowMapSize(), plan, planWidth, planHeight);
+                const uint32_t planSlices = (wanted == Layout::Atlas) ? 1u : Renderer::ShadowMapManager::kDirectionalCascadeCount;
+                const uint64_t planBytes = static_cast<uint64_t>(planWidth) * planHeight * planSlices * sizeof(float);
+                const auto layoutName = [](Layout l) { return l == Layout::Atlas ? "atlas" : "array"; };
+                std::ostringstream out;
+                out << "OK shadowAtlas=" << (renderer.GetDirectionalShadowAtlasRequested() ? 1 : 0)
+                    << " wanted=" << layoutName(wanted)
+                    << " planSize=" << planWidth << "x" << planHeight << "x" << planSlices
+                    << " planMiB=" << (planBytes / (1024ull * 1024ull))
+                    << " plan=";
+                for (uint32_t c = 0; c < Renderer::ShadowMapManager::kDirectionalCascadeCount; ++c) {
+                    out << (c ? ";" : "") << plan[c].x << "," << plan[c].y << "," << plan[c].size << "," << plan[c].slice;
+                }
+                out << " texture=" << layoutName(manager.GetShadowLayout())
+                    << " " << manager.GetShadowTextureWidth() << "x" << manager.GetShadowTextureHeight()
+                    << " MiB=" << (manager.GetShadowTextureBytes() / (1024ull * 1024ull));
+                return out.str();
+            });
+
         // GI / SSR / SWRT / HWRT are one exclusive choice (task 20260903-todo113, GI by default).
         // A reflection method drops the probe diffuse (IBL / sky ambient take over); hwrt is the
         // whole-pipeline DXR path (same as render.path 1). none = everything off, for A/Bs.

@@ -156,6 +156,21 @@ cbuffer LightCB : register(b1)
     float4 u_toonHalftone;
     // Temporal upscaling: x material texture mip bias (log2(render / output), 0 at full resolution), yzw unused.
     float4 u_temporalParams;
+    // Directional cascade placement (see LightCBData::shadowCascadeAtlasRect / Info).
+    // Rect: (scaleU, scaleV, offsetU, offsetV). Info: x slice, y PCF texel scale, z clamp margin.
+    float4 u_shadowCascadeAtlasRect[DIRECTIONAL_SHADOW_CASCADE_COUNT];
+    float4 u_shadowCascadeAtlasInfo[DIRECTIONAL_SHADOW_CASCADE_COUNT];
+}
+
+// Maps a cascade's own [0,1] UV to the ShadowMapTex coordinate (atlas rect + slice). In the array
+// layout the rect is identity and the margin 0, so this returns float3(cascadeUV, cascade).
+float3 ShadowCascadeTexCoord(float2 cascadeUV, int cascade)
+{
+    const float4 rect = u_shadowCascadeAtlasRect[cascade];
+    const float4 info = u_shadowCascadeAtlasInfo[cascade];
+    // Margin 0 (array / SWRT) leaves edge taps to the sampler's address mode as before.
+    const float2 uv = (info.z > 0.0) ? clamp(cascadeUV, info.z, 1.0 - info.z) : cascadeUV;
+    return float3(uv * rect.xy + rect.zw, info.x);
 }
 
 #endif

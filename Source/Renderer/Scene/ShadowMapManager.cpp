@@ -11,6 +11,7 @@
 #include "Renderer/Scene/ShadowMapManager.h"
 
 #include <cmath>
+#include <cstdio>
 
 #include "Common/Tools/DebugOutput.h"
 #include "Common/Tools/ScopedPerfTimer.h"
@@ -181,10 +182,83 @@ namespace SasamiEngine::Renderer::Scene
         Resource vsmNullResource;
         m_device->CreateShaderResourceView(vsmNullResource, &vsmNullSrvDesc, vsmSrvCpu);
 
-        // シャドウ描画用のビューポートとシザー矩形を設定
-        m_shadowViewport = { 0.0f, 0.0f, static_cast<float>(m_shadowMapSize), static_cast<float>(m_shadowMapSize), 0.0f, 1.0f };
-        m_shadowScissor = { 0, 0, static_cast<LONG>(m_shadowMapSize), static_cast<LONG>(m_shadowMapSize) };
+        // テクスチャを作るまでは配列レイアウトのカスケード配置を返す
+        ComputeCascadeRects(m_shadowLayout, m_shadowMapSize, m_cascadeRects, m_shadowTextureWidth, m_shadowTextureHeight);
         return true;
+    }
+
+    void ShadowMapManager::ComputeCascadeRects(DirectionalShadowLayout layout,
+                                               uint32_t baseSize,
+                                               CascadeRect (&outRects)[kDirectionalCascadeCount],
+                                               uint32_t& outWidth,
+                                               uint32_t& outHeight)
+    {
+        if (layout == DirectionalShadowLayout::Array) {
+            for (uint32_t c = 0; c < kDirectionalCascadeCount; ++c) {
+                outRects[c] = { 0u, 0u, baseSize, c };
+            }
+            outWidth = baseSize;
+            outHeight = baseSize;
+            return;
+        }
+
+        // Near cascades keep the full size; the far two cover more ground per texel anyway and
+        // drop to half (task 20260829-todo144: 4096^2 x2 + 2048^2 x2).
+        const uint32_t sizes[kDirectionalCascadeCount] = { baseSize, baseSize, baseSize / 2u, baseSize / 2u };
+        uint32_t rowWidth = 0;
+        for (uint32_t size : sizes) {
+            rowWidth = (std::max)(rowWidth, size);
+        }
+        uint32_t x = 0;
+        uint32_t y = 0;
+        uint32_t rowHeight = 0;
+        for (uint32_t c = 0; c < kDirectionalCascadeCount; ++c) {
+            if (x + sizes[c] > rowWidth) {
+                y += rowHeight;
+                x = 0;
+                rowHeight = 0;
+            }
+            outRects[c] = { x, y, sizes[c], 0u };
+            x += sizes[c];
+            rowHeight = (std::max)(rowHeight, sizes[c]);
+        }
+        outWidth = rowWidth;
+        outHeight = y + rowHeight;
+    }
+
+    const ShadowMapManager::CascadeRect& ShadowMapManager::GetCascadeRect(uint32_t cascadeIndex) const
+    {
+        return m_cascadeRects[(std::min)(cascadeIndex, kDirectionalCascadeCount - 1u)];
+    }
+
+    Viewport ShadowMapManager::GetCascadeViewport(uint32_t cascadeIndex) const
+    {
+        const CascadeRect& r = GetCascadeRect(cascadeIndex);
+        return { static_cast<float>(r.x), static_cast<float>(r.y),
+                 static_cast<float>(r.size), static_cast<float>(r.size), 0.0f, 1.0f };
+    }
+
+    Rect ShadowMapManager::GetCascadeScissor(uint32_t cascadeIndex) const
+    {
+        const CascadeRect& r = GetCascadeRect(cascadeIndex);
+        return { static_cast<LONG>(r.x), static_cast<LONG>(r.y),
+                 static_cast<LONG>(r.x + r.size), static_cast<LONG>(r.y + r.size) };
+    }
+
+    uint64_t ShadowMapManager::GetShadowTextureBytes() const
+    {
+        const uint64_t slices = (m_shadowLayout == DirectionalShadowLayout::Array) ? kDirectionalCascadeCount : 1u;
+        return static_cast<uint64_t>(m_shadowTextureWidth) * m_shadowTextureHeight * slices * sizeof(float);
+    }
+
+    void ShadowMapManager::ReleaseShadowMap()
+    {
+        m_shadowMap.Reset();
+        if (m_device && m_shadowMapHandle.IsValid()) {
+            m_device->DestroyRhiResource(m_shadowMapHandle);
+        }
+        m_shadowMapHandle = {};
+        m_shadowMapCompat = nullptr;
     }
 
     // =========================================================================
@@ -192,7 +266,7 @@ namespace SasamiEngine::Renderer::Scene
     // シャドウマップテクスチャと DSV を初回アクセス時に遅延生成する。
     // 既に生成済みなら何もしない。
     // =========================================================================
-    bool ShadowMapManager::EnsureShadowResources()
+    bool ShadowMapManager::EnsureShadowResources(DirectionalShadowLayout layout)
     {
         if (!m_device) {
             return false;
@@ -201,19 +275,38 @@ namespace SasamiEngine::Renderer::Scene
         // 既に有効なリソースがあればスキップ
         Resource* existingShadowMap = GetShadowMapResource();
         if (existingShadowMap && existingShadowMap->IsValid() && m_dsvHeapShadow.Get()) {
-            return true;
+            if (m_shadowLayout == layout) {
+                return true;
+            }
+            // レイアウト切り替え: 実行中のフレームが旧テクスチャを読み終えるまで待ってから解放する
+            DebugLog("ShadowMapManager: directional shadow layout change, waiting for the GPU before rebuilding.\n");
+            m_device->WaitForGPU();
+            ReleaseShadowMap();
+            // 作り直しが失敗しても SRV が解放済みテクスチャを指さないよう、Initialize と同じ null SRV に戻す
+            D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc = {};
+            nullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            nullSrvDesc.Format = DXGI_FORMAT_R32_FLOAT;
+            nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+            nullSrvDesc.Texture2DArray.MipLevels = 1;
+            nullSrvDesc.Texture2DArray.ArraySize = kDirectionalCascadeCount;
+            Resource nullResource;
+            m_device->CreateShaderResourceView(nullResource, &nullSrvDesc, m_shadowSrvCpu);
         }
 
         ScopedPerfTimer perfTimer("ShadowMapManager::EnsureShadowResources");
+
+        m_shadowLayout = layout;
+        ComputeCascadeRects(layout, m_shadowMapSize, m_cascadeRects, m_shadowTextureWidth, m_shadowTextureHeight);
+        const UINT arraySize = (layout == DirectionalShadowLayout::Array) ? kDirectionalCascadeCount : 1u;
 
         // --- シャドウマップテクスチャを作成 ---
         // DXGI_FORMAT_R32_TYPELESS で作り、DSV では D32_FLOAT、SRV では R32_FLOAT として使う。
         // ALLOW_DEPTH_STENCIL フラグが必要。
         D3D12_RESOURCE_DESC smDesc = {};
         smDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        smDesc.Width = m_shadowMapSize;
-        smDesc.Height = m_shadowMapSize;
-        smDesc.DepthOrArraySize = static_cast<UINT16>(kDirectionalCascadeCount);
+        smDesc.Width = m_shadowTextureWidth;
+        smDesc.Height = m_shadowTextureHeight;
+        smDesc.DepthOrArraySize = static_cast<UINT16>(arraySize);
         smDesc.MipLevels = 1;
         smDesc.Format = DXGI_FORMAT_R32_TYPELESS;  // DSV と SRV で異なるフォーマットを使うため
         smDesc.SampleDesc.Count = 1;
@@ -231,9 +324,9 @@ namespace SasamiEngine::Renderer::Scene
         if (m_device->GetCapabilities().supportsRhiResourceCreation) {
             RhiTextureDesc rhiDesc{};
             rhiDesc.dimension = RhiResourceDimension::Texture2D;
-            rhiDesc.extent = { m_shadowMapSize, m_shadowMapSize, 1u };
+            rhiDesc.extent = { m_shadowTextureWidth, m_shadowTextureHeight, 1u };
             rhiDesc.mipLevels = 1u;
-            rhiDesc.arrayLayers = kDirectionalCascadeCount;
+            rhiDesc.arrayLayers = arraySize;
             rhiDesc.format = RhiFormat::R32Typeless;
             rhiDesc.usage = RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::DepthStencil;
             rhiDesc.memoryUsage = RhiMemoryUsage::GpuOnly;
@@ -302,8 +395,9 @@ namespace SasamiEngine::Renderer::Scene
         dsv.Texture2DArray.ArraySize = 1;
         const UINT dsvInc = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
         auto dsvHandle = m_dsvHeapShadow->GetCPUDescriptorHandleForHeapStart();
+        // アトラスでは 4 つとも同じスライス 0 を指す (描く範囲はビューポートとシザーで分ける)
         for (uint32_t cascadeIndex = 0; cascadeIndex < kDirectionalCascadeCount; ++cascadeIndex) {
-            dsv.Texture2DArray.FirstArraySlice = cascadeIndex;
+            dsv.Texture2DArray.FirstArraySlice = m_cascadeRects[cascadeIndex].slice;
             m_device->CreateDepthStencilView(*shadowMap, &dsv, dsvHandle);
             dsvHandle.ptr += dsvInc;
         }
@@ -314,10 +408,17 @@ namespace SasamiEngine::Renderer::Scene
         srvDesc.Format = DXGI_FORMAT_R32_FLOAT; // R チャンネルで深度値を読む
         srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
         srvDesc.Texture2DArray.MipLevels = 1;
-        srvDesc.Texture2DArray.ArraySize = kDirectionalCascadeCount;
+        srvDesc.Texture2DArray.ArraySize = arraySize;
         srvDesc.Texture2DArray.FirstArraySlice = 0;
         m_device->CreateShaderResourceView(*shadowMap, &srvDesc, m_shadowSrvCpu);
 
+        char message[192];
+        std::snprintf(message, sizeof(message),
+                      "ShadowMapManager: directional shadow %s %ux%u x%u slice(s), %.0f MiB.\n",
+                      layout == DirectionalShadowLayout::Atlas ? "atlas" : "array",
+                      m_shadowTextureWidth, m_shadowTextureHeight, arraySize,
+                      static_cast<double>(GetShadowTextureBytes()) / (1024.0 * 1024.0));
+        DebugLog(message);
         return true;
     }
 
