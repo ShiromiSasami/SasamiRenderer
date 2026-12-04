@@ -464,6 +464,29 @@ namespace SasamiEngine::Renderer::Runtime
             in.frameIndex         = backIndex;
             m_lastClusterDrawStats = ClusterDrawSubmitter::Draw(in);
         };
+        if (m_settings.proceduralMeshletEnabled) {
+            // 64 x 64 tiles of 4 m (256 m square) around the origin, drawn by the MeshShader pass.
+            executionServices.drawProceduralMeshlets = [this, &cmdList, frame, &graphicsCommandEncoder]() {
+                ClusterDrawInputs in{};
+                in.encoder            = &graphicsCommandEncoder;
+                in.cmdList            = cmdList;
+                in.pipelineStateCache = &m_pipelineStateCache;
+                in.srvHeap            = m_srvAllocator.GetHeap();
+                in.viewport           = &m_viewport;
+                in.scissorRect        = &m_scissorRect;
+                in.frameConstants     = &frame->constants;
+                in.camera             = &m_cameraState;
+                in.effectiveAoMode    = GetEffectiveAmbientOcclusionMode();
+                in.defaultAlbedo      = m_defaultAlbedoTexture;
+                in.defaultOcclusion   = m_defaultOcclusionTexture;
+                in.defaultNormal      = m_defaultNormalTexture;
+                in.defaultEmissive    = m_defaultEmissiveTexture;
+                in.nullTextureSrv     = m_nullTextureSrv;
+                in.lodThresholdPx     = m_settings.clusterLodThresholdPx;
+                in.debugMode          = m_settings.clusterDebugMode;
+                ClusterDrawSubmitter::DrawProcedural(in, 64u, 4.0f);
+            };
+        }
         // Depth-only cluster path for the directional shadow cascades: invoked once per cascade
         // by LightSystem with the cascade DSV, viewport and scissor already set.
         executionServices.drawClusterShadowItems = [this, &cmdList, frame, backIndex, &graphicsCommandEncoder, &executionPolicy](const LightSystem::ShadowPassContext& ctx) {

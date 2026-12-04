@@ -416,6 +416,8 @@ namespace SasamiEngine::Renderer::Runtime
         void SetClusterSelectStats(bool enabled) { m_settings.clusterSelectStats = enabled; }
         uint32_t GetClusterDebugMode() const { return m_settings.clusterDebugMode; }
         void SetClusterDebugMode(uint32_t mode) { m_settings.clusterDebugMode = mode; }
+        bool GetProceduralMeshletEnabled() const { return m_settings.proceduralMeshletEnabled; }
+        void SetProceduralMeshletEnabled(bool enable) { m_settings.proceduralMeshletEnabled = enable; }
         const ClusterDrawStats& GetLastClusterDrawStats() const { return m_lastClusterDrawStats; }
         const ClusterDrawStats& GetLastClusterShadowStats() const { return m_lastClusterShadowStats; }
         const ClusterStreamingFeedback& GetClusterStreamingFeedback() const { return m_clusterStreamingFeedback; }

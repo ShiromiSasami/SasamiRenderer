@@ -341,6 +341,24 @@ namespace SasamiEngine::Renderer::Resources
 
         DebugLog("RenderPipelineStateCache: MeshShader pipeline initialised successfully.\n");
 
+        // GPU-generated terrain (render.procmesh): same root signature, PS and GBuffer state, only
+        // the AS/MS differ. Optional; a failure leaves the PSO null and the terrain is not drawn.
+        {
+            ComPtr<ID3DBlob> procAsBlob, procMsBlob;
+            MeshShaderPipelineStream procStream = stream;
+            if (LoadMsShaderBlob(m_shaderBlobCache, L"Raster/Geometry/MeshShader/ProceduralMeshlet_AS.hlsl", "AS_ProceduralMeshlet", asProfile.c_str(), procAsBlob) &&
+                LoadMsShaderBlob(m_shaderBlobCache, L"Raster/Geometry/MeshShader/ProceduralMeshlet_MS.hlsl", "MS_ProceduralMeshlet", msProfile.c_str(), procMsBlob)) {
+                procStream.as.inner = { procAsBlob->GetBufferPointer(), procAsBlob->GetBufferSize() };
+                procStream.ms.inner = { procMsBlob->GetBufferPointer(), procMsBlob->GetBufferSize() };
+                if (FAILED(device.CreatePipelineStateFromStream(&procStream, sizeof(MeshShaderPipelineStream),
+                                                                 m_proceduralMeshletPipelineState))) {
+                    DebugLog("RenderPipelineStateCache: ProceduralMeshlet CreatePipelineState failed.\n");
+                }
+            } else {
+                DebugLog("RenderPipelineStateCache: ProceduralMeshlet shader load failed.\n");
+            }
+        }
+
         // Depth-only mesh-shader PSO for directional cascaded shadows. Reuses the GBuffer
         // pipeline's AS blob and root signature; only the MS (depth-only MS_ShadowCluster) and
         // the pipeline state (no PS, shadow rasterizer/depth-stencil) differ.

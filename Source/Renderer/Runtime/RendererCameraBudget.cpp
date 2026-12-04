@@ -60,9 +60,13 @@ namespace SasamiEngine::Renderer::Runtime
         const size_t cameraCbAutoExposureSlots = 1u;
         // DeferredDecalRenderPass pushes one CB per decal; its cap is reserved always, like bloom.
         const size_t cameraCbDecalSlots = DeferredDecalRenderPass::kMaxDecals;
+        // ClusterDrawSubmitter::DrawProcedural (render.procmesh) pushes a camera and a material CB;
+        // reserved always, like bloom.
+        const size_t cameraCbProceduralMeshletSlots = 2u;
         // Every view recorded this frame pushes its own set (V3-2b-1); PushCameraCB only appends.
         const size_t cameraCbRequired = (cameraCbDrawSlots + cameraCbExtraSlots + cameraCbBloomSlots +
-                                         cameraCbAutoExposureSlots + cameraCbDecalSlots)
+                                         cameraCbAutoExposureSlots + cameraCbDecalSlots +
+                                         cameraCbProceduralMeshletSlots)
                                       * static_cast<size_t>((std::max)(1u, m_frameViewCount));
         const UINT cameraCbRequiredClamped = static_cast<UINT>(
             (std::min)(cameraCbRequired, static_cast<size_t>((std::numeric_limits<UINT>::max)())));

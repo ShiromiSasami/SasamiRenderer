@@ -89,6 +89,9 @@
     <None Include="Shaders\RayTracing\GI\GI_ProbeUpdate_CS.hlsl" />
     <None Include="Shaders\Raster\Geometry\MeshShader\MeshShader_AS.hlsl" />
     <None Include="Shaders\Raster\Geometry\MeshShader\MeshShader_MS.hlsl" />
+    <None Include="Shaders\Raster\Geometry\MeshShader\ProceduralMeshlet_AS.hlsl" />
+    <None Include="Shaders\Raster\Geometry\MeshShader\ProceduralMeshlet_MS.hlsl" />
+    <None Include="Shaders\Raster\Geometry\MeshShader\ProceduralMeshlet_Common.hlsli" />
     <None Include="Shaders\Debug\ProbeGrid\DebugProbeGrid_VS.hlsl" />
     <None Include="Shaders\Debug\ProbeGrid\DebugProbeGrid_PS.hlsl" />
     <None Include="Shaders\Compute\Fluid\FluidHeightfield_CS.hlsl" />

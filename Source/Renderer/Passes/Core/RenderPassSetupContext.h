@@ -194,6 +194,7 @@ namespace SasamiEngine::Renderer
         // (drawOpaqueItems is then empty). For passes that bind their own PSO, e.g. ToonOutline.
         std::function<void()> drawOpaqueItemsVertexPath;
         std::function<void()> drawClusterItems; // static opaque items through the mesh-shader cluster path; null when unsupported
+        std::function<void()> drawProceduralMeshlets; // render.procmesh GPU-generated terrain; null when off
         std::function<void()> drawTransparentItems;
         std::function<void(const LightSystem::ShadowPassContext&)> drawShadowItems;
         std::function<void(const LightSystem::ShadowPassContext&)> drawClusterShadowItems; // static opaque items through the mesh-shader cluster path for one directional cascade; null when unsupported

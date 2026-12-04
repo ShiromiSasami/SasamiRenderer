@@ -1529,6 +1529,15 @@
     <None Include="Shaders\Raster\Geometry\MeshShader\MeshShader_MS.hlsl">
       <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
     </None>
+    <None Include="Shaders\Raster\Geometry\MeshShader\ProceduralMeshlet_AS.hlsl">
+      <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
+    </None>
+    <None Include="Shaders\Raster\Geometry\MeshShader\ProceduralMeshlet_MS.hlsl">
+      <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
+    </None>
+    <None Include="Shaders\Raster\Geometry\MeshShader\ProceduralMeshlet_Common.hlsli">
+      <Filter>Shader Files\Raster\Geometry\MeshShader</Filter>
+    </None>
     <None Include="Shaders\Debug\ProbeGrid\DebugProbeGrid_VS.hlsl">
       <Filter>Shader Files\Debug\ProbeGrid</Filter>
     </None>

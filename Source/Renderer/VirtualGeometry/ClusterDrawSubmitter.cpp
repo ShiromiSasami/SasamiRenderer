@@ -360,6 +360,93 @@ namespace SasamiEngine::Renderer
         return stats;
     }
 
+    bool ClusterDrawSubmitter::DrawProcedural(const ClusterDrawInputs& in, uint32_t tilesPerSide, float tileSize)
+    {
+        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.frameConstants || !in.camera ||
+            tilesPerSide == 0u) {
+            return false;
+        }
+        PipelineState& pso = in.pipelineStateCache->GetProceduralMeshletPipelineState();
+        RootSignature& rootSig = in.pipelineStateCache->GetMeshShaderRootSignature();
+        if (!pso.Get() || !rootSig.Get()) {
+            static bool loggedOnce = false;
+            if (!loggedOnce) {
+                DebugLog("ClusterDrawSubmitter::DrawProcedural: ProceduralMeshlet PSO not available.\n");
+                loggedOnce = true;
+            }
+            return false;
+        }
+        ComPtr<ID3D12GraphicsCommandList6> cmdList6;
+        if (FAILED(in.cmdList->Get()->QueryInterface(IID_PPV_ARGS(&cmdList6))) || !cmdList6) {
+            return false;
+        }
+
+        in.encoder->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(rootSig));
+        in.encoder->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso));
+        if (in.srvHeap) {
+            in.encoder->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(*in.srvHeap));
+        }
+        if (in.viewport) {
+            in.encoder->SetViewports(reinterpret_cast<const RhiViewport*>(in.viewport), 1);
+        }
+        if (in.scissorRect) {
+            in.encoder->SetScissors(reinterpret_cast<const RhiRect*>(in.scissorRect), 1);
+        }
+
+        // Same CameraCB as Draw, without the toon face frame (the terrain material is Standard).
+        const MainViewCamera view = ComputeMainViewCamera(*in.camera, in.viewport);
+        const float extra0[4] = { view.camPos[0], view.camPos[1], view.camPos[2], in.lodThresholdPx };
+        const float extra1[4] = { view.projScale, view.nearClip, 0.0f, static_cast<float>(in.debugMode) };
+        const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        const RhiGpuAddress cameraCbGpu = in.frameConstants->PushCameraCB(
+            in.camera->GetPV(), in.camera->GetProj(), extra0, extra1, extra2);
+        if (cameraCbGpu == 0) {
+            return false;
+        }
+        in.encoder->SetGraphicsConstantBufferView(4, cameraCbGpu);
+        // The procedural AS/MS read no buffers. Root SRVs [0]/[1]/[2]/[9]/[10] still get a valid
+        // address so no root argument of the signature is left unset; the shaders never access it.
+        for (const UINT rootIndex : { 0u, 1u, 2u, 9u, 10u }) {
+            in.cmdList->SetGraphicsRootShaderResourceView(rootIndex, cameraCbGpu);
+        }
+
+        SceneSubmitter::DrawItem terrain{};
+        terrain.material.roughness = 0.9f; // base colour comes from the MS vertex colour
+        const MaterialConstants mc = PackMaterialConstants(terrain, in.effectiveAoMode);
+        const RhiGpuAddress materialCbGpu = in.frameConstants->PushCameraCB(
+            terrain.model, terrain.model,
+            mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
+        if (materialCbGpu == 0) {
+            return false; // the GBuffer PS reads b2; never dispatch with it unset
+        }
+        in.encoder->SetGraphicsConstantBufferView(5, materialCbGpu);
+        const auto bindTexture = [&in](uint32_t rootIndex, const Texture* fallback) {
+            in.encoder->SetGraphicsDescriptorTable(rootIndex, { fallback ? fallback->srv.ptr : in.nullTextureSrv.ptr });
+        };
+        bindTexture(6, in.defaultAlbedo);
+        bindTexture(7, in.defaultOcclusion);
+        bindTexture(8, in.defaultNormal);
+        bindTexture(11, in.defaultEmissive);
+        bindTexture(12, in.defaultEmissive); // face-shadow slot, unused by a Standard material
+
+        // Local units are tiles (ProceduralMeshlet_Common.hlsli): scale by tileSize and centre the grid.
+        const float half = 0.5f * static_cast<float>(tilesPerSide) * tileSize;
+        DrawCBData drawCb{};
+        Common::Math::Identity4x4(drawCb.model);
+        drawCb.model[0] = tileSize;
+        drawCb.model[5] = tileSize;
+        drawCb.model[10] = tileSize;
+        drawCb.model[12] = -half;
+        drawCb.model[14] = -half;
+        Common::Math::Invert4x4(drawCb.model, drawCb.inverseModel);
+        drawCb.clusterCount = tilesPerSide * tilesPerSide; // AS threads, one per tile
+        drawCb.groupOffset = tilesPerSide;
+        cmdList6->SetGraphicsRoot32BitConstants(3, 36, &drawCb, 0);
+
+        cmdList6->DispatchMesh((drawCb.clusterCount + 63u) / 64u, 1, 1);
+        return true;
+    }
+
     ClusterDrawStats ClusterDrawSubmitter::DrawShadow(const ClusterShadowDrawInputs& in)
     {
         ClusterDrawStats stats{};

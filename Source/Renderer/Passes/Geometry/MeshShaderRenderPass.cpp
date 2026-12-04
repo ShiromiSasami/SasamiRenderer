@@ -40,11 +40,13 @@ namespace SasamiEngine::Renderer
         const RenderPassExecutionPolicy& policy = context.Policy();
         const RenderPassExecutionServices& services = context.Services();
 
-        if (!policy.useMeshShader || !services.drawClusterItems) {
-            return true;
+        if (policy.useMeshShader && services.drawClusterItems) {
+            services.drawClusterItems();
         }
-
-        services.drawClusterItems();
+        // Independent of render.meshshader: the terrain has no CPU mesh for the VS path to draw.
+        if (services.drawProceduralMeshlets) {
+            services.drawProceduralMeshlets();
+        }
         return true;
     }
 }
