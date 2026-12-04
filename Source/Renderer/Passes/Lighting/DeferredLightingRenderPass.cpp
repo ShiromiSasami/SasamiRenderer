@@ -11,7 +11,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireSrvHeap();
-        builder.RequireFrameCoordinator();
+        builder.RequireFrameConstants();
     }
 
     void DeferredLightingRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -94,8 +94,8 @@ namespace SasamiEngine::Renderer
         static const float kZero16[16] = {};
         static const float kZero4[4] = {};
         {
-            const RhiGpuAddress waterCb = inputs.execution.frameCoordinator->PushCameraCB(
-                *inputs.execution.frame, inputs.lighting.waterCausticsConstants, kZero16, kZero4, kZero4, kZero4);
+            const RhiGpuAddress waterCb = inputs.execution.frameConstants->PushCameraCB(
+                inputs.lighting.waterCausticsConstants, kZero16, kZero4, kZero4, kZero4);
             if (waterCb == 0) {
                 DebugLog("DeferredLightingRenderPass::Execute: water caustics CB push failed.\n");
                 return false;

@@ -50,8 +50,7 @@ namespace SasamiEngine::Renderer
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireLightSystem();
     }
 
@@ -123,12 +122,11 @@ namespace SasamiEngine::Renderer
         const float extra2[4] = { lightColor[0], lightColor[1], lightColor[2], m_smokeSim->GetRenderOpacity() };
 
         const RhiGpuAddress cameraCbGpu =
-            inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                              invVp,
-                                                              vp,
-                                                              extra0,
-                                                              extra1,
-                                                              extra2);
+            inputs.execution.frameConstants->PushCameraCB(invVp,
+                                                          vp,
+                                                          extra0,
+                                                          extra1,
+                                                          extra2);
         if (cameraCbGpu == 0) {
             DebugLog("SmokeVolumeRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;

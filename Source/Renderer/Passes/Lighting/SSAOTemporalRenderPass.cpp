@@ -10,8 +10,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void SSAOTemporalRenderPass::Setup(RenderGraphBuilder& builder) const

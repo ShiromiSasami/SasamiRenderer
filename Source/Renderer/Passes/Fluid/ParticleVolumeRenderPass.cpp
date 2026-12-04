@@ -29,8 +29,7 @@ namespace SasamiEngine::Renderer
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireLightSystem();
     }
 
@@ -94,8 +93,8 @@ namespace SasamiEngine::Renderer
                                   m_style.sootDarkening };
         const float extra6[4] = { frameIndex, 0.0f, 0.0f, 0.0f };
 
-        const RhiGpuAddress cameraCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, invVp, vp, extra0, extra1, extra2, extra3, extra4, extra5, extra6);
+        const RhiGpuAddress cameraCbGpu = inputs.execution.frameConstants->PushCameraCB(
+            invVp, vp, extra0, extra1, extra2, extra3, extra4, extra5, extra6);
         if (cameraCbGpu == 0) {
             DebugLog("ParticleVolumeRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;

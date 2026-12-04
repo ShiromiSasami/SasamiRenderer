@@ -75,8 +75,7 @@ namespace SasamiEngine::Renderer
     void MotionVectorRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void MotionVectorRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -101,7 +100,7 @@ namespace SasamiEngine::Renderer
         const RenderPassFrameInputs& inputs = context.Inputs();
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
-        if (!cmdList || !pipelineStateCache || !inputs.execution.frameCoordinator || !inputs.execution.frame ||
+        if (!cmdList || !pipelineStateCache || !inputs.execution.frameConstants ||
             inputs.gbuffer.depthSrv.ptr == 0 || !pipelineStateCache->GetMotionVectorPipelineState()) {
             return true;
         }
@@ -120,8 +119,8 @@ namespace SasamiEngine::Renderer
         cmdList->OMSetRenderTargets(1, &m_rtv, FALSE, nullptr);
         // The depth SRV lives in the main heap the frame already has bound (same as WatercolorRenderPass).
         cmdList->SetGraphicsRootDescriptorTable(11, inputs.gbuffer.depthSrv);
-        const D3D12_GPU_VIRTUAL_ADDRESS cbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, m_prevPV, m_invPV, m_params, nullptr, nullptr);
+        const D3D12_GPU_VIRTUAL_ADDRESS cbGpu = inputs.execution.frameConstants->PushCameraCB(
+            m_prevPV, m_invPV, m_params, nullptr, nullptr);
         if (cbGpu != 0) {
             cmdList->SetGraphicsRootConstantBufferView(2, cbGpu);
             cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

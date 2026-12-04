@@ -12,8 +12,7 @@ namespace SasamiEngine::Renderer
         builder.RequireLightSystem();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void SkyboxRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -52,12 +51,11 @@ namespace SasamiEngine::Renderer
                          const float extra0[4],
                          const float extra1[4],
                          const float extra2[4]) -> D3D12_GPU_VIRTUAL_ADDRESS {
-                    return inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                                           mvp,
-                                                                           world,
-                                                                           extra0,
-                                                                           extra1,
-                                                                           extra2);
+                    return inputs.execution.frameConstants->PushCameraCB(mvp,
+                                                                         world,
+                                                                         extra0,
+                                                                         extra1,
+                                                                         extra2);
                 });
         return true;
     }

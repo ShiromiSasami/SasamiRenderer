@@ -326,7 +326,7 @@ namespace SasamiEngine::Renderer::Runtime
         bool bloomActive = false;
         if (m_settings.bloomEnabled && frame && m_bloomRenderer.IsReady()) {
             bloomActive = m_bloomRenderer.Execute(*cmdList, m_renderTargetPool.GetSceneColorSrv(),
-                                                  m_pipelineStateCache, m_frameCoordinator, *frame,
+                                                  m_pipelineStateCache, frame->constants,
                                                   m_settings.bloomRadius);
         }
 
@@ -337,7 +337,7 @@ namespace SasamiEngine::Renderer::Runtime
             m_autoExposure.ReadAndAdapt(backIndex, m_settings.autoExposureSettings);
             if (frame && m_autoExposure.IsReady()) {
                 m_autoExposure.Record(*cmdList, m_renderTargetPool.GetSceneColorSrv(), m_pipelineStateCache,
-                                      m_frameCoordinator, *frame, backIndex);
+                                      frame->constants, backIndex);
             }
         }
 

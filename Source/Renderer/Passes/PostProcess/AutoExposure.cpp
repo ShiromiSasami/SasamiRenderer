@@ -163,8 +163,7 @@ namespace SasamiEngine::Renderer
     bool AutoExposure::Record(CommandList& cmdList,
                               GpuDescriptorHandle sceneColorSrv,
                               RenderPipelineStateCache& pipelineStateCache,
-                              RendererFrameCoordinator& frameCoordinator,
-                              RendererFrameCoordinator::FrameContext& frame,
+                              FrameConstantRing& frameConstants,
                               UINT backIndex)
     {
         if (!IsReady() || backIndex >= FRAME_SLOTS) {
@@ -194,7 +193,7 @@ namespace SasamiEngine::Renderer
             0.0f
         };
         const D3D12_GPU_VIRTUAL_ADDRESS cb =
-            frameCoordinator.PushCameraCB(frame, unusedMatrix, unusedMatrix, params, nullptr, nullptr);
+            frameConstants.PushCameraCB(unusedMatrix, unusedMatrix, params, nullptr, nullptr);
         if (cb != 0) {
             cmdList.SetGraphicsRootConstantBufferView(2, cb);
         }

@@ -184,8 +184,7 @@ namespace SasamiEngine::Renderer
     void LensFlareRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireLightSystem();
     }
 
@@ -229,7 +228,7 @@ namespace SasamiEngine::Renderer
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
         if (!cmdList || !pipelineStateCache || !inputs.execution.outputViewport || !inputs.execution.outputScissorRect ||
-            !inputs.execution.frameCoordinator || !inputs.execution.frame) {
+            !inputs.execution.frameConstants) {
             return false;
         }
 
@@ -310,8 +309,8 @@ namespace SasamiEngine::Renderer
             m_randomness.rotate, m_randomness.deform, m_randomness.ringDirection, m_randomness.ringEdge,
         };
         const float flareRandom2[4] = { m_randomness.chromatic, 0.0f, 0.0f, 0.0f };
-        const D3D12_GPU_VIRTUAL_ADDRESS flareCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, kIdentity, kIdentity, flareParams, flareTint, flareMode, flareRandom, flareRandom2);
+        const D3D12_GPU_VIRTUAL_ADDRESS flareCbGpu = inputs.execution.frameConstants->PushCameraCB(
+            kIdentity, kIdentity, flareParams, flareTint, flareMode, flareRandom, flareRandom2);
         if (flareCbGpu != 0) {
             cmdList->SetGraphicsRootConstantBufferView(2, flareCbGpu);
         }

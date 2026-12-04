@@ -19,8 +19,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void UnderwaterRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -87,8 +86,8 @@ namespace SasamiEngine::Renderer
             extra2[1] = light.color[1];
             extra2[2] = light.color[2];
         }
-        const RhiGpuAddress cb = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, inputs.camera.invPv, params, extra0, extra1, extra2);
+        const RhiGpuAddress cb = inputs.execution.frameConstants->PushCameraCB(
+            inputs.camera.invPv, params, extra0, extra1, extra2);
         if (cb == 0) {
             DebugLog("UnderwaterRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;

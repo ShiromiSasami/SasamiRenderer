@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Renderer/Config/AutoExposureSettings.h"
-#include "Renderer/Frame/RendererFrameCoordinator.h"
 #include "Renderer/RHI/GraphicsDevice.h"
+#include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 
 #include <array>
@@ -44,8 +44,7 @@ namespace SasamiEngine::Renderer
         bool Record(CommandList& cmdList,
                     GpuDescriptorHandle sceneColorSrv,
                     RenderPipelineStateCache& pipelineStateCache,
-                    RendererFrameCoordinator& frameCoordinator,
-                    RendererFrameCoordinator::FrameContext& frame,
+                    FrameConstantRing& frameConstants,
                     UINT backIndex);
 
         // Drops the adaptation state, so the next valid read jumps straight to its target.

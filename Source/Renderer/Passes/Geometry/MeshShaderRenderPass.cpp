@@ -9,8 +9,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireGraphicsBase();
         builder.RequireCommandEncoder();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void MeshShaderRenderPass::Setup(RenderGraphBuilder& builder) const

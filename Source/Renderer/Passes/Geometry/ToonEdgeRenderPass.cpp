@@ -9,8 +9,7 @@ namespace SasamiEngine::Renderer
     void ToonEdgeRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void ToonEdgeRenderPass::Setup(RenderGraphBuilder& builder) const

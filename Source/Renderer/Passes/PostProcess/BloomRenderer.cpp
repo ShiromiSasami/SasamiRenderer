@@ -99,8 +99,7 @@ namespace SasamiEngine::Renderer
 
     void BloomRenderer::DrawStep(CommandList& cmdList, const Mip& target, GpuDescriptorHandle source,
                                  UINT sourceWidth, UINT sourceHeight, float karis, float radius,
-                                 RendererFrameCoordinator& frameCoordinator,
-                                 RendererFrameCoordinator::FrameContext& frame) const
+                                 FrameConstantRing& frameConstants) const
     {
         const Viewport viewport{ 0.0f, 0.0f, static_cast<float>(target.width), static_cast<float>(target.height), 0.0f, 1.0f };
         const Rect scissor{ 0, 0, static_cast<LONG>(target.width), static_cast<LONG>(target.height) };
@@ -119,7 +118,7 @@ namespace SasamiEngine::Renderer
             radius
         };
         const D3D12_GPU_VIRTUAL_ADDRESS cb =
-            frameCoordinator.PushCameraCB(frame, unusedMatrix, unusedMatrix, params, nullptr, nullptr);
+            frameConstants.PushCameraCB(unusedMatrix, unusedMatrix, params, nullptr, nullptr);
         if (cb != 0) {
             cmdList.SetGraphicsRootConstantBufferView(2, cb);
         }
@@ -129,8 +128,7 @@ namespace SasamiEngine::Renderer
     bool BloomRenderer::Execute(CommandList& cmdList,
                                 GpuDescriptorHandle sceneColorSrv,
                                 RenderPipelineStateCache& pipelineStateCache,
-                                RendererFrameCoordinator& frameCoordinator,
-                                RendererFrameCoordinator::FrameContext& frame,
+                                FrameConstantRing& frameConstants,
                                 float radius) const
     {
         if (m_mipCount == 0) {
@@ -159,7 +157,7 @@ namespace SasamiEngine::Renderer
             const Mip& mip = m_mips[i];
             toTarget(mip);
             DrawStep(cmdList, mip, source, sourceWidth, sourceHeight, i == 0 ? 1.0f : 0.0f, 0.0f,
-                     frameCoordinator, frame);
+                     frameConstants);
             toShaderResource(mip);
             source = mip.srvGpu;
             sourceWidth = mip.width;
@@ -173,7 +171,7 @@ namespace SasamiEngine::Renderer
             const Mip& larger = m_mips[i - 1];
             toTarget(larger);
             DrawStep(cmdList, larger, smaller.srvGpu, smaller.width, smaller.height, 0.0f, radius,
-                     frameCoordinator, frame);
+                     frameConstants);
             toShaderResource(larger);
         }
         return true;

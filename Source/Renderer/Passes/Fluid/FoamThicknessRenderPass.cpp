@@ -17,8 +17,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void FoamThicknessRenderPass::Setup(RenderGraphBuilder& builder) const

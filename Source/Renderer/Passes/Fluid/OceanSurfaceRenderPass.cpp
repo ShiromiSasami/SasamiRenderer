@@ -18,8 +18,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void OceanSurfaceRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -105,8 +104,8 @@ namespace SasamiEngine::Renderer
         const float extra5[4] = { s.scatterColor[0], s.scatterColor[1], s.scatterColor[2], s.sssStrength };
         const float extra6[4] = { s.foamColor[0], s.foamColor[1], s.foamColor[2], s.shoreFadeDepth };
 
-        const RhiGpuAddress cameraCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, inputs.camera.pv, rippleCb, extra0, extra1, extra2, extra3, extra4, extra5, extra6);
+        const RhiGpuAddress cameraCbGpu = inputs.execution.frameConstants->PushCameraCB(
+            inputs.camera.pv, rippleCb, extra0, extra1, extra2, extra3, extra4, extra5, extra6);
         if (cameraCbGpu == 0) {
             DebugLog("OceanSurfaceRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;

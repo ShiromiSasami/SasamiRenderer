@@ -11,8 +11,7 @@ namespace SasamiEngine::Renderer
         builder.RequireLightSystem();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void VolumetricCloudRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -103,12 +102,11 @@ namespace SasamiEngine::Renderer
         const float extra2[4] = { useTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 
         const RhiGpuAddress cbGpu =
-            inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                            inputs.camera.invPv,  // as mvp slot = invVP
-                                                            world,
-                                                            extra0,
-                                                            extra1,
-                                                            extra2);
+            inputs.execution.frameConstants->PushCameraCB(inputs.camera.invPv,  // as mvp slot = invVP
+                                                          world,
+                                                          extra0,
+                                                          extra1,
+                                                          extra2);
         if (cbGpu != 0) {
             // Root param 0 = CBV b0 in the VolumetricCloud root signature.
             enc->SetGraphicsConstantBufferView(0, cbGpu);

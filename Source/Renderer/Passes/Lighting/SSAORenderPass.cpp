@@ -8,8 +8,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void SSAORenderPass::Setup(RenderGraphBuilder& builder) const
@@ -115,8 +114,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void SSAOBlurRenderPass::Setup(RenderGraphBuilder& builder) const

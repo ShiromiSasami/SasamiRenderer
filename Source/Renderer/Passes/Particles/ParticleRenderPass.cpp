@@ -19,8 +19,7 @@ namespace SasamiEngine::Renderer
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void ParticleRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -75,12 +74,11 @@ namespace SasamiEngine::Renderer
         const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
         const RhiGpuAddress cameraCbGpu =
-            inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                              vp,
-                                                              identity,
-                                                              extra0,
-                                                              extra1,
-                                                              extra2);
+            inputs.execution.frameConstants->PushCameraCB(vp,
+                                                          identity,
+                                                          extra0,
+                                                          extra1,
+                                                          extra2);
         if (cameraCbGpu == 0) {
             DebugLog("ParticleRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;

@@ -3,7 +3,7 @@
 #include "Common/Graphics/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Frame/RendererFrameCoordinator.h"
+#include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 #include "Renderer/Scene/LightSystem.h"
 #include "Renderer/Structures/RendererEnums.h"
@@ -65,8 +65,7 @@ namespace SasamiEngine::Renderer
         // Output (back buffer) size; differs from viewport (render size) when render.upscale scale < 1.
         const Viewport* outputViewport = nullptr;
         const Rect* outputScissorRect = nullptr;
-        RendererFrameCoordinator* frameCoordinator = nullptr;
-        RendererFrameCoordinator::FrameContext* frame = nullptr;
+        FrameConstantRing* frameConstants = nullptr; // this frame slot's camera CB ring
     };
 
     struct RenderPassCameraData {
@@ -221,8 +220,7 @@ namespace SasamiEngine::Renderer
         bool srvHeap = false;
         bool viewport = false;
         bool scissorRect = false;
-        bool frameCoordinator = false;
-        bool frame = false;
+        bool frameConstants = false;
         bool lightSystem = false;
         bool frameLight = false;
         bool skybox = false;
@@ -246,8 +244,7 @@ namespace SasamiEngine::Renderer
         void RequireSrvHeap() { m_requirements.srvHeap = true; }
         void RequireViewport() { m_requirements.viewport = true; }
         void RequireScissorRect() { m_requirements.scissorRect = true; }
-        void RequireFrameCoordinator() { m_requirements.frameCoordinator = true; }
-        void RequireFrame() { m_requirements.frame = true; }
+        void RequireFrameConstants() { m_requirements.frameConstants = true; }
         void RequireLightSystem() { m_requirements.lightSystem = true; }
         void RequireFrameLight() { m_requirements.frameLight = true; }
         void RequireSkybox() { m_requirements.skybox = true; }
@@ -322,10 +319,7 @@ namespace SasamiEngine::Renderer
             if (m_requirements.scissorRect && m_inputs->execution.scissorRect == nullptr) {
                 return false;
             }
-            if (m_requirements.frameCoordinator && m_inputs->execution.frameCoordinator == nullptr) {
-                return false;
-            }
-            if (m_requirements.frame && m_inputs->execution.frame == nullptr) {
+            if (m_requirements.frameConstants && m_inputs->execution.frameConstants == nullptr) {
                 return false;
             }
             if (m_requirements.lightSystem && m_inputs->lighting.lightSystem == nullptr) {

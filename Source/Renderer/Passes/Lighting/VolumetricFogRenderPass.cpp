@@ -22,8 +22,7 @@ namespace SasamiEngine::Renderer
     void VolumetricFogRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void VolumetricFogRenderPass::Setup(RenderGraphBuilder& builder) const

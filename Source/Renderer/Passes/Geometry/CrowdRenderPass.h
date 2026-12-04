@@ -50,8 +50,7 @@ namespace SasamiEngine::Renderer
         // nothing pending and draws the same agent state.
         // The caller restores its own root signature / PSO afterwards.
         void DrawShadowDepth(IRhiCommandEncoder& enc,
-                             RendererFrameCoordinator& frameCoordinator,
-                             RendererFrameCoordinator::FrameContext& frame,
+                             FrameConstantRing& frameConstants,
                              const float lightViewProjection[16],
                              bool d16Target) const;
         bool GetCastShadows() const { return m_castShadows; }

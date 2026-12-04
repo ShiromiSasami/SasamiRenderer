@@ -24,8 +24,7 @@ namespace SasamiEngine::Renderer
     void ContactShadowRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void ContactShadowRenderPass::Setup(RenderGraphBuilder& builder) const

@@ -101,8 +101,7 @@ namespace SasamiEngine::Renderer
     void LightShaftRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireLightSystem();
     }
 
@@ -146,7 +145,7 @@ namespace SasamiEngine::Renderer
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
         if (!cmdList || !pipelineStateCache || !inputs.execution.outputViewport || !inputs.execution.outputScissorRect ||
-            !inputs.execution.frameCoordinator || !inputs.execution.frame) {
+            !inputs.execution.frameConstants) {
             return false;
         }
 
@@ -206,8 +205,8 @@ namespace SasamiEngine::Renderer
         // The sun's own intensity scales the shafts: turning the light down should dim them
         // rather than leaving a bright fan over a dark scene.
         const float shaftParams[4] = { sunU, sunV, m_intensity * light.intensity, 1.0f };
-        const D3D12_GPU_VIRTUAL_ADDRESS shaftCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, kIdentity, kIdentity, shaftParams, nullptr, nullptr);
+        const D3D12_GPU_VIRTUAL_ADDRESS shaftCbGpu = inputs.execution.frameConstants->PushCameraCB(
+            kIdentity, kIdentity, shaftParams, nullptr, nullptr);
         if (shaftCbGpu != 0) {
             cmdList->SetGraphicsRootConstantBufferView(2, shaftCbGpu);
         }

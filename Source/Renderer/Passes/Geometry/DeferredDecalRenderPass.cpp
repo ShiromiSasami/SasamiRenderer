@@ -14,8 +14,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireSrvHeap();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
     }
@@ -121,8 +120,8 @@ namespace SasamiEngine::Renderer
             const float color[4] = { d.color[0], d.color[1], d.color[2], d.opacity };
             const float material[4] = { d.roughness, d.metallic, d.normalStrength, static_cast<float>(d.shape) };
 
-            const RhiGpuAddress cb = inputs.execution.frameCoordinator->PushCameraCB(
-                *inputs.execution.frame, decalToClip, inputs.camera.invPv, color, material,
+            const RhiGpuAddress cb = inputs.execution.frameConstants->PushCameraCB(
+                decalToClip, inputs.camera.invPv, color, material,
                 worldToDecal[0], worldToDecal[1], worldToDecal[2], cameraPos);
             if (cb == 0) {
                 DebugLog("DeferredDecalRenderPass::Execute: camera CB push failed.\n");

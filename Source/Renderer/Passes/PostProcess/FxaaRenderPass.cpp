@@ -63,8 +63,7 @@ namespace SasamiEngine::Renderer
     void FxaaRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void FxaaRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -109,7 +108,7 @@ namespace SasamiEngine::Renderer
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
         if (!cmdList || !pipelineStateCache || !inputs.execution.outputViewport || !inputs.execution.outputScissorRect ||
-            !inputs.execution.frameCoordinator || !inputs.execution.frame) {
+            !inputs.execution.frameConstants) {
             return false;
         }
 
@@ -159,8 +158,8 @@ namespace SasamiEngine::Renderer
             m_height > 0u ? 1.0f / static_cast<float>(m_height) : 0.0f,
             0.0f, 0.0f,
         };
-        const D3D12_GPU_VIRTUAL_ADDRESS fxaaCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, kIdentity, kIdentity, fxaaParams, nullptr, nullptr);
+        const D3D12_GPU_VIRTUAL_ADDRESS fxaaCbGpu = inputs.execution.frameConstants->PushCameraCB(
+            kIdentity, kIdentity, fxaaParams, nullptr, nullptr);
         if (fxaaCbGpu != 0) {
             cmdList->SetGraphicsRootConstantBufferView(2, fxaaCbGpu);
         }

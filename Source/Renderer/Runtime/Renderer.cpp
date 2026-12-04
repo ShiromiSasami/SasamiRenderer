@@ -227,8 +227,7 @@ namespace SasamiEngine::Renderer::Runtime
         inputs.execution.scissorRect = &m_scissorRect;
         inputs.execution.outputViewport = &m_outputViewport;
         inputs.execution.outputScissorRect = &m_outputScissorRect;
-        inputs.execution.frameCoordinator = &m_frameCoordinator;
-        inputs.execution.frame = frame;
+        inputs.execution.frameConstants = frame ? &frame->constants : nullptr;
 
         inputs.lighting.lightSystem = &m_lightSystem;
         inputs.lighting.frameLight = frame ? &frame->light : nullptr;

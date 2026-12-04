@@ -22,8 +22,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireSkybox();
     }
 
@@ -61,12 +60,10 @@ namespace SasamiEngine::Renderer
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
         DescriptorHeap* srvHeap = inputs.execution.srvHeap;
-        RendererFrameCoordinator* frameCoordinator = inputs.execution.frameCoordinator;
-        RendererFrameCoordinator::FrameContext* frame = inputs.execution.frame;
         // Mirrors ScreenSpaceReflectionRenderPass::Execute's guard exactly (not just the fields
         // this composite draw reads) so this pass only ever runs on frames where the trace pass
         // also ran and populated SSRReflection.
-        if (!cmdList || !pipelineStateCache || !srvHeap || !frameCoordinator || !frame ||
+        if (!cmdList || !pipelineStateCache || !srvHeap || !inputs.execution.frameConstants ||
             !inputs.camera.invPv ||
             !inputs.ssr.sceneColorResource ||
             !inputs.ssr.sceneColorCopyResource ||

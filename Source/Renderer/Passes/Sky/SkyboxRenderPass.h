@@ -2,7 +2,6 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
-#include "Renderer/Frame/RendererFrameCoordinator.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Scene/RenderLightProxy.h"

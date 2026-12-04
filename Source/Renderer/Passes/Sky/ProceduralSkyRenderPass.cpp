@@ -15,8 +15,7 @@ namespace SasamiEngine::Renderer
         builder.RequireLightSystem();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void ProceduralSkyRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -104,14 +103,12 @@ namespace SasamiEngine::Renderer
             0.0f
         };
 
-        auto& frameCoord = *inputs.execution.frameCoordinator;
         const RhiGpuAddress cameraCbGpu =
-            frameCoord.PushCameraCB(*inputs.execution.frame,
-                                    skyboxMVP,
-                                    skyboxWorld,
-                                    sunDir,
-                                    sunColor,
-                                    skyParams);
+            inputs.execution.frameConstants->PushCameraCB(skyboxMVP,
+                                                          skyboxWorld,
+                                                          sunDir,
+                                                          sunColor,
+                                                          skyParams);
         if (cameraCbGpu != 0) {
             enc->SetGraphicsConstantBufferView(2, cameraCbGpu);
         }

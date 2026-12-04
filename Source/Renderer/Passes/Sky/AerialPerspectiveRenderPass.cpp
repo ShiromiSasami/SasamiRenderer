@@ -17,8 +17,7 @@ namespace SasamiEngine::Renderer
     void AerialPerspectiveRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void AerialPerspectiveRenderPass::Setup(RenderGraphBuilder& builder) const

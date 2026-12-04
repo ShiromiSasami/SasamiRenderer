@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Renderer/Frame/RendererFrameCoordinator.h"
 #include "Renderer/RHI/GraphicsDevice.h"
+#include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 
 #include <array>
@@ -40,8 +40,7 @@ namespace SasamiEngine::Renderer
         bool Execute(CommandList& cmdList,
                      GpuDescriptorHandle sceneColorSrv,
                      RenderPipelineStateCache& pipelineStateCache,
-                     RendererFrameCoordinator& frameCoordinator,
-                     RendererFrameCoordinator::FrameContext& frame,
+                     FrameConstantRing& frameConstants,
                      float radius) const;
 
         // The bloom result (mip0) in PIXEL_SHADER_RESOURCE state, valid after Execute.
@@ -65,8 +64,7 @@ namespace SasamiEngine::Renderer
 
         void DrawStep(CommandList& cmdList, const Mip& target, GpuDescriptorHandle source,
                       UINT sourceWidth, UINT sourceHeight, float karis, float radius,
-                      RendererFrameCoordinator& frameCoordinator,
-                      RendererFrameCoordinator::FrameContext& frame) const;
+                      FrameConstantRing& frameConstants) const;
 
         std::array<Mip, MAX_MIPS> m_mips{};
         DescriptorHeap m_rtvHeap;

@@ -59,8 +59,7 @@ namespace SasamiEngine::Renderer
     void WatercolorRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
         builder.RequireGraphicsBase();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void WatercolorRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -102,7 +101,7 @@ namespace SasamiEngine::Renderer
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
         if (!cmdList || !pipelineStateCache || !inputs.execution.outputViewport || !inputs.execution.outputScissorRect ||
-            !inputs.execution.frameCoordinator || !inputs.execution.frame || inputs.gbuffer.depthSrv.ptr == 0) {
+            !inputs.execution.frameConstants || inputs.gbuffer.depthSrv.ptr == 0) {
             return true;
         }
 
@@ -151,8 +150,8 @@ namespace SasamiEngine::Renderer
         const float params2[4] = { s.bleedDepth, s.paperScalePx, s.paperShade, 0.0f };
         const float params3[4] = { s.paperColor[0], s.paperColor[1], s.paperColor[2], 0.0f };
         const float params4[4] = { s.wobblePx, s.wobbleScalePx, s.dryBrush, 0.0f };
-        const D3D12_GPU_VIRTUAL_ADDRESS cbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, kIdentity, kIdentity, params0, params1, params2, params3, params4);
+        const D3D12_GPU_VIRTUAL_ADDRESS cbGpu = inputs.execution.frameConstants->PushCameraCB(
+            kIdentity, kIdentity, params0, params1, params2, params3, params4);
         if (cbGpu == 0) {
             return true;
         }

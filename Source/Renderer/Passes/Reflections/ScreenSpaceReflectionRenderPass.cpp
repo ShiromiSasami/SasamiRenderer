@@ -32,8 +32,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
         builder.RequireSkybox();
     }
 
@@ -74,9 +73,7 @@ namespace SasamiEngine::Renderer
         CommandList* cmdList = inputs.execution.cmdList;
         RenderPipelineStateCache* pipelineStateCache = inputs.execution.pipelineStateCache;
         DescriptorHeap* srvHeap = inputs.execution.srvHeap;
-        RendererFrameCoordinator* frameCoordinator = inputs.execution.frameCoordinator;
-        RendererFrameCoordinator::FrameContext* frame = inputs.execution.frame;
-        if (!cmdList || !pipelineStateCache || !srvHeap || !frameCoordinator || !frame ||
+        if (!cmdList || !pipelineStateCache || !srvHeap || !inputs.execution.frameConstants ||
             !inputs.camera.invPv ||
             !inputs.ssr.sceneColorResource ||
             !inputs.ssr.sceneColorCopyResource ||
@@ -175,16 +172,15 @@ namespace SasamiEngine::Renderer
             inputs.lighting.reflectionProbesActive ? 1.0f : 0.0f,
         };
         const RhiGpuAddress ssrCbGpu =
-            frameCoordinator->PushCameraCB(*frame,
-                                           inputs.camera.pv,
-                                           inputs.camera.invPv,
-                                           screenParams,
-                                           traceParams0,
-                                           traceParams1,
-                                           cameraPos,
-                                           blurParams,
-                                           iblParams,
-                                           nullptr);
+            inputs.execution.frameConstants->PushCameraCB(inputs.camera.pv,
+                                                          inputs.camera.invPv,
+                                                          screenParams,
+                                                          traceParams0,
+                                                          traceParams1,
+                                                          cameraPos,
+                                                          blurParams,
+                                                          iblParams,
+                                                          nullptr);
         if (ssrCbGpu == 0) {
             return true;
         }

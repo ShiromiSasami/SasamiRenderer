@@ -18,8 +18,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void FoamSpriteRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -97,8 +96,8 @@ namespace SasamiEngine::Renderer
         }
         const float extra1[4] = { sunDirection[0], sunDirection[1], sunDirection[2], sunIntensity };
         const float extra2[4] = { sunColor[0], sunColor[1], sunColor[2], 0.0f };
-        const RhiGpuAddress cameraCbGpu = inputs.execution.frameCoordinator->PushCameraCB(
-            *inputs.execution.frame, inputs.camera.pv, thicknessParams, extra0, extra1, extra2);
+        const RhiGpuAddress cameraCbGpu = inputs.execution.frameConstants->PushCameraCB(
+            inputs.camera.pv, thicknessParams, extra0, extra1, extra2);
         if (cameraCbGpu == 0) {
             DebugLog("FoamSpriteRenderPass::RecordGrains: PushCameraCB returned 0.\n");
             return false;

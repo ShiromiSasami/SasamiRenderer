@@ -12,8 +12,7 @@ namespace SasamiEngine::Renderer
         builder.RequireLightSystem();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void RayMarchRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -84,12 +83,11 @@ namespace SasamiEngine::Renderer
         };
 
         const RhiGpuAddress cbGpu =
-            inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                            inputs.camera.invPv,
-                                                            world,
-                                                            extra0,
-                                                            extra1,
-                                                            extra2);
+            inputs.execution.frameConstants->PushCameraCB(inputs.camera.invPv,
+                                                          world,
+                                                          extra0,
+                                                          extra1,
+                                                          extra2);
         if (cbGpu != 0) {
             enc->SetGraphicsConstantBufferView(0, cbGpu);
         }

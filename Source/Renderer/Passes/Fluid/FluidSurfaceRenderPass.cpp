@@ -75,8 +75,7 @@ namespace SasamiEngine::Renderer
     {
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void FluidSurfaceRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -158,13 +157,12 @@ namespace SasamiEngine::Renderer
         };
 
         const RhiGpuAddress cameraCbGpu =
-            inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                              vp,
-                                                              identity,
-                                                              extra0,
-                                                              extra1,
-                                                              extra2,
-                                                              extra3);
+            inputs.execution.frameConstants->PushCameraCB(vp,
+                                                          identity,
+                                                          extra0,
+                                                          extra1,
+                                                          extra2,
+                                                          extra3);
         if (cameraCbGpu == 0) {
             DebugLog("FluidSurfaceRenderPass::Execute: PushCameraCB returned 0.\n");
             return false;

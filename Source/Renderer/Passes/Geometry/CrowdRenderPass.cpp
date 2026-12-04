@@ -29,8 +29,7 @@ namespace SasamiEngine::Renderer
         builder.RequireRhiGraphicsBase();
         builder.RequireCameraPV();
         builder.RequireCameraPos();
-        builder.RequireFrameCoordinator();
-        builder.RequireFrame();
+        builder.RequireFrameConstants();
     }
 
     void CrowdRenderPass::Setup(RenderGraphBuilder& builder) const
@@ -232,12 +231,11 @@ namespace SasamiEngine::Renderer
         const float extra2[4] = { m_albedo[0], m_albedo[1], m_albedo[2], m_roughness };
 
         const RhiGpuAddress cameraCbGpu =
-            inputs.execution.frameCoordinator->PushCameraCB(*inputs.execution.frame,
-                                                            inputs.camera.pv,
-                                                            drawParams,
-                                                            extra0,
-                                                            extra1,
-                                                            extra2);
+            inputs.execution.frameConstants->PushCameraCB(inputs.camera.pv,
+                                                          drawParams,
+                                                          extra0,
+                                                          extra1,
+                                                          extra2);
         if (cameraCbGpu == 0) {
             DebugLog("CrowdRenderPass::Execute: PushCameraCB returned 0.\n");
             RhiResourceTransitionDesc toUavOnError{};
@@ -286,8 +284,7 @@ namespace SasamiEngine::Renderer
     }
 
     void CrowdRenderPass::DrawShadowDepth(IRhiCommandEncoder& enc,
-                                          RendererFrameCoordinator& frameCoordinator,
-                                          RendererFrameCoordinator::FrameContext& frame,
+                                          FrameConstantRing& frameConstants,
                                           const float lightViewProjection[16],
                                           bool d16Target) const
     {
@@ -318,8 +315,8 @@ namespace SasamiEngine::Renderer
         };
         const float extra1[4] = { 0.0f, 0.0f, 0.0f, m_system->ModelYOffset() };
         const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        const RhiGpuAddress cbGpu = frameCoordinator.PushCameraCB(frame, lightViewProjection, drawParams,
-                                                                  extra0, extra1, extra2);
+        const RhiGpuAddress cbGpu = frameConstants.PushCameraCB(lightViewProjection, drawParams,
+                                                                extra0, extra1, extra2);
         if (cbGpu == 0) {
             return;
         }
