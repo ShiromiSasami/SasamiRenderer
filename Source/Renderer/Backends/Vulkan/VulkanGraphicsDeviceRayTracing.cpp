@@ -18,6 +18,7 @@
 // a separate, larger effort.
 
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDevice.h"
+#include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
 #include "Renderer/Backends/Vulkan/VulkanRayTracingUtils.h"
 
 #include <cstring>
@@ -307,26 +308,6 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         const uint64_t id = m_nextRhiResourceHandle++;
         m_shaderBindingTables.emplace(id, rec);
         return RhiShaderBindingTableHandle{ id };
-    }
-
-    // -------------------------------------------------------------------------
-    // RecordTraceRays — shared trace-rays recording helper.
-    // -------------------------------------------------------------------------
-    void VulkanGraphicsDevice::RecordTraceRays(
-        VkCommandBuffer cmd, VkPipeline pipeline, VkPipelineLayout layout,
-        VkDescriptorSet descriptorSet,
-        const VkStridedDeviceAddressRegionKHR& raygen,
-        const VkStridedDeviceAddressRegionKHR& miss,
-        const VkStridedDeviceAddressRegionKHR& hit,
-        const VkStridedDeviceAddressRegionKHR& callable,
-        uint32_t width, uint32_t height, uint32_t depth)
-    {
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR, pipeline);
-        if (descriptorSet != VK_NULL_HANDLE) {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
-                                    layout, 0, 1, &descriptorSet, 0, nullptr);
-        }
-        m_pfnCmdTraceRays(cmd, &raygen, &miss, &hit, &callable, width, height, depth);
     }
 
     // -------------------------------------------------------------------------
@@ -674,7 +655,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         {
             ScopedCmd sc(m_device, m_commandPool, m_graphicsQueue);
             if (!sc.ok) return failClean("command buffer allocation failed (dispatch).");
-            RecordTraceRays(sc.cmd, pipeIt->second.pipeline, pipeIt->second.pipelineLayout,
+            RecordTraceRays(m_pfnCmdTraceRays, sc.cmd, pipeIt->second.pipeline, pipeIt->second.pipelineLayout,
                             pipeIt->second.boundSet,
                             sbtIt->second.raygen, sbtIt->second.miss,
                             sbtIt->second.hit, sbtIt->second.callable, W, H, 1);

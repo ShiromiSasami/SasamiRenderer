@@ -541,18 +541,6 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         std::vector<VkFramebuffer> m_uiOverlayFramebuffers;
         VkFormat                   m_uiOverlayRenderPassFormat = VK_FORMAT_UNDEFINED;
 
-        // Records pipeline bind + descriptor bind + vkCmdTraceRaysKHR. Shared by the
-        // command encoder's DispatchRays and the RT smoke test. Takes raw Vulkan
-        // handles so it can be declared before the RT record structs.
-        void RecordTraceRays(VkCommandBuffer cmd,
-                             VkPipeline pipeline, VkPipelineLayout layout,
-                             VkDescriptorSet descriptorSet,
-                             const VkStridedDeviceAddressRegionKHR& raygen,
-                             const VkStridedDeviceAddressRegionKHR& miss,
-                             const VkStridedDeviceAddressRegionKHR& hit,
-                             const VkStridedDeviceAddressRegionKHR& callable,
-                             uint32_t width, uint32_t height, uint32_t depth);
-
         friend class VulkanRhiCommandEncoder;
     };
 #endif

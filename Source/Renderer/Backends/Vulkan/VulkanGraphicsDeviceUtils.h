@@ -330,6 +330,26 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return attribute;
     }
 
+    // Records pipeline bind + descriptor bind + vkCmdTraceRaysKHR. Shared by the
+    // command encoder's DispatchRays and the RT smoke test. A free function taking
+    // the loaded vkCmdTraceRaysKHR pointer so the encoder needs no device call.
+    inline void RecordTraceRays(PFN_vkCmdTraceRaysKHR cmdTraceRays, VkCommandBuffer cmd,
+                                VkPipeline pipeline, VkPipelineLayout layout,
+                                VkDescriptorSet descriptorSet,
+                                const VkStridedDeviceAddressRegionKHR& raygen,
+                                const VkStridedDeviceAddressRegionKHR& miss,
+                                const VkStridedDeviceAddressRegionKHR& hit,
+                                const VkStridedDeviceAddressRegionKHR& callable,
+                                uint32_t width, uint32_t height, uint32_t depth)
+    {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR, pipeline);
+        if (descriptorSet != VK_NULL_HANDLE) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
+                                    layout, 0, 1, &descriptorSet, 0, nullptr);
+        }
+        cmdTraceRays(cmd, &raygen, &miss, &hit, &callable, width, height, depth);
+    }
+
 }
 
 #endif

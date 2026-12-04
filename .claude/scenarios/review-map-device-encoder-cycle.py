@@ -4,8 +4,10 @@
 期待: 全行 OK、終了コード 0。
 1. Dx12RhiCommandEncoder から Dx12GraphicsDevice への循環に数える線 (call など) が無く、IRHIDevice を呼んでいる
 2. Dx12GraphicsDevice と Dx12RhiCommandEncoder が、ほかのクラスを経由しても循環していない
+3. Vulkan の 2 クラスが地図にあり、VulkanRhiCommandEncoder から VulkanGraphicsDevice への循環に数える線が無い
+   (friend で private メンバーを読む ref の線は残るが、循環には数えない)
+4. VulkanGraphicsDevice と VulkanRhiCommandEncoder が、ほかのクラスを経由しても循環していない
 前提: Work Hub でこのリポジトリの「構造を読む」を一度流してあり、facts.json と notes.json がある。
-Vulkan の組は直し方が未決なので、残っているかどうかを情報として出すだけにする。
 """
 import os
 import sys
@@ -25,7 +27,8 @@ from codemap.graph import CYCLE_KINDS  # noqa: E402  (rebuild が Work Hub を s
 NS = "cpp:SasamiEngine::Renderer::Backends::"
 DX12_DEVICE = NS + "DirectX12::Dx12GraphicsDevice"
 DX12_ENCODER = NS + "DirectX12::Dx12RhiCommandEncoder"
-VK_PAIR = {NS + "Vulkan::VulkanGraphicsDevice", NS + "Vulkan::VulkanRhiCommandEncoder"}
+VK_DEVICE = NS + "Vulkan::VulkanGraphicsDevice"
+VK_ENCODER = NS + "Vulkan::VulkanRhiCommandEncoder"
 
 back = [e["kind"] for e in g["edges"]
         if e["src"] == DX12_ENCODER and e["dst"] == DX12_DEVICE and e["kind"] in CYCLE_KINDS]
@@ -57,7 +60,14 @@ dx12_cycle = reaches(DX12_DEVICE, DX12_ENCODER) and reaches(DX12_ENCODER, DX12_D
 check("2 Dx12 のデバイスとエンコーダが、ほかのクラスを経由しても循環していない", not dx12_cycle,
       "エンコーダからデバイスへ戻る経路がある")
 
-vk_device, vk_encoder = sorted(VK_PAIR)
-print("参考: Vulkan のデバイスとエンコーダの循環は",
-      "残っている" if reaches(vk_device, vk_encoder) and reaches(vk_encoder, vk_device) else "無い")
+# 型が地図から消えても線が無いだけで OK にならないよう、両方のノードがあることも条件にする
+nodes = {n["id"] for n in g["nodes"]}
+vk_missing = [n for n in (VK_DEVICE, VK_ENCODER) if n not in nodes]
+vk_back = [e["kind"] for e in g["edges"]
+           if e["src"] == VK_ENCODER and e["dst"] == VK_DEVICE and e["kind"] in CYCLE_KINDS]
+check("3 Vulkan のデバイスとエンコーダが地図にあり、エンコーダ -> デバイスの循環線が無い",
+      not vk_missing and not vk_back, f"無いノード {vk_missing}, 循環線 {vk_back}")
+vk_cycle = reaches(VK_DEVICE, VK_ENCODER) and reaches(VK_ENCODER, VK_DEVICE)
+check("4 Vulkan のデバイスとエンコーダが、ほかのクラスを経由しても循環していない", not vk_cycle,
+      "エンコーダからデバイスへ戻る経路がある")
 sys.exit(rep.finish())

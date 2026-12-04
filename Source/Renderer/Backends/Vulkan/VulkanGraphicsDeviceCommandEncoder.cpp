@@ -106,7 +106,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         // Ray tracing dispatch: records vkCmdTraceRaysKHR for the SBT's pipeline into
         // this encoder's command buffer. RhiDispatchRaysDesc carries no resource
         // bindings, so the descriptor set stored on the pipeline record (populated by
-        // the caller) is used. Shares the device's RecordTraceRays helper.
+        // the caller) is used. Shares the RecordTraceRays helper with the RT smoke test.
         void DispatchRays(const RhiDispatchRaysDesc& desc) override
         {
             if (!m_recording || m_commandBuffer == VK_NULL_HANDLE) return;
@@ -115,12 +115,12 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             if (sit == m_device.m_shaderBindingTables.end()) return;
             const auto pit = m_device.m_rtPipelines.find(sit->second.pipelineId);
             if (pit == m_device.m_rtPipelines.end()) return;
-            m_device.RecordTraceRays(m_commandBuffer,
-                                     pit->second.pipeline, pit->second.pipelineLayout,
-                                     pit->second.boundSet,
-                                     sit->second.raygen, sit->second.miss,
-                                     sit->second.hit, sit->second.callable,
-                                     desc.width, desc.height, desc.depth);
+            RecordTraceRays(m_device.m_pfnCmdTraceRays, m_commandBuffer,
+                            pit->second.pipeline, pit->second.pipelineLayout,
+                            pit->second.boundSet,
+                            sit->second.raygen, sit->second.miss,
+                            sit->second.hit, sit->second.callable,
+                            desc.width, desc.height, desc.depth);
         }
 
         bool Finish()
@@ -629,7 +629,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             if (layout.descriptorSetLayout == VK_NULL_HANDLE || !state.dirty) {
                 return true;
             }
-            if (!m_device.EnsureRhiDescriptorPool()) {
+            // The pool is created by CreateCommandEncoder before this encoder exists.
+            if (m_device.m_rhiDescriptorPool == VK_NULL_HANDLE) {
                 return false;
             }
 
@@ -764,6 +765,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
     std::unique_ptr<IRhiCommandEncoder> VulkanGraphicsDevice::CreateCommandEncoder(RhiQueueType queueType)
     {
+        // Created here rather than at first bind so the encoder never calls back into
+        // the device. A failure only makes descriptor binding fail, as before.
+        EnsureRhiDescriptorPool();
         auto encoder = std::make_unique<VulkanRhiCommandEncoder>(*this, queueType);
         if (!encoder->IsValid()) {
             return std::make_unique<NullRhiCommandEncoder>();
