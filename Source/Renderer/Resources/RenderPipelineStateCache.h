@@ -62,6 +62,23 @@ namespace SasamiEngine::Renderer::Resources
         return sampler;
     }
 
+    // Root parameter indices of the per-item material bindings the static-mesh draw callback sets
+    // (RendererDrawCallbacks.cpp). The main layout (forward transparent, toon outline) and the smaller
+    // GBuffer-fill layout hold the same registers at different indices. lightCb (b1) is bound by the pass.
+    struct MaterialBindingSlots
+    {
+        uint32_t albedo;     // t0
+        uint32_t cameraCb;   // b0, per-draw CameraCB
+        uint32_t lightCb;    // b1, LightCB
+        uint32_t occlusion;  // t7
+        uint32_t normal;     // t17
+        uint32_t emissive;   // t18
+        uint32_t faceShadow; // t19
+    };
+    inline constexpr MaterialBindingSlots MAIN_MATERIAL_SLOTS{ 0, 2, 3, 6, 16, 17, 18 };
+    inline constexpr MaterialBindingSlots GBUFFER_MATERIAL_SLOTS{ 0, 1, 2, 3, 4, 5, 6 };
+    inline constexpr uint32_t GBUFFER_BINDING_COUNT = 7;
+
     // Rasterizer cull mode selectable at run time for the vertex-path opaque GBuffer PSOs and the
     // plain depth-only shadow PSOs (`render.cull`, A/B measurement). None is the long-standing
     // default: every mesh draws both faces and the GBuffer PS flips the normal of back faces.
@@ -182,6 +199,9 @@ namespace SasamiEngine::Renderer::Resources
         // handles, the RootSignature getters the same objects for the raw D3D12 command-list paths.
         inline RhiPipelineLayoutHandle GetRootLayout() const { return m_rootLayout; }
         inline ID3D12RootSignature* GetRootSignature() const { return reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(m_rootLayout.id)); }
+        // GBuffer-fill layout (vertex and tessellation GBuffer PSOs; indices GBUFFER_MATERIAL_SLOTS).
+        inline RhiPipelineLayoutHandle GetGBufferLayout() const { return m_gbufferLayout; }
+        inline ID3D12RootSignature* GetGBufferRootSignature() const { return reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(m_gbufferLayout.id)); }
         inline RhiPipelineLayoutHandle GetDeferredLightingLayout() const { return m_deferredLightingLayout; }
         inline RhiPipelineLayoutHandle GetRayMarchLayout() const { return m_rayMarchLayout; }
         inline RhiPipelineLayoutHandle GetVolumetricCloudLayout() const { return m_volumetricCloudLayout; }
@@ -375,6 +395,7 @@ namespace SasamiEngine::Renderer::Resources
         ID3D12PipelineState* m_lensFlareHdr10PipelineState = nullptr;
         ID3D12PipelineState* m_lensFlareRayTracedHdr10PipelineState = nullptr;
         RhiPipelineLayoutHandle m_rootLayout{};
+        RhiPipelineLayoutHandle m_gbufferLayout{};
         RhiPipelineLayoutHandle m_deferredLightingLayout{};
         // Volumetric fog / aerial perspective objects are created through IRhiDevice; these are borrowed pointers.
         ID3D12RootSignature* m_volumetricFogRootSignature = nullptr;

@@ -67,7 +67,8 @@ namespace SasamiEngine::Renderer::Resources
         // [16] t17 material normal map (flat-normal fallback; t5/t6 are taken by the IBL range),
         // [17] t18 material emissive map (white fallback), [18] t19 SDF face-shadow threshold map
         // (white fallback, read only by toonFaceShadow materials in OpaqueGBuffer_PS).
-        // The skinned layout (InitializeSkinnedPipelines) reuses these bindings and samplers.
+        // The skinned layout (InitializeSkinnedPipelines) reuses these bindings and samplers. The
+        // vertex / tessellation GBuffer PSOs use the smaller GBuffer-fill layout below instead.
         RhiBindingRangeDesc mainBindings[19]{};
         {
             const uint32_t tableRegisters[19] = { 0, 1, 0, 0, 2, 4, 7, 8, 9, 0, 0, 11, 12, 13, 14, 15, 17, 18, 19 };
@@ -117,6 +118,45 @@ namespace SasamiEngine::Renderer::Resources
             m_rootLayout = mainLayout.IsValid() ? device.GetBindablePipelineLayoutHandle(mainLayout) : RhiPipelineLayoutHandle{};
             if (!m_rootLayout.IsValid()) {
                 DebugLog("RenderPipelineStateCache::Initialize: main CreateRhiPipelineLayout failed\n");
+                return false;
+            }
+        }
+
+        // GBuffer-fill layout (todo182): only what the vertex / tessellation GBuffer PSOs read, so the
+        // fill pass no longer carries the main layout's light / shadow / IBL / GI parameters. Indices
+        // are GBUFFER_MATERIAL_SLOTS; b0 and b1 are visible to every stage like in the main layout
+        // (the tessellation HS/DS read both; b1 carries the GBuffer PS's mip bias, u_temporalParams).
+        {
+            RhiBindingRangeDesc gbufferBindings[GBUFFER_BINDING_COUNT]{};
+            auto table = [&](uint32_t index, uint32_t baseRegister) {
+                gbufferBindings[index].visibility = RhiShaderStageFlags::Pixel;
+                gbufferBindings[index].baseRegister = baseRegister;
+            };
+            auto rootCbv = [&](uint32_t index, uint32_t baseRegister) {
+                gbufferBindings[index].type = RhiBindingType::ConstantBuffer;
+                gbufferBindings[index].baseRegister = baseRegister;
+                gbufferBindings[index].inlineRootDescriptor = true;
+                gbufferBindings[index].bufferResource = true;
+            };
+            const MaterialBindingSlots& slots = GBUFFER_MATERIAL_SLOTS;
+            table(slots.albedo, 0);
+            rootCbv(slots.cameraCb, 0);
+            rootCbv(slots.lightCb, 1);
+            table(slots.occlusion, 7);
+            table(slots.normal, 17);
+            table(slots.emissive, 18);
+            table(slots.faceShadow, 19);
+
+            RhiPipelineLayoutDesc gbufferLayoutDesc{};
+            gbufferLayoutDesc.bindings = gbufferBindings;
+            gbufferLayoutDesc.bindingCount = GBUFFER_BINDING_COUNT;
+            gbufferLayoutDesc.staticSamplers = mainSamplers;
+            gbufferLayoutDesc.staticSamplerCount = 2;
+            gbufferLayoutDesc.allowInputAssembler = true;
+            const RhiPipelineLayoutHandle gbufferLayout = device.CreateRhiPipelineLayout(gbufferLayoutDesc);
+            m_gbufferLayout = gbufferLayout.IsValid() ? device.GetBindablePipelineLayoutHandle(gbufferLayout) : RhiPipelineLayoutHandle{};
+            if (!m_gbufferLayout.IsValid()) {
+                DebugLog("RenderPipelineStateCache::Initialize: GBuffer CreateRhiPipelineLayout failed\n");
                 return false;
             }
         }
@@ -380,7 +420,8 @@ namespace SasamiEngine::Renderer::Resources
         if (!createPipelineState("CookTorranceGGX", psoDesc, m_pipelineState)) { return false; }
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoGBuffer = psoDesc;
-        psoGBuffer.PS = { gbufferPixelShader->GetBufferPointer(), gbufferPixelShader->GetBufferSize() };
+        psoGBuffer.pRootSignature = GetGBufferRootSignature(); // prepass / EQUAL / cull variants inherit it
+        psoGBuffer.PS ={ gbufferPixelShader->GetBufferPointer(), gbufferPixelShader->GetBufferSize() };
         psoGBuffer.NumRenderTargets = 5;
         psoGBuffer.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo (PS writes linear; _SRGB view encodes on write/decodes on read to preserve dark precision in 8-bit)
         psoGBuffer.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_FLOAT; // GBufferNormal
@@ -974,7 +1015,8 @@ namespace SasamiEngine::Renderer::Resources
         if (!createPipelineState("Tessellation", psoTess, m_tessPipelineState)) { return false; }
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessGBuffer = psoTess;
-        psoTessGBuffer.PS = { gbufferPixelShader->GetBufferPointer(), gbufferPixelShader->GetBufferSize() };
+        psoTessGBuffer.pRootSignature = GetGBufferRootSignature(); // wireframe / debug variants inherit it
+        psoTessGBuffer.PS ={ gbufferPixelShader->GetBufferPointer(), gbufferPixelShader->GetBufferSize() };
         psoTessGBuffer.NumRenderTargets = 5;
         psoTessGBuffer.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo (PS writes linear; _SRGB view encodes on write/decodes on read to preserve dark precision in 8-bit)
         psoTessGBuffer.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_FLOAT;

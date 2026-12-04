@@ -47,6 +47,7 @@ namespace SasamiEngine::Renderer
                 *inputs.execution.srvHeap,
                 *inputs.execution.viewport,
                 *inputs.execution.scissorRect,
+                inputs.lighting.lightCbGpu,
                 policy.useTessellation,
                 policy.useTessellationWireframe,
                 policy.useTessellationDebugColors,
@@ -67,6 +68,7 @@ namespace SasamiEngine::Renderer
                                           DescriptorHeap& srvHeap,
                                           const Viewport& viewport,
                                           const Rect& scissorRect,
+                                          RhiGpuAddress lightCbGpu,
                                           bool useTessellation,
                                           bool useTessellationWireframe,
                                           bool useTessellationDebugColors,
@@ -76,7 +78,7 @@ namespace SasamiEngine::Renderer
             return;
         }
 
-        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
+        enc->SetGraphicsPipelineLayout(pipelineStateCache.GetGBufferLayout());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
 
@@ -96,9 +98,13 @@ namespace SasamiEngine::Renderer
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
         }
 
-        // G-Buffer fill only needs the material bindings the draw callback sets;
-        // lighting inputs belong to the deferred Lighting pass.
+        // G-Buffer fill only needs LightCB (mip bias) and the material bindings the draw callback sets
+        // (GBUFFER_MATERIAL_SLOTS); lighting inputs belong to the deferred Lighting pass. LightCB used
+        // to arrive as a leftover of the shadow pass's main-layout binding; the own layout clears that.
         enc->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(srvHeap));
+        if (lightCbGpu != 0) {
+            enc->SetGraphicsConstantBufferView(GBUFFER_MATERIAL_SLOTS.lightCb, lightCbGpu);
+        }
 
         if (drawCallback) {
             drawCallback();

@@ -23,6 +23,7 @@ namespace SasamiEngine::Renderer
                      DescriptorHeap& srvHeap,
                      const Viewport& viewport,
                      const Rect& scissorRect,
+                     RhiGpuAddress lightCbGpu,
                      bool useTessellation,
                      bool useTessellationWireframe,
                      bool useTessellationDebugColors,

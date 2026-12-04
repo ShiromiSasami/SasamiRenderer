@@ -157,12 +157,17 @@ namespace SasamiEngine::Renderer::Runtime
                                                                                          bool dynamicVerticesOnly,
                                                                                          bool gbufferPass) {
             auto* enc = &graphicsCommandEncoder;
+            // The GBuffer pass binds its own small layout (GBUFFER_MATERIAL_SLOTS, no AO / GI
+            // parameters); the forward callers keep the main layout.
+            const MaterialBindingSlots& slots = gbufferPass ? GBUFFER_MATERIAL_SLOTS : MAIN_MATERIAL_SLOTS;
             // Bind runtime-generated AO texture at slot 8 (t9 in shader) once per batch.
-            enc->SetGraphicsDescriptorTable(8, { selectRuntimeAoSrv().ptr });
+            if (!gbufferPass) {
+                enc->SetGraphicsDescriptorTable(8, { selectRuntimeAoSrv().ptr });
+            }
 
             // Bind GI probe grid CB (b2) and probe SH data (t10) as inline root descriptors.
             // These are always bound so PBR_PS can read g_giEnabled to decide whether to use probes.
-            if (m_readyState.IsFeatureReady(m_readyState.giReady) && m_gi.ProbeGrid().IsInitialized()) {
+            if (!gbufferPass && m_readyState.IsFeatureReady(m_readyState.giReady) && m_gi.ProbeGrid().IsInitialized()) {
                 const RhiGpuAddress probeCbGpu = m_gi.ProbeGrid().GetProbeGridCbGpuAddress();
                 const RhiGpuAddress probeVA    = m_gi.ProbeGrid().GetProbeDataGpuVA();
                 if (probeCbGpu != 0) enc->SetGraphicsConstantBufferView(9, probeCbGpu);
@@ -246,7 +251,7 @@ namespace SasamiEngine::Renderer::Runtime
                         m_frameCoordinator.PushCameraCB(*frame, objMVP, item.model,
                             mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
                     if (cameraCbGpu != 0) {
-                        enc->SetGraphicsConstantBufferView(2, cameraCbGpu);
+                        enc->SetGraphicsConstantBufferView(slots.cameraCb, cameraCbGpu);
                     }
                     m_meshBuffer.Bind(enc, item.meshIndex);
                     const auto& prepassItems = m_meshBuffer.Items();
@@ -285,48 +290,48 @@ namespace SasamiEngine::Renderer::Runtime
                     m_frameCoordinator.PushCameraCB(*frame, objMVP, item.model,
                         mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
                 if (cameraCbGpu != 0) {
-                    enc->SetGraphicsConstantBufferView(2, cameraCbGpu);
+                    enc->SetGraphicsConstantBufferView(slots.cameraCb, cameraCbGpu);
                 }
 
                 if (item.texture) {
-                    enc->SetGraphicsDescriptorTable(0, { item.texture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.albedo, { item.texture->srv.ptr });
                 } else if (m_defaultAlbedoTexture) {
-                    enc->SetGraphicsDescriptorTable(0, { m_defaultAlbedoTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.albedo, { m_defaultAlbedoTexture->srv.ptr });
                 } else {
-                    enc->SetGraphicsDescriptorTable(0, { m_nullTextureSrv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.albedo, { m_nullTextureSrv.ptr });
                 }
 
                 if (item.occlusionTexture) {
-                    enc->SetGraphicsDescriptorTable(6, { item.occlusionTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.occlusion, { item.occlusionTexture->srv.ptr });
                 } else if (m_defaultOcclusionTexture) {
-                    enc->SetGraphicsDescriptorTable(6, { m_defaultOcclusionTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.occlusion, { m_defaultOcclusionTexture->srv.ptr });
                 } else {
-                    enc->SetGraphicsDescriptorTable(6, { m_nullTextureSrv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.occlusion, { m_nullTextureSrv.ptr });
                 }
 
                 if (item.normalTexture) {
-                    enc->SetGraphicsDescriptorTable(16, { item.normalTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.normal, { item.normalTexture->srv.ptr });
                 } else if (m_defaultNormalTexture) {
-                    enc->SetGraphicsDescriptorTable(16, { m_defaultNormalTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.normal, { m_defaultNormalTexture->srv.ptr });
                 } else {
-                    enc->SetGraphicsDescriptorTable(16, { m_nullTextureSrv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.normal, { m_nullTextureSrv.ptr });
                 }
 
                 if (item.emissiveTexture) {
-                    enc->SetGraphicsDescriptorTable(17, { item.emissiveTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.emissive, { item.emissiveTexture->srv.ptr });
                 } else if (m_defaultEmissiveTexture) {
-                    enc->SetGraphicsDescriptorTable(17, { m_defaultEmissiveTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.emissive, { m_defaultEmissiveTexture->srv.ptr });
                 } else {
-                    enc->SetGraphicsDescriptorTable(17, { m_nullTextureSrv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.emissive, { m_nullTextureSrv.ptr });
                 }
 
                 // t19 SDF face-shadow map: scene-wide, white when unset (the shader gates on flags).
                 if (m_toonFaceShadowMap) {
-                    enc->SetGraphicsDescriptorTable(18, { m_toonFaceShadowMap->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.faceShadow, { m_toonFaceShadowMap->srv.ptr });
                 } else if (m_defaultEmissiveTexture) {
-                    enc->SetGraphicsDescriptorTable(18, { m_defaultEmissiveTexture->srv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.faceShadow, { m_defaultEmissiveTexture->srv.ptr });
                 } else {
-                    enc->SetGraphicsDescriptorTable(18, { m_nullTextureSrv.ptr });
+                    enc->SetGraphicsDescriptorTable(slots.faceShadow, { m_nullTextureSrv.ptr });
                 }
 
                 m_meshBuffer.Bind(enc, item.meshIndex);
