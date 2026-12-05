@@ -37,6 +37,16 @@
   magenta. Probe cache v5. Sponza initial view, IndirectIrradiance: the dark bands in both inside corners are gone
   (Build/keep/gi_corner/a_off.png / a_on.png / a_probes.png; changed>8 11%). Not done: probe relocation (RTXGI moves probes out
   of geometry; here they are only switched off, so a region whose 8 probes are all off falls back to their plain mean).
+  Roof stripes re-measured (2026-12-05, task 20260902-todo114, PBRApp Release run, Debug not built): Bistro from above
+  (camera.setTarget 60 40 -40, setYawPitch 0 0.7, `render.gbuffer IndirectIrradiance`, exposure 0.15) still shows black
+  zigzag blocks on the far-left roof with the default grid (2.84 m). Refitting the same 2.84 m grid to
+  box=0,-2,-90,120,45,30 only moves its origin and turns the near-left roof into a checker of black blocks, also in FinalLit
+  with the sun on; `render.gi classify off` or `backface twosided` removes them (334k px change), so the blocks are probe
+  classification switching off every probe around the roof surface (the fallback above). A 1.42 m grid (272k probes,
+  37 MB, bake 23 s) does not remove them. `render.gi bias <share>` (default 0.25 = the old hard-coded value; GIProbeGridCB
+  probeNormalBias, shading lookup only, the bake's bounce lookup keeps 0.25) A/B: 0.05 leaks dark blotches onto roofs and
+  walls, 0.5 makes the roofs even but darkens the street. Images: Build/keep/todo114/. Check:
+  `.claude/scenarios/gi-probe-normal-bias.py`. Not done: probe relocation, a per-surface fix for the all-off fallback.
 
 - Indirect lighting method (2026-11-12, task 20260903-todo113, user decision: a literal four-way choice, GI default,
   PBRApp Release run, Debug built): GI probes / SSR / SWRT reflection / HWRT (DXR whole pipeline) are mutually

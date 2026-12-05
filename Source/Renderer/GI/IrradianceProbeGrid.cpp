@@ -580,6 +580,7 @@ namespace SasamiEngine::Renderer
         out.probeCountZ    = m_countZ;
         out.probeTotalCount = m_countX * m_countY * m_countZ;
         out.probeBackfaceThreshold = m_backfaceThreshold;
+        out.probeNormalBias = m_normalBias;
     }
 
     // =========================================================================

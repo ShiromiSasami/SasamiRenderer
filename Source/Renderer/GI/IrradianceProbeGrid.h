@@ -49,7 +49,8 @@ namespace SasamiEngine::Renderer
             uint32_t probeCountZ;
             uint32_t probeTotalCount;
             float    probeBackfaceThreshold; // probe classification (GI_ProbeClassWeight), >= 1 = off
-            float    probeGridPad[3];
+            float    probeNormalBias;   // shading-point offset along the normal, x min(spacing)
+            float    probeGridPad[2];
         };
         static_assert(sizeof(GIProbeGridCBData) == 256u); // alignas(256) pads to 256; raw data is 64 bytes
 
@@ -180,6 +181,11 @@ namespace SasamiEngine::Renderer
         // The share is written by every bake pass, so changing it needs no rebake. >= 1 = off.
         float GetBackfaceThreshold() const { return m_backfaceThreshold; }
         void  SetBackfaceThreshold(float t) { m_backfaceThreshold = (t > 0.0f) ? t : 0.25f; FlushGridCB(); }
+        // Normal offset of the shading lookup (GI_SampleProbeGrid) as a share of the smallest probe
+        // spacing; 0.25 is the value that was hard-coded before. Needs no rebake (the bake's bounce
+        // lookup keeps 0.25).
+        float GetNormalBias() const { return m_normalBias; }
+        void  SetNormalBias(float b) { m_normalBias = (b >= 0.0f) ? b : 0.25f; FlushGridCB(); }
         float GetEmaAlpha()        const { return m_emaAlpha; }
         void  SetEmaAlpha(float a)       { m_emaAlpha = (a > 0.0f && a <= 1.0f) ? a : 0.1f; }
         float GetMaxTraceDistance()const { return m_maxTraceDistance; }
@@ -256,6 +262,7 @@ namespace SasamiEngine::Renderer
         float    m_maxTraceDistance = 50.0f;
         bool     m_enabled          = true;
         float    m_backfaceThreshold = 0.25f; // RTXGI probeFixedRayBackfaceThreshold
+        float    m_normalBias = 0.25f;
 
         // Probe data GPU buffer  (RWStructuredBuffer<float4>, kElementsPerProbe float4 per probe)
         Resource m_probeBuffer;

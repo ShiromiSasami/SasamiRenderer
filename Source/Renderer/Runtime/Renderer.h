@@ -701,6 +701,8 @@ namespace SasamiEngine::Renderer::Runtime
         void SetGIIntensity(float v)  { m_gi.ProbeGrid().SetGiIntensity(v); }
         float GetGIBackfaceThreshold() const { return m_gi.ProbeGrid().GetBackfaceThreshold(); }
         void  SetGIBackfaceThreshold(float t) { m_gi.ProbeGrid().SetBackfaceThreshold(t); }
+        float GetGINormalBias() const { return m_gi.ProbeGrid().GetNormalBias(); }
+        void  SetGINormalBias(float b) { m_gi.ProbeGrid().SetNormalBias(b); }
         float GetGIEmaAlpha()   const { return m_gi.ProbeGrid().GetEmaAlpha(); }
         void SetGIEmaAlpha(float a)   { m_gi.ProbeGrid().SetEmaAlpha(a); }
         IrradianceProbeGrid& GetProbeGrid() { return m_gi.ProbeGrid(); }

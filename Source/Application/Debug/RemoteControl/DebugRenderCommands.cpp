@@ -1585,7 +1585,7 @@ namespace SasamiEngine::Application::Debug
         // picks the probe branch whenever GI is enabled, so iblIntensity cannot be used to
         // isolate it. Setting this to 0 zeroes g_giIntensity, the final multiplier in
         // GI_SampleProbeGrid (GI_Common.hlsli), and whatever brightness survives is not GI.
-        registry.Register("render.gi", "<f> | on | off | sky=<scale> | bounce [passes] [gain=g] | backface reject|twosided|classify | classify <share>|off | probes 0|1 [radius=r] -set GI probe intensity, enable/disable the probes (off = sky ambient takes over; on turns SSR/SWRT reflections off), the multi-bounce bake, or the probe sphere debug draw (next bake; no argument: report current)",
+        registry.Register("render.gi", "<f> | on | off | sky=<scale> | bounce [passes] [gain=g] | backface reject|twosided|classify | classify <share>|off | bias <share> | probes 0|1 [radius=r] -set GI probe intensity, enable/disable the probes (off = sky ambient takes over; on turns SSR/SWRT reflections off), the multi-bounce bake, or the probe sphere debug draw (next bake; no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 static constexpr const char* kBackfaceNames[3] = { "reject", "twosided", "classify" };
@@ -1597,6 +1597,7 @@ namespace SasamiEngine::Application::Debug
                          + " bakePass=" + std::to_string(renderer.GetGIBakePass())
                          + " backface=" + kBackfaceNames[renderer.GetGIBackfaceMode()]
                          + " classify=" + FormatFloat(renderer.GetGIBackfaceThreshold())
+                         + " bias=" + FormatFloat(renderer.GetGINormalBias())
                          + " sky=" + FormatFloat(renderer.GetGISkyRadianceScale());
                 };
                 if (args.empty()) {
@@ -1628,6 +1629,16 @@ namespace SasamiEngine::Application::Debug
                         return "ERR classify <share 0..1> | off";
                     }
                     renderer.SetGIBackfaceThreshold(*t);
+                    return report();
+                }
+                // Normal offset of the probe lookup as a share of the smallest spacing (default 0.25).
+                // Takes effect without a rebake.
+                if (args[0] == "bias" && args.size() == 2) {
+                    const auto b = ParseFloat(args[1]);
+                    if (!b || !std::isfinite(*b) || *b < 0.0f || *b > 2.0f) {
+                        return "ERR bias <share of min spacing 0..2>";
+                    }
+                    renderer.SetGINormalBias(*b);
                     return report();
                 }
                 if (args[0] == "bounce") {

@@ -34,7 +34,8 @@ cbuffer GIProbeGridCB : register(b2)
     uint   g_probeCountZ;
     uint   g_probeTotalCount; // countX * countY * countZ
     float  g_probeBackfaceThreshold; // GI_ProbeClassWeight (>= 1 = classification off)
-    float3 g_probeGridPad;
+    float  g_probeNormalBias;        // GI_SampleProbeGrid normal offset, x min(spacing)
+    float2 g_probeGridPad;
 }
 
 // Probe L2 SH data (read-only from PBR_PS; read-write from update CS via separate binding)
@@ -128,7 +129,7 @@ float3 GI_SampleProbeGrid(float3 worldPos, float3 normal)
 
     // Push the sample point slightly off the surface along its normal so the
     // surface itself isn't misidentified as an occluder (DDGI-style normal bias).
-    const float3 biasedPos = worldPos + normal * (0.25 * min(min(g_probeSpacing.x, g_probeSpacing.y), g_probeSpacing.z));
+    const float3 biasedPos = worldPos + normal * (g_probeNormalBias * min(min(g_probeSpacing.x, g_probeSpacing.y), g_probeSpacing.z));
 
     float3 local = (biasedPos - g_probeOrigin) / max(g_probeSpacing, float3(1e-6, 1e-6, 1e-6));
 
