@@ -43,6 +43,17 @@ namespace SasamiEngine::Renderer::Voxel
         return params;
     }
 
+    void SetWindParticleRuntimeWind(WindParticleStepParams& params, const float* outsideWind,
+                                    const Simulation::DynamicWindSources* sources, bool sourcesInside)
+    {
+        params.keepOutside = outsideWind ? 1u : 0u;
+        for (int c = 0; c < 3; ++c) {
+            params.outsideWind[c] = outsideWind ? outsideWind[c] : 0.0f;
+        }
+        params.sourcesInside = sourcesInside ? 1u : 0u;
+        params.sourceCount = sources ? sources->PackGpu(params.sources) : 0u;
+    }
+
     // CPU reference for Shaders/Compute/Voxel/WindParticleStep_CS.hlsl.
     // A particle that is already dead (alive == 0) is left untouched and reported as Expired.
     WindParticleFate StepWindParticle(WindParticleState& state, const IWindVelocityField& wind,
@@ -56,8 +67,26 @@ namespace SasamiEngine::Renderer::Voxel
         float* v = state.velocity;
 
         float u[3] = { 0.0f, 0.0f, 0.0f };
-        if (wind.Contains(p)) {
+        const bool inside = wind.Contains(p);
+        if (inside) {
             wind.Velocity(p, u);
+        } else if (params.keepOutside != 0) {
+            for (int c = 0; c < 3; ++c) {
+                u[c] = params.outsideWind[c];
+            }
+        }
+        if (inside ? params.sourcesInside != 0 : params.keepOutside != 0) {
+            // DynamicWindSources::Sample on the packed form (envelope already in the velocity).
+            for (uint32_t i = 0; i < params.sourceCount; ++i) {
+                const Simulation::DynamicWindSourceGpu& s = params.sources[i];
+                const float dx = p[0] - s.positionRadius[0];
+                const float dy = p[1] - s.positionRadius[1];
+                const float dz = p[2] - s.positionRadius[2];
+                const float w = Simulation::DynamicWindSources::Kernel(dx * dx + dy * dy + dz * dz, s.positionRadius[3]);
+                for (int c = 0; c < 3; ++c) {
+                    u[c] += w * s.velocity[c];
+                }
+            }
         }
 
         const float age01 = (std::min)((std::max)(state.age / state.lifetime, 0.0f), 1.0f);
@@ -123,7 +152,7 @@ namespace SasamiEngine::Renderer::Voxel
             state.alive = 0;
             return WindParticleFate::Expired;
         }
-        if (!wind.Contains(p)) {
+        if (params.keepOutside == 0 && !wind.Contains(p)) {
             state.alive = 0;
             return WindParticleFate::Escaped;
         }
@@ -220,7 +249,8 @@ namespace SasamiEngine::Renderer::Voxel
         SwapPop(m_phase, i, 1);
     }
 
-    void WindDrivenParticles::Step(const IWindVelocityField& wind, float dt)
+    void WindDrivenParticles::Step(const IWindVelocityField& wind, float dt, const float* outsideWind,
+                                   const Simulation::DynamicWindSources* outsideSources)
     {
         if (dt <= 0.0f) {
             m_stats.alive = Count();
@@ -234,7 +264,8 @@ namespace SasamiEngine::Renderer::Voxel
             Emit(m_settings.emitterPosition, m_settings.emitterRadius, static_cast<uint32_t>(whole));
         }
 
-        const WindParticleStepParams params = MakeWindParticleStepParams(m_settings, wind.Desc().voxelSize, dt);
+        WindParticleStepParams params = MakeWindParticleStepParams(m_settings, wind.Desc().voxelSize, dt);
+        SetWindParticleRuntimeWind(params, outsideWind, outsideSources, false);
 
         uint32_t i = 0;
         while (i < Count()) {

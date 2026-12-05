@@ -17,7 +17,7 @@ namespace SasamiEngine::Renderer::Voxel
     class SignedDistanceGrid;
     using Renderer::Simulation::StaggeredVelocityGrid;
 
-    // The HLSL StepParams of WindParticleStep_CS.hlsl (128 bytes).
+    // The HLSL StepParams of WindParticleStep_CS.hlsl (416 bytes).
     struct WindParticleStepParamsGpu
     {
         float origin[3];
@@ -41,13 +41,20 @@ namespace SasamiEngine::Renderer::Voxel
         uint32_t useGusts;
         WindGustParamsGpu gust;
         uint32_t gustPad[3];
+        // WindParticleStepParams::keepOutside .. sources, copied as is.
+        uint32_t keepOutside;
+        float outsideWind[3];
+        uint32_t sourcesInside;
+        uint32_t sourceCount;
+        uint32_t sourcePad[2];
+        Simulation::DynamicWindSourceGpu sources[Simulation::DynamicWindSources::MAX_SOURCES];
     };
-    static_assert(sizeof(WindParticleStepParamsGpu) == 128, "WindParticleStepParamsGpu must match the HLSL StepParams layout");
+    static_assert(sizeof(WindParticleStepParamsGpu) == 416, "WindParticleStepParamsGpu must match the HLSL StepParams layout");
 
     // GPU twin of StepWindParticle (Shaders/Compute/Voxel/WindParticleStep_CS.hlsl): one thread per
     // particle, reading the SDF and the staggered (MAC) velocity of a ProjectedWindField from
     // structured float buffers. Gusts (turb > 0) are evaluated in the shader from SdfWindSettings
-    // (6c-7); run-time wind sources (DynamicWindSources, W-4) are not seen.
+    // (6c-7); run-time wind sources (DynamicWindSources, W-4) come packed in the params.
     //
     // 6c-1 validation path: Run submits, waits for the GPU and reads the particles back. The shader
     // is DXIL, so only the DX12 backend is supported for now and Initialize fails elsewhere.

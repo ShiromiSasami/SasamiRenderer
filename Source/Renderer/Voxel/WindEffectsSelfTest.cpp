@@ -352,6 +352,37 @@ namespace SasamiEngine::Renderer::Voxel
                 return Err("rebaseHalf", 1.0f, 0.0f);
         }
 
+        // 9. Outside the grid box (stream window): without outsideWind a particle blown out of a 4 m box
+        // escapes; with it, it lives on and relaxes to outsideWind plus a wide run-time source.
+        float outsideVel[3] = { 0.0f, 0.0f, 0.0f };
+        {
+            const TestField smallBox(MakeDesc(4, 4, 4, -2.0f, -2.0f, -2.0f), 3.0f, NO_FLOOR);
+            const WindDrivenParticleSettings drift = MakeBaseSettings(WindParticleKind::Petal);
+            RunParticle(particles, smallBox, drift, 0.0f, 3.0f);
+            if (particles.Count() != 0 || particles.Stats().escaped != 1)
+                return Err("outsideEscape", static_cast<float>(particles.Count()), 0.0f);
+
+            Simulation::DynamicWindSources sources;
+            Simulation::DynamicWindSource source;
+            source.radius = 1000.0f;
+            source.velocity[1] = 4.0f;
+            source.lifetime = 0.0f;
+            sources.Add(source);
+            sources.Advance(1.0f);   // past the fade-in
+            const float outsideWind[3] = { 0.0f, 0.0f, 5.0f };
+            particles.Reset(drift, 1u);
+            const float start[3] = { 0.0f, 0.0f, 0.0f };
+            particles.Emit(start, 0.0f, 1);
+            for (int i = 0; i < static_cast<int>(3.0f / STEP_DT + 0.5f); ++i)
+                particles.Step(smallBox, STEP_DT, outsideWind, &sources);
+            if (particles.Count() != 1 || particles.Stats().escaped != 0)
+                return Err("outsideKept", static_cast<float>(particles.Count()), 1.0f);
+            for (int a = 0; a < 3; ++a)
+                outsideVel[a] = particles.Velocity(0)[a];
+            if (std::abs(outsideVel[0]) > 0.05f || std::abs(outsideVel[1] - 4.0f) > 0.1f || std::abs(outsideVel[2] - 5.0f) > 0.05f)
+                return Err("outsideVelocity", outsideVel[2], 5.0f);
+        }
+
         // Flame colour: Helland's fit gives (255, 67.9, 0) at 1000 K and (255, 255, 255) at 6600 K, and the
         // flame ramp must cool monotonically from root to tip.
         {
@@ -371,7 +402,8 @@ namespace SasamiEngine::Renderer::Voxel
             << " wallHits=" << wallHits << " fireDown=" << windFire.down << " fireUp=" << windFire.up
             << " fireSide=" << windFire.side << " reachDown=" << reachDown << " reachUp=" << reachUp
             << " reachCellsDown/Up=" << reachDownCells << "/" << reachUpCells << " calmX+=" << calm.down << " calmX-=" << calm.up
-            << " cappedRadius=" << capped.radius << " rebaseKept=" << rebaseKept << " rebaseDropped=" << rebaseDropped;
+            << " cappedRadius=" << capped.radius << " rebaseKept=" << rebaseKept << " rebaseDropped=" << rebaseDropped
+            << " outsideVel=" << outsideVel[0] << "," << outsideVel[1] << "," << outsideVel[2];
         return out.str();
     }
 }

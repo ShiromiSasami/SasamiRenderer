@@ -1198,7 +1198,7 @@ namespace SasamiEngine::Application::Debug
                     if (fx.Splat().IsSurfaceScene()) {
                         fx.Splat().SetSurfaceScene(app, false);
                     }
-                    fx.Splat().SetSurface(args[1] == "1");
+                    fx.Splat().SetSurface(app, args[1] == "1");
                     return std::string("OK surface=") + args[1];
                 }
                 if (args.size() >= 2 && args[0] == "volume" && args[1] == "style") {

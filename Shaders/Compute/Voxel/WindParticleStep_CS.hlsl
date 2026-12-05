@@ -8,6 +8,8 @@
 // sin, sqrt and division may still differ from the CPU by an ulp.
 // 6c-7: with useGusts the gust noise of GustedWindField is added inside the grid (WindGustNoise.hlsli,
 // not op by op).
+// Run-time wind sources (DynamicWindSources) come packed in StepParams: inside the grid when
+// sourcesInside, outside it when keepOutside (stream window: outside particles live on in outsideWind).
 //
 // Bindings (one descriptor table per slot, see GpuWindParticleStepper):
 //   t0 : g_sdf        signed distance in voxel units, dimX*dimY*dimZ, x fastest
@@ -36,6 +38,14 @@ struct WindParticle
 
 #include "Compute/Voxel/WindGustParams.hlsli"
 
+// DynamicWindSourceGpu; the array size must match DynamicWindSources::MAX_SOURCES. velocity.xyz
+// already carries the source envelope.
+struct WindSource
+{
+    float4 positionRadius;
+    float4 velocity;
+};
+
 struct StepParams
 {
     float3 origin;
@@ -59,6 +69,13 @@ struct StepParams
     uint   gustPad0;
     uint   gustPad1;
     uint   gustPad2;
+    uint   keepOutside;       // 1 = outside the grid: no escape, wind = outsideWind (+ sources)
+    float3 outsideWind;
+    uint   sourcesInside;     // 1 = add the sources inside the grid too
+    uint   sourceCount;
+    uint   sourcePad0;
+    uint   sourcePad1;
+    WindSource sources[8];
 };
 
 StructuredBuffer<float> g_sdf : register(t0);
@@ -120,7 +137,8 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
     precise float3 v = s.velocity;
 
     precise float3 u = float3(0.0f, 0.0f, 0.0f);
-    if (Contains(sp, p))
+    const bool inside = Contains(sp, p);
+    if (inside)
     {
         u = Velocity(sp, p);
         if (sp.useGusts != 0)
@@ -130,6 +148,36 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
             u.x = u.x + gust.x;
             u.y = u.y + gust.y;
             u.z = u.z + gust.z;
+        }
+    }
+    else if (sp.keepOutside != 0)
+    {
+        u = sp.outsideWind;
+    }
+    if (inside ? sp.sourcesInside != 0 : sp.keepOutside != 0)
+    {
+        // DynamicWindSources::Sample in the CPU's order (StepWindParticle).
+        for (uint i = 0; i < sp.sourceCount; ++i)
+        {
+            precise float dx = p.x - sp.sources[i].positionRadius.x;
+            precise float dy = p.y - sp.sources[i].positionRadius.y;
+            precise float dz = p.z - sp.sources[i].positionRadius.z;
+            precise float dx2 = dx * dx;
+            precise float dy2 = dy * dy;
+            precise float dz2 = dz * dz;
+            precise float d2 = dx2 + dy2;
+            d2 = d2 + dz2;
+            precise float r = sp.sources[i].positionRadius.w;
+            precise float r2 = r * r;
+            precise float q = d2 / r2;
+            precise float oneMinusQ = 1.0f - q;
+            precise float w = (r > 0.0f && q < 1.0f) ? oneMinusQ * oneMinusQ : 0.0f;
+            [unroll]
+            for (int k = 0; k < 3; ++k)
+            {
+                precise float add = w * sp.sources[i].velocity[k];
+                u[k] = u[k] + add;
+            }
         }
     }
 
@@ -243,7 +291,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
     {
         s.alive = 0;
     }
-    else if (!Contains(sp, p))
+    else if (sp.keepOutside == 0 && !Contains(sp, p))
     {
         s.alive = 0;
     }

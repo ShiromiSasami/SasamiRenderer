@@ -168,6 +168,14 @@ namespace SasamiEngine::Application::Debug
         }
     }
 
+    void WindEffectsSplatRenderer::SetSurface(ApplicationCore& app, bool on)
+    {
+        m_surface = on;
+        if (on && m_volume) {
+            SetVolume(app, false);
+        }
+    }
+
     bool WindEffectsSplatRenderer::UpdateVolume(ApplicationCore& app, const WindEffectsSplatInput& input)
     {
         if (!m_volume) {
@@ -372,7 +380,7 @@ namespace SasamiEngine::Application::Debug
         boundsMax[1] += 0.5f * dims[1] * desc.voxelSize;
         const std::string result = m_sceneSurfaces.Enable(app, boundsMin, boundsMax);
         if (result.rfind("OK", 0) == 0) {
-            m_surface = true;
+            SetSurface(app, true);
             m_surfaceScene = true;
             m_sceneSurfacesEmpty = true;
         }

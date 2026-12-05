@@ -12,7 +12,8 @@ namespace SasamiEngine::Renderer::Voxel
     {
         using namespace RHI::RhiBufferHelpers;
 
-        constexpr uint64_t kParamsSlotBytes = 256;
+        // One StepParams per ring slot, rounded up to 256 bytes.
+        constexpr uint64_t kParamsSlotBytes = (sizeof(WindParticleStepParamsGpu) + 255) & ~uint64_t(255);
 
         std::string MakeError(const char* message)
         {

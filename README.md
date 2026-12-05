@@ -1645,7 +1645,7 @@ GPU heightfield ベースの浅水波シミュレーション（Müller-Fischer,
 - `Renderer::EnsureFluidSurfacePassInserted()` により `Skybox` パスの直後（フォールバックで `Lighting` の直後）に挿入されます。`UseDefaultRenderNodePreset()` / `SetRenderPassSequence()` / 初期化時に自動で再挿入されるため、プリセットリセット後も残ります。
 - シミュレーションは `Renderer::Render()` 内で毎フレーム無条件に更新されます（GI probe bake のような on-demand 処理ではなく常時進行）。更新後のバッファは次フレームから可視になります（1フレーム遅延）。
 - `FluidApp` サンプルでは「Fluid」の ImGui パネルから表示トグル・Wave Speed・Damping・Splash ボタンを操作できます。
-- 風エフェクト（火・煙）は `voxel.wind.fx volume 1`（Wind タブの「Volume」）で、粒子をグリッドへスプラットしてレイマーチするボリューム表示になります（自己影・多重散乱近似・黒体色の炎。DX12 のみ）。濃さなどは `voxel.wind.fx volume style smoke= flame= emit= soot=` で調整します。`detail=0.6`（0〜1、既定 0）で縁を Worley ノイズで削ってもこもこさせられます（`period=` はノイズの大きさ〔セル数〕、`rise=` は上昇速度 m/s）。
+- 風エフェクト（火・煙）は既定で、粒子をグリッドへスプラットしてレイマーチするボリューム表示になります（`voxel.wind.fx volume 0|1`、Wind タブの「Volume」で切り替え。自己影・多重散乱近似・黒体色の炎。DX12 のみ）。濃さなどは `voxel.wind.fx volume style smoke= flame= emit= soot=` で調整します。`detail=0.6`（0〜1、既定 0）で縁を Worley ノイズで削ってもこもこさせられます（`period=` はノイズの大きさ〔セル数〕、`rise=` は上昇速度 m/s）。
   - スプラットは既定で GPU（compute）で行い、CPU からは粒子だけを送ります。`voxel.wind.fx volume gpu 0` で従来の CPU スプラットに戻せます。`voxel.wind.fx volume check` は同じ粒子を CPU でもスプラットして差を `status` の `check=` に出します。
   - レイマーチの開始位置のノイズはフレームごとに変え、前フレームの結果と時間方向に混ぜて消します（`volume style temporal=0|1 blend=0.01〜1`、既定 1 / 0.1）。`temporal=0` で 1 フレームだけの描画になります。
 - 炎・煙の等値面メッシュ（`voxel.wind.fx surface mesh`）は、炎が半透明（先端ほど薄い）で、年齢に応じて発光します。`voxel.wind.fx surface style translucent=0|1 emissive=0|1` で切り替えられます（既定はどちらも 1）。

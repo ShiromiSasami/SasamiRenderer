@@ -294,6 +294,15 @@ namespace SasamiEngine::Renderer::Voxel
         gpuParams.flutter = params.flutter;
         gpuParams.particleCount = particleCount;
         gpuParams.useGusts = FillWindGustParamsGpu(gusts, gpuParams.gust);
+        gpuParams.keepOutside = params.keepOutside;
+        for (int c = 0; c < 3; ++c) {
+            gpuParams.outsideWind[c] = params.outsideWind[c];
+        }
+        gpuParams.sourcesInside = params.sourcesInside;
+        gpuParams.sourceCount = params.sourceCount;
+        for (uint32_t i = 0; i < params.sourceCount; ++i) {
+            gpuParams.sources[i] = params.sources[i];
+        }
         return gpuParams;
     }
 

@@ -92,6 +92,7 @@ namespace SasamiEngine::Application
             // Run-time wind sources added on top of the voxel field for the tracers and Field() (W-4);
             // null = none. The list must outlive the overlay or be reset to null first.
             void SetDynamicWind(const Renderer::DynamicWindSources* winds) { m_dynamicWind = winds; }
+            const Renderer::DynamicWindSources* DynamicWind() const { return m_dynamicWind; }
             const Renderer::Voxel::SignedDistanceGrid* Sdf() const { return HasField() ? &ActiveSdf() : nullptr; }
             // Surface occupancy of the field's grid (the stream window's, or the copy of voxel.scene taken
             // at Enable); same desc as Desc().

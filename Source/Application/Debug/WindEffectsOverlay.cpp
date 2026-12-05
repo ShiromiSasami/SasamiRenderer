@@ -378,8 +378,8 @@ namespace SasamiEngine::Application::Debug
         m_lastSwapFireKept = 0;
         m_lastSwapFireDropped = 0;
         // Smoke and petals are world-space particles: they simply step on the new field from now on
-        // (those outside the new window escape, as at any grid edge). The fire CA lives on the field's
-        // grid, so it moves onto the new window's lattice.
+        // (those outside the new window fly on in the uniform wind, see Draw). The fire CA lives on the
+        // field's grid, so it moves onto the new window's lattice.
         if (m_fireOn) {
             const Renderer::Voxel::OccupancyBitGrid* occupancy = wind.Occupancy();
             if (occupancy == nullptr || !m_fire.Rebase(*occupancy, wind.Desc(), &m_lastSwapFireKept, &m_lastSwapFireDropped)) {
@@ -643,6 +643,9 @@ namespace SasamiEngine::Application::Debug
         const Renderer::Voxel::IWindVelocityField& field = *wind.Field();
         const float dt = wind.FrameDt();
         const float vs = wind.Desc().voxelSize;
+        // Stream window: smoke and petals outside it keep flying in the uniform wind plus the tap sources
+        // (inside, `field` already includes the sources), so a window swap does not cut them off.
+        const float* outsideWind = wind.IsStreamWindow() ? wind.WindVector() : nullptr;
         m_voxelSize = vs;
         m_windSpeed = wind.WindSpeed();
         if (dt > 0.0f) {
@@ -654,7 +657,7 @@ namespace SasamiEngine::Application::Debug
                                    0.5f * vs, offset, vs, dt);
                 } else {
                     m_smokeSources.Emit(m_smoke, m_smokeRate, dt, offset, 0.5f * vs);
-                    m_smoke.Step(field, dt);
+                    m_smoke.Step(field, dt, outsideWind, wind.DynamicWind());
                 }
             }
             if (m_petalsOn) {
@@ -665,7 +668,7 @@ namespace SasamiEngine::Application::Debug
                                    4.0f * vs, offset, vs, dt);
                 } else {
                     m_petalSources.Emit(m_petals, m_petalRate, dt, offset, 4.0f * vs);
-                    m_petals.Step(field, dt);
+                    m_petals.Step(field, dt, outsideWind, wind.DynamicWind());
                 }
             }
             if (m_fireOn) {
@@ -988,7 +991,7 @@ namespace SasamiEngine::Application::Debug
         ImGui::SameLine();
         bool surface = m_splat.IsSurface();
         if (UI::Checkbox("Iso-surface", &surface)) {
-            m_splat.SetSurface(surface);
+            m_splat.SetSurface(app, surface);
         }
         ImGui::SameLine();
         bool surfaceScene = m_splat.IsSurfaceScene();

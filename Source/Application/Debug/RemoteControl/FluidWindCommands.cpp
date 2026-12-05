@@ -34,7 +34,7 @@ namespace SasamiEngine::Application::Debug
             }
             for (size_t i = 0; i < count; ++i) {
                 const std::optional<float> v = ParseFloat(args[first + i]);
-                if (!v) {
+                if (!v || !std::isfinite(*v)) {
                     return false;
                 }
                 out[i] = *v;
@@ -55,7 +55,7 @@ namespace SasamiEngine::Application::Debug
             }
             if (keys.count("r")) {
                 const std::optional<float> r = ParseFloat(keys["r"]);
-                if (!r || *r <= 0.0f) {
+                if (!r || !std::isfinite(*r) || !(*r > 0.0f)) {
                     return "ERR r must be > 0";
                 }
                 source.radius = *r;

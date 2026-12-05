@@ -124,9 +124,12 @@ namespace SasamiEngine::Application::Debug
         sources.Emit(spawner, rate, dt, offset, radius);
         spawner.ExportStates(m_spawnStates);
         stream->QueueSpawn(m_spawnStates.data(), static_cast<uint32_t>(m_spawnStates.size()));
-        stream->SetParams(m_stepper->MakeGpuParams(
-            Renderer::Voxel::MakeWindParticleStepParams(particles.Settings(), voxelSize, dt), stream->Capacity(),
-            Tools::GetDebugOverlays(app).GetWindFlowOverlay().GustSettings()));
+        const WindFlowOverlay& wind = Tools::GetDebugOverlays(app).GetWindFlowOverlay();
+        Renderer::Voxel::WindParticleStepParams params = Renderer::Voxel::MakeWindParticleStepParams(particles.Settings(), voxelSize, dt);
+        // The field buffers hold neither the run-time sources nor the wind outside a stream window.
+        Renderer::Voxel::SetWindParticleRuntimeWind(params, wind.IsStreamWindow() ? wind.WindVector() : nullptr,
+                                                    wind.DynamicWind(), true);
+        stream->SetParams(m_stepper->MakeGpuParams(params, stream->Capacity(), wind.GustSettings()));
         if (stream->ReadLatest(m_readback)) {
             particles.ImportStates(m_readback);
         }
@@ -166,7 +169,8 @@ namespace SasamiEngine::Application::Debug
                 if (stream) {
                     out << " [queued=" << stream->QueuedSpawns() << " reads=" << stream->ReadCount()
                         << " readAlive=" << stream->LastReadAlive() << " dt=" << stream->Params().dt
-                        << " n=" << stream->Params().particleCount << " gusts=" << stream->Params().useGusts << "]";
+                        << " n=" << stream->Params().particleCount << " gusts=" << stream->Params().useGusts
+                        << " keepOutside=" << stream->Params().keepOutside << " sources=" << stream->Params().sourceCount << "]";
                 }
             }
         }

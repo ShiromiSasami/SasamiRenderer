@@ -53,7 +53,8 @@ namespace SasamiEngine::Application
         public:
             // Iso-surface mode: flames and smoke are splatted into a density grid and drawn as its level
             // set (ParticleSplatGrid + ExtractIsoSurface) instead of sprites. Embers and petals stay points.
-            void SetSurface(bool on) { m_surface = on; }
+            // On turns the volume mode off (it is on by default and would be drawn instead).
+            void SetSurface(ApplicationCore& app, bool on);
             bool IsSurface() const { return m_surface; }
             // Scene-mesh variant of the iso-surface mode: the surfaces go into two StaticModels drawn by the
             // renderer (IsoSurfaceSceneMeshes) instead of ImGui. On turns the iso-surface mode on too; needs the
@@ -63,6 +64,7 @@ namespace SasamiEngine::Application
             // Volume mode: flames and smoke are splatted into one float4 grid (smoke, soot, flame, flame age)
             // that ParticleVolumeRenderPass ray-marches in the frame (Hillaire 2015 integration, blackbody
             // flames). Replaces the flame/smoke sprites and the iso-surface; embers and petals stay points.
+            // On by default; frames whose upload fails (the volume pass did not initialize) fall back to the sprites.
             void SetVolume(ApplicationCore& app, bool on);
             bool IsVolume() const { return m_volume; }
             // GPU splat of the volume (default on): only the particles are uploaded and the renderer splats
@@ -106,7 +108,7 @@ namespace SasamiEngine::Application
             Renderer::Fluid::ParticleSplatGrid m_smokeGrid;
             Renderer::Fluid::IsoSurfaceMesh m_flameMesh;
             Renderer::Fluid::IsoSurfaceMesh m_smokeMesh;
-            bool m_volume = false;
+            bool m_volume = true;
             uint64_t m_volumeVersion = 0;
             uint32_t m_lastVolumeDims[3] = { 0, 0, 0 };
             double m_lastVolumeMs = 0.0;            // splat + pack

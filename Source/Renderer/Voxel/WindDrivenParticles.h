@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Renderer/Simulation/DynamicWindSources.h"
 #include "Renderer/Voxel/WindVelocityField.h"
 
 #include <cstdint>
@@ -16,7 +17,7 @@ namespace SasamiEngine::Renderer::Voxel
     // acceleration that fades with age and grows in size; petals add a sideways flutter force and
     // spin. A particle that ends a step inside solid is pushed back, loses the velocity component
     // into the wall (sticks with `wallFriction`), and keeps living; one that leaves the grid box
-    // or outlives its lifetime is removed.
+    // (unless WindParticleStepParams::keepOutside) or outlives its lifetime is removed.
     enum class WindParticleKind : uint8_t
     {
         Smoke,
@@ -89,9 +90,24 @@ namespace SasamiEngine::Renderer::Voxel
         float flutterFrequency = 0.0f;
         float wallFriction = 1.0f;
         uint32_t flutter = 0;             // 1 = petal with flutterAcceleration > 0
+        // Stream window: 1 = a particle outside the grid box is not removed (only its lifetime ends it)
+        // and is carried by outsideWind, the uniform wind the window was projected with.
+        uint32_t keepOutside = 0;
+        float outsideWind[3] = { 0.0f, 0.0f, 0.0f };
+        // Run-time wind sources (DynamicWindSources::PackGpu, envelope applied) added to the wind
+        // outside the box when keepOutside, and inside it too when sourcesInside. The GPU sets
+        // sourcesInside (its field buffers hold no sources); a CPU field that already includes them
+        // (DynamicWindAugmentedField) leaves it 0.
+        uint32_t sourcesInside = 0;
+        uint32_t sourceCount = 0;
+        Simulation::DynamicWindSourceGpu sources[Simulation::DynamicWindSources::MAX_SOURCES];
     };
 
     WindParticleStepParams MakeWindParticleStepParams(const WindDrivenParticleSettings& settings, float voxelSize, float dt);
+    // Sets keepOutside / outsideWind (null = particles leaving the box escape) and packs `sources`
+    // (null = none) into `params`.
+    void SetWindParticleRuntimeWind(WindParticleStepParams& params, const float* outsideWind,
+                                    const Simulation::DynamicWindSources* sources, bool sourcesInside);
 
     enum class WindParticleFate : uint8_t
     {
@@ -121,7 +137,9 @@ namespace SasamiEngine::Renderer::Voxel
 
         // Continuous emission (fractional carry between steps), then one drag/collision step for
         // every particle, then removal of dead ones (swap with last; order is not stable).
-        void Step(const IWindVelocityField& wind, float dt);
+        // outsideWind / outsideSources: see SetWindParticleRuntimeWind (sources are used outside the box only).
+        void Step(const IWindVelocityField& wind, float dt, const float* outsideWind = nullptr,
+                  const Simulation::DynamicWindSources* outsideSources = nullptr);
 
         uint32_t Count() const { return static_cast<uint32_t>(m_age.size()); }
         const float* Position(uint32_t i) const { return &m_position[3 * static_cast<size_t>(i)]; }
