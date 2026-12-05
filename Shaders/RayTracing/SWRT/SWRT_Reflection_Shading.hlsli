@@ -78,7 +78,7 @@ float3 ShadeDirectPBR(float3 pos, float3 N, float3 V, GpuMaterial mat)
                     float  D   = GGX_D(NdotH, max(roughness, 0.05f));
                     float  Vis = GGX_V(NdotL, NdotV, max(roughness, 0.05f));
 
-                    float3 specular = (F * D * Vis) / max(4.0f * NdotL * NdotV, 0.001f);
+                    float3 specular = F * D * Vis;
                     float3 diffuse  = diffuseReflectance / 3.14159265f;
                     float3 kd = (1.0f - F);
 
@@ -114,7 +114,7 @@ float3 ShadeDirectPBR(float3 pos, float3 N, float3 V, GpuMaterial mat)
             float3 F = FresnelSchlick(VdotH, F0);
             float D = GGX_D(NdotH, max(roughness, 0.05f));
             float Vis = GGX_V(NdotL, NdotV, max(roughness, 0.05f));
-            float3 specular = (F * D * Vis) / max(4.0f * NdotL * NdotV, 0.001f);
+            float3 specular = F * D * Vis;
             float3 diffuse = diffuseReflectance / 3.14159265f;
             float3 kd = (1.0f - F);
 
@@ -149,7 +149,7 @@ float3 ShadeDirectPBR(float3 pos, float3 N, float3 V, GpuMaterial mat)
             float3 F = FresnelSchlick(VdotH, F0);
             float D = GGX_D(NdotH, max(roughness, 0.05f));
             float Vis = GGX_V(NdotL, NdotV, max(roughness, 0.05f));
-            float3 specular = (F * D * Vis) / max(4.0f * NdotL * NdotV, 0.001f);
+            float3 specular = F * D * Vis;
             float3 diffuse = diffuseReflectance / 3.14159265f;
             float3 kd = (1.0f - F);
 

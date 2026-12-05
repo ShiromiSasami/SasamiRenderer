@@ -278,14 +278,17 @@ namespace
         return ToWorldFromLocal(hLocal, n);
     }
 
-    static float GeometrySchlickGGX(float nDotV, float roughness)
+    static float GeometrySmithGGXCorrelated(float nDotV, float nDotL, float roughness)
     {
-        // Schlick-GGX G1 for image-based lighting:
-        // k = alpha / 2, alpha = roughness^2 (Karis 2013). The Disney (roughness + 1)^2 / 8
-        // remap is only for analytic lights; using it here over-darkens the LUT.
-        // G1 = N.V / (N.V * (1-k) + k)
-        const float k = (roughness * roughness) * 0.5f;
-        return nDotV / MaxFloat(nDotV * (1.0f - k) + k, 1e-6f);
+        // Height-correlated Smith G2 = 1 / (1 + Lambda(V) + Lambda(L)) (Heitz 2014), the same model as
+        // the shaders' V_SmithGGXCorrelated (PBR_BRDF.hlsli) so the LUT's A + B is the directional albedo
+        // of the BRDF the direct lights use (SpecularEnergyCompensation divides by it).
+        // G2 = 2 N.L N.V / (N.L sqrt(N.V^2 (1 - a2) + a2) + N.V sqrt(N.L^2 (1 - a2) + a2)), a = roughness^2.
+        const float a = roughness * roughness;
+        const float a2 = a * a;
+        const float lambdaV = nDotL * std::sqrt(nDotV * nDotV * (1.0f - a2) + a2);
+        const float lambdaL = nDotV * std::sqrt(nDotL * nDotL * (1.0f - a2) + a2);
+        return 2.0f * nDotL * nDotV / MaxFloat(lambdaV + lambdaL, 1e-6f);
     }
 
     static std::array<float, 2> IntegrateBrdf(float nDotV, float roughness)
@@ -307,9 +310,7 @@ namespace
             const float nDotH = MaxFloat(h.z, 0.0f);
             const float vDotH = MaxFloat(Dot(v, h), 0.0f);
             if (nDotL > 0.0f) {
-                const float gV = GeometrySchlickGGX(MaxFloat(nDotV, 0.0f), roughness);
-                const float gL = GeometrySchlickGGX(nDotL, roughness);
-                const float g = gV * gL;
+                const float g = GeometrySmithGGXCorrelated(MaxFloat(nDotV, 0.0f), nDotL, roughness);
                 // Visibility term used by split-sum BRDF LUT.
                 // gVis = (G * V.H) / (N.H * N.V)
                 const float gVis = (g * vDotH) / MaxFloat(nDotH * nDotV, 1e-6f);

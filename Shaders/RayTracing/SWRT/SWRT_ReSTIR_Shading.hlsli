@@ -20,7 +20,7 @@ float3 EvalPBR(float3 N, float3 L, float3 V, float3 albedo, float roughness, flo
     float3 F   = FresnelSchlick(VdotH, F0);
     float  D   = GGX_D(NdotH, max(roughness, 0.05f));
     float  Vis = GGX_V(NdotL, NdotV, max(roughness, 0.05f));
-    float3 spec = (F * D * Vis) / max(4.0f * NdotL * NdotV, 0.001f);
+    float3 spec = F * D * Vis;
     float3 kd   = (1.0f - F) * (1.0f - metallic);
     return (kd * albedo / 3.14159265f + spec) * NdotL * lightRadiance;
 }

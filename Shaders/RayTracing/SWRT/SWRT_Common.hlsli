@@ -33,14 +33,16 @@ float GGX_D(float NdotH, float roughness)
     return a2 / (3.14159265f * d * d);
 }
 
-// Smith GGX visibility (approximation).
+// Height-correlated Smith visibility V = G2 / (4 N.L N.V), G2 = 1 / (1 + Lambda(V) + Lambda(L))
+// (Heitz 2014): the same as the raster V_SmithGGXCorrelated (PBR_BRDF.hlsli), so the specular is D * V * F
+// with no further division. Replaces the uncorrelated Schlick-Smith with k = (r + 1)^2 / 8.
 float GGX_V(float NdotL, float NdotV, float roughness)
 {
-    float r = roughness + 1.0f;
-    float k = (r * r) / 8.0f;
-    float gL = NdotL / (NdotL * (1.0f - k) + k);
-    float gV = NdotV / (NdotV * (1.0f - k) + k);
-    return gL * gV;
+    float a  = max(roughness * roughness, 0.002025f);
+    float a2 = a * a;
+    float lambdaV = NdotL * sqrt(max(NdotV * NdotV * (1.0f - a2) + a2, 1e-5f));
+    float lambdaL = NdotV * sqrt(max(NdotL * NdotL * (1.0f - a2) + a2, 1e-5f));
+    return 0.5f / max(lambdaV + lambdaL, 1e-5f);
 }
 
 #endif // SWRT_COMMON_HLSLI

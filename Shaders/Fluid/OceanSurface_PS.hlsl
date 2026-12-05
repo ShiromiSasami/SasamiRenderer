@@ -116,13 +116,13 @@ float GgxDistribution(float NdotH, float alpha)
     return a2 / (PI * d * d);
 }
 
-float SchlickGgxVisibility(float NdotV, float NdotL, float alpha)
+float SmithGgxCorrelatedVisibility(float NdotV, float NdotL, float alpha)
 {
-    // Schlick-GGX G with k = alpha / 2, divided by 4 N.L N.V.
-    const float k = alpha * 0.5f;
-    const float gv = NdotV / (NdotV * (1.0f - k) + k);
-    const float gl = NdotL / (NdotL * (1.0f - k) + k);
-    return gv * gl / max(4.0f * NdotV * NdotL, 1e-4f);
+    // Height-correlated Smith V = G2 / (4 N.L N.V) (Heitz 2014), as PBR_BRDF.hlsli V_SmithGGXCorrelated.
+    const float a2 = alpha * alpha;
+    const float lambdaV = NdotL * sqrt(max(NdotV * NdotV * (1.0f - a2) + a2, 1e-5f));
+    const float lambdaL = NdotV * sqrt(max(NdotL * NdotL * (1.0f - a2) + a2, 1e-5f));
+    return 0.5f / max(lambdaV + lambdaL, 1e-5f);
 }
 
 // Unpolarised Fresnel reflectance for light arriving at cosI from the medium with index etaI into etaT;
@@ -233,7 +233,7 @@ float4 PSMain(PSInput input) : SV_Target0
     const float NdotH = saturate(dot(n, h));
     const float VdotH = saturate(dot(viewDir, h));
     const float glintFresnel = kWaterF0 + (1.0f - kWaterF0) * pow(1.0f - VdotH, 5.0f);
-    const float3 glint = GgxDistribution(NdotH, alpha) * SchlickGgxVisibility(max(NdotV, 1e-3f), NdotL, alpha)
+    const float3 glint = GgxDistribution(NdotH, alpha) * SmithGgxCorrelatedVisibility(max(NdotV, 1e-3f), NdotL, alpha)
                        * glintFresnel * NdotL * sunRadiance;
 
     // One zenith sample stands in for the sky hemisphere average.

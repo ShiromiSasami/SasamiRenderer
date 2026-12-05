@@ -77,15 +77,6 @@ float GGX_D_GI(float NdotH, float roughness)
     return a2 / (3.14159265f * d * d);
 }
 
-float GGX_V_GI(float NdotL, float NdotV, float roughness)
-{
-    float r = roughness + 1.0f;
-    float k = (r * r) / 8.0f;
-    float gL = NdotL / max(NdotL * (1.0f - k) + k, 1e-5f);
-    float gV = NdotV / max(NdotV * (1.0f - k) + k, 1e-5f);
-    return gL * gV;
-}
-
 float3 ShadePBRAtHit(float3 pos, float3 N, float3 V, GpuMaterial mat)
 {
     float roughness = saturate(mat.roughness);
@@ -107,8 +98,8 @@ float3 ShadePBRAtHit(float3 pos, float3 N, float3 V, GpuMaterial mat)
             float VdotH  = saturate(dot(V, H));
             float3 F     = FresnelSchlickGI(VdotH, F0);
             float  D     = GGX_D_GI(NdotH, max(roughness, 0.05f));
-            float  Vis   = GGX_V_GI(NdotL, NdotV, max(roughness, 0.05f));
-            float3 spec  = (F * D * Vis) / max(4.0f * NdotL * NdotV, 0.001f);
+            float  Vis   = GGX_V(NdotL, NdotV, max(roughness, 0.05f)); // SWRT_Common.hlsli
+            float3 spec  = F * D * Vis;
             float3 kd    = (1.0f - F);
             float3 diff  = kd * diffuseReflectance / 3.14159265f;
             outColor    += (diff + spec) * NdotL * g_dirLightColor * g_dirLightIntensity;
@@ -140,8 +131,8 @@ float3 ShadePBRAtHit(float3 pos, float3 N, float3 V, GpuMaterial mat)
         float VdotH = saturate(dot(V, H));
         float3 F    = FresnelSchlickGI(VdotH, F0);
         float  D    = GGX_D_GI(NdotH, max(roughness, 0.05f));
-        float  Vis  = GGX_V_GI(NdotLp, NdotV, max(roughness, 0.05f));
-        float3 spec = (F * D * Vis) / max(4.0f * NdotLp * NdotV, 0.001f);
+        float  Vis  = GGX_V(NdotLp, NdotV, max(roughness, 0.05f));
+        float3 spec = F * D * Vis;
         float3 kd   = (1.0f - F);
         float3 diff = kd * diffuseReflectance / 3.14159265f;
         outColor   += (diff + spec) * NdotLp * pl.colorIntensity * atten;
@@ -175,8 +166,8 @@ float3 ShadePBRAtHit(float3 pos, float3 N, float3 V, GpuMaterial mat)
         float VdotH = saturate(dot(V, H));
         float3 F    = FresnelSchlickGI(VdotH, F0);
         float  D    = GGX_D_GI(NdotH, max(roughness, 0.05f));
-        float  Vis  = GGX_V_GI(NdotLs, NdotV, max(roughness, 0.05f));
-        float3 spec = (F * D * Vis) / max(4.0f * NdotLs * NdotV, 0.001f);
+        float  Vis  = GGX_V(NdotLs, NdotV, max(roughness, 0.05f));
+        float3 spec = F * D * Vis;
         float3 kd   = (1.0f - F);
         float3 diff = kd * diffuseReflectance / 3.14159265f;
         outColor   += (diff + spec) * NdotLs * sl.colorIntensity * atten;
