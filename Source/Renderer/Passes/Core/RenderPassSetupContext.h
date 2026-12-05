@@ -213,6 +213,9 @@ namespace SasamiEngine::Renderer
         std::function<void()> drawSkinnedOpaqueItems;
         std::function<void()> drawSkinnedTransparentItems;
         std::function<void(const LightSystem::ShadowPassContext&)> drawSkinnedShadowItems;
+        // Opaque skinned items with only camera CB, bones and mesh bound; the caller binds the skinned
+        // layout, PSO and LightCB (ToonOutline). Null when no skinned objects are present.
+        std::function<void()> drawSkinnedOutlineItems;
     };
 
     struct RenderPassRequirements

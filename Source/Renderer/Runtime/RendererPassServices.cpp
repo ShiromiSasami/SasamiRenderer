@@ -636,6 +636,31 @@ namespace SasamiEngine::Renderer::Runtime
         if (!m_sceneSubmitter.GetSkinnedDrawItems().empty()) {
             executionServices.drawSkinnedOpaqueItems      = [drawSkinnedItems]() { drawSkinnedItems(false); };
             executionServices.drawSkinnedTransparentItems = [drawSkinnedItems]() { drawSkinnedItems(true); };
+            executionServices.drawSkinnedOutlineItems = [this, &graphicsCommandEncoder, frame]() {
+                auto* enc = &graphicsCommandEncoder;
+                const auto& gpuItems = m_skinnedMeshBuffer.Items();
+                for (const auto& item : m_sceneSubmitter.GetSkinnedDrawItems()) {
+                    if (item.transparent || item.meshIndex >= gpuItems.size()) {
+                        continue;
+                    }
+                    float objMVP[16];
+                    Mul4x4(item.model, m_cameraState.GetPV(), objMVP);
+                    const RhiGpuAddress cameraCbGpu = m_frameCoordinator.PushCameraCB(*frame, objMVP, item.model);
+                    if (cameraCbGpu != 0) {
+                        enc->SetGraphicsConstantBufferView(2, cameraCbGpu);
+                    }
+                    if (item.boneMatricesCbGpu != 0) {
+                        enc->SetGraphicsConstantBufferView(16, item.boneMatricesCbGpu);
+                    }
+                    m_skinnedMeshBuffer.Bind(enc, item.meshIndex);
+                    const auto& it = gpuItems[item.meshIndex];
+                    if (it.indexCount > 0) {
+                        enc->DrawIndexed({ it.indexCount, 1, 0, 0, 0 });
+                    } else if (it.vertexCount > 0) {
+                        enc->Draw({ it.vertexCount, 1, 0, 0 });
+                    }
+                }
+            };
         }
         // The crowd also casts through this callback, so it must exist even with no skinned meshes.
         if (!m_sceneSubmitter.GetSkinnedDrawItems().empty() || m_passes.crowdRenderPass) {

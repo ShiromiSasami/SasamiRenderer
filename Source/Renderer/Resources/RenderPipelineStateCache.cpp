@@ -1220,6 +1220,7 @@ namespace SasamiEngine::Renderer::Resources
             .shadowRast = shadowRast,
             .pointSpotShadowRast = pointSpotShadowRast,
             .shadowAlphaMaskPS = shadowAlphaMaskPS,
+            .psoToonOutline = psoToonOutline,
         };
         if (!InitializeSkinnedPipelines(device, skinnedInputs)) {
             return false;
