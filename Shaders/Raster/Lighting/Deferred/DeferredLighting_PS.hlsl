@@ -81,28 +81,67 @@ float ToonScreenSpaceDepthRim(float3 worldPos, float3 N, uint2 pixel, float2 scr
     return smoothstep(u_toonParams3.z, u_toonParams3.z * 2.0, neighbourDistance - cameraDistance);
 }
 
+// Cuts the clip-space segment c0 -> c1 (t = 0..1) to the screen's side planes and to w > 0
+// (Liang-Barsky; a projected straight line stays straight in clip space). False when none is left.
+bool ClipSegmentToScreen(float4 c0, float4 c1, out float tMin, out float tMax)
+{
+    tMin = 0.0;
+    tMax = 1.0;
+    // Inside when every f(t) = f0 + t (f1 - f0) >= 0.
+    const float f0[5] = { c0.w - 1e-5, c0.w - c0.x, c0.w + c0.x, c0.w - c0.y, c0.w + c0.y };
+    const float f1[5] = { c1.w - 1e-5, c1.w - c1.x, c1.w + c1.x, c1.w - c1.y, c1.w + c1.y };
+    [unroll]
+    for (int k = 0; k < 5; ++k) {
+        const float d = f1[k] - f0[k];
+        if (abs(d) < 1e-12) {
+            if (f0[k] < 0.0) {
+                return false;
+            }
+            continue;
+        }
+        const float t = -f0[k] / d;
+        if (d > 0.0) {
+            tMin = max(tMin, t);
+        }
+        else {
+            tMax = min(tMax, t);
+        }
+    }
+    return tMin < tMax;
+}
+
 // Front-hair shadow for toon surfaces: march from the pixel toward the light, project each step
 // to the screen and accept only toon-hair GBuffer pixels as occluders. A step is occluded when the
 // hair there is closer to the camera than the step point, by less than the thickness (so hair far
 // in front does not shadow everything behind it). Returns 1 = lit, 0 = in hair shadow.
+// The march covers only the on-screen part of the ray, with one step per ~2 pixels of it (1..32):
+// a close-up face gets dense steps and a distant one a single step, instead of a fixed 8 that
+// skipped thin strands up close and stopped at the first off-screen step.
 float ToonHairScreenSpaceShadow(float3 worldPos, float3 Ld, float2 screenSize)
 {
-    const int STEPS = 8;
-    const float stepLength = u_toonHairShadow.x / STEPS;
+    const float PIXELS_PER_STEP = 2.0;
+    const int MAX_STEPS = 32;
+    const float4 clipStart = mul(float4(worldPos, 1.0), u_cameraPV);
+    const float4 clipEnd = mul(float4(worldPos + Ld * u_toonHairShadow.x, 1.0), u_cameraPV);
+    float tMin;
+    float tMax;
+    if (!ClipSegmentToScreen(clipStart, clipEnd, tMin, tMax)) {
+        return 1.0;
+    }
+    const float4 visibleStart = lerp(clipStart, clipEnd, tMin);
+    const float4 visibleEnd = lerp(clipStart, clipEnd, tMax);
+    const float2 spanPixels = (visibleEnd.xy / visibleEnd.w - visibleStart.xy / visibleStart.w) * 0.5 * screenSize;
+    const int steps = clamp((int)ceil(length(spanPixels) / PIXELS_PER_STEP), 1, MAX_STEPS);
     [loop]
-    for (int i = 1; i <= STEPS; ++i) {
-        const float3 p = worldPos + Ld * (stepLength * i);
-        const float4 clip = mul(float4(p, 1.0), u_cameraPV);
-        if (clip.w <= 1e-5) {
-            return 1.0;
-        }
-        // NDC y points up, pixel y points down.
+    for (int i = 1; i <= steps; ++i) {
+        const float t = lerp(tMin, tMax, (float)i / steps);
+        const float3 p = worldPos + Ld * (u_toonHairShadow.x * t);
+        const float4 clip = lerp(clipStart, clipEnd, t);
+        // NDC y points up, pixel y points down. The clip above keeps |ndc| <= 1; min() keeps the
+        // right and bottom edges (ndc = 1) inside the texture.
         const float2 ndc = clip.xy / clip.w;
-        const float2 pixelPos = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * screenSize;
-        if (any(pixelPos < 0.0) || any(pixelPos >= screenSize)) {
-            return 1.0;
-        }
-        const int3 samplePixel = int3(pixelPos, 0);
+        const float2 pixelPos = min(float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * screenSize, screenSize - 1.0);
+        const int3 samplePixel = int3(max(pixelPos, 0.0), 0);
         if (!IsToonHairShading(GBufferSpecularWorkflowTex.Load(samplePixel).a)) {
             continue;
         }
