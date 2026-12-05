@@ -383,6 +383,23 @@ namespace SasamiEngine::Application::Editor
         }
     }
 
+    bool* EditorWindows::EditorPanelOpenFlag(const std::string& name)
+    {
+        if (name == SceneHierarchyPanel::WINDOW_NAME)
+        {
+            return &m_showHierarchy;
+        }
+        if (name == ObjectInspectorPanel::WINDOW_NAME)
+        {
+            return &m_showInspector;
+        }
+        if (name == ContentBrowserPanel::WINDOW_NAME)
+        {
+            return &m_showContentBrowser;
+        }
+        return nullptr;
+    }
+
     bool EditorWindows::IsMaximizable(const std::string& name) const
     {
         if (name == UI::MaximizeState::VIEW || name == SceneHierarchyPanel::WINDOW_NAME

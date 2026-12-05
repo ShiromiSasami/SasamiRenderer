@@ -61,6 +61,8 @@ namespace SasamiEngine::Application::Editor
         ContentBrowserPanel& ContentBrowser() { return m_contentBrowser; }
         void SetContentBrowserOpen(bool open) { m_showContentBrowser = open; }
         bool IsContentBrowserOpen() const { return m_showContentBrowser; }
+        // The open flag of WorldObjects / Details / Content Browser by window name (`editor panel`); null for other names.
+        bool* EditorPanelOpenFlag(const std::string& name);
 
         // Re-docks the three editor panels in the default layout (and reopens them) on the next Draw.
         void RequestLayoutReset();

@@ -1322,7 +1322,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `debug.screenshot.status` | 予約したキャプチャの完了確認。完了まで `PENDING`、完了後に `OK <パス>` |
 | `app.fixeddt [seconds\|off]` | シミュレーション dt を固定値にする（`0`/`off` で実時間に戻す）。起動時は環境変数 `SASAMI_FIXED_DT` でも指定できる |
 | `app.ui [show\|hide]` | ImGui の描画を止める／戻す（UI ロジックは動き続ける）。キャプチャから UI を除くため |
-| `editor panels` / `editor panel <name> on\|off` | 登録済み UI パネル（カテゴリ・タブ数・開閉）の一覧と開閉 |
+| `editor panels` / `editor panel <name> on\|off` | UI パネル（エディタの WorldObjects / Details / Content Browser と登録済みパネル。カテゴリ・タブ数・開閉）の一覧と開閉 |
 | `editor content list\|refresh\|open on\|off\|add <Assets相対パス>` | Content Browser: Assets/ のモデル一覧、ウィンドウ開閉、カメラ前方 3 m へ StaticModel として同期追加 |
 | `editor play [check]\|stop\|playstate` | Play/Stop（シーンのスナップショットと復元）。`play check` は Play→全モデル・ライト・カメラ・太陽を動かす→Stop→ビット一致を確認（mismatch=N） |
 | `editor gizmo <translate\|rotate\|scale\|local\|world\|status>` | エディタのギズモの操作種別と座標系を切り替える。status は種別・座標系・ドラッグ中か・編集回数に加え、入力が有効か（パネル上にカーソルがあると無効で灰色表示）と ImGui のマウス状態を返す |

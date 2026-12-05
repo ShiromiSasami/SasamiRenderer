@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -243,14 +244,19 @@ namespace SasamiEngine::Application::Runtime
             if (model->GetModelPath().empty()) continue;
             if (!model->GetInstanceTransforms().empty()) continue; // written as [instance] below
             const Vector3 t = model->GetModelTranslation();
-            const char* fmt = (model->GetModelFormat() == StaticModel::ModelFormat::Obj) ? "obj" : "gltf";
             out << "[static_model]\n";
-            out << "path = "          << model->GetModelPath()         << '\n';
-            out << "format = "        << fmt                            << '\n';
-            out << "uniform_scale = " << model->GetModelUniformScale() << '\n';
-            out << "x = "             << t.x                           << '\n';
-            out << "y = "             << t.y                           << '\n';
-            out << "z = "             << t.z                           << '\n';
+            out << "path = "          << model->GetModelPath()                    << '\n';
+            out << "format = "        << ModelFormatName(model->GetModelFormat()) << '\n';
+            out << "uniform_scale = " << model->GetModelUniformScale()            << '\n';
+            out << "x = "             << t.x                                      << '\n';
+            out << "y = "             << t.y                                      << '\n';
+            out << "z = "             << t.z                                      << '\n';
+            // The whole component transform, so editor rotation / scale survive a round trip;
+            // x/y/z stay for files read without it.
+            out << "matrix =";
+            const float* m = model->MeshComponentRef().GetModelMatrix();
+            for (int i = 0; i < 16; ++i) out << ' ' << m[i];
+            out << '\n';
             out << '\n';
         }
 
@@ -370,18 +376,28 @@ namespace SasamiEngine::Application::Runtime
             else if (currentSection == "static_model") {
                 const std::string meshPath = ParseString(kv, "path");
                 if (!meshPath.empty()) {
-                    const std::string fmt = ParseString(kv, "format", "gltf");
                     const float scale = ParseFloat(kv, "uniform_scale", 1.0f);
-                    StaticModel::ModelFormat format = (fmt == "obj")
-                        ? StaticModel::ModelFormat::Obj
-                        : StaticModel::ModelFormat::Gltf;
                     StaticModel* model = CreateStaticModel();
                     if (!model) return;
-                    if (model->LoadModel(meshPath, format, scale)) {
+                    if (model->LoadModel(meshPath, ParseModelFormat(ParseString(kv, "format", "gltf")), scale)) {
                         model->SetTranslation(
                             ParseFloat(kv, "x"),
                             ParseFloat(kv, "y"),
                             ParseFloat(kv, "z"));
+                        // `matrix` (16 values, written since 2026-12-06) carries rotation and scale too.
+                        StaticModel::InstanceTransform matrix{};
+                        const std::string matrixText = ParseString(kv, "matrix");
+                        if (!matrixText.empty()) {
+                            // Exactly 16 values: the 3/5-value [instance] shorthands would turn a truncated line into a move.
+                            std::istringstream countStream(matrixText);
+                            const auto valueCount = std::distance(std::istream_iterator<std::string>(countStream),
+                                                                  std::istream_iterator<std::string>());
+                            if (valueCount == 16 && ParseInstanceTransform(matrixText, matrix)) {
+                                model->MeshComponentRef().SetModelMatrix(matrix.data());
+                            } else {
+                                DebugLog(("[Scene] [static_model] " + meshPath + ": malformed matrix, kept x/y/z\n").c_str());
+                            }
+                        }
                     } else {
                         DeleteObject(model);
                     }

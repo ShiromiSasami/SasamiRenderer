@@ -135,10 +135,22 @@ namespace SasamiEngine::Application::Debug
             return out.str();
         }
 
-        std::string ListPanels()
+        std::string ListPanels(ApplicationCore& app)
         {
             std::ostringstream out;
-            const std::vector<UI::PanelInfo> infos = ImGuiCoordinator::Instance().Panels().List();
+            EditorWindows& editor = Tools::GetEditorWindows(app);
+            std::vector<UI::PanelInfo> infos;
+            for (const char* name : { SceneHierarchyPanel::WINDOW_NAME, ObjectInspectorPanel::WINDOW_NAME, ContentBrowserPanel::WINDOW_NAME })
+            {
+                UI::PanelInfo info;
+                info.category = "Editor";
+                info.name = name;
+                info.tabCount = 1;
+                info.open = *editor.EditorPanelOpenFlag(name);
+                infos.push_back(info);
+            }
+            const std::vector<UI::PanelInfo> registered = ImGuiCoordinator::Instance().Panels().List();
+            infos.insert(infos.end(), registered.begin(), registered.end());
             out << "OK panels=" << infos.size();
             for (const UI::PanelInfo& info : infos)
             {
@@ -151,7 +163,7 @@ namespace SasamiEngine::Application::Debug
         }
 
         // args: panel <name words...> on|off (names such as "PBR Controls" contain spaces).
-        std::string SetPanelOpen(const std::vector<std::string>& args)
+        std::string SetPanelOpen(ApplicationCore& app, const std::vector<std::string>& args)
         {
             std::string name;
             for (size_t i = 1; i + 1 < args.size(); ++i)
@@ -161,8 +173,14 @@ namespace SasamiEngine::Application::Debug
             const std::string& state = args.back();
             if (state != "on" && state != "off")
                 return "ERR last argument must be on or off";
-            if (!ImGuiCoordinator::Instance().Panels().SetOpen(name, state == "on"))
+            if (bool* editorPanelOpen = Tools::GetEditorWindows(app).EditorPanelOpenFlag(name))
+                *editorPanelOpen = state == "on";
+            else if (!ImGuiCoordinator::Instance().Panels().SetOpen(name, state == "on"))
                 return "ERR no panel named '" + name + "' (see editor panels)";
+            // A maximized panel is drawn regardless of its open flag, so closing it also restores.
+            UI::MaximizeState& maximize = ImGuiCoordinator::Instance().Maximize();
+            if (state == "off" && (maximize.Pending() == name || maximize.IsPanel(name)))
+                maximize.Restore();
             return "OK panel=" + name + " open=" + (state == "on" ? "1" : "0");
         }
 
@@ -571,10 +589,10 @@ namespace SasamiEngine::Application::Debug
                     return Pick(app, args[1], args[2]);
 
                 if (args.size() == 1 && args[0] == "panels")
-                    return ListPanels();
+                    return ListPanels(app);
 
                 if (args.size() >= 3 && args[0] == "panel")
-                    return SetPanelOpen(args);
+                    return SetPanelOpen(app, args);
 
                 if (args.size() >= 2 && args[0] == "content")
                     return Content(app, args);
