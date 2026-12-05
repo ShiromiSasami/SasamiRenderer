@@ -73,4 +73,12 @@ namespace SasamiEngine::Application::Config
         si->second.emplace(to, ki->second);
         si->second.erase(ki);
     }
+
+    void IniDocument::RemoveKey(const std::string& section, const char* key)
+    {
+        const auto si = m_sections.find(section);
+        if (si != m_sections.end()) {
+            si->second.erase(key);
+        }
+    }
 }

@@ -69,4 +69,9 @@ namespace SasamiEngine::Application::Config
     {
         Emit(key, std::to_string(value));
     }
+
+    void IniWriter::WriteAlwaysString(const char* key, const std::string& value)
+    {
+        Emit(key, value);
+    }
 }

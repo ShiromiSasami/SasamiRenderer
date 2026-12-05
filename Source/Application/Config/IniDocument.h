@@ -25,15 +25,18 @@ namespace SasamiEngine::Application::Config
         long GetLong(const std::string& section, const char* key, long fallback) const;
         bool GetBool(const std::string& section, const char* key, bool fallback) const;
 
-        // The three edits a schema migration needs, so that a file written by an older version
-        // can be rewritten in memory into what the current reader expects. Omitting a key is
-        // not one of them: a sparse file already means "absent = today's default", so adding or
-        // retiring a key needs no migration. What does need one is an existing key changing
-        // meaning -- Has/SetValue cover a unit change or an enum renumber, RenameKey a rename.
+        // The edits a schema migration needs, so that a file written by an older version can be
+        // rewritten in memory into what the current reader expects. Retiring a key needs none:
+        // a sparse file already means "absent = today's default". What does need one is an
+        // existing key changing meaning -- Has/SetValue cover a unit change or an enum renumber,
+        // RenameKey a rename -- and RemoveKey a value pinned by an older file that should follow
+        // today's default instead.
         bool Has(const std::string& section, const char* key) const;
         void SetValue(const std::string& section, const char* key, const std::string& value);
         // No-op when `from` is absent; does not overwrite an existing `to`.
         void RenameKey(const std::string& section, const char* from, const char* to);
+        // No-op when absent.
+        void RemoveKey(const std::string& section, const char* key);
 
     private:
         const std::string* Find(const std::string& section, const char* key) const;

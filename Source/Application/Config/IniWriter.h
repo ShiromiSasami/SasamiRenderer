@@ -29,6 +29,8 @@ namespace SasamiEngine::Application::Config
         // Emitted whether or not it matches anything: for the schema version, which a future
         // migration can only act on if it is actually present in every file.
         void WriteAlwaysInt(const char* key, long value);
+        // Same, for information that is not a setting (e.g. a file name the reader ignores).
+        void WriteAlwaysString(const char* key, const std::string& value);
 
         // The shortest decimal form that reads back as the same float (std::to_chars without a
         // precision argument). The stream default of 6 significant digits is not round-trip

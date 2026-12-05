@@ -51,16 +51,20 @@ namespace SasamiEngine::Sample::PBR
         //       key -- its "# SasamiRenderer PBRApp settings v1" banner was a comment, which
         //       IniDocument drops -- so an absent version key is exactly how a v1 file looks.
         //   2 = sparse layout, defaults omitted, version key readable.
-        constexpr long kSettingsFileVersion = 2;
+        //   3 = values pinned by the dense era dropped once (see MigrateSettings).
+        constexpr long kSettingsFileVersion = 3;
 
-        // Rewrites `doc` in place so the reader below can treat it as current. Empty on purpose:
-        // v1 -> v2 removed keys and changed nothing's meaning, and every v1 key still parses as
-        // what the reader expects. Future rules go here, e.g.
-        //   if (fileVersion < 3) doc.RenameKey("render_settings", "oldName", "newName");
+        // Rewrites `doc` in place so the reader below can treat it as current. v1 -> v2 removed
+        // keys and changed nothing's meaning, so it has no rule of its own.
         void MigrateSettings(IniDocument& doc, long fileVersion)
         {
-            (void)doc;
-            (void)fileVersion;
+            if (fileVersion < 3) {
+                // Default reverted 8 -> 4 on 2026-09-27 under the same key; a dense v1 file saved
+                // in between still holds 8, and the first sparse save carried it into v2 as an
+                // apparent override. Disk cannot tell that from a deliberate value, so the key is
+                // dropped unconditionally and the field follows today's default.
+                doc.RemoveKey("render_settings", "clusterShadowLodThresholdPx");
+            }
         }
 
         // Pristine defaults for the two sections that are not backed by an aggregate the way
@@ -204,9 +208,10 @@ namespace SasamiEngine::Sample::PBR
         w.WriteFloat("temporalDepthTolerance", st.temporalDepthTolerance,   sd.temporalDepthTolerance);
         w.WriteBool("temporalClamp",           st.temporalClamp,            sd.temporalClamp);
 
-        // kGIProbeCacheFile used to be echoed here as "probe_cache". It was a compile-time
-        // constant that nothing ever read back, so under sparse rules it is not a setting at all.
         w.BeginSection("app");
+        // Information only: kGIProbeCacheFile is a compile-time constant and nothing reads this
+        // key back. Written always so the file says where its GI bake lives.
+        w.WriteAlwaysString("probe_cache", kGIProbeCacheFile);
         w.WriteInt("probe_preset",        m_probeGridPreset,                 SessionDefaults::probeGridPreset);
         w.WriteBool("show_probe_spheres", app.GetDebugProbeGridEnabled(),    SessionDefaults::showProbeSpheres);
         w.WriteFloat("probe_radius",      app.GetDebugProbeRadius(),         SessionDefaults::probeRadius);
@@ -227,8 +232,8 @@ namespace SasamiEngine::Sample::PBR
             DebugLog("PBRApp: no settings state file; starting from built-in defaults.\n");
         }
 
-        // Absent means a pre-sparse file. Nothing to do for it today, but the hook has to run
-        // before a single key is read or a future rule would be reading a stale name.
+        // Absent means a pre-sparse file. Has to run before a single key is read, or a rule
+        // would act after the reader had already taken the stale value.
         MigrateSettings(doc, doc.GetLong("meta", "version", 1));
 
         // Pristine defaults, not app.GetRenderSettings(): a key that is absent has to land
