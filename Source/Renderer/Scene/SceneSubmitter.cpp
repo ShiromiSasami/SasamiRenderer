@@ -938,7 +938,7 @@ namespace SasamiEngine::Renderer::Scene
         for (auto& proxy : proxies) {
             if (meshSetChanged) {
                 m_residentSkinnedMeshIds.push_back(proxy.meshId);
-                m_skinnedMeshes.push_back(std::move(proxy.mesh));
+                m_skinnedMeshes.push_back(proxy.mesh ? *proxy.mesh : SkinnedMesh{});
             }
 
             SkinnedDrawItem item;

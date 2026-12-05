@@ -66,7 +66,8 @@ namespace SasamiEngine::Renderer::Scene
     // Proxy for a skinned (bone-animated) mesh. AnimationController is owned by the caller.
     struct SkinnedRenderProxy
     {
-        SkinnedMesh                             mesh;
+        // Shared with the owner: a VRoid model is ~54 MB of vertices, copied only when the mesh set changes.
+        std::shared_ptr<const SkinnedMesh>      mesh;
         uint64_t                                meshId = 0; // stable identity; lets the submitter skip GPU re-upload
         AnimationController*                    animController = nullptr; // must remain alive
         // Skeleton::kMaxBones*16 floats in the GetBoneMatrices layout (e.g. Anim::CharacterAnimator::SkinMatrices()).

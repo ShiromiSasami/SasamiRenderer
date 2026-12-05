@@ -52,12 +52,17 @@ namespace SasamiEngine::Application
         // Animation is ignored, so a posed character can stick out of them. False when empty.
         bool ComputeLocalBounds(float outMin[3], float outMax[3]) const;
         const std::string& GetAssetPath() const { return m_debugAssetPath; }
+        size_t GetMeshCount() const { return m_meshes.size(); }
+        // Per primitive, like MeshComponent. Skinned proxies are rebuilt every frame, so no
+        // InvalidateRenderObjects() is needed. False / nullptr when out of range.
+        bool SetMaterial(size_t meshIndex, const SurfaceMaterial& material);
+        const SurfaceMaterial* GetMaterial(size_t meshIndex) const;
         void Clear();
 
     private:
         struct SkinnedMeshSource
         {
-            SkinnedMesh mesh;
+            std::shared_ptr<const SkinnedMesh> mesh;
             uint64_t meshId = 0;
             std::shared_ptr<const CpuTextureRgba8> albedoTexture;
             std::shared_ptr<const CpuTextureRgba8> occlusionTexture;

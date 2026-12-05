@@ -55,7 +55,7 @@ namespace SasamiEngine::Application
         m_meshes.reserve(modelData.meshes.size());
         for (size_t i = 0; i < modelData.meshes.size(); ++i) {
             SkinnedMeshSource source;
-            source.mesh = std::move(modelData.meshes[i]);
+            source.mesh = std::make_shared<const SkinnedMesh>(std::move(modelData.meshes[i]));
             source.meshId = sNextSkinnedMeshId.fetch_add(1, std::memory_order_relaxed);
             if (i < modelData.albedoTexturePaths.size()) {
                 source.albedoTexture = LoadCpuTextureFromPath(modelData.albedoTexturePaths[i]);
@@ -187,6 +187,21 @@ namespace SasamiEngine::Application
         }
     }
 
+    bool SkinnedMeshComponent::SetMaterial(size_t meshIndex, const SurfaceMaterial& material)
+    {
+        if (meshIndex >= m_meshes.size()) {
+            return false;
+        }
+        m_meshes[meshIndex].material = material;
+        m_meshes[meshIndex].transparent = IsTransparentMaterial(material);
+        return true;
+    }
+
+    const SurfaceMaterial* SkinnedMeshComponent::GetMaterial(size_t meshIndex) const
+    {
+        return meshIndex < m_meshes.size() ? &m_meshes[meshIndex].material : nullptr;
+    }
+
     void SkinnedMeshComponent::Clear()
     {
         m_characterAnimator.reset();
@@ -201,7 +216,7 @@ namespace SasamiEngine::Application
     {
         bool any = false;
         for (const auto& src : m_meshes) {
-            for (const auto& vertex : src.mesh.vertices) {
+            for (const auto& vertex : src.mesh->vertices) {
                 for (int axis = 0; axis < 3; ++axis) {
                     const float value = vertex.position[axis];
                     outMin[axis] = any ? (std::min)(outMin[axis], value) : value;
