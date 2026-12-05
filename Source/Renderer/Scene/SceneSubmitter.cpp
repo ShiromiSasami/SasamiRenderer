@@ -2,6 +2,7 @@
 #include "Renderer/Scene/SceneSubmitter.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <limits>
 
@@ -728,7 +729,7 @@ namespace SasamiEngine::Renderer::Scene
         // use of the virtual-geometry path, not here, for the same reason.
         m_clusterDagsDirty = true;
         // See EnsureClusterDagGpuBuilt: same lazy-rebuild reasoning, one level up the chain.
-        m_clusterDagGpuDirty = true;
+        m_clusterGpuStage = ClusterGpuStage::Dags;
 
         if (!m_drawItems.empty()) {
             char message[256];
@@ -757,7 +758,7 @@ namespace SasamiEngine::Renderer::Scene
         m_clusterDagsDirty = true;
         m_clusterDagGpuBuffer.Release();
         m_clusterPageStore.Release();
-        m_clusterDagGpuDirty = true;
+        m_clusterGpuStage = ClusterGpuStage::Dags;
     }
 
     const ClusterDagStore& SceneSubmitter::EnsureClusterDagsBuilt(const std::filesystem::path& cacheDirectory)
@@ -785,35 +786,105 @@ namespace SasamiEngine::Renderer::Scene
 
     const ClusterDagGpuBuffer& SceneSubmitter::EnsureClusterDagGpuBuilt()
     {
-        if (!m_clusterDagGpuDirty) {
-            return m_clusterDagGpuBuffer;
+        if (m_clusterGpuStage != ClusterGpuStage::Ready) {
+            // The frame path steps the build itself and keeps the cluster path off until it is done, so
+            // only explicit requests (debug commands) should get here.
+            DebugLog("[ClusterBuild] finishing the rest at once (EnsureClusterDagGpuBuilt)\n");
         }
-        m_clusterDagGpuDirty = false;
-
-        if (!m_device || m_meshes.empty()) {
-            m_clusterDagGpuBuffer.Release();
-            m_clusterPageStore.Release();
-            return m_clusterDagGpuBuffer;
-        }
-
-        ScopedPerfTimer timer("SceneSubmitter::EnsureClusterDagGpuBuilt");
-        // Upload destroys the old buffers immediately (DestroyRhiResource frees the D3D12
-        // resource now), and frames still in flight may be reading them.
-        if (m_clusterDagGpuBuffer.IsValid()) {
-            m_device->WaitForGPU();
-        }
-        const ClusterDagStore& dagStore = EnsureClusterDagsBuilt();
-        m_clusterDagGpuBuffer.Build(m_meshes, dagStore);
-        m_clusterDagGpuBuffer.Upload(*m_device);
-        // Pages are derived from the same CPU arrays: the streaming unit for the residency pool.
-        m_clusterPageStore.Build(m_clusterDagGpuBuffer);
-        // Nothing else reads the CPU vertex-id / triangle arrays; keeping them would hold a second copy of
-        // every page body in RAM, whichever backing the pages use.
-        m_clusterDagGpuBuffer.ReleaseCpuClusterGeometry();
-        if (m_clusterPageBacking == ClusterPageBacking::Disk) {
-            m_clusterPageStore.MoveToFile(m_clusterDagCacheDirectory);
-        }
+        StepClusterDagGpuBuild(std::numeric_limits<double>::infinity());
         return m_clusterDagGpuBuffer;
+    }
+
+    bool SceneSubmitter::StepClusterDagGpuBuild(double budgetMs)
+    {
+        if (m_clusterGpuStage == ClusterGpuStage::Ready) {
+            return true;
+        }
+
+        using Clock = std::chrono::steady_clock;
+        const Clock::time_point callStart = Clock::now();
+        auto elapsedMs = [](Clock::time_point from) {
+            return std::chrono::duration<double, std::milli>(Clock::now() - from).count();
+        };
+
+        if (m_clusterGpuStage == ClusterGpuStage::Dags) {
+            if (!m_device || m_meshes.empty()) {
+                m_clusterDagGpuBuffer.Release();
+                m_clusterPageStore.Release();
+                m_clusterGpuStage = ClusterGpuStage::Ready;
+                return true;
+            }
+            std::fill(std::begin(m_clusterBuildStageMs), std::end(m_clusterBuildStageMs), 0.0);
+            m_clusterBuildCalls = 0;
+            m_clusterBuildLongestCallMs = 0.0;
+            char message[128];
+            snprintf(message, sizeof(message), "[ClusterBuild] start: %zu meshes, budget %.1f ms per call\n",
+                     m_meshes.size(), budgetMs);
+            DebugLog(message);
+        }
+
+        while (m_clusterGpuStage != ClusterGpuStage::Ready && elapsedMs(callStart) < budgetMs) {
+            const Clock::time_point stageStart = Clock::now();
+            const ClusterGpuStage stage = m_clusterGpuStage;
+            switch (stage) {
+            case ClusterGpuStage::Dags:
+                EnsureClusterDagsBuilt();
+                m_clusterDagGpuBuffer.BeginBuild(m_meshes);
+                m_clusterPackNextMesh = 0;
+                m_clusterGpuStage = ClusterGpuStage::Pack;
+                break;
+            case ClusterGpuStage::Pack:
+                // One mesh at a time against the budget: the only stage that is split.
+                while (m_clusterPackNextMesh < m_meshes.size() && elapsedMs(callStart) < budgetMs) {
+                    m_clusterDagGpuBuffer.AppendMesh(m_meshes[m_clusterPackNextMesh],
+                                                     m_clusterDagStore.GetDag(m_clusterPackNextMesh));
+                    ++m_clusterPackNextMesh;
+                }
+                if (m_clusterPackNextMesh >= m_meshes.size()) {
+                    m_clusterDagGpuBuffer.EndBuild();
+                    m_clusterGpuStage = ClusterGpuStage::Upload;
+                }
+                break;
+            case ClusterGpuStage::Upload:
+                // Upload destroys the old buffers immediately (DestroyRhiResource frees the D3D12
+                // resource now), and frames still in flight may be reading them.
+                if (m_clusterDagGpuBuffer.IsValid()) {
+                    m_device->WaitForGPU();
+                }
+                if (!m_clusterDagGpuBuffer.Upload(*m_device)) {
+                    DebugLog("[ClusterBuild] upload failed; the cluster buffers stay empty.\n");
+                }
+                m_clusterGpuStage = ClusterGpuStage::Pages;
+                break;
+            case ClusterGpuStage::Pages:
+                // Pages are derived from the same CPU arrays: the streaming unit for the residency pool.
+                m_clusterPageStore.Build(m_clusterDagGpuBuffer);
+                // Nothing else reads the CPU vertex-id / triangle arrays; keeping them would hold a second copy of
+                // every page body in RAM, whichever backing the pages use.
+                m_clusterDagGpuBuffer.ReleaseCpuClusterGeometry();
+                if (m_clusterPageBacking == ClusterPageBacking::Disk) {
+                    m_clusterPageStore.MoveToFile(m_clusterDagCacheDirectory);
+                }
+                m_clusterGpuStage = ClusterGpuStage::Ready;
+                break;
+            case ClusterGpuStage::Ready:
+                break;
+            }
+            m_clusterBuildStageMs[static_cast<size_t>(stage)] += elapsedMs(stageStart);
+        }
+
+        const double callMs = elapsedMs(callStart);
+        ++m_clusterBuildCalls;
+        m_clusterBuildLongestCallMs = (std::max)(m_clusterBuildLongestCallMs, callMs);
+        if (m_clusterGpuStage == ClusterGpuStage::Ready) {
+            char message[256];
+            snprintf(message, sizeof(message),
+                     "[ClusterBuild] ready: %u call(s), longest %.1f ms; dags=%.1f pack=%.1f upload=%.1f pages=%.1f ms\n",
+                     m_clusterBuildCalls, m_clusterBuildLongestCallMs, m_clusterBuildStageMs[0],
+                     m_clusterBuildStageMs[1], m_clusterBuildStageMs[2], m_clusterBuildStageMs[3]);
+            DebugLog(message);
+        }
+        return m_clusterGpuStage == ClusterGpuStage::Ready;
     }
 
     bool SceneSubmitter::SetClusterPageBacking(ClusterPageBacking backing)

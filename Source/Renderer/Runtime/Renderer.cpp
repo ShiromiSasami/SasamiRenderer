@@ -127,6 +127,16 @@ namespace SasamiEngine::Renderer::Runtime
     // EnsureEnvironmentTexturesUploaded and BuildSwrtFrameContext
     // are now implemented in EnvironmentManager and SceneSynchronizer respectively.
 
+    bool RenderEngine::IsClusterPathAvailable()
+    {
+        // render.vgraster cpu|compute only need ClusterVertexRaster, so they also run without mesh shaders.
+        return m_settings.useMeshShader &&
+            (m_settings.clusterRasterMode != 0u
+                 ? m_clusterVertexRaster.IsValid()
+                 : m_pipelineStateCache.GetMeshShaderPipelineState().Get() != nullptr &&
+                   m_pipelineStateCache.GetMeshShaderRootSignature().Get() != nullptr);
+    }
+
     RenderPassExecutionPolicy RenderEngine::BuildRenderPassExecutionPolicy(bool useShadowTessPath)
     {
         const SWRTExecutor::PartialBehavior partialBehavior =
@@ -135,13 +145,10 @@ namespace SasamiEngine::Renderer::Runtime
         policy.useTessellation = m_settings.useTessellation;
         policy.useTessellationWireframe = m_settings.tessWireframeEnabled;
         policy.useTessellationDebugColors = m_settings.tessDebugColorsEnabled;
-        // render.vgraster cpu|compute only need ClusterVertexRaster, so they also run without mesh shaders.
         policy.clusterRasterMode = m_settings.clusterRasterMode;
-        policy.useMeshShader = m_settings.useMeshShader &&
-            (m_settings.clusterRasterMode != 0u
-                 ? m_clusterVertexRaster.IsValid()
-                 : m_pipelineStateCache.GetMeshShaderPipelineState().Get() != nullptr &&
-                   m_pipelineStateCache.GetMeshShaderRootSignature().Get() != nullptr);
+        // Until the cluster build that Render steps each frame has finished, the VS path draws the
+        // static items too (as with render.meshshader 0), so a scene load costs no single long frame.
+        policy.useMeshShader = IsClusterPathAvailable() && m_sceneSubmitter.IsClusterDagGpuReady();
         policy.useShadowTessellationPath = useShadowTessPath;
         policy.useSoftwareRayTracedDirectionalShadow =
             (m_settings.renderPathMode == RenderPathMode::Raster) &&

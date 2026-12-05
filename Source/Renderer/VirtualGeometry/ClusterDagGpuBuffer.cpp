@@ -117,6 +117,16 @@ namespace SasamiEngine::Renderer
 
     void ClusterDagGpuBuffer::Build(const std::vector<Mesh>& meshes, const ClusterDagStore& dagStore)
     {
+        BeginBuild(meshes);
+        for (size_t meshIndex = 0; meshIndex < meshes.size(); ++meshIndex)
+        {
+            AppendMesh(meshes[meshIndex], dagStore.GetDag(meshIndex));
+        }
+        EndBuild();
+    }
+
+    void ClusterDagGpuBuffer::BeginBuild(const std::vector<Mesh>& meshes)
+    {
         m_clusters.clear();
         m_groups.clear();
         m_clusterVertices.clear();
@@ -134,17 +144,18 @@ namespace SasamiEngine::Renderer
         {
             maxVertexCount = (std::max)(maxVertexCount, mesh.vertices.size());
         }
-        std::vector<uint32_t> remap(maxVertexCount, ClusterDag::kInvalidIndex);
+        m_buildRemap.assign(maxVertexCount, ClusterDag::kInvalidIndex);
+    }
+
+    void ClusterDagGpuBuffer::AppendMesh(const Mesh& mesh, const ClusterDag* dag)
+    {
+        std::vector<uint32_t>& remap = m_buildRemap;
         std::vector<uint32_t> uniqueVerts;
         std::vector<uint32_t> localTris;
         uniqueVerts.reserve(kMaxVerticesPerCluster);
         localTris.reserve(kMaxTrianglesPerCluster);
 
-        for (size_t meshIndex = 0; meshIndex < meshes.size(); ++meshIndex)
         {
-            const Mesh& mesh = meshes[meshIndex];
-            const ClusterDag* dag = dagStore.GetDag(meshIndex);
-
             MeshRange range{};
             range.groupOffset = static_cast<uint32_t>(m_groups.size());
             range.clusterOffset = static_cast<uint32_t>(m_clusters.size());
@@ -157,7 +168,7 @@ namespace SasamiEngine::Renderer
                 range.nodeCount = 0;
                 range.rootNodeCount = 0;
                 m_meshRanges.push_back(range);
-                continue;
+                return;
             }
 
             for (const ClusterDagGroup& group : dag->groups)
@@ -300,6 +311,12 @@ namespace SasamiEngine::Renderer
 
             m_meshRanges.push_back(range);
         }
+    }
+
+    void ClusterDagGpuBuffer::EndBuild()
+    {
+        m_buildRemap.clear();
+        m_buildRemap.shrink_to_fit();
 
         if (m_skippedClusters > 0)
         {

@@ -106,6 +106,13 @@ namespace SasamiEngine::Renderer::Runtime
             m_sceneTime += m_deltaTime;
         }
 
+        // A few ms of the cluster build per frame after a geometry change (the policy keeps the
+        // cluster path off until it is ready); nothing is built while the cluster path is unusable.
+        if (IsClusterPathAvailable()) {
+            constexpr double CLUSTER_BUILD_BUDGET_MS = 4.0;
+            m_sceneSubmitter.StepClusterDagGpuBuild(CLUSTER_BUILD_BUDGET_MS);
+        }
+
         const UINT backIndex = m_device->GetSwapChain()->GetCurrentBackBufferIndex();
         auto* frame = m_frameCoordinator.GetFrameContext(backIndex);
         if (!frame) {

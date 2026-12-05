@@ -148,7 +148,18 @@ namespace SasamiEngine::Renderer::Scene
         // Lazily packs and uploads the cluster DAGs into GPU buffers for the mesh-shader
         // virtual-geometry path. Builds the cluster DAGs first (EnsureClusterDagsBuilt with the
         // stored cache directory). Same lazy build-once-and-cache lifecycle as above.
+        // Finishes the build at once when StepClusterDagGpuBuild has not.
         const ClusterDagGpuBuffer& EnsureClusterDagGpuBuilt();
+        // The same build spread over frames so the first cluster frame does not stall: each call runs
+        // stages (DAG load, pack, upload, pages) until budgetMs has passed; the pack is split per mesh,
+        // the other stages run whole. Returns true once the build has finished. Logs "[ClusterBuild]" start / ready lines.
+        bool StepClusterDagGpuBuild(double budgetMs);
+        // False from a geometry change until the build has finished, and when it left no GPU buffer (no meshes,
+        // failed upload); the cluster buffer and pages must not be read meanwhile.
+        bool IsClusterDagGpuReady() const
+        {
+            return m_clusterGpuStage == ClusterGpuStage::Ready && m_clusterDagGpuBuffer.IsValid();
+        }
         // Group pages (streaming unit) of the current cluster data; valid after EnsureClusterDagGpuBuilt().
         const ClusterPageStore& GetClusterPageStore() const { return m_clusterPageStore; }
         // Where page bodies live (default from SASAMI_PAGE_STORE, Disk when unset). Converts the current
@@ -218,7 +229,14 @@ namespace SasamiEngine::Renderer::Scene
         ClusterDagGpuBuffer                         m_clusterDagGpuBuffer;
         ClusterPageStore                            m_clusterPageStore;   // group pages built from the GPU buffer's CPU arrays
         ClusterPageBacking                          m_clusterPageBacking = ClusterPageStore::DefaultBackingFromEnvironment();
-        bool                                        m_clusterDagGpuDirty = true;
+        // StepClusterDagGpuBuild's next stage; Dags means "not started" (a geometry change resets it).
+        enum class ClusterGpuStage : uint8_t { Dags, Pack, Upload, Pages, Ready };
+        ClusterGpuStage                             m_clusterGpuStage = ClusterGpuStage::Dags;
+        size_t                                      m_clusterPackNextMesh = 0;
+        // Per-build totals for the "[ClusterBuild] ready" line: ms per stage, calls, longest call.
+        double                                      m_clusterBuildStageMs[4] = {};
+        uint32_t                                    m_clusterBuildCalls = 0;
+        double                                      m_clusterBuildLongestCallMs = 0.0;
         std::filesystem::path                       m_clusterDagCacheDirectory;
         std::vector<SkinnedDrawItem>                m_skinnedDrawItems;
         std::vector<SkinnedMesh>                    m_skinnedMeshes;

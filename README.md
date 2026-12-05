@@ -862,12 +862,12 @@ GPU のクラスタ選択に置き換えるもので、テッセレーション�
 どのパイプラインを通るかの選択。GUI では前者がチェックボックス、後者が Standard / Tessellation のラジオになっている。
 CLI は `render.meshshader 0|1` と `render.tessellation 0|1` で個別に切り替えられる。
 
-**初回コスト**: クラスタ経路を最初に使うフレームで `SceneSubmitter::EnsureClusterDagGpuBuilt()` が走る（Release・DAG キャッシュ有りで約 250ms）。
-起動処理へ移す試みは 2 か所とも失敗した（TODO 参照）。シーン投入直後（`BootPhase::SceneReady` の直前）で呼ぶと起動がハングする。
+**初回コスト**: クラスタデータの構築（2026-12-05 の Release ログで約 600ms）は、ジオメトリが変わった後のフレームで `SceneSubmitter::StepClusterDagGpuBuild` が 1 フレーム 4ms を目安に少しずつ進める（DAG 読み込み・パック・アップロード・ページの 4 段階で、メッシュ単位に分けるのはパックだけ）。構築が終わるまではクラスタ経路を使わず、`render.meshshader 0` と同じ VS 経路で静的メッシュも描く。所要時間はログの `[ClusterBuild] ready:` 行に段階ごとに出る。
+以前の一括構築を起動処理へ移す試みは 2 か所とも失敗した（TODO 参照）。シーン投入直後（`BootPhase::SceneReady` の直前）で呼ぶと起動がハングする。
 `ClusterDagStore::Build` は `ParallelFor` で並列化されており、`JobCounter::Wait` は呼び出しスレッドでジョブを実行せずに待つため、
 アセット読み込みがワーカーを占有している間にメインスレッドを止めると、Win32 メッセージポンプも残りのメインスレッド初期化タスクも進まなくなる。
 全初期化完了（`BootPhase::Running` の遷移）で呼ぶ案は逆に遅すぎて、その前に最初の実フレームが遅延構築を走らせてしまう（実測ログの順序で確認）。
-現状は最初にクラスタで描くフレームで一度だけ発生する。
+今は上の段階式の構築に置き換えており、1 フレームの停止は最長の段階（DAG 読み込み、約 100ms）までになる。
 
 Nanite 型の仮想ジオメトリを段階的に導入しています。2026-09-23 時点では、CPU 側のクラスタ LOD 階層（DAG）構築とキャッシュに加え、GBuffer/CSM のクラスタ描画、CSM の GPU 駆動選択、要求 feedback、グループ単位の常駐管理、RAM page store から GPU page pool への転送まで実装済みです。GBuffer の GPU 駆動化、Hi-Z occlusion、normal-cone culling、disk paging は未実装です。normal cone は double-sided material の扱いが未確定なため保留しています。
 設計根拠は Karis, "Nanite: A Deep Dive"（SIGGRAPH 2021）と meshoptimizer 1.2 の `demo/clusterlod.h`（NVIDIA `vk_lod_clusters` が採用している公式の DAG ビルダー）。

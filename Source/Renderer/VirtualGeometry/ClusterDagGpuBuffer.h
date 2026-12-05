@@ -77,6 +77,11 @@ namespace SasamiEngine::Renderer
 
         // CPU pack. meshes[i] pairs with dagStore.GetDag(i) (nullptr/empty -> empty range).
         void Build(const std::vector<Mesh>& meshes, const ClusterDagStore& dagStore);
+        // The same pack spread over several calls (SceneSubmitter::StepClusterDagGpuBuild): BeginBuild, then
+        // AppendMesh for meshes[0], meshes[1], ... in order, then EndBuild.
+        void BeginBuild(const std::vector<Mesh>& meshes);
+        void AppendMesh(const Mesh& mesh, const ClusterDag* dag);
+        void EndBuild();
 
         // Upload to GPU. Requires GetCapabilities().supportsRhiResourceCreation; no legacy fallback.
         bool Upload(IRHIDevice& device);
@@ -126,6 +131,8 @@ namespace SasamiEngine::Renderer
         std::vector<GpuNodeDesc>    m_nodes;
         std::vector<MeshRange>      m_meshRanges;
         uint32_t m_skippedClusters = 0;
+        // Global-vertex -> cluster-local id, alive between BeginBuild and EndBuild (see BeginBuild).
+        std::vector<uint32_t> m_buildRemap;
 
         Resource m_clusterDescBuffer;     // StructuredBuffer<ClusterDesc>
         Resource m_groupDescBuffer;       // StructuredBuffer<GroupDesc>

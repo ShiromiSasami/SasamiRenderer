@@ -1301,6 +1301,8 @@ namespace SasamiEngine::Renderer::Runtime
         // (the pass registry, the pass objects and the SRV allocator -- never the render graph).
         void ConfigurePostProcessPasses(UINT backIndex);
         RenderPassExecutionPolicy BuildRenderPassExecutionPolicy(bool useShadowTessPath);
+        // render.meshshader on and its pipeline usable; the policy also waits for the cluster build (Renderer.cpp).
+        bool IsClusterPathAvailable();
         // Stage 4e-2: WaterCausticsCB constants and buffers for DeferredLighting (all zero / unbound when off).
         void FillWaterCausticsInputs(RenderPassLightingData& lighting) const;
         void FillUnderwaterInputs(RenderPassLightingData& lighting, const float* cameraPos) const;
