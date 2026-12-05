@@ -34,6 +34,11 @@ namespace SasamiEngine::Renderer::Runtime
         return m_gi.SetProbeGridSpacingInBox(m_device.get(), targetSpacing, boxMin, boxMax, margin, probeBudget);
     }
 
+    void RenderEngine::SetGISparseProbes(bool enabled)
+    {
+        m_gi.SetSparseProbes(m_device.get(), enabled);
+    }
+
     float RenderEngine::SetProbeGridSpacing(float targetSpacing, std::uint32_t probeBudget)
     {
         return m_gi.SetProbeGridSpacing(m_device.get(), targetSpacing, probeBudget);

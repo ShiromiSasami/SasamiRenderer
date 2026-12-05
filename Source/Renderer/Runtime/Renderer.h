@@ -765,6 +765,9 @@ namespace SasamiEngine::Renderer::Runtime
         float GetCloudWindSpeed() const { return m_settings.cloudWindSpeed; }
         void  SetCloudWindSpeed(float v);
         float GetCloudBaseAlt() const { return m_settings.cloudBaseAlt; }
+        // Sparse GI probes (store only grid points near RT geometry); setting it rebuilds the layout and rebakes.
+        void SetGISparseProbes(bool enabled);
+        bool GetGISparseProbes() const { return m_gi.GetSparseProbes(); }
         void  SetCloudBaseAlt(float v);
         float GetCloudTopAlt()  const { return m_settings.cloudTopAlt; }
         void  SetCloudTopAlt(float v);

@@ -77,7 +77,10 @@ namespace SasamiEngine::Renderer
     // Constructor / Destructor
     // =========================================================================
 
-    IrradianceProbeGrid::IrradianceProbeGrid() = default;
+    IrradianceProbeGrid::IrradianceProbeGrid()
+    {
+        RebuildProbeIndex();
+    }
 
     IrradianceProbeGrid::~IrradianceProbeGrid()
     {
@@ -112,6 +115,114 @@ namespace SasamiEngine::Renderer
         m_countX = std::max(1u, cx);
         m_countY = std::max(1u, cy);
         m_countZ = std::max(1u, cz);
+        m_probeMask.clear();
+        RebuildProbeIndex();
+    }
+
+    // =========================================================================
+    // Sparse probe layout
+    // =========================================================================
+
+    void IrradianceProbeGrid::SetProbeMask(std::vector<uint8_t> mask)
+    {
+        m_probeMask = std::move(mask);
+        RebuildProbeIndex();
+    }
+
+    void IrradianceProbeGrid::RebuildProbeIndex()
+    {
+        m_probeGridIndex.clear();
+        if (!IsGridAddressable()) {
+            // AllocateProbeBuffer rejects this grid; no per-point arrays for it.
+            m_probeMask.clear();
+            return;
+        }
+        const uint32_t gridCount = GetGridProbeCount();
+        if (m_probeMask.size() == gridCount) {
+            for (uint32_t i = 0u; i < gridCount; ++i) {
+                if (m_probeMask[i] != 0u) {
+                    m_probeGridIndex.push_back(i);
+                }
+            }
+        }
+        // No mask, or a mask that keeps nothing: every grid point (the dense grid).
+        if (m_probeGridIndex.empty()) {
+            m_probeMask.clear();
+            m_probeGridIndex.resize(gridCount);
+            for (uint32_t i = 0u; i < gridCount; ++i) {
+                m_probeGridIndex[i] = i;
+            }
+        }
+    }
+
+    std::vector<float> IrradianceProbeGrid::BuildProbeMapData() const
+    {
+        const uint32_t gridCount = GetGridProbeCount();
+        const uint32_t probeCount = GetTotalProbeCount();
+        const size_t gridElements = (static_cast<size_t>(gridCount) + 3u) / 4u;
+        const size_t probeElements = (static_cast<size_t>(probeCount) + 3u) / 4u;
+        std::vector<float> data((gridElements + probeElements) * 4u, -1.0f);
+        float* gridToProbe = data.data();
+        float* probeToGrid = data.data() + gridElements * 4u;
+        for (uint32_t p = 0u; p < probeCount; ++p) {
+            gridToProbe[m_probeGridIndex[p]] = static_cast<float>(p);
+            probeToGrid[p] = static_cast<float>(m_probeGridIndex[p]);
+        }
+        return data;
+    }
+
+    uint64_t IrradianceProbeGrid::GetProbeBufferElementCount() const
+    {
+        const uint64_t probeCount = GetTotalProbeCount();
+        return probeCount * kElementsPerProbe +
+               (static_cast<uint64_t>(GetGridProbeCount()) + 3u) / 4u +
+               (probeCount + 3u) / 4u;
+    }
+
+    bool IrradianceProbeGrid::UploadProbeMaps(IRHIDevice& device)
+    {
+        Resource* probeBuffer = GetProbeBufferResource();
+        if (!probeBuffer || !probeBuffer->IsValid()) {
+            return false;
+        }
+
+        const std::vector<float> maps = BuildProbeMapData();
+        const uint64_t byteSize = maps.size() * sizeof(float);
+        const uint64_t byteOffset = static_cast<uint64_t>(GetTotalProbeCount()) * kElementsPerProbe * sizeof(float) * 4u;
+
+        Resource upload;
+        void* mapped = nullptr;
+        if (!ResourceUploadUtility::CreateUploadBuffer(device, byteSize, upload, &mapped) || !mapped) {
+            return false;
+        }
+        memcpy(mapped, maps.data(), static_cast<size_t>(byteSize));
+        upload.Unmap(0, nullptr);
+
+        CommandAllocator allocator;
+        CommandList commandList;
+        if (FAILED(device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, allocator)) ||
+            FAILED(device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr, commandList))) {
+            return false;
+        }
+        auto toCopy = CD3DX12_RESOURCE_BARRIER::Transition(
+            probeBuffer->Get(),
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+            D3D12_RESOURCE_STATE_COPY_DEST);
+        commandList.ResourceBarrier(1, &toCopy);
+        commandList.CopyBufferRegion(*probeBuffer, byteOffset, upload, 0u, byteSize);
+        auto toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
+            probeBuffer->Get(),
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        commandList.ResourceBarrier(1, &toSrv);
+        if (FAILED(commandList.Close())) {
+            return false;
+        }
+
+        ID3D12CommandList* lists[] = { commandList.Get() };
+        device.GetCommandQueue().ExecuteCommandLists(1u, lists);
+        device.WaitForGPU();
+        return true;
     }
 
     // =========================================================================
@@ -138,6 +249,8 @@ namespace SasamiEngine::Renderer
         m_countX = std::max(2u, static_cast<uint32_t>(std::ceil(extX / sx)) + 1u);
         m_countY = std::max(2u, static_cast<uint32_t>(std::ceil(extY / sy)) + 1u);
         m_countZ = std::max(2u, static_cast<uint32_t>(std::ceil(extZ / sz)) + 1u);
+        m_probeMask.clear();
+        RebuildProbeIndex();
     }
 
     // =========================================================================
@@ -289,8 +402,8 @@ namespace SasamiEngine::Renderer
 
     bool IrradianceProbeGrid::AllocateProbeBuffer(IRHIDevice& device, const void* initialData)
     {
-        const uint32_t totalProbes = m_countX * m_countY * m_countZ;
-        if (!initialData && totalProbes == m_probeBufferCapacity) {
+        // Same element count = same grid and probe count; the fit functions realloc after a mask change.
+        if (!initialData && GetProbeBufferElementCount() == m_probeBufferCapacity) {
             Resource* currentProbeBuffer = GetProbeBufferResource();
             if (currentProbeBuffer && currentProbeBuffer->IsValid()) {
                 return true;
@@ -308,9 +421,15 @@ namespace SasamiEngine::Renderer
 
         ID3D12Device* dev = device.GetDevice();
         if (!dev) return false;
+        // The index maps store grid indices as floats.
+        if (!IsGridAddressable()) {
+            DebugLog("IrradianceProbeGrid: grid has more points than the probe index maps can address.\n");
+            return false;
+        }
 
-        // float4[kElementsPerProbe] per probe: SH block, then the visibility block
-        const UINT64 bufSize = static_cast<UINT64>(totalProbes) * kElementsPerProbe * sizeof(float) * 4u;
+        // float4[kElementsPerProbe] per probe: SH block, then the visibility block, then the index maps
+        const UINT64 elementCount = GetProbeBufferElementCount();
+        const UINT64 bufSize = elementCount * sizeof(float) * 4u;
 
         // Frames in flight may still read (lighting) or write (bake) the old buffer; destroying it
         // under them hung the device on a render.giprobes resize (DEVICE_HUNG, 2026-11-07).
@@ -367,7 +486,7 @@ namespace SasamiEngine::Renderer
             }
         }
 
-        m_probeBufferCapacity = totalProbes;
+        m_probeBufferCapacity = elementCount;
         Resource* probeBuffer = GetProbeBufferResource();
         if (!probeBuffer || !probeBuffer->IsValid()) {
             return false;
@@ -395,7 +514,7 @@ namespace SasamiEngine::Renderer
             srvDesc.Format                  = DXGI_FORMAT_UNKNOWN;
             srvDesc.ViewDimension           = D3D12_SRV_DIMENSION_BUFFER;
             srvDesc.Buffer.FirstElement     = 0;
-            srvDesc.Buffer.NumElements      = totalProbes * kElementsPerProbe;
+            srvDesc.Buffer.NumElements      = static_cast<UINT>(elementCount);
             srvDesc.Buffer.StructureByteStride = sizeof(float) * 4u;
             dev->CreateShaderResourceView(probeBuffer->Get(), &srvDesc, srvCpu);
         }
@@ -407,7 +526,7 @@ namespace SasamiEngine::Renderer
         uavDesc.Format              = DXGI_FORMAT_UNKNOWN;
         uavDesc.ViewDimension       = D3D12_UAV_DIMENSION_BUFFER;
         uavDesc.Buffer.FirstElement = 0;
-        uavDesc.Buffer.NumElements  = totalProbes * kElementsPerProbe;
+        uavDesc.Buffer.NumElements  = static_cast<UINT>(elementCount);
         uavDesc.Buffer.StructureByteStride = sizeof(float) * 4u;
         dev->CreateUnorderedAccessView(probeBuffer->Get(), nullptr, &uavDesc, uavCpu);
 
@@ -417,6 +536,14 @@ namespace SasamiEngine::Renderer
         // instead callers use GetProbeDataGpuVA() directly.
         m_probeSrv = {};  // not used for root SRV
         m_probeUav = {};  // not used for root UAV
+
+        // Imported data carries its own maps (ImportProbeData checks them); a zeroed buffer needs them.
+        if (!initialData && !UploadProbeMaps(device)) {
+            DebugLog("IrradianceProbeGrid: uploading the probe index maps failed.\n");
+            // The buffer has no maps: make the next UpdateProbes reallocate instead of baking through them.
+            m_probeBufferCapacity = 0u;
+            return false;
+        }
 
         // Refresh the GPU CB so any caller of ReallocAndClearProbeBuffer() (e.g. FitProbeGridToScene)
         // immediately sees the updated counts/origin in the debug visualization.
@@ -578,7 +705,7 @@ namespace SasamiEngine::Renderer
         out.probeCountX    = m_countX;
         out.probeCountY    = m_countY;
         out.probeCountZ    = m_countZ;
-        out.probeTotalCount = m_countX * m_countY * m_countZ;
+        out.probeTotalCount = GetTotalProbeCount();
         out.probeBackfaceThreshold = m_backfaceThreshold;
         out.probeNormalBias = m_normalBias;
     }
@@ -594,7 +721,7 @@ namespace SasamiEngine::Renderer
         out.probeOrigin[0]  = m_originX;
         out.probeOrigin[1]  = m_originY;
         out.probeOrigin[2]  = m_originZ;
-        out.pad0            = 0.0f;
+        out.probeTotalCount = GetTotalProbeCount();
         out.probeSpacing[0] = m_spacingX;
         out.probeSpacing[1] = m_spacingY;
         out.probeSpacing[2] = m_spacingZ;
@@ -718,7 +845,7 @@ namespace SasamiEngine::Renderer
         }
 
         // Ensure probe buffer matches current grid size
-        if (GetTotalProbeCount() != m_probeBufferCapacity) {
+        if (GetProbeBufferElementCount() != m_probeBufferCapacity) {
             if (!AllocateProbeBuffer(device)) return false;
         }
 
@@ -830,9 +957,7 @@ namespace SasamiEngine::Renderer
 
     uint64_t IrradianceProbeGrid::GetProbeDataSizeBytes() const
     {
-        return static_cast<uint64_t>(GetTotalProbeCount()) *
-               kElementsPerProbe *
-               sizeof(float) * 4u;
+        return GetProbeBufferElementCount() * sizeof(float) * 4u;
     }
 
     bool IrradianceProbeGrid::ExportProbeData(IRHIDevice& device, std::vector<uint8_t>& outData) const
@@ -908,6 +1033,13 @@ namespace SasamiEngine::Renderer
         if (!m_initialized || !data || sizeInBytes == 0u ||
             sizeInBytes != GetProbeDataSizeBytes() ||
             !device.GetCapabilities().supportsRhiResourceCreation) {
+            return false;
+        }
+        // The cache must have been baked with the same probe mask: its index maps sit at the tail.
+        const std::vector<float> maps = BuildProbeMapData();
+        const uint64_t mapBytes = maps.size() * sizeof(float);
+        if (mapBytes > sizeInBytes ||
+            std::memcmp(static_cast<const uint8_t*>(data) + (sizeInBytes - mapBytes), maps.data(), mapBytes) != 0) {
             return false;
         }
 

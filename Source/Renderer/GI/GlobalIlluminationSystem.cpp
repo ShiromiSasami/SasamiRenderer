@@ -20,6 +20,7 @@ import Sasami.Common;
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -47,7 +48,8 @@ namespace SasamiEngine::Renderer
         // v5 (2026-11-08): SH coefficient 0 .w holds the back-face share (probe classification)
         // v6 (2026-11-18): miss rays see the sky x giSkyRadianceScale (default 4, SA-3c)
         // v7 (2026-12-04): hit-point flat ambient = sky ambient average instead of 0.1 grey (todo185)
-        constexpr uint32_t kGIProbeCacheVersion = 7u;
+        // v8 (2026-12-05): sparse probe layout, index maps after the visibility block (todo111)
+        constexpr uint32_t kGIProbeCacheVersion = 8u;
 
         constexpr uint32_t kGIProbeCacheCoeffCount = 9u;
 
@@ -66,6 +68,75 @@ namespace SasamiEngine::Renderer
             uint64_t stateHash = 0u;
             uint64_t dataSizeBytes = 0u;
         };
+
+        // Sparse probe mask (todo111): marks every grid point of every cell that a scene triangle,
+        // grown by one spacing (or by the normal bias when that is larger), touches. The cell lookup
+        // clamps like GI_SampleProbeGrid, so geometry outside the grid marks the boundary probes the
+        // shader would read for it. A biased shading point on or near geometry then has all 8 corners
+        // stored and the result matches the dense grid; only cells farther than that from every RT
+        // triangle lose their probes. Empty when the scene has no triangles or the grid is too large
+        // for the index maps (the grid then stays dense).
+        std::vector<uint8_t> BuildGeometryProbeMask(const RayTracingScene& scene, const IrradianceProbeGrid& grid)
+        {
+            if (!grid.IsGridAddressable()) {
+                return {};
+            }
+            // The normal bias is a share of the smallest spacing, so a share of each axis' spacing covers it.
+            const float growCells = std::max(1.0f, grid.GetNormalBias());
+            const float origin[3] = { grid.GetOriginX(), grid.GetOriginY(), grid.GetOriginZ() };
+            const float spacing[3] = { grid.GetSpacingX(), grid.GetSpacingY(), grid.GetSpacingZ() };
+            const int count[3] = { static_cast<int>(grid.GetCountX()), static_cast<int>(grid.GetCountY()),
+                                   static_cast<int>(grid.GetCountZ()) };
+            std::vector<uint8_t> mask(grid.GetGridProbeCount(), 0u);
+            bool any = false;
+
+            for (const RayTracingInstance& instance : scene.instances) {
+                if (instance.meshIndex >= scene.meshes.size()) {
+                    continue;
+                }
+                const auto& mesh = scene.meshes[instance.meshIndex].mesh;
+                const float* m = instance.model;
+                std::vector<float> world(mesh.vertices.size() * 3u);
+                for (size_t v = 0; v < mesh.vertices.size(); ++v) {
+                    const float* p = mesh.vertices[v].position;
+                    for (int axis = 0; axis < 3; ++axis) {
+                        world[v * 3u + axis] = p[0] * m[axis] + p[1] * m[4 + axis] + p[2] * m[8 + axis] + m[12 + axis];
+                    }
+                }
+
+                for (size_t i = 0; i + 2u < mesh.indices.size(); i += 3u) {
+                    const uint32_t tri[3] = { mesh.indices[i], mesh.indices[i + 1u], mesh.indices[i + 2u] };
+                    if (tri[0] >= mesh.vertices.size() || tri[1] >= mesh.vertices.size() || tri[2] >= mesh.vertices.size()) {
+                        continue;
+                    }
+                    int lo[3];
+                    int hi[3];
+                    for (int axis = 0; axis < 3; ++axis) {
+                        const float a = world[tri[0] * 3u + axis];
+                        const float b = world[tri[1] * 3u + axis];
+                        const float c = world[tri[2] * 3u + axis];
+                        const float s = std::max(spacing[axis], 1.0e-6f);
+                        // Grown by growCells spacings; local coordinates in cells, as in the shader.
+                        const float minLocal = (std::min({ a, b, c }) - origin[axis]) / s - growCells;
+                        const float maxLocal = (std::max({ a, b, c }) - origin[axis]) / s + growCells;
+                        const float last = static_cast<float>(count[axis] - 1);
+                        lo[axis] = static_cast<int>(std::clamp(std::floor(minLocal), 0.0f, last));
+                        hi[axis] = static_cast<int>(std::clamp(std::floor(maxLocal) + 1.0f, 0.0f, last));
+                    }
+                    for (int z = lo[2]; z <= hi[2]; ++z) {
+                        for (int y = lo[1]; y <= hi[1]; ++y) {
+                            const size_t row = (static_cast<size_t>(z) * count[1] + y) * count[0];
+                            std::memset(mask.data() + row + lo[0], 1, static_cast<size_t>(hi[0] - lo[0] + 1));
+                        }
+                    }
+                    any = true;
+                }
+            }
+            if (!any) {
+                mask.clear();
+            }
+            return mask;
+        }
 
         std::string FormatGIBvhMissingMask(uint32_t mask)
         {
@@ -385,14 +456,43 @@ namespace SasamiEngine::Renderer
                                                        float margin)
     {
         m_probeGrid.FitToSceneBounds(bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, margin);
-        if (m_probeGrid.IsInitialized() && device) {
-            m_probeGrid.ReallocAndClearProbeBuffer(*device);
-        } else {
-            m_probeGrid.ResetBakeState();
-        }
+        ReallocProbeLayout(device);
         RefreshBakeStatus(m_bakeRequested
             ? GIBakeState::Baking
             : GIBakeState::Idle);
+    }
+
+    void GlobalIlluminationSystem::ReallocProbeLayout(IRHIDevice* device)
+    {
+        if (m_sparseProbes) {
+            const auto start = std::chrono::steady_clock::now();
+            m_probeGrid.SetProbeMask(BuildGeometryProbeMask(m_rayTracing.Scene(), m_probeGrid));
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            AddBakeLog("ProbeMask", "kept %u of %u grid probes (%.1f ms)",
+                       m_probeGrid.GetTotalProbeCount(), m_probeGrid.GetGridProbeCount(), ms);
+            char line[128];
+            std::snprintf(line, sizeof(line), "[GI] probe mask: kept %u of %u grid probes (%.1f ms)\n",
+                          m_probeGrid.GetTotalProbeCount(), m_probeGrid.GetGridProbeCount(), ms);
+            DebugLog(line);
+        } else {
+            m_probeGrid.SetProbeMask({});
+        }
+        if (m_probeGrid.IsInitialized() && device) {
+            if (!m_probeGrid.ReallocAndClearProbeBuffer(*device)) {
+                // UpdateProbes retries the allocation (the capacity no longer matches) and fails the bake if it can't.
+                AddBakeLog("ProbeMask", "probe buffer reallocation failed");
+                DebugLog("[GI] probe mask: probe buffer reallocation failed\n");
+            }
+        } else {
+            m_probeGrid.ResetBakeState();
+        }
+    }
+
+    void GlobalIlluminationSystem::SetSparseProbes(IRHIDevice* device, bool enabled)
+    {
+        m_sparseProbes = enabled;
+        ReallocProbeLayout(device);
+        ResetAndRebake();
     }
 
     bool GlobalIlluminationSystem::GetSceneWorldBounds(float outMin[3], float outMax[3]) const
@@ -430,11 +530,7 @@ namespace SasamiEngine::Renderer
         m_probeGrid.FitToSceneBoundsWithBudget(sceneMin[0], sceneMin[1], sceneMin[2],
                                                 sceneMax[0], sceneMax[1], sceneMax[2],
                                                 margin, probeBudget);
-        if (m_probeGrid.IsInitialized() && device) {
-            m_probeGrid.ReallocAndClearProbeBuffer(*device);
-        } else {
-            m_probeGrid.ResetBakeState();
-        }
+        ReallocProbeLayout(device);
         RefreshBakeStatus(m_bakeRequested
             ? GIBakeState::Baking
             : GIBakeState::Idle);
@@ -448,11 +544,7 @@ namespace SasamiEngine::Renderer
         m_probeGrid.SetGridSpacing(requested, requested, requested);
         m_probeGrid.FitToSceneBoundsWithBudget(boxMin[0], boxMin[1], boxMin[2],
                                                boxMax[0], boxMax[1], boxMax[2], margin, probeBudget);
-        if (m_probeGrid.IsInitialized() && device) {
-            m_probeGrid.ReallocAndClearProbeBuffer(*device);
-        } else {
-            m_probeGrid.ResetBakeState();
-        }
+        ReallocProbeLayout(device);
         ResetAndRebake();
         return m_probeGrid.GetSpacingX();
     }

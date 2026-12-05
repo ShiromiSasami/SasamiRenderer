@@ -81,6 +81,10 @@ namespace SasamiEngine::Renderer
         float SetProbeGridSpacing(IRHIDevice* device, float targetSpacing, std::uint32_t probeBudget);
         float SetProbeGridSpacingInBox(IRHIDevice* device, float targetSpacing, const float boxMin[3],
                                        const float boxMax[3], float margin, std::uint32_t probeBudget);
+        // Sparse probes (todo111): store only the grid points within one cell of a ray-tracing scene
+        // triangle. Applied at the next grid fit; setting it rebuilds the layout now and rebakes.
+        void SetSparseProbes(IRHIDevice* device, bool enabled);
+        bool GetSparseProbes() const { return m_sparseProbes; }
 
         // Advances a requested probe bake by one frame: the two waiting states (probe grid, SWRT BVH), the
         // SWRT BVH update the probe rays trace against, the probe dispatch, the progress logging and the
@@ -101,6 +105,9 @@ namespace SasamiEngine::Renderer
         void RefreshBakeStatus(GIBakeState state, uint32_t bvhMissingMask = 0u);
         void SetBakePhase(const char* phase);
         void AddBakeLog(const char* phase, const char* format, ...);
+        // Rebuilds the probe mask for the current grid (dense when sparse probes are off) and gives the
+        // grid a fresh zeroed buffer. Only at the fit / toggle points: never mid-bake.
+        void ReallocProbeLayout(IRHIDevice* device);
 
         RayTracingSystem& m_rayTracing;
 
@@ -108,6 +115,7 @@ namespace SasamiEngine::Renderer
         bool     m_bakeRequested    = false;
         bool     m_continuousMode   = false;
         bool     m_bakeClearPending = false;
+        bool     m_sparseProbes     = true;
         uint32_t m_bakeFrameIndex   = 0u;
         uint32_t m_bouncePasses     = 4u;
         float    m_bounceGain       = 1.0f;

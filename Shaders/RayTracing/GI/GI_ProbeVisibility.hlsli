@@ -90,6 +90,20 @@ uint GI_VisElementIndex(uint probeCount, uint probeIdx, uint texel)
     return probeCount * 9u + probeIdx * GI_VIS_TEXELS + texel;
 }
 
+// Sparse layout (IrradianceProbeGrid::BuildProbeMapData): only probeCount of the gridCount grid
+// points are stored. After the visibility block come two index maps, 4 floats per float4:
+// grid index -> stored probe index (-1 = no probe), then stored probe index -> grid index.
+// Read entry i as buf[element][i & 3]. A dense grid stores every point (identity maps).
+uint GI_GridToProbeElement(uint probeCount, uint gridIdx)
+{
+    return probeCount * (9u + GI_VIS_TEXELS) + gridIdx / 4u;
+}
+
+uint GI_ProbeToGridElement(uint probeCount, uint gridCount, uint probeIdx)
+{
+    return probeCount * (9u + GI_VIS_TEXELS) + (gridCount + 3u) / 4u + probeIdx / 4u;
+}
+
 // Final weight of one probe for a shading point (RTXGI DDGIGetVolumeIrradiance, without the
 // trilinear factor): wrap shading toward the probe, Chebyshev visibility floored at 0.05, then
 // small weights crushed so a fully occluded probe falls to ~0.003 without a hard cut.

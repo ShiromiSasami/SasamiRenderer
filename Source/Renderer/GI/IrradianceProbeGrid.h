@@ -58,7 +58,7 @@ namespace SasamiEngine::Renderer
         struct alignas(256) GIUpdateCBData
         {
             float    probeOrigin[3];
-            float    pad0;
+            uint32_t probeTotalCount;      // stored probes (GetTotalProbeCount), not countX*countY*countZ
             float    probeSpacing[3];
             uint32_t twoSidedHits;         // 0 = reject back faces, 1 = shade them with the flipped normal, 2 = classify rays (debug)
             uint32_t probeCountX;
@@ -98,6 +98,11 @@ namespace SasamiEngine::Renderer
         static constexpr uint32_t kShCoefficientCount = 9u;
         static constexpr uint32_t kVisibilityTexels = 64u;
         static constexpr uint32_t kElementsPerProbe = kShCoefficientCount + kVisibilityTexels;
+        // Sparse layout (todo111): probes are stored only at the grid points SetProbeMask keeps. After
+        // the visibility block the buffer holds two index maps, 4 entries per float4, as floats (exact
+        // below 2^24): grid point -> stored probe (-1 = none), then stored probe -> grid point
+        // (GI_GridToProbeElement / GI_ProbeToGridElement in GI_ProbeVisibility.hlsli).
+        static constexpr uint32_t kMaxGridProbes = 1u << 24;
 
         struct UpdateDesc
         {
@@ -222,7 +227,22 @@ namespace SasamiEngine::Renderer
         bool  ExportProbeData(IRHIDevice& device, std::vector<uint8_t>& outData) const;
         bool  ImportProbeData(IRHIDevice& device, const void* data, uint64_t sizeInBytes);
 
-        uint32_t GetTotalProbeCount() const { return m_countX * m_countY * m_countZ; }
+        // Keeps probes only at the grid points whose entry is non-zero (one per grid point, x fastest,
+        // as GI_ProbeLinearIndex). Empty, all zero, or a size that does not match the grid keeps every
+        // grid point. Takes effect at the next reallocation (ReallocAndClearProbeBuffer), like
+        // SetGridCount; a grid size change drops the mask.
+        void SetProbeMask(std::vector<uint8_t> mask);
+        bool IsSparse() const { return GetTotalProbeCount() != GetGridProbeCount(); }
+
+        // Stored probes: what the bake dispatches, the buffer holds and the progress counts.
+        uint32_t GetTotalProbeCount() const { return static_cast<uint32_t>(m_probeGridIndex.size()); }
+        // Grid points (countX * countY * countZ), stored or not.
+        uint32_t GetGridProbeCount() const { return m_countX * m_countY * m_countZ; }
+        // False when the grid has more points than the float index maps address (or than uint32 holds).
+        bool IsGridAddressable() const
+        {
+            return static_cast<uint64_t>(m_countX) * m_countY * m_countZ <= kMaxGridProbes;
+        }
         uint32_t GetCountX() const { return m_countX; }
         uint32_t GetCountY() const { return m_countY; }
         uint32_t GetCountZ() const { return m_countZ; }
@@ -242,6 +262,13 @@ namespace SasamiEngine::Renderer
     private:
         bool CreatePipeline(IRHIDevice& device);
         bool AllocateProbeBuffer(IRHIDevice& device, const void* initialData = nullptr);
+        // Rebuilds m_probeGridIndex from m_probeMask and the grid size.
+        void RebuildProbeIndex();
+        // The two index maps after the visibility block, as float4-packed floats.
+        std::vector<float> BuildProbeMapData() const;
+        uint64_t GetProbeBufferElementCount() const;
+        // Copies BuildProbeMapData into a freshly zeroed probe buffer (one-shot submit + wait).
+        bool UploadProbeMaps(IRHIDevice& device);
         Resource* GetProbeBufferResource() const;
         Resource* GetConstantBufferResource() const;
         void FillProbeGridCB(GIProbeGridCBData& out) const;
@@ -256,6 +283,8 @@ namespace SasamiEngine::Renderer
         float    m_originX  = 0.0f, m_originY = 0.0f,  m_originZ = 0.0f;
         float    m_spacingX = 2.0f, m_spacingY = 2.0f, m_spacingZ = 2.0f;
         uint32_t m_countX   = 8u,   m_countY   = 4u,   m_countZ   = 8u;
+        std::vector<uint8_t>  m_probeMask;      // per grid point; empty = every grid point
+        std::vector<uint32_t> m_probeGridIndex; // stored probe -> grid point
 
         float    m_giIntensity      = 1.0f;
         float    m_emaAlpha         = 0.1f;   // 10% new sample each update
@@ -268,7 +297,7 @@ namespace SasamiEngine::Renderer
         Resource m_probeBuffer;
         RhiBufferHandle m_probeBufferHandle{};
         Resource* m_probeBufferCompat = nullptr;
-        uint32_t m_probeBufferCapacity = 0u;  // allocated probe count
+        uint64_t m_probeBufferCapacity = 0u;  // allocated float4 elements (GetProbeBufferElementCount)
 
         // Descriptor heap: [0] SRV (probe data, for PBR_PS), [1] UAV (for update CS)
         DescriptorHeap m_descHeap;

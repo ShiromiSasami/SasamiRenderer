@@ -115,7 +115,8 @@ namespace SasamiEngine::Renderer
         if (!m_probeGrid->IsInitialized()) {
             return true;
         }
-        const uint32_t probeCount = m_probeGrid->GetTotalProbeCount();
+        // One instance per grid point (VS places it by grid index); the PS drops points with no stored probe.
+        const uint32_t probeCount = m_probeGrid->GetGridProbeCount();
         if (probeCount == 0 || m_sphereVertexCount == 0) {
             return true;
         }

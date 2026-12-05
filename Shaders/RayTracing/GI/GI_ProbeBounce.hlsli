@@ -58,7 +58,7 @@ float3 GIBounce_SampleIrradiance(float3 worldPos, float3 normal)
 
     const int3 c0 = clamp((int3)floor(local), int3(0, 0, 0), maxCoord);
     const float3 t = saturate(local - float3(c0));
-    const uint probeCount = g_probeCountX * g_probeCountY * g_probeCountZ;
+    const uint probeCount = g_probeTotalCount;
 
     float3 accumIrr = (float3)0;
     float  accumW   = 0.0f;
@@ -69,7 +69,12 @@ float3 GIBounce_SampleIrradiance(float3 worldPos, float3 normal)
         const uint3 coord = (uint3)clamp(c0 + offset, int3(0, 0, 0), maxCoord);
         const float3 tw = lerp(1.0f - t, t, float3(offset));
         const float trilinear = tw.x * tw.y * tw.z;
-        const uint probeIdx = coord.x + coord.y * g_probeCountX + coord.z * g_probeCountX * g_probeCountY;
+        const uint gridIdx = coord.x + coord.y * g_probeCountX + coord.z * g_probeCountX * g_probeCountY;
+        // Same sparse lookup as GI_GridProbeIndex (GI_Common.hlsli); -1 = no probe at this grid point.
+        const int storedIdx = (int)g_probeSHOutput[GI_GridToProbeElement(probeCount, gridIdx)][gridIdx & 3u];
+        if (storedIdx < 0)
+            continue;
+        const uint probeIdx = (uint)storedIdx;
         const float3 probePos = g_probeOrigin + float3(coord) * g_probeSpacing;
 
         const float3 toProbe = probePos - worldPos;

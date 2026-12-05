@@ -12,7 +12,9 @@
 // distance moments (GI_ProbeVisibility.hlsli).
 // Total storage:     (9 + 64) × 16 = 1168 bytes per probe
 //
-// Probe indexing:  linearIndex = x + y * countX + z * countX * countY
+// Grid indexing:  gridIndex = x + y * countX + z * countX * countY. Only grid points
+// near geometry are stored (sparse layout); GI_GridProbeIndex maps a grid index to
+// the stored probe index the SH / visibility blocks are indexed with.
 // =============================================================================
 
 #include "RayTracing/GI/GI_ProbeVisibility.hlsli"
@@ -32,7 +34,7 @@ cbuffer GIProbeGridCB : register(b2)
     uint   g_probeCountX;
     uint   g_probeCountY;
     uint   g_probeCountZ;
-    uint   g_probeTotalCount; // countX * countY * countZ
+    uint   g_probeTotalCount; // stored probes (<= countX * countY * countZ)
     float  g_probeBackfaceThreshold; // GI_ProbeClassWeight (>= 1 = classification off)
     float  g_probeNormalBias;        // GI_SampleProbeGrid normal offset, x min(spacing)
     float2 g_probeGridPad;
@@ -48,6 +50,12 @@ StructuredBuffer<float4> g_probeSHData : register(t10);
 uint GI_ProbeLinearIndex(uint3 coord)
 {
     return coord.x + coord.y * g_probeCountX + coord.z * g_probeCountX * g_probeCountY;
+}
+
+// Stored probe index of a grid point, or -1 when no probe was placed there.
+int GI_GridProbeIndex(uint gridIdx)
+{
+    return (int)g_probeSHData[GI_GridToProbeElement(g_probeTotalCount, gridIdx)][gridIdx & 3u];
 }
 
 // Hanning window per SH band to suppress ringing (negative lobes) of the L2 fit:
@@ -167,11 +175,15 @@ float3 GI_SampleProbeGrid(float3 worldPos, float3 normal)
     [unroll]
     for (uint i = 0; i < 8; ++i)
     {
-        uint probeIdx = GI_ProbeLinearIndex(coords[i]);
+        const int storedIdx = GI_GridProbeIndex(GI_ProbeLinearIndex(coords[i]));
+        if (storedIdx < 0)
+            continue;
+        const uint probeIdx = (uint)storedIdx;
         float3 probePos = g_probeOrigin + float3(coords[i]) * g_probeSpacing;
 
-        // GI_VisProbeWeight never returns 0, so the sum stays positive (no trilinear fallback,
-        // whose switch-over was itself a visible edge).
+        // GI_VisProbeWeight never returns 0, so the sum stays positive while any corner is stored
+        // (no trilinear fallback, whose switch-over was itself a visible edge). A cell with no
+        // stored corner is away from all RT geometry and gets no probe GI.
         float w = trilinearW[i] * GI_ProbeVisibilityWeight(probeIdx, probePos, worldPos, biasedPos, normal)
                 * GI_ProbeClassWeight(g_probeSHData[probeIdx * GI_SH_COEFFICIENT_COUNT].w, g_probeBackfaceThreshold);
 

@@ -25,7 +25,7 @@ cbuffer GIUpdateCB : register(b0)
 {
     // Probe grid layout
     float3 g_probeOrigin;
-    float  g_pad0;
+    uint   g_probeTotalCount;     // stored probes (sparse layout, GI_ProbeVisibility.hlsli)
     float3 g_probeSpacing;
     uint   g_twoSidedHits;        // 1 = a back-face hit is shaded with the flipped normal instead of rejected; 2 = classify (debug)
     uint   g_probeCountX;
@@ -110,12 +110,15 @@ void CS_ProbeUpdate(
     uint localIdx  = groupId.x;
     uint globalIdx = g_baseProbeIndex + localIdx;
 
-    uint totalProbes = g_probeCountX * g_probeCountY * g_probeCountZ;
+    // globalIdx is the stored probe index; its grid point comes from the probe -> grid map.
+    uint totalProbes = g_probeTotalCount;
     if (globalIdx >= totalProbes)
         return;
 
     // Decode 3D grid coordinates
-    uint tmp = globalIdx;
+    const uint gridCount = g_probeCountX * g_probeCountY * g_probeCountZ;
+    const uint gridIdx = (uint)g_probeSHOutput[GI_ProbeToGridElement(totalProbes, gridCount, globalIdx)][globalIdx & 3u];
+    uint tmp = gridIdx;
     uint3 coord;
     coord.x = tmp % g_probeCountX; tmp /= g_probeCountX;
     coord.y = tmp % g_probeCountY; tmp /= g_probeCountY;
@@ -132,10 +135,11 @@ void CS_ProbeUpdate(
     GroupMemoryBarrierWithGroupSync();
 
     // ---- Trace ray for this thread ----
-    // Temporal + probe-index jitter to decorrelate samples across frames and probes.
+    // Temporal + probe-index jitter to decorrelate samples across frames and probes. Keyed on the
+    // grid index so a probe traces the same rays in the sparse and the dense layout.
     float2 jitter = float2(
-        frac(float(g_frameIndex) * 0.61803398875f + float(globalIdx) * 0.31415926f),
-        frac(float(g_frameIndex) * 0.38196601125f + float(globalIdx) * 0.27182818f)
+        frac(float(g_frameIndex) * 0.61803398875f + float(gridIdx) * 0.31415926f),
+        frac(float(g_frameIndex) * 0.38196601125f + float(gridIdx) * 0.27182818f)
     );
     float3 dir = FibonacciSphereDir(threadId, kRaysPerProbe, jitter);
 

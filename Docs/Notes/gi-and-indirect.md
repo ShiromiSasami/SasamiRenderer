@@ -109,3 +109,30 @@
 - IBL policy (2026-11-01, user): IBL is basically NOT used (`render.ibl` stays 0). Do not "fix" dark shading by turning IBL on;
   fix the light setup instead. PBRApp.scene had the sun at pitch 89 deg (straight down), which left every wall at NdotL ~ 0 and
   black without IBL; it is now yaw 135 / pitch 45 deg (Build/keep/pbr_scene_sun45_noibl.png). PBRApp.scene is CRLF.
+- Sparse probe layout (2026-12-05, task 20260903-todo111): `render.gisparse [0|1]` (default 1; `render.giprobes`
+  reports `probes` = stored, `gridProbes` = virtual grid). Prior art: Unity Adaptive Probe Volumes (probes only in
+  bricks near geometry, reached through an indirection), UE Volumetric Lightmap (brick indirection texture), DDGI
+  probe classification (Majercik et al. 2021: off probes are skipped but stay allocated, so no memory is saved).
+  Design: one level, the virtual grid (origin / spacing / counts, trilinear lookup) unchanged; only grid points
+  within one spacing of a ray-tracing scene triangle (world AABB grown by max(1, `render.gi bias`) spacings, clamped like
+  GI_SampleProbeGrid) are stored, so a shaded point on or near geometry has all 8 corners and matches the dense grid.
+  Buffer in float4 elements: `[0,P*9)` SH, `[P*9,P*73)` visibility, `ceil(V/4)` grid -> probe map (float, -1 = not
+  stored), `ceil(P/4)` probe -> grid map; floats are exact below `kMaxGridProbes` = 2^24. Shaders:
+  `GI_GridProbeIndex` (GI_Common.hlsli) skips missing corners in GI_SampleProbeGrid and GI_ProbeBounce,
+  GI_ProbeUpdate_CS takes each probe's grid position from the probe -> grid map, DebugProbeGrid_PS discards missing
+  points (V instances are still drawn). The mask is built only at the grid fits and the toggle
+  (`GlobalIlluminationSystem::ReallocProbeLayout`), log `[GI] probe mask: kept P of V grid probes (ms)`. Cache .bin
+  v8; ImportProbeData rejects a cache whose map tail differs from the current mask.
+  PBRApp default grid (2026-12-05, Release): 33631 of 98532 kept, 37.97 MB vs 110.51 MB dense, mask build 295 ms.
+  IndirectIrradiance mean luma (exposure 0.15) roof 121.39 vs 120.82, start view 4.98 vs 5.08. Per-pixel
+  differences are large (roof 419k px, changed>8 16.5 %) because the bake jitters rays by bake frame and a probe
+  is baked on another frame in each layout; with that frame term set to 0 the layouts differed by 747 px against
+  7699 px between two dense bakes. Probe spheres from above the roofs: the regular lattice in the sky is gone,
+  spheres near buildings stay. Scenario `.claude/scenarios/gi-probe-sparse.py`.
+  Limits: anything not in the RT scene (dynamic or non-RT objects) inside an unmarked cell gets no probe GI (zero,
+  no fallback); geometry added after a fit, or a `render.gi bias` raised above 1 after it, needs a refit or
+  `render.gisparse 1` again; grids over 2^24 points are rejected (no per-point arrays are built); V is still capped by the probe budget (using
+  the saving for a finer spacing is task 20260902-todo114); no multi-level octree; probe GI is DX12 only (debt).
+  Not run: Debug build / debug layer. One scenario run hit DEVICE_HUNG (0x887A0006) a few seconds after the
+  sparse probe spheres were shown; three later runs and separate sphere runs (dense and sparse) did not reproduce it
+  (task 20261205-gi-sparse-device-hung).

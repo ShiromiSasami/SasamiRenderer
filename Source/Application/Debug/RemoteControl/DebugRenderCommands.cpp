@@ -1858,14 +1858,14 @@ namespace SasamiEngine::Application::Debug
                 auto& renderer = Internal::RendererAccess::Get(app);
                 const auto report = [&renderer]() {
                     auto& grid = renderer.GetProbeGrid();
-                    const std::uint32_t total = grid.GetTotalProbeCount();
-                    // 9 float4 of L2 SH per probe.
-                    const double megabytes = static_cast<double>(total) * 144.0 / (1024.0 * 1024.0);
+                    // The whole probe buffer: SH + visibility per stored probe, plus the sparse index maps.
+                    const double megabytes = static_cast<double>(grid.GetProbeDataSizeBytes()) / (1024.0 * 1024.0);
                     return "OK spacing=" + FormatFloat(grid.GetSpacingX())
                          + " grid=" + std::to_string(grid.GetCountX())
                          + "x" + std::to_string(grid.GetCountY())
                          + "x" + std::to_string(grid.GetCountZ())
-                         + " probes=" + std::to_string(total)
+                         + " probes=" + std::to_string(grid.GetTotalProbeCount())
+                         + " gridProbes=" + std::to_string(grid.GetGridProbeCount())
                          + " probeMB=" + FormatFloat(static_cast<float>(megabytes));
                 };
                 if (args.empty()) {
@@ -1919,6 +1919,24 @@ namespace SasamiEngine::Application::Debug
                     renderer.SetProbeGridSpacing(*spacing, budget);
                 }
                 return report();
+            });
+
+        // On/off for the sparse probe layout (todo111), so its image can be diffed against the dense grid.
+        registry.Register("render.gisparse", "[0|1] - store GI probes only near ray-tracing geometry; setting it "
+            "rebuilds the probe layout and rebakes (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (args.size() > 1 || (args.size() == 1 && args[0] != "0" && args[0] != "1")) {
+                    return "ERR usage: render.gisparse [0|1]";
+                }
+                if (args.size() == 1) {
+                    renderer.SetGISparseProbes(args[0] == "1");
+                }
+                const auto& grid = renderer.GetProbeGrid();
+                return std::string("OK sparse=") + (renderer.GetGISparseProbes() ? "1" : "0")
+                     + " probes=" + std::to_string(grid.GetTotalProbeCount())
+                     + " gridProbes=" + std::to_string(grid.GetGridProbeCount())
+                     + " probeMB=" + FormatFloat(static_cast<float>(grid.GetProbeDataSizeBytes() / (1024.0 * 1024.0)));
             });
 
         // SWRT reflection has no runtime toggle anywhere else -- it is a RenderSettings field with
