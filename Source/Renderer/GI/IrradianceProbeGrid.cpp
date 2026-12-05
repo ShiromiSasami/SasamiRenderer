@@ -830,7 +830,9 @@ namespace SasamiEngine::Renderer
                                             IRHIDevice& device,
                                             CommandList& cmdList)
     {
-        if (!m_initialized || !m_pso || !m_enabled) {
+        // An explicit bake (render.gibake) runs while GI is off too, so the probes are ready when GI
+        // is switched on later. giEnabled in the CB still follows m_enabled, so lighting stays off.
+        if (!m_initialized || !m_pso || (!m_enabled && !m_explicitBakeActive)) {
             if (m_initialized && !m_pso && !m_psoMissingLogged) {
                 m_psoMissingLogged = true;
                 OutputDebugStringA("IrradianceProbeGrid::UpdateProbes: PSO is null (GI shader compile failed). GI bake will not proceed.\n");

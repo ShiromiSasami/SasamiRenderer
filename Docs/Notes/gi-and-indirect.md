@@ -5,7 +5,9 @@
 - GI probe bake (SA-3, 2026-11-03, PBRApp Release; Debug run shows only the 3 pre-existing id=527 ReSTIR barrier errors, also seen
   without a bake). An explicit bake (`render.gibake start`, StepGIBake) sets `IrradianceProbeGrid::SetExplicitBakeActive`, which keeps
   SWRTExecutor's implicit `UpdateProbes` out; before, both advanced the same round-robin index, so every other 512-probe batch was
-  written by the SWRT call (proven with `render.gi backface classify`). SWRT materials now multiply baseColor by the mean linear
+  written by the SWRT call (proven with `render.gi backface classify`). The same flag lets the explicit bake run while GI is off
+  (`render.indirect ssr|swrt|hwrt|none`); before 2026-12-05 it stayed in Baking at 0/N. The CB's giEnabled still follows the GI
+  switch, so the probes only light the scene after `render.indirect gi` (`.claude/scenarios/gi-bake-while-disabled.py`). SWRT materials now multiply baseColor by the mean linear
   albedo texture and roughness/metallic by the mean G/B of the glTF metallic-roughness texture (CPU, <=16k texels per image,
   `GpuSoftwareRayTracer`); Sponza's metallicFactor is 1 with metallic ~0 in the texture, so every probe hit was a white metal with
   no diffuse bounce. This also changes SWRT reflections / ReSTIR (not looked at). Multi-bounce (`GI_ProbeBounce.hlsli`, DDGI
