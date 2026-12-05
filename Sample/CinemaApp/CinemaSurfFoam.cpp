@@ -167,15 +167,16 @@ namespace SasamiEngine::Sample::Cinema
         else if (!args.empty() && args[0] == "check")
         {
             // Serial vs parallel from empty over N steps (default 120, i.e. 4 s at 30 fps; keep it under the 5 s timeout).
+            // At most 200: serial + parallel cost about 15-20 ms a step at 6-8k grains (Docs/Notes/cinemaapp.md).
             uint32_t steps = 120;
-            if (args.size() == 2)
+            if (args.size() >= 2)
             {
-                const std::optional<int> parsed = Debug::ParseInt(args[1]);
-                if (!parsed || *parsed <= 0)
+                const std::optional<uint32_t> parsed = args.size() == 2 ? Debug::ParseUintInRange(args[1], 1, 200) : std::nullopt;
+                if (!parsed)
                 {
-                    return "ERR usage: cinema.surf check [steps]";
+                    return "ERR usage: cinema.surf check [steps 1..200]";
                 }
-                steps = uint32_t(*parsed);
+                steps = *parsed;
             }
             const double start = NowMs();
             uint32_t alive = 0;

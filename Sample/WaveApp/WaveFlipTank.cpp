@@ -1,6 +1,7 @@
 #include "WaveFlipTank.h"
 
 #include "imgui.h"
+#include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 #include "Application/UI/UIButton.h"
 #include "Application/UI/UIParts.h"
 #include "UI/UIText.h"
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Wave
@@ -23,6 +25,7 @@ namespace SasamiEngine::Sample::Wave
         }
 
         constexpr float kFlipMaxFrameDt = 1.0f / 30.0f;   // a slow frame does not make the tank take a huge step
+        constexpr uint32_t COUNT_LIMIT = 1u << 24;          // counts that had no upper bound: the largest ToCount accepts
 
         // Two rocks on the slope in front of the beach (foam b-rock). A breaks the surface by 0.8 m, B by 0.4 m.
         std::vector<FlipRock> MakeDefaultRocks()
@@ -119,6 +122,8 @@ namespace SasamiEngine::Sample::Wave
     std::string WaveFlipTank::ApplySettings(const std::vector<std::string>& args, size_t first, bool& changed,
                                             bool& rocksChanged)
     {
+        // rock rebuilds the drawn rocks, so it is applied only after every key parsed.
+        std::optional<bool> rockOn;
         for (size_t i = first; i < args.size(); ++i) {
             std::string key = args[i];
             std::string value;
@@ -131,19 +136,27 @@ namespace SasamiEngine::Sample::Wave
             } else {
                 return "ERR expected key=value, got " + key;
             }
-            const float f = std::strtof(value.c_str(), nullptr);
+            const std::optional<float> parsed = Application::Debug::ParseFiniteFloat(value);
+            if (!parsed) {
+                return "ERR bad " + key;
+            }
+            const float f = *parsed;
             if (key == "tall") {
                 m_settings.tallCells = f != 0.0f;
             } else if (key == "quad") {
                 m_settings.quadtree = f != 0.0f;
             } else if (key == "leaf") {
-                m_settings.sizing.maxLog2 = std::clamp(static_cast<uint32_t>(f), 0u, 6u);
+                if (!Application::Debug::ToCount(f, 0u, 6u, m_settings.sizing.maxLog2)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "vel") {
                 m_settings.sizing.velocityThreshold = (std::max)(f, 0.0f);
             } else if (key == "curv") {
                 m_settings.sizing.curvatureThreshold = (std::max)(f, 0.0f);
             } else if (key == "band") {
-                m_settings.bandCells = (std::max)(static_cast<uint32_t>(f), 1u);
+                if (!Application::Debug::ToCount(f, 1u, COUNT_LIMIT, m_settings.bandCells)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "aol") {
                 m_settings.opticalLayers.enabled = f != 0.0f;
             } else if (key == "aola") {
@@ -151,11 +164,17 @@ namespace SasamiEngine::Sample::Wave
             } else if (key == "aolref") {
                 m_settings.opticalLayers.referenceSpeed = (std::max)(f, 1e-3f);
             } else if (key == "aolmin") {
-                m_settings.opticalLayers.minCells = (std::max)(static_cast<uint32_t>(f), 1u);
+                if (!Application::Debug::ToCount(f, 1u, COUNT_LIMIT, m_settings.opticalLayers.minCells)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "aolmax") {
-                m_settings.opticalLayers.maxCells = (std::max)(static_cast<uint32_t>(f), 1u);
+                if (!Application::Debug::ToCount(f, 1u, COUNT_LIMIT, m_settings.opticalLayers.maxCells)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "smooth") {
-                m_settings.opticalLayers.smoothIterations = std::clamp(static_cast<uint32_t>(f), 0u, 8u);
+                if (!Application::Debug::ToCount(f, 0u, 8u, m_settings.opticalLayers.smoothIterations)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "paddle") {
                 m_settings.paddleAmplitude = (std::max)(f, 0.0f);
             } else if (key == "period") {
@@ -165,18 +184,23 @@ namespace SasamiEngine::Sample::Wave
             } else if (key == "gain") {
                 m_oceanGain = (std::max)(f, 0.0f);
             } else if (key == "ppa") {
-                m_settings.particlesPerAxis = std::clamp(static_cast<uint32_t>(f), 1u, 3u);
+                if (!Application::Debug::ToCount(f, 1u, 3u, m_settings.particlesPerAxis)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "flip") {
                 m_settings.flipRatio = std::clamp(f, 0.0f, 1.0f);
             } else if (key == "parallel") {
                 m_settings.parallel = f != 0.0f;
             } else if (key == "rock") {
-                m_settings.rocks = f != 0.0f ? MakeDefaultRocks() : std::vector<FlipRock>{};
-                rocksChanged = true;
+                rockOn = f != 0.0f;
             } else {
                 return "ERR unknown key " + key;
             }
             changed = true;
+        }
+        if (rockOn) {
+            m_settings.rocks = *rockOn ? MakeDefaultRocks() : std::vector<FlipRock>{};
+            rocksChanged = true;
         }
         return "";
     }
@@ -240,7 +264,11 @@ namespace SasamiEngine::Sample::Wave
                 return "ERR expected key=value, got " + arg;
             }
             const std::string key = arg.substr(0, eq);
-            const float f = std::strtof(arg.c_str() + eq + 1, nullptr);
+            const std::optional<float> parsed = Application::Debug::ParseFiniteFloat(arg.substr(eq + 1));
+            if (!parsed) {
+                return "ERR bad " + key;
+            }
+            const float f = *parsed;
             if (key == "on") {
                 c.enabled = f != 0.0f;
             } else if (key == "dta") {
@@ -260,7 +288,9 @@ namespace SasamiEngine::Sample::Wave
             } else if (key == "kwc") {
                 c.waveCrestRate = (std::max)(f, 0.0f);
             } else if (key == "max") {
-                c.maxParticles = static_cast<uint32_t>((std::max)(f, 0.0f));
+                if (!Application::Debug::ToCount(f, 0u, COUNT_LIMIT, c.maxParticles)) {
+                    return "ERR bad " + key;
+                }
             } else if (key == "life") {
                 c.lifetimeMin = (std::max)(f, 0.0f);
             } else if (key == "lifemax") {

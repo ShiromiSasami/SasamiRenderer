@@ -5,6 +5,7 @@
 #include "Application/RenderTypes/Materials.h"
 #include "Light/DefaultSunLight.h"
 #include "ApplicationEntryPoint.h"
+#include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
@@ -496,7 +497,11 @@ namespace SasamiEngine::Sample::Wave
 
     std::string WaveApp::ApplySetting(const std::string& key, const std::string& value)
     {
-        const float f = std::strtof(value.c_str(), nullptr);
+        const std::optional<float> parsed = Debug::ParseFiniteFloat(value);
+        if (!parsed) {
+            return "bad " + key;
+        }
+        const float f = *parsed;
         OceanSurfaceSettings& s = m_ocean.MutableSettings();
         if (key == "amp" || key == "steep") {
             (key == "amp" ? m_amplitudeScale : m_steepnessScale) = (std::max)(f, 0.0f);
@@ -514,7 +519,9 @@ namespace SasamiEngine::Sample::Wave
         } else if (key == "shoal") {
             s.shoalDepth = (std::max)(f, 0.01f);
         } else if (key == "res") {
-            s.resolution = std::clamp(static_cast<uint32_t>(f), 8u, 512u);
+            if (!Debug::ToCount(f, 8u, 512u, s.resolution)) {
+                return "bad " + key;
+            }
             m_resolutionDirty = true;
         } else if (key == "pause") {
             m_paused = f != 0.0f;

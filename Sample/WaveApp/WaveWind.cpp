@@ -1,6 +1,7 @@
 #include "WaveWind.h"
 
 #include "imgui.h"
+#include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 #include "Application/UI/UILayout.h"
 #include "Application/UI/UIParts.h"
 #include "UI/UIText.h"
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 
 namespace SasamiEngine::Sample::Wave
 {
@@ -65,7 +67,11 @@ namespace SasamiEngine::Sample::Wave
                 return "ERR expected key=value, got " + arg;
             }
             const std::string key = arg.substr(0, eq);
-            const float f = std::strtof(arg.c_str() + eq + 1, nullptr);
+            const std::optional<float> parsed = Application::Debug::ParseFiniteFloat(arg.substr(eq + 1));
+            if (!parsed) {
+                return "ERR bad " + key;
+            }
+            const float f = *parsed;
             if (key == "speed") {
                 w.speed = std::clamp(f, 0.0f, 40.0f);
                 m_dirty = true;
@@ -87,10 +93,14 @@ namespace SasamiEngine::Sample::Wave
                 m_spectrumSettings.fetch = std::clamp(f, 100.0f, 1.0e6f);
                 m_dirty = true;
             } else if (key == "swell") {
-                m_spectrumSettings.swellWaves = std::clamp(static_cast<uint32_t>(f), 0u, 8u);
+                if (!Application::Debug::ToCount(f, 0u, 8u, m_spectrumSettings.swellWaves)) {
+                    return "ERR bad " + key;
+                }
                 m_dirty = true;
             } else if (key == "ripples") {
-                m_spectrumSettings.rippleWaves = std::clamp(static_cast<uint32_t>(f), 0u, 4u);
+                if (!Application::Debug::ToCount(f, 0u, 4u, m_spectrumSettings.rippleWaves)) {
+                    return "ERR bad " + key;
+                }
                 m_dirty = true;
             } else if (key == "ripplelen") {
                 m_spectrumSettings.rippleWavelength = (std::max)(f, 0.2f);

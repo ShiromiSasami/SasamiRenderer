@@ -27,11 +27,21 @@ namespace SasamiEngine::Application::Debug
         }
     }
 
+    // No NaN or infinity.
+    inline std::optional<float> ParseFiniteFloat(const std::string& text)
+    {
+        const std::optional<float> value = ParseFloat(text);
+        if (!value || !std::isfinite(*value)) {
+            return std::nullopt;
+        }
+        return value;
+    }
+
     // Finite and > 0.
     inline std::optional<float> ParsePositiveFloat(const std::string& text)
     {
-        const std::optional<float> value = ParseFloat(text);
-        if (!value || !std::isfinite(*value) || *value <= 0.0f) {
+        const std::optional<float> value = ParseFiniteFloat(text);
+        if (!value || *value <= 0.0f) {
             return std::nullopt;
         }
         return value;
@@ -63,6 +73,17 @@ namespace SasamiEngine::Application::Debug
         } catch (...) {
             return std::nullopt;
         }
+    }
+
+    // A count given as a float: false for a negative value or one above 2^24 (the float-to-unsigned cast
+    // would be undefined or inexact); otherwise clamps into [minValue, maxValue] and writes out.
+    inline bool ToCount(float value, uint32_t minValue, uint32_t maxValue, uint32_t& out)
+    {
+        if (!(value >= 0.0f && value <= 16777216.0f)) {
+            return false;
+        }
+        out = (std::clamp)(static_cast<uint32_t>(value), minValue, maxValue);
+        return true;
     }
 
     inline std::optional<bool> ParseOnOff(const std::string& text)
