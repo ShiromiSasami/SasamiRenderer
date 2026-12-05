@@ -253,6 +253,8 @@ namespace SasamiEngine::Renderer::Resources
         inline PipelineState& GetSkinnedShadowD16PipelineState()   { return SelectCull(m_skinnedShadowD16PipelineState, m_skinnedShadowD16CullVariants, m_shadowCull); }
         inline PipelineState& GetSkinnedShadowAlphaMaskPipelineState()    { return m_skinnedShadowAlphaMaskPipelineState; }
         inline PipelineState& GetSkinnedShadowAlphaMaskD16PipelineState() { return m_skinnedShadowAlphaMaskD16PipelineState; }
+        // Inverted-hull outline for skinned meshes (ToonOutlineSkinned_VS + ToonOutline_PS, skinned root signature).
+        inline PipelineState& GetSkinnedToonOutlinePipelineState() { return m_skinnedToonOutlinePipelineState; }
         inline RhiPipelineLayoutHandle GetSkinnedRootLayout() const { return m_skinnedRootLayout; }
         inline ID3D12RootSignature* GetSkinnedRootSignature() const { return reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(m_skinnedRootLayout.id)); }
 
@@ -292,6 +294,7 @@ namespace SasamiEngine::Renderer::Resources
             const D3D12_RASTERIZER_DESC& shadowRast;
             const D3D12_RASTERIZER_DESC& pointSpotShadowRast;
             const ComPtr<ID3DBlob>& shadowAlphaMaskPS;
+            const D3D12_GRAPHICS_PIPELINE_STATE_DESC& psoToonOutline;
         };
         bool InitializeSkinnedPipelines(GraphicsDevice& device, const SkinnedPipelineInputs& inputs);
 
@@ -436,6 +439,7 @@ namespace SasamiEngine::Renderer::Resources
         PipelineState m_skinnedShadowD16PipelineState;
         PipelineState m_skinnedShadowAlphaMaskPipelineState;
         PipelineState m_skinnedShadowAlphaMaskD16PipelineState;
+        PipelineState m_skinnedToonOutlinePipelineState;
         RhiPipelineLayoutHandle m_skinnedRootLayout{};
 
         // Memoizes shader blobs across the main array loop and the sub-init

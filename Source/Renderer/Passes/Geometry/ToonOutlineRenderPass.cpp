@@ -37,6 +37,21 @@ namespace SasamiEngine::Renderer
                 *inputs.execution.scissorRect,
                 inputs.lighting.lightCbGpu,
                 services.drawOpaqueItemsVertexPath);
+
+        // Skinned characters: same pass state on the skinned root signature (its first 16 parameters
+        // match the main one, so LightCB is root 3 again; switching layouts drops the root arguments).
+        // DX12 only, like the static hull above.
+        PipelineState& skinnedPso = inputs.execution.pipelineStateCache->GetSkinnedToonOutlinePipelineState();
+        if (services.drawSkinnedOutlineItems && skinnedPso.Get() && inputs.execution.commandEncoder) {
+            IRhiCommandEncoder* enc = inputs.execution.commandEncoder;
+            enc->SetGraphicsPipelineLayout(inputs.execution.pipelineStateCache->GetSkinnedRootLayout());
+            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(skinnedPso));
+            enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
+            if (inputs.lighting.lightCbGpu != 0) {
+                enc->SetGraphicsConstantBufferView(3, inputs.lighting.lightCbGpu);
+            }
+            services.drawSkinnedOutlineItems();
+        }
         return true;
     }
 

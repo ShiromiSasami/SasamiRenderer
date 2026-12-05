@@ -215,6 +215,19 @@ namespace SasamiEngine::Renderer::Resources
         psoSkinnedShadowAlphaMaskD16.PS = psoSkinnedShadowAlphaMask.PS;
         if (!createPipelineState("SkinnedShadowAlphaMaskD16", psoSkinnedShadowAlphaMaskD16, m_skinnedShadowAlphaMaskD16PipelineState)) { return false; }
 
+        // Toon inverted-hull outline: the static ToonOutline state (front cull, SceneColor only) with the
+        // skinned VS, layout and root signature. No outline-normal stream for skinned meshes.
+        ComPtr<ID3DBlob> skinnedToonOutlineVS;
+        if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Toon/ToonOutlineSkinned_VS.hlsl", "VSMain",
+                            inputs.vertexProfile.c_str(), skinnedToonOutlineVS)) {
+            return false;
+        }
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedToonOutline = inputs.psoToonOutline;
+        psoSkinnedToonOutline.InputLayout    = { skinnedInputLayout, _countof(skinnedInputLayout) };
+        psoSkinnedToonOutline.pRootSignature = GetSkinnedRootSignature();
+        psoSkinnedToonOutline.VS = { skinnedToonOutlineVS->GetBufferPointer(), skinnedToonOutlineVS->GetBufferSize() };
+        if (!createPipelineState("SkinnedToonOutline", psoSkinnedToonOutline, m_skinnedToonOutlinePipelineState)) { return false; }
+
         return true;
     }
 
