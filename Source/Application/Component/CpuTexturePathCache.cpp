@@ -92,6 +92,7 @@ namespace SasamiEngine::Application
     struct CpuTexturePathCache::Slot
     {
         std::mutex m;
+        uint64_t id = 0;
         bool done = false;
         std::shared_ptr<const CpuTextureRgba8> texture;
     };
@@ -112,6 +113,11 @@ namespace SasamiEngine::Application
             auto& entry = m_slots[resolvedPath];
             if (!entry) {
                 entry = std::make_shared<Slot>();
+                auto [id, inserted] = m_ids.try_emplace(resolvedPath, 0);
+                if (inserted) {
+                    id->second = m_nextId.fetch_add(1, std::memory_order_relaxed);
+                }
+                entry->id = id->second;
             }
             slot = entry;
         }
@@ -139,7 +145,7 @@ namespace SasamiEngine::Application
 
             if (loaded) {
                 auto textureData = std::make_shared<CpuTextureRgba8>();
-                textureData->id = m_nextId.fetch_add(1, std::memory_order_relaxed);
+                textureData->id = slot->id;
                 textureData->pixels = std::move(pixels);
                 textureData->width = textureWidth;
                 textureData->height = textureHeight;
@@ -168,5 +174,11 @@ namespace SasamiEngine::Application
         }
 
         return slot->texture;
+    }
+
+    void CpuTexturePathCache::Clear()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_slots.clear();
     }
 }

@@ -59,6 +59,7 @@
     <ClInclude Include="Sample\PerfLabApp\Cases\VertexQuantizer.h" />
     <ClInclude Include="Sample\PerfLabApp\Cases\VertexCacheCase.h" />
     <ClInclude Include="Sample\PerfLabApp\Cases\MeshLoadCase.h" />
+    <ClInclude Include="Sample\PerfLabApp\Cases\ModelLoadCase.h" />
     <ClInclude Include="Sample\PerfLabApp\PerfCsvReader.h" />
     <ClInclude Include="Sample\PerfLabApp\PerfRegression.h" />
   </ItemGroup>
@@ -74,6 +75,7 @@
     <ClCompile Include="Sample\PerfLabApp\Cases\VertexQuantizer.cpp" />
     <ClCompile Include="Sample\PerfLabApp\Cases\VertexCacheCase.cpp" />
     <ClCompile Include="Sample\PerfLabApp\Cases\MeshLoadCase.cpp" />
+    <ClCompile Include="Sample\PerfLabApp\Cases\ModelLoadCase.cpp" />
     <ClCompile Include="Sample\PerfLabApp\PerfCsvReader.cpp" />
     <ClCompile Include="Sample\PerfLabApp\PerfRegression.cpp" />
   </ItemGroup>

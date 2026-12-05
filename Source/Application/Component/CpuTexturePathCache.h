@@ -24,11 +24,19 @@ namespace SasamiEngine::Application
         // Returns nullptr on decode failure (failures are cached to avoid repeated attempts).
         std::shared_ptr<const CpuTextureRgba8> GetOrLoad(const std::wstring& resolvedPath);
 
+        // Drops the decoded images so the next GetOrLoad decodes again (PerfLab load timing).
+        // A path keeps its id, so the GPU texture SceneSubmitter cached for it is reused instead
+        // of uploading a duplicate; a file changed on disk since is therefore not re-uploaded.
+        // A decode in flight finishes into its own slot, which is no longer in the map; textures
+        // still held elsewhere stay alive.
+        void Clear();
+
     private:
         struct Slot;
 
         std::mutex m_mutex;
         std::unordered_map<std::wstring, std::shared_ptr<Slot>> m_slots;
+        std::unordered_map<std::wstring, uint64_t> m_ids;
         std::atomic<uint64_t> m_nextId{ 1 };
         std::atomic<uint32_t> m_trimmedTextures{ 0 };
     };

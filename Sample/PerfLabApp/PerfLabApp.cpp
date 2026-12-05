@@ -18,6 +18,7 @@ import Sasami.Common;
 #include "Cases/MeshQuantizeCase.h"
 #include "Cases/VertexCacheCase.h"
 #include "Cases/MeshLoadCase.h"
+#include "Cases/ModelLoadCase.h"
 #include "PerfCsvWriter.h"
 #include "imgui.h"
 
@@ -149,6 +150,10 @@ namespace SasamiEngine::Sample::PerfLab
         m_runner.AddCase(Application::Diagnostics::MakeTextureUploadCase("texupload_bistro", app, "Models/Bistro/Textures"));
         m_runner.AddCase(std::make_unique<MeshLoadCase>("meshload_sponza", "Models/Sponza/glTF/Sponza.gltf"));
         m_runner.AddCase(std::make_unique<MeshLoadCase>("meshload_bistro", "Models/Bistro/BistroExterior.fbx"));
+        m_runner.AddCase(std::make_unique<ModelLoadCase>("modelload_sponza", app, "Models/Sponza/glTF/Sponza.gltf",
+                                                         StaticModel::ModelFormat::Gltf));
+        m_runner.AddCase(std::make_unique<ModelLoadCase>("modelload_bistro", app, "Models/Bistro/BistroExterior.fbx",
+                                                         StaticModel::ModelFormat::Fbx));
         m_runner.AddCase(Application::Diagnostics::MakeBrickGridCase("brickgrid_sponza_s512", "Models/Sponza/glTF/Sponza.gltf", 512, false));
         m_runner.AddCase(Application::Diagnostics::MakeBrickGridCase("brickgrid_sponza_v512", "Models/Sponza/glTF/Sponza.gltf", 512, true));
         m_runner.AddCase(Application::Diagnostics::MakeBrickGridCase("brickgrid_bistro_s512", "Models/Bistro/BistroExterior.fbx", 512, false));
