@@ -46,6 +46,9 @@ namespace SasamiEngine::Application::Gameplay
         void QueryAabb(const Vec3& lo, const Vec3& hi, std::vector<uint32_t>& outIndices) const;
         // Same answer by a linear scan (selftest reference).
         void QueryAabbBruteForce(const Vec3& lo, const Vec3& hi, std::vector<uint32_t>& outIndices) const;
+        // Vertical ray from (x, yTop, z) down to yBottom: the highest triangle crossing it. Edges
+        // count as inside, vertical triangles never hit. outNormal is unit and faces up (y >= 0).
+        bool RaycastDown(float x, float z, float yTop, float yBottom, float& outY, Vec3& outNormal) const;
 
         const std::vector<CollisionTriangle>& Triangles() const { return m_triangles; }
         const TriangleBvhStats& Stats() const { return m_stats; }

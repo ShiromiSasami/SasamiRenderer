@@ -216,6 +216,9 @@
     <ClInclude Include="Source\Application\Placement\PlacementTransform.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Placement\RuleScatter.h">
+      <Filter>Header Files\Tool</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\Placement\SplinePlacement.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
@@ -651,6 +654,9 @@
       <Filter>Source Files\Tool</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Placement\InstanceScatter.cpp">
+      <Filter>Source Files\Tool</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Placement\RuleScatter.cpp">
       <Filter>Source Files\Tool</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Placement\SplinePlacement.cpp">

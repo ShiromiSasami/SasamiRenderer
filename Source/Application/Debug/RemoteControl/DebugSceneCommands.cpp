@@ -5,7 +5,9 @@
 #include "Application/ApplicationResourcePaths.h"
 #include "Application/Loader/AssetLoader.h"
 #include "Application/Object/StaticModel.h"
+#include "Application/Gameplay/TriangleBvh.h"
 #include "Application/Placement/InstanceScatter.h"
+#include "Application/Placement/RuleScatter.h"
 #include "Application/Placement/SplinePlacement.h"
 #include "Application/Object/Camera.h"
 #include "Application/Object/SpotLight.h"
@@ -381,6 +383,149 @@ namespace SasamiEngine::Application::Debug
                     return error;
                 }
                 return "OK placed=" + std::to_string(count) + " length=" + FormatFloat(placed.length);
+            });
+
+        registry.Register("scene.place",
+            "<model> <obj|gltf|fbx> <minX> <minZ> <maxX> <maxZ> <spacing> [density=<image>] [seed=N] [snap=0|1] [y=Y]"
+            " [slopeMax=deg] [heightMin=Y] [heightMax=Y] [align=0..1] [scaleMin=S] [scaleMax=S] [uniformScale=S] [maxCount=N]"
+            " | selftest - Poisson-disk points at least <spacing> m apart, then the rules: density map (R, image top = minZ),"
+            " snap onto the static models below (snap=1), height range, max slope, tilt toward the normal; scene.save bakes them",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (args.size() == 1 && args[0] == "selftest") {
+                    std::string failed;
+                    const int passed = RunPlacementSelfTest(failed);
+                    return (failed.empty() ? "OK checks=" : "ERR checks=") + std::to_string(passed)
+                         + (failed.empty() ? "" : " failed=" + failed);
+                }
+                const std::string usage = "ERR usage: scene.place <model> <obj|gltf|fbx> <minX> <minZ> <maxX> <maxZ> <spacing>"
+                                          " [density=<image>] [seed=N] [snap=0|1] [y=Y] [slopeMax=deg] [heightMin=Y] [heightMax=Y]"
+                                          " [align=0..1] [scaleMin=S] [scaleMax=S] [uniformScale=S] [maxCount=N] | selftest";
+                if (args.size() < 7) {
+                    return usage;
+                }
+                const std::optional<StaticModel::ModelFormat> format = ParseModelFormatArg(args[1]);
+                if (!format) {
+                    return "ERR format must be obj, gltf or fbx";
+                }
+                float numbers[5];
+                for (size_t i = 0; i < 5; ++i) {
+                    const std::optional<float> value = ParseFiniteFloat(args[2 + i]);
+                    if (!value) {
+                        return "ERR not a number: " + args[2 + i];
+                    }
+                    numbers[i] = *value;
+                }
+                const PlacementRect rect{ numbers[0], numbers[1], numbers[2], numbers[3] };
+                const float spacing = numbers[4];
+                if (!(rect.maxX > rect.minX) || !(rect.maxZ > rect.minZ)) {
+                    return "ERR max must exceed min on both axes";
+                }
+                if (!(spacing > 0.0f)) {
+                    return "ERR spacing must be positive";
+                }
+
+                std::map<std::string, std::string> options;
+                if (!ParseKeyValues(std::vector<std::string>(args.begin() + 7, args.end()),
+                        { "density", "seed", "snap", "y", "slopeMax", "heightMin", "heightMax", "align",
+                          "scaleMin", "scaleMax", "uniformScale", "maxCount" }, options)) {
+                    return usage;
+                }
+                PlacementRules rules;
+                float uniformScale = 1.0f;
+                uint32_t maxCount = kMaxRulePlacements;
+                bool snap = false;
+                for (const auto& [key, text] : options) {
+                    if (key == "density") {
+                        continue;
+                    }
+                    if (key == "seed") {
+                        // Parsed as an integer: a float would round seeds above 2^24 together.
+                        const std::optional<uint32_t> seed = ParseUintInRange(text, 0, 0xFFFFFFFFu);
+                        if (!seed) {
+                            return "ERR seed must be an integer in [0, 4294967295]";
+                        }
+                        rules.seed = *seed;
+                        continue;
+                    }
+                    const std::optional<float> value = ParseFiniteFloat(text);
+                    if (!value) {
+                        return "ERR not a number: " + key + "=" + text;
+                    }
+                    if (key == "snap") snap = *value != 0.0f;
+                    else if (key == "y") rules.fixedY = *value;
+                    else if (key == "slopeMax") rules.maxSlopeRadians = *value * 3.14159265f / 180.0f;
+                    else if (key == "heightMin") rules.heightMin = *value;
+                    else if (key == "heightMax") rules.heightMax = *value;
+                    else if (key == "align") rules.alignToNormal = std::clamp(*value, 0.0f, 1.0f);
+                    else if (key == "scaleMin") rules.scaleMin = *value;
+                    else if (key == "scaleMax") rules.scaleMax = *value;
+                    else if (key == "uniformScale") uniformScale = *value;
+                    else if (key == "maxCount" && !ToCount(*value, 1, kMaxRulePlacements, maxCount)) {
+                        return "ERR maxCount must be in [1, " + std::to_string(kMaxRulePlacements) + "]";
+                    }
+                }
+                if (options.count("scaleMax") == 0) {
+                    rules.scaleMax = rules.scaleMin;
+                }
+
+                std::vector<uint8_t> pixels;
+                if (const auto it = options.find("density"); it != options.end()) {
+                    UINT width = 0;
+                    UINT height = 0;
+                    if (!AssetLoader::LoadRgba8ViaWIC(ApplicationResourcePaths::ResolveAssetPathWide(it->second), pixels, width, height)) {
+                        return "ERR could not load density image " + it->second;
+                    }
+                    rules.densityRgba = pixels.data();
+                    rules.densityWidth = width;
+                    rules.densityHeight = height;
+                }
+
+                // Snap targets are the static models already in the scene; the BVH is built before
+                // the new model exists, so placements never land on each other. Its build is part of ms=.
+                const auto start = Common::Performance::ScopedPerfTimer::Now();
+                Gameplay::TriangleBvh bvh;
+                Gameplay::Vec3 boundsLo;
+                Gameplay::Vec3 boundsHi;
+                if (snap) {
+                    bvh.BuildFromStaticModels(app.GetStaticModels());
+                    if (!bvh.Bounds(boundsLo, boundsHi)) {
+                        return "ERR snap=1 but no ready static model to snap to";
+                    }
+                    rules.surface = [&](float x, float z, SurfaceHit& out) {
+                        Gameplay::Vec3 normal;
+                        if (!bvh.RaycastDown(x, z, boundsHi.y + 1.0f, boundsLo.y - 1.0f, out.y, normal)) {
+                            return false;
+                        }
+                        out.normal[0] = normal.x;
+                        out.normal[1] = normal.y;
+                        out.normal[2] = normal.z;
+                        return true;
+                    };
+                }
+
+                bool gridTooLarge = false;
+                const std::vector<PlacementPoint> points = PoissonDiskPoints(rect, spacing, rules.seed, maxCount, &gridTooLarge);
+                if (gridTooLarge) {
+                    return "ERR spacing too small for the rectangle (grid over " + std::to_string(kMaxPoissonGridCells) + " cells)";
+                }
+                PlacementRuleStats stats;
+                std::vector<PlacementMatrix> placed = ApplyPlacementRules(points, rect, rules, stats);
+                const double placeMs = Common::Performance::MillisecondsSince(start);
+                const std::string counts = " candidates=" + std::to_string(stats.candidates)
+                    + " rejected density=" + std::to_string(stats.rejectedDensity)
+                    + " nosurface=" + std::to_string(stats.rejectedNoSurface)
+                    + " height=" + std::to_string(stats.rejectedHeight)
+                    + " slope=" + std::to_string(stats.rejectedSlope);
+                if (placed.empty()) {
+                    return "ERR no placement kept" + counts;
+                }
+
+                const size_t count = placed.size();
+                const std::string error = SpawnInstancedModel(app, args[0], *format, uniformScale, std::move(placed));
+                if (!error.empty()) {
+                    return error;
+                }
+                return "OK placed=" + std::to_string(count) + counts + " ms=" + FormatFloat(static_cast<float>(placeMs));
             });
     }
 }

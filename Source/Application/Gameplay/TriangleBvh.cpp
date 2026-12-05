@@ -168,6 +168,36 @@ namespace SasamiEngine::Application::Gameplay
         }
     }
 
+    bool TriangleBvh::RaycastDown(float x, float z, float yTop, float yBottom, float& outY, Vec3& outNormal) const
+    {
+        std::vector<uint32_t> candidates;
+        QueryAabb({ x, yBottom, z }, { x, yTop, z }, candidates);
+        bool hit = false;
+        for (const uint32_t t : candidates) {
+            const CollisionTriangle& tri = m_triangles[t];
+            // 2D barycentrics in XZ; the signed area's sign follows the winding, so test both ways.
+            const float area = (tri.v1.x - tri.v0.x) * (tri.v2.z - tri.v0.z) - (tri.v2.x - tri.v0.x) * (tri.v1.z - tri.v0.z);
+            if (std::abs(area) <= 1e-12f) {
+                continue;
+            }
+            const float w1 = ((x - tri.v0.x) * (tri.v2.z - tri.v0.z) - (tri.v2.x - tri.v0.x) * (z - tri.v0.z)) / area;
+            const float w2 = ((tri.v1.x - tri.v0.x) * (z - tri.v0.z) - (x - tri.v0.x) * (tri.v1.z - tri.v0.z)) / area;
+            const float w0 = 1.0f - w1 - w2;
+            if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f) {
+                continue;
+            }
+            const float y = w0 * tri.v0.y + w1 * tri.v1.y + w2 * tri.v2.y;
+            if (y > yTop || y < yBottom || (hit && y <= outY)) {
+                continue;
+            }
+            Vec3 normal = Normalize(Cross(tri.v1 - tri.v0, tri.v2 - tri.v0), { 0.0f, 1.0f, 0.0f });
+            outNormal = normal.y < 0.0f ? -normal : normal;
+            outY = y;
+            hit = true;
+        }
+        return hit;
+    }
+
     bool TriangleBvh::Bounds(Vec3& outLo, Vec3& outHi) const
     {
         if (m_nodes.empty()) {
