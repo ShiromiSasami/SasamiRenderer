@@ -876,7 +876,7 @@ namespace SasamiEngine::Renderer::Resources
         // buffer stride is unchanged, so the IA just fetches POSITION's 12 bytes out of the
         // 48-byte vertex instead of all of it.
         //
-        // psoShadowD16 and psoShadowVsm below are copies of this desc, so both inherit the
+        // ShadowD16 and ShadowVSM below copy this state, so both inherit the
         // narrowed layout and VS. That is safe for VSM because ShadowVSM_PS reads nothing
         // but SV_POSITION.z.
         const D3D12_INPUT_ELEMENT_DESC shadowInputElementDescs[] = {
@@ -893,31 +893,104 @@ namespace SasamiEngine::Renderer::Resources
         psoShadow.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
         // This used to rely on D3D12_DEFAULT's implicit D3D12_COMPARISON_FUNC_LESS. Reverse-Z
         // (near=1.0, far=0.0) makes that implicit default wrong, so it is now made explicit.
-        // psoShadowD16 and psoShadowVsm below are copies of this desc and inherit it.
+        // ShadowD16 and ShadowVSM below copy this state and inherit it.
         psoShadow.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER;
         ApplyCommonPsoDefaults(psoShadow);
         psoShadow.NumRenderTargets = 0;
         psoShadow.DSVFormat = DXGI_FORMAT_D32_FLOAT;
 
-        if (!createPipelineState("Shadow", psoShadow, m_shadowPipelineState)) { return false; }
-        CreateCullVariants(device, "Shadow", psoShadow, m_shadowCullVariants);
+        // Shadow / ShadowD16 / ShadowVSM are built through IRhiDevice (todo083 phase 1) from the same
+        // state as psoShadow, which stays only as the base of the alpha-mask PSOs below (their COLOR
+        // input is R32G32B32A32_FLOAT, which RhiFormat cannot express yet). The device owns them; the
+        // members borrow the bindable D3D12 pointers.
+        {
+            auto toRhiRaster = [](const D3D12_RASTERIZER_DESC& rasterDesc) {
+                RhiRasterStateDesc raster{};
+                raster.cullMode = RhiCullMode::None;
+                raster.depthClipEnabled = rasterDesc.DepthClipEnable != FALSE;
+                raster.depthBias = rasterDesc.DepthBias;
+                raster.depthBiasClamp = rasterDesc.DepthBiasClamp;
+                raster.slopeScaledDepthBias = rasterDesc.SlopeScaledDepthBias;
+                return raster;
+            };
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = shadowDepthVS->GetBufferPointer();
+            shaders[0].bytecodeSize = shadowDepthVS->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = shadowVsmPS->GetBufferPointer();
+            shaders[1].bytecodeSize = shadowVsmPS->GetBufferSize();
+            shaders[1].entryPoint = "PS_ShadowVSM";
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
+            // POSITION only, out of the 48-byte Vertex (the stride matters to Vulkan; D3D12 takes it
+            // from the vertex buffer view).
+            RhiVertexAttributeDesc positionAttribute{};
+            positionAttribute.semantic = "POSITION";
+            positionAttribute.format = RhiFormat::R32G32B32Float;
+            RhiVertexBindingDesc vertexBinding{};
+            vertexBinding.stride = 48u;
 
-        // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
-        // それ以外は psoShadow と同一(DSVFormat の不一致は GPU-Based Validation の
-        // "depth stencil format does not match" エラー、悪化するとTDRの一因になる)。
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoShadowD16 = psoShadow;
-        psoShadowD16.DSVFormat = DXGI_FORMAT_D16_UNORM;
-        psoShadowD16.RasterizerState = pointSpotShadowRast;
-        if (!createPipelineState("ShadowD16", psoShadowD16, m_shadowD16PipelineState)) { return false; }
-        CreateCullVariants(device, "ShadowD16", psoShadowD16, m_shadowD16CullVariants);
+            RhiGraphicsPipelineDesc shadowDesc{};
+            shadowDesc.layout = mainLayout;
+            shadowDesc.shaders = shaders;
+            shadowDesc.shaderCount = 1;
+            shadowDesc.vertexAttributes = &positionAttribute;
+            shadowDesc.vertexAttributeCount = 1;
+            shadowDesc.vertexBindings = &vertexBinding;
+            shadowDesc.vertexBindingCount = 1;
+            shadowDesc.raster = toRhiRaster(shadowRast);
+            shadowDesc.depthStencil.depthCompare = RhiCompareOp::Greater;
+            shadowDesc.depthStencilFormat = RhiFormat::D32Float;
 
-        // VSM shadow pipeline: same VS, writes (depth, depth²) to R32G32_FLOAT RTV
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoShadowVsm = psoShadow;
-        psoShadowVsm.PS = { shadowVsmPS->GetBufferPointer(), shadowVsmPS->GetBufferSize() };
-        psoShadowVsm.NumRenderTargets = 1;
-        psoShadowVsm.RTVFormats[0] = DXGI_FORMAT_R32G32_FLOAT;
-        psoShadowVsm.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-        if (!createPipelineState("ShadowVSM", psoShadowVsm, m_shadowVsmPipelineState)) { return false; }
+            auto createShadowPso = [&](const char* label, const RhiGraphicsPipelineDesc& desc,
+                                       ID3D12PipelineState*& outBorrowed) -> bool {
+                const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+                const RhiPipelineHandle bindable =
+                    pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+                if (!bindable.IsValid()) {
+                    std::string msg = "RenderPipelineStateCache::Initialize: ";
+                    msg += label;
+                    msg += " CreateRhiGraphicsPipeline failed\n";
+                    DebugLog(msg.c_str());
+                    return false;
+                }
+                outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+                return true;
+            };
+            // Back / front variants for `render.cull` (see CreateCullVariants): optional, a failed one
+            // leaves nullptr and SelectCull falls back to the cull-none base.
+            auto createShadowCullVariants = [&](const char* label, const RhiGraphicsPipelineDesc& desc,
+                                                ID3D12PipelineState* (&variants)[2]) {
+                static constexpr RhiCullMode kModes[2] = { RhiCullMode::Back, RhiCullMode::Front };
+                for (int i = 0; i < 2; ++i) {
+                    RhiGraphicsPipelineDesc variantDesc = desc;
+                    variantDesc.raster.cullMode = kModes[i];
+                    std::string variantLabel = label;
+                    variantLabel += i == 0 ? " (cull back)" : " (cull front)";
+                    createShadowPso(variantLabel.c_str(), variantDesc, variants[i]);
+                }
+            };
+
+            if (!createShadowPso("Shadow", shadowDesc, m_shadowPipelineState)) { return false; }
+            createShadowCullVariants("Shadow", shadowDesc, m_shadowCullVariants);
+
+            // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
+            // それ以外は Shadow と同一(DSVFormat の不一致は GPU-Based Validation の
+            // "depth stencil format does not match" エラー、悪化するとTDRの一因になる)。
+            RhiGraphicsPipelineDesc shadowD16Desc = shadowDesc;
+            shadowD16Desc.depthStencilFormat = RhiFormat::D16UNorm;
+            shadowD16Desc.raster = toRhiRaster(pointSpotShadowRast);
+            if (!createShadowPso("ShadowD16", shadowD16Desc, m_shadowD16PipelineState)) { return false; }
+            createShadowCullVariants("ShadowD16", shadowD16Desc, m_shadowD16CullVariants);
+
+            // VSM shadow pipeline: same VS, writes (depth, depth²) to R32G32_FLOAT RTV
+            const RhiFormat vsmFormat = RhiFormat::R32G32Float;
+            RhiGraphicsPipelineDesc shadowVsmDesc = shadowDesc;
+            shadowVsmDesc.shaderCount = 2;
+            shadowVsmDesc.colorFormats = &vsmFormat;
+            shadowVsmDesc.colorFormatCount = 1;
+            if (!createShadowPso("ShadowVSM", shadowVsmDesc, m_shadowVsmPipelineState)) { return false; }
+        }
 
         // Alpha-tested shadow casters (glTF alphaMode MASK). The position-only ShadowDepth_VS has no
         // UV, so these reuse the full G-Buffer input layout and VS and add ShadowAlphaMask_PS.

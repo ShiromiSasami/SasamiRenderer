@@ -117,7 +117,7 @@ namespace SasamiEngine::Renderer::Resources
         PipelineState& GetGBufferPrepassPipelineStateFor(bool twoSided) { return SelectCullFor(m_gbufferPrepassPipelineState, m_gbufferPrepassCullVariants, m_gbufferCull, twoSided); }
         PipelineState& GetGBufferEqualPipelineStateFor(bool twoSided) { return SelectCullFor(m_gbufferEqualPipelineState, m_gbufferEqualCullVariants, m_gbufferCull, twoSided); }
         PipelineState& GetSkinnedGBufferPipelineStateFor(bool twoSided) { return SelectCullFor(m_skinnedGBufferPipelineState, m_skinnedGBufferCullVariants, m_gbufferCull, twoSided); }
-        PipelineState& GetShadowPipelineStateFor(bool d16, bool twoSided)
+        ID3D12PipelineState* GetShadowPipelineStateFor(bool d16, bool twoSided)
         {
             return d16 ? SelectCullFor(m_shadowD16PipelineState, m_shadowD16CullVariants, m_shadowCull, twoSided)
                        : SelectCullFor(m_shadowPipelineState, m_shadowCullVariants, m_shadowCull, twoSided);
@@ -140,10 +140,10 @@ namespace SasamiEngine::Renderer::Resources
         inline PipelineState& GetTransparentOitPipelineState() { return m_transparentOitPipelineState; }
         inline PipelineState& GetTransparentOitCompositePipelineState() { return m_transparentOitCompositePipelineState; }
         inline PipelineState& GetTransparentBackfaceDistancePipelineState() { return m_transparentBackfaceDistancePipelineState; }
-        inline PipelineState& GetShadowPipelineState() { return SelectCull(m_shadowPipelineState, m_shadowCullVariants, m_shadowCull); }
+        inline ID3D12PipelineState* GetShadowPipelineState() { return SelectCull(m_shadowPipelineState, m_shadowCullVariants, m_shadowCull); }
         // D16_UNORM DSV 版(スポット/ポイントライトの512x512シャドウマップ用)。DSVFormat 以外は GetShadowPipelineState() と同一。
-        inline PipelineState& GetShadowD16PipelineState() { return SelectCull(m_shadowD16PipelineState, m_shadowD16CullVariants, m_shadowCull); }
-        inline PipelineState& GetShadowVsmPipelineState() { return m_shadowVsmPipelineState; }
+        inline ID3D12PipelineState* GetShadowD16PipelineState() { return SelectCull(m_shadowD16PipelineState, m_shadowD16CullVariants, m_shadowCull); }
+        inline ID3D12PipelineState* GetShadowVsmPipelineState() const { return m_shadowVsmPipelineState; }
         // glTF alphaMode MASK casters: full G-Buffer VS + ShadowAlphaMask_PS (alpha test). D16 = spot/point maps.
         inline PipelineState& GetShadowAlphaMaskPipelineState() { return m_shadowAlphaMaskPipelineState; }
         inline PipelineState& GetShadowAlphaMaskD16PipelineState() { return m_shadowAlphaMaskD16PipelineState; }
@@ -296,21 +296,24 @@ namespace SasamiEngine::Renderer::Resources
         bool InitializeSkinnedPipelines(GraphicsDevice& device, const SkinnedPipelineInputs& inputs);
 
         // variants[0] = cull back, [1] = cull front; a variant that failed to build falls back to the
-        // cull-none base.
-        static PipelineState& SelectCull(PipelineState& base, PipelineState (&variants)[2], RasterCullSelection cull)
+        // cull-none base. State is an owned PipelineState or a pointer borrowed from IRhiDevice.
+        static bool IsBuilt(const PipelineState& state) { return state.Get() != nullptr; }
+        static bool IsBuilt(ID3D12PipelineState* state) { return state != nullptr; }
+        template <typename State>
+        static State& SelectCull(State& base, State (&variants)[2], RasterCullSelection cull)
         {
             // Material mode binds the base for the pass; the draw loop switches per item.
             if (cull == RasterCullSelection::None || cull == RasterCullSelection::Material) {
                 return base;
             }
-            PipelineState& variant = variants[cull == RasterCullSelection::Back ? 0 : 1];
-            return variant.Get() ? variant : base;
+            State& variant = variants[cull == RasterCullSelection::Back ? 0 : 1];
+            return IsBuilt(variant) ? variant : base;
         }
-        static PipelineState& SelectCullFor(PipelineState& base, PipelineState (&variants)[2], RasterCullSelection cull,
-                                            bool twoSided)
+        template <typename State>
+        static State& SelectCullFor(State& base, State (&variants)[2], RasterCullSelection cull, bool twoSided)
         {
             if (cull == RasterCullSelection::Material) {
-                return (twoSided || !variants[0].Get()) ? base : variants[0];
+                return (twoSided || !IsBuilt(variants[0])) ? base : variants[0];
             }
             return SelectCull(base, variants, cull);
         }
@@ -329,8 +332,9 @@ namespace SasamiEngine::Renderer::Resources
         PipelineState m_gbufferEqualCullVariants[2];
         PipelineState m_gbufferCullVariants[2];
         PipelineState m_skinnedGBufferCullVariants[2];
-        PipelineState m_shadowCullVariants[2];
-        PipelineState m_shadowD16CullVariants[2];
+        // Borrowed from IRhiDevice, like the shadow bases below.
+        ID3D12PipelineState* m_shadowCullVariants[2] = {};
+        ID3D12PipelineState* m_shadowD16CullVariants[2] = {};
         PipelineState m_skinnedShadowCullVariants[2];
         PipelineState m_skinnedShadowD16CullVariants[2];
 
@@ -347,9 +351,10 @@ namespace SasamiEngine::Renderer::Resources
         PipelineState m_transparentOitPipelineState;
         PipelineState m_transparentOitCompositePipelineState;
         PipelineState m_transparentBackfaceDistancePipelineState;
-        PipelineState m_shadowPipelineState;
-        PipelineState m_shadowD16PipelineState;
-        PipelineState m_shadowVsmPipelineState;
+        // Depth-only D32 / D16 and VSM shadow PSOs are created through IRhiDevice; borrowed pointers.
+        ID3D12PipelineState* m_shadowPipelineState = nullptr;
+        ID3D12PipelineState* m_shadowD16PipelineState = nullptr;
+        ID3D12PipelineState* m_shadowVsmPipelineState = nullptr;
         PipelineState m_shadowAlphaMaskPipelineState;
         PipelineState m_shadowAlphaMaskD16PipelineState;
         // Borrowed from IRhiDevice (VSM blur compute layout and pipelines).

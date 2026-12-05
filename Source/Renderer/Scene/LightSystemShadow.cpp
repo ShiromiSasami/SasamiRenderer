@@ -1039,8 +1039,8 @@ namespace SasamiEngine::Renderer::Scene
         const auto restoreDirectionalShadowState = [&](bool useD16Dsv) {
             cmdList->SetGraphicsRootSignature(pipelineStateCache.GetRootSignature());
             cmdList->SetPipelineState(useD16Dsv
-                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState() : pipelineStateCache.GetShadowD16PipelineState())
-                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState() : pipelineStateCache.GetShadowPipelineState()));
+                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get() : pipelineStateCache.GetShadowD16PipelineState())
+                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState().Get() : pipelineStateCache.GetShadowPipelineState()));
             cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv());
             cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable);
             cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
@@ -1330,8 +1330,8 @@ namespace SasamiEngine::Renderer::Scene
 
             cmdList->SetGraphicsRootSignature(pipelineStateCache.GetRootSignature());
             cmdList->SetPipelineState(useD16Dsv
-                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState() : pipelineStateCache.GetShadowD16PipelineState())
-                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState() : pipelineStateCache.GetShadowPipelineState()));
+                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get() : pipelineStateCache.GetShadowD16PipelineState())
+                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState().Get() : pipelineStateCache.GetShadowPipelineState()));
             cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv());
             cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable);
             cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
@@ -1366,7 +1366,7 @@ namespace SasamiEngine::Renderer::Scene
             // スポットシャドウマップは D16_UNORM DSV(EnsureSpotShadowResources 参照)のため、
             // D32_FLOAT 前提の通常 Shadow PSO のままでは DSVフォーマット不一致になる。専用 D16 版へ切り替える。
             cmdList->SetPipelineState(useTessellationPath
-                ? pipelineStateCache.GetTessellationShadowD16PipelineState()
+                ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get()
                 : pipelineStateCache.GetShadowD16PipelineState());
 
             for (size_t shadowIndex = 0; shadowIndex < spotShadowLightCount; ++shadowIndex) {
@@ -1426,7 +1426,7 @@ namespace SasamiEngine::Renderer::Scene
             // ポイントシャドウマップも D16_UNORM DSV(EnsurePointShadowResources 参照)のため、
             // スポットシャドウと同様に専用 D16 版 PSO へ切り替える。
             cmdList->SetPipelineState(useTessellationPath
-                ? pipelineStateCache.GetTessellationShadowD16PipelineState()
+                ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get()
                 : pipelineStateCache.GetShadowD16PipelineState());
 
             for (size_t shadowIndex = 0; shadowIndex < pointShadowLightCount; ++shadowIndex) {
