@@ -2796,4 +2796,113 @@
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Shaders\Native\Dx11\NativeMeshCommon.hlsli" />
+    <None Include="Shaders\Native\Dx11\NativeMesh_VS.hlsl" />
+    <None Include="Shaders\Native\Dx11\NativeMeshSkinned_VS.hlsl" />
+    <None Include="Shaders\Native\Dx11\NativeMesh_PS.hlsl" />
+    <None Include="Shaders\Native\Dx11\NativeSky_VS.hlsl" />
+    <None Include="Shaders\Native\Dx11\NativeSky_PS.hlsl" />
+    <None Include="Shaders\Native\Dx11\NativeShadowDepth_VS.hlsl" />
+    <None Include="Shaders\Native\Dx11\NativeShadowDepthSkinned_VS.hlsl" />
+    <None Include="Shaders\Compute\Fluid\SmokeVolume_CS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Compute\Fluid\IsoSurfaceMT_CS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Compute\Sky\AtmosphereCommon.hlsli">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </None>
+    <None Include="Shaders\Particles\FireworkSprite_VS.hlsl">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Particles\FireworkSprite_PS.hlsl">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Fluid\SmokeVolume_VS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\SmokeVolume_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\ParticleVolume_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\ParticleVolumeMarch.hlsli">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\ParticleVolumeMarch_CS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\ParticleVolumeResolve_CS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\ParticleVolumeComposite_PS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Fluid\ParticleVolumeSplat_CS.hlsl">
+      <Filter>Shader Files\Fluid</Filter>
+    </None>
+    <None Include="Shaders\Raster\Lighting\Shadow\ShadowDepth_VS.hlsl">
+      <Filter>Shader Files\Raster\Lighting\Shadow</Filter>
+    </None>
+    <None Include="Shaders\Backend\Native\NativeSky.hlsl">
+      <Filter>Shader Files\Backend\Native</Filter>
+    </None>
+    <CustomBuild Include="Shaders\Compute\Sky\SkyCubemapFromEquirect_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\SkyCubemapDownsample_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereTransmittance_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereMultiScattering_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereSkyView_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereSkyCube_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereCubeDownsample_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereIrradiance_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmospherePrefilter_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereSkyMean_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Compute\Sky\AtmosphereAerialPerspective_CS.hlsl">
+      <Filter>Shader Files\Effects\Sky</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\FXAA_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\LightShaft_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\Watercolor_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\MotionVector_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\LensFlare_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\LensFlareRayTraced_VS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\LensFlareRayTraced_PS.hlsl">
+      <Filter>Shader Files\Effects\PostProcess</Filter>
+    </CustomBuild>
+  </ItemGroup>
 </Project>

@@ -4,11 +4,11 @@ Checks:
   - the old folders Source/NativeTools/{DXC,ShaderGen,Build} are gone and the new ones exist, including the
     untracked bundled DXC binaries (Compile/DXC/bin/x64/dxcompiler.dll, dxil.dll, dxc.exe).
   - no text file still names the old paths (walks the tree, so gitignored files count too; skips .git, .jj, x64, Build,
-    Assets, Libraries, .vs, .idea, .claude/tasks, .claude/archive and Docs/articles, whose edits follow the article
-    skill).
+    Assets, Libraries, .vs, .idea, .claude/tasks, .claude/archive, Docs/articles, whose edits follow the article
+    skill, and .claude/scenarios/LEARNINGS.md, which names the old path on purpose to tell readers to translate it).
   - Compile/Build/check-layer-dependencies.ps1 exits 0.
-  - every root *.vcxproj lists the same Source/ items as its .vcxproj.filters (Shaders/ items are left out: 39 of
-    them were already missing from SasamiRenderer.vcxproj.filters, task 20261204-vcxproj-filters-shader-items).
+  - every root *.vcxproj lists the same Source/ and Shaders/ items as its .vcxproj.filters (Shaders/ added by task
+    20261204-vcxproj-filters-shader-items; wildcard items and Libraries/packages.config are left out).
   - ssao_shadergen.py (repo root found from its new depth) regenerates the committed SSAO blur shaders unchanged.
 Builds are not run here; use 20261129-feature-namespaces.py --debug-app PBRApp for those.
 
@@ -30,7 +30,8 @@ TOOLS = os.path.join(REPO, "Source", "NativeTools")
 OLD = re.compile(rb'NativeTools[/\\]+(?:DXC|ShaderGen|Build)\b|L"NativeTools" / L"(?:DXC|ShaderGen|Build)"'
                  rb'|"NativeTools", "(?:DXC|ShaderGen|Build)"')
 SKIP_TOP = {".git", ".jj", "x64", "Build", "Assets", "Libraries", ".vs", ".idea"}
-SKIP_REL = {os.path.join(".claude", "tasks"), os.path.join(".claude", "archive"), os.path.join("Docs", "articles")}
+SKIP_REL = {os.path.join(".claude", "tasks"), os.path.join(".claude", "archive"), os.path.join("Docs", "articles"),
+            os.path.join(".claude", "scenarios", "LEARNINGS.md")}
 TEXT_EXT = {".md", ".py", ".ps1", ".sh", ".bat", ".cpp", ".h", ".hlsl", ".hlsli", ".inl", ".sir", ".props",
             ".targets", ".vcxproj", ".filters", ".sln", ".json", ".toml", ".yml", ".yaml", ".txt", ".ini", ""}
 
@@ -52,6 +53,8 @@ for root, dirs, files in os.walk(REPO):
     for f in files:
         if os.path.splitext(f)[1].lower() not in TEXT_EXT and not f.startswith("."):
             continue
+        if os.path.normpath(os.path.join(rel_root, f)) in SKIP_REL:
+            continue
         path = os.path.join(root, f)
         with open(path, "rb") as fh:
             if OLD.search(fh.read()):
@@ -70,8 +73,8 @@ for proj in sorted(glob.glob(os.path.join(REPO, "*.vcxproj"))):
         continue
     with open(proj, encoding="utf-8-sig") as a, open(filters, encoding="utf-8-sig") as b:
         items = [set(ITEM.findall(t)) for t in (a.read(), b.read())]
-    diff = sorted({i for i in items[0] ^ items[1] if i[1].startswith("Source\\")})
-    check(f"{os.path.basename(proj)} Source items match its .filters", not diff, str(diff[:5]))
+    diff = sorted({i for i in items[0] ^ items[1] if i[1].startswith(("Source\\", "Shaders\\")) and "*" not in i[1]})
+    check(f"{os.path.basename(proj)} Source/Shaders items match its .filters", not diff, str(diff[:5]))
 
 os.makedirs(os.path.join(REPO, "Build", "tmp"), exist_ok=True)
 tmp = tempfile.mkdtemp(prefix="compile-layout-", dir=os.path.join(REPO, "Build", "tmp"))
