@@ -5,6 +5,8 @@
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
 #include "Object/StaticModel.h"
+#include "Application/Tools/AppTools.h"
+#include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "Application/RenderTypes/Materials.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIVolume.h"
@@ -117,6 +119,11 @@ namespace SasamiEngine::Sample::Toon
 
         // Character on the floor in front of the shapes (right of the green sphere), facing the camera.
         m_character.Spawn(app, 1.2f, 0.0f, -2.8f);
+        if (Debug::DebugCommandRegistry* registry = Tools::GetDebugCommandRegistry(app)) {
+            registry->Register("toon.character",
+                               "[sway=0|1] [time=<s>] - the skinned toon character: look-at sway and the head frame it pushes",
+                               [this](const std::vector<std::string>& args) { return m_character.Command(args); });
+        }
 
         // Set up directional light (sun)
         // Much lower than a PBR scene would use. Measured at 1.1: every toon surface landed
@@ -225,7 +232,7 @@ namespace SasamiEngine::Sample::Toon
         if (m_camera) {
             m_camera->Update(deltaTime);
         }
-        m_character.Tick(app);
+        m_character.Tick(app, deltaTime);
     }
 
     void ToonApp::OnRender(ApplicationCore& app)

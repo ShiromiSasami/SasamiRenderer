@@ -304,7 +304,7 @@ namespace SasamiEngine::Renderer::Scene
         // N.L with a threshold-map lookup driven by the light angle in the face's frame
         // (Genshin-style; refs akasaki1211/sdf_shadow_threshold_map, ChiliMilk/URP_Toon).
         // Kept apart from ToonSettings so toon presets do not reset the face frame.
-        // The frame is world-space and static: it does not follow a head bone yet.
+        // The frame is world-space; ApplicationCore::SetToonHeadFrame moves it with a head bone.
         struct ToonFaceSettings
         {
             bool enabled = false;
@@ -317,7 +317,7 @@ namespace SasamiEngine::Renderer::Scene
 
         // Toon hair angel ring: materials flagged SurfaceMaterial::toonHair swap the flat toon
         // highlight for two thresholded Kajiya-Kay bands (Scheuermann 2004). The strand direction
-        // is 'up' projected on the shading plane; it is fixed and does not follow the head bone.
+        // is 'up' projected on the shading plane (world-space; SetToonHeadFrame moves it with a head bone).
         struct ToonHairSettings
         {
             bool enabled = false;
