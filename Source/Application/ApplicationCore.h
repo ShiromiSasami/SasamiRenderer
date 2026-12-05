@@ -421,6 +421,10 @@ namespace SasamiEngine::Application::Runtime
         void UseToonRenderNodePreset();
         Renderer::Effects::ToonSettings GetToonSettings() const;
         void SetToonSettings(const Renderer::Effects::ToonSettings& settings);
+        // World-space head reference shared by the toon face (forward / right), hair (up) and head
+        // sphere (centre), e.g. from a head bone every frame. Enable flags, radius and the other
+        // values stay as set (toon.face / toon.hair / toon.headnormal).
+        void SetToonHeadFrame(const float center[3], const float forward[3], const float right[3], const float up[3]);
         Renderer::Effects::WatercolorSettings GetWatercolorSettings() const;
         void SetWatercolorSettings(const Renderer::Effects::WatercolorSettings& settings);
         size_t FindSubmittedMesh(const Renderer::Meshes::Mesh& topology) const;

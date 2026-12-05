@@ -96,6 +96,26 @@ namespace SasamiEngine::Application::Runtime
         m_renderer->SetToonSettings(settings);
     }
 
+    void ApplicationCore::SetToonHeadFrame(const float center[3], const float forward[3], const float right[3],
+                                           const float up[3])
+    {
+        if (!m_renderer) {
+            return;
+        }
+        auto face = m_renderer->GetToonFaceSettings();
+        auto hair = m_renderer->GetToonHairSettings();
+        auto head = m_renderer->GetToonHeadNormalSettings();
+        for (int i = 0; i < 3; ++i) {
+            face.forward[i] = forward[i];
+            face.right[i] = right[i];
+            hair.up[i] = up[i];
+            head.center[i] = center[i];
+        }
+        m_renderer->SetToonFaceSettings(face);
+        m_renderer->SetToonHairSettings(hair);
+        m_renderer->SetToonHeadNormalSettings(head);
+    }
+
     Renderer::Effects::WatercolorSettings ApplicationCore::GetWatercolorSettings() const
     {
         return m_renderer->GetWatercolorSettings();
