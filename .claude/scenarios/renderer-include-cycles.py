@@ -1,6 +1,6 @@
 """Source/Renderer の include の循環と Renderer.h の大きさを測る (タスク 20261017-todo065 の G6)。
 
-include は "Renderer/..." と、自分のフォルダからの相対、Source/ と Source/Renderer/ からの相対を解決する。
+include は行頭の #include "..." を文字列で拾う (#if 0 やコメントの中も数える)。"Renderer/..." と、自分のフォルダからの相対、Source/ と Source/Renderer/ からの相対を解決する。
 ディレクトリは Source/Renderer の直下 1 段 (Scene, RayTracing, GI など) で数える。
 測るもの:
   - ヘッダ同士 (.h -> .h) の循環 (強連結成分)。1 本でもあればヘッダの循環 include。
@@ -23,6 +23,7 @@ import sasami_lib as lib  # noqa: E402
 
 SRC = os.path.join(lib.REPO, "Source")
 RENDERER = os.path.join(SRC, "Renderer")
+SAMPLE = os.path.join(lib.REPO, "Sample")
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
 
 
@@ -54,7 +55,7 @@ def build_graph(files):
             text = fh.read()
         for inc in INCLUDE_RE.findall(text):
             p = resolve(f, inc)
-            if p and p.startswith(SRC):
+            if p and p.startswith((SRC, SAMPLE)):
                 edges[f].add(p)
     return edges
 
@@ -110,7 +111,7 @@ def sccs(nodes, edges):
     return out
 
 
-def includers(target, edges, files):
+def includers(target, edges):
     rev = defaultdict(set)
     for a, bs in edges.items():
         for b in bs:
@@ -159,11 +160,11 @@ def main():
     renderer_h = os.path.normpath(os.path.join(RENDERER, "Runtime", "Renderer.h"))
     with open(renderer_h, encoding="utf-8-sig", errors="replace") as fh:
         renderer_lines = fh.read().count("\n")
-    users = includers(renderer_h, edges, files)
-    app_files = collect(os.path.join(SRC, "Application")) + collect(os.path.join(lib.REPO, "Sample"))
+    users = includers(renderer_h, edges)
+    app_files = collect(os.path.join(SRC, "Application")) + collect(SAMPLE)
     all_edges = dict(edges)
     all_edges.update(build_graph(app_files))
-    all_users = includers(renderer_h, all_edges, files + app_files)
+    all_users = includers(renderer_h, all_edges)
     print(f"計測 Renderer.h {renderer_lines} 行、間接に include する .cpp は Renderer {len(users)}、"
           f"Application と Sample を含めて {len(all_users)}")
 
