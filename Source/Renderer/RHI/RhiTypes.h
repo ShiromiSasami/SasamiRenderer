@@ -653,6 +653,8 @@ namespace SasamiEngine::Renderer::RHI
         uint32_t vertexCount = 0;
         uint32_t indexCount = 0;
         uint32_t vertexStride = 0;
+        // Byte size of the index buffer. Backends only check indexed draws against it
+        // (RhiIndexRangeFits); the bound range itself always starts at offset 0.
         uint32_t indexSizeInBytes = 0;
         bool index32Bit = true;
         bool transparent = false;
@@ -681,6 +683,7 @@ namespace SasamiEngine::Renderer::RHI
         uint32_t vertexCount = 0;
         uint32_t indexCount = 0;
         uint32_t vertexStride = 0;
+        // Same as RhiBackendMeshDrawDesc::indexSizeInBytes.
         uint32_t indexSizeInBytes = 0;
         bool index32Bit = true;
         bool transparent = false;
@@ -701,6 +704,14 @@ namespace SasamiEngine::Renderer::RHI
         // for the duration of the synchronous ExecuteBackendFrame call, same convention as `draws`.
         const float* boneMatrices = nullptr;
     };
+
+    // True when indexCount indices of the given width fit in indexSizeInBytes. The backends
+    // assert this before an indexed mesh draw, so a stale indexCount or a 16/32-bit mix-up shows
+    // up in Debug instead of reading past the index buffer.
+    inline bool RhiIndexRangeFits(uint32_t indexCount, bool index32Bit, uint32_t indexSizeInBytes)
+    {
+        return static_cast<uint64_t>(indexCount) * (index32Bit ? 4u : 2u) <= indexSizeInBytes;
+    }
 
     struct RhiBackendMeshFrameDesc
     {
@@ -725,6 +736,8 @@ namespace SasamiEngine::Renderer::RHI
         bool enableIbl = false;
         bool enableShadow = false;
         bool enableSsao = false;
+        // Tonemap (NativeTonemap, exposure above) and gamma-encode in the mesh pixel shader. When
+        // false the mesh shaders write saturated linear radiance. Read by DX11, Vulkan and OpenGL.
         bool enablePostProcess = false;
 
         // Opaque descriptor handle of the environment cubemap for the native sky/ambient path, or 0

@@ -44,6 +44,8 @@ struct FrameConstants
     float4 lightColor;
     // xyz = camera world position, w = 1 when image-based ambient is enabled.
     float4 cameraPosFlags;
+    // x = 1 to tonemap + gamma-encode (RhiBackendMeshFrameDesc::enablePostProcess). DirectX 11's u_featureFlags2.x.
+    float4 postParams;
 };
 ConstantBuffer<FrameConstants> g_frame : register(b0, space1);
 
@@ -165,7 +167,9 @@ float4 PSMain(PSInput input) : SV_TARGET
     float3 lit = NativeShadeSurface(surface.rgb, metallic, roughness, n, v, l, g_frame.lightColor.rgb,
                                     g_frame.lightDirIntensity.w, shadowTerm, ao, ambientEnabled,
                                     ambientRadiance, g_mesh.emissiveRoughness.rgb);
-    lit = NativeTonemap(lit, g_frame.aoParams.w);
-    lit = pow(saturate(lit), 1.0f / 2.2f);
-    return float4(lit, surface.a);
+    if (g_frame.postParams.x > 0.5f) {
+        lit = NativeTonemap(lit, g_frame.aoParams.w);
+        lit = pow(saturate(lit), 1.0f / 2.2f);
+    }
+    return float4(saturate(lit), surface.a);
 }

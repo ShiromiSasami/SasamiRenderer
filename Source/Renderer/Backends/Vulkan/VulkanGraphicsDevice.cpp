@@ -11,6 +11,7 @@ import Sasami.Common;
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -688,6 +689,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             frameConstants.cameraPosFlags[1] = desc.cameraPos[1];
             frameConstants.cameraPosFlags[2] = desc.cameraPos[2];
             frameConstants.cameraPosFlags[3] = desc.enableIbl ? 1.0f : 0.0f;
+            frameConstants.postParams[0] = desc.enablePostProcess ? 1.0f : 0.0f;
             std::memcpy(m_nativeMeshFrameUboMapped, &frameConstants, sizeof(frameConstants));
         }
 
@@ -736,6 +738,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
             const auto ibIt = m_rhiResources.find(draw.indexBufferHandle);
             if (draw.indexCount > 0 && ibIt != m_rhiResources.end() && ibIt->second.buffer != VK_NULL_HANDLE) {
+                assert(RhiIndexRangeFits(draw.indexCount, draw.index32Bit, draw.indexSizeInBytes));
                 vkCmdBindIndexBuffer(cmd,
                                      ibIt->second.buffer,
                                      0,
@@ -861,6 +864,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
                 const auto ibIt = m_rhiResources.find(draw.indexBufferHandle);
                 if (draw.indexCount > 0 && ibIt != m_rhiResources.end() && ibIt->second.buffer != VK_NULL_HANDLE) {
+                    assert(RhiIndexRangeFits(draw.indexCount, draw.index32Bit, draw.indexSizeInBytes));
                     vkCmdBindIndexBuffer(cmd,
                                          ibIt->second.buffer,
                                          0,

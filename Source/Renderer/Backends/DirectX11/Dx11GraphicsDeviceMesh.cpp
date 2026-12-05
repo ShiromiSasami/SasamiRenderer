@@ -10,6 +10,7 @@
 import Sasami.Common;
 
 #include <algorithm>
+#include <cassert>
 #include <cstring>
 
 #include <d3dcompiler.h>
@@ -696,6 +697,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
                     ++skippedUnknownIndexBuffer;
                     return;
                 }
+                assert(RhiIndexRangeFits(draw.indexCount, draw.index32Bit, draw.indexSizeInBytes));
                 m_context->IASetIndexBuffer(indexBuffer.Get(),
                                             draw.index32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT,
                                             0);

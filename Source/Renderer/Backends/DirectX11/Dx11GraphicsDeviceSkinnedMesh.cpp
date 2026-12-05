@@ -9,6 +9,7 @@ import Sasami.Common;
 #include "Renderer/Structures/Skeleton.h"
 
 #include <array>
+#include <cassert>
 #include <cstring>
 #include <filesystem>
 #include <vector>
@@ -288,6 +289,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
                 if (FAILED(ibIt->second.As(&indexBuffer))) {
                     continue;
                 }
+                assert(RhiIndexRangeFits(draw.indexCount, draw.index32Bit, draw.indexSizeInBytes));
                 m_context->IASetIndexBuffer(indexBuffer.Get(),
                                             draw.index32Bit ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT,
                                             0);

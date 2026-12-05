@@ -15,6 +15,7 @@ import Sasami.Common;
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -126,6 +127,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         m_meshCameraPosLocation = getUniformLocation(program, "u_cameraPos");
         m_meshMetallicLocation = getUniformLocation(program, "u_metallic");
         m_meshEnableIblLocation = getUniformLocation(program, "u_enableIbl");
+        m_meshEnablePostProcessLocation = getUniformLocation(program, "u_enablePostProcess");
         return true;
     }
 
@@ -237,6 +239,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         m_skinnedMeshCameraPosLocation = getUniformLocation(program, "u_cameraPos");
         m_skinnedMeshMetallicLocation = getUniformLocation(program, "u_metallic");
         m_skinnedMeshEnableIblLocation = getUniformLocation(program, "u_enableIbl");
+        m_skinnedMeshEnablePostProcessLocation = getUniformLocation(program, "u_enablePostProcess");
         return true;
     }
 
@@ -330,6 +333,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         if (uniform1f && m_meshEnableIblLocation >= 0) {
             uniform1f(m_meshEnableIblLocation, desc.enableIbl ? 1.0f : 0.0f);
         }
+        if (uniform1f && m_meshEnablePostProcessLocation >= 0) {
+            uniform1f(m_meshEnablePostProcessLocation, desc.enablePostProcess ? 1.0f : 0.0f);
+        }
         if (activeTexture) {
             activeTexture(GL_TEXTURE0);
         }
@@ -412,6 +418,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
             const auto ibIt = m_rhiBuffers.find(draw.indexBufferHandle);
             if (draw.indexCount > 0 && ibIt != m_rhiBuffers.end()) {
+                assert(RhiIndexRangeFits(draw.indexCount, draw.index32Bit, draw.indexSizeInBytes));
                 bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibIt->second);
                 glDrawElements(GL_TRIANGLES,
                                static_cast<GLsizei>(draw.indexCount),
@@ -593,6 +600,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         if (uniform1f && m_skinnedMeshEnableIblLocation >= 0) {
             uniform1f(m_skinnedMeshEnableIblLocation, desc.enableIbl ? 1.0f : 0.0f);
         }
+        if (uniform1f && m_skinnedMeshEnablePostProcessLocation >= 0) {
+            uniform1f(m_skinnedMeshEnablePostProcessLocation, desc.enablePostProcess ? 1.0f : 0.0f);
+        }
         if (activeTexture) {
             activeTexture(GL_TEXTURE0);
         }
@@ -682,6 +692,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
             const auto ibIt = m_rhiBuffers.find(draw.indexBufferHandle);
             if (draw.indexCount > 0 && ibIt != m_rhiBuffers.end()) {
+                assert(RhiIndexRangeFits(draw.indexCount, draw.index32Bit, draw.indexSizeInBytes));
                 bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibIt->second);
                 glDrawElements(GL_TRIANGLES,
                                static_cast<GLsizei>(draw.indexCount),

@@ -244,6 +244,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         int m_meshCameraPosLocation = -1;
         int m_meshMetallicLocation = -1;
         int m_meshEnableIblLocation = -1;
+        int m_meshEnablePostProcessLocation = -1;
         // Reused per-frame draw-order scratch buffers for RenderMeshFrame's opaque/transparent
         // split; cleared and refilled every frame instead of reallocated to avoid per-frame heap churn.
         std::vector<uint32_t> m_meshOpaqueDrawOrder;
@@ -274,6 +275,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         int m_skinnedMeshCameraPosLocation = -1;
         int m_skinnedMeshMetallicLocation = -1;
         int m_skinnedMeshEnableIblLocation = -1;
+        int m_skinnedMeshEnablePostProcessLocation = -1;
 
         // Analytic sky for the native mesh path; without it the background is the flat clear.
         unsigned int m_nativeSkyProgram  = 0;

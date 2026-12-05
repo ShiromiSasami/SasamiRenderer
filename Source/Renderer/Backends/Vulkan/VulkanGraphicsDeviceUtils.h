@@ -316,6 +316,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         float lightDirIntensity[4]; // xyz = light travel direction, w = intensity
         float lightColor[4];        // rgb = colour, w = 1 when the ambient cube is bound
         float cameraPosFlags[4];    // xyz = camera world position, w = 1 when IBL ambient is enabled
+        float postParams[4];        // x = 1 to tonemap + gamma-encode (enablePostProcess), yzw = unused
     };
 
     inline VkVertexInputAttributeDescription MakeNativeMeshAttribute(uint32_t location,

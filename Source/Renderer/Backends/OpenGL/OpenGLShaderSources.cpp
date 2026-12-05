@@ -53,6 +53,8 @@ varying vec2 v_uv;
 // Narkowicz 2015 ACES fit with exposure, same as Shaders/Effects/PostProcess/ToneMap_PS.hlsl.
 // RenderSettings::exposure
 uniform float u_exposure;
+// 1 to tonemap + gamma-encode (RhiBackendMeshFrameDesc::enablePostProcess), else linear out.
+uniform float u_enablePostProcess;
 vec3 nativeTonemap(vec3 hdr)
 {
     vec3 x = hdr * u_exposure;
@@ -171,9 +173,11 @@ void main()
     vec3 lit = shadeSurface(surface.rgb, metallic, roughness, n, v, l, u_lightColor.rgb,
                             u_lightDirIntensity.w, shadowTerm, ao, ambientEnabled, ambientRadiance,
                             u_emissiveRoughness.rgb);
-    lit = nativeTonemap(lit);
-    lit = pow(clamp(lit, 0.0, 1.0), vec3(1.0 / 2.2));
-    gl_FragColor = vec4(lit, surface.a);
+    if (u_enablePostProcess > 0.5) {
+        lit = nativeTonemap(lit);
+        lit = pow(clamp(lit, 0.0, 1.0), vec3(1.0 / 2.2));
+    }
+    gl_FragColor = vec4(clamp(lit, 0.0, 1.0), surface.a);
 }
 )GLSL";
 
