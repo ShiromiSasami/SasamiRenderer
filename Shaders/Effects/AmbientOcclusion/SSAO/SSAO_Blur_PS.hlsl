@@ -55,7 +55,7 @@ float LinearViewDepth(float deviceDepth)
     return 1.0 / max(invW, 1e-8);
 }
 
-float4 PSBody(float2 uv)
+float4 PSBody(float2 uv, float2 pixel)
 {
     const float2 texelSize = u_screenSize.zw;
     const float centerDepth = Sample_t_depth(uv);
@@ -122,5 +122,5 @@ float4 PSBody(float2 uv)
 
 float4 PSMain(PSInput input) : SV_Target
 {
-    return PSBody(input.uv);
+    return PSBody(input.uv, input.pos.xy);
 }

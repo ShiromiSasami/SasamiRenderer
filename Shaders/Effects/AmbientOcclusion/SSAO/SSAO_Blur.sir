@@ -6,8 +6,15 @@
 //   float2/3/4, float4x4 -> vec2/3/4, mat4     float(x), uint(x) casts only (no (float)x)
 //   Sample_<texture>(uv) = point sample, lod 0 MulVM(v, M) = mul(v, M) (row vector)
 //   saturate(x) works in both                    LOOP on its own line = [loop] (dropped in GLSL)
-//   CONST_ARRAY type name[N] = { ... };          a constant array local
-//   const locals are fine (the keyword is dropped in GLSL); no f suffixes on literals.
+//   CONST_ARRAY type name[N] = { ... };          a constant array (file scope or local); a long table
+//                                                may put "{", one entry per line and "};" on own lines
+//   static const T x = ...; at file scope        a constant (plain const in GLSL)
+//   frac / lerp / rsqrt -> fract / mix / inversesqrt   uint2 -> uvec2
+//   const locals are fine (the keyword is dropped in GLSL); no f suffixes on literals; no vector
+//   comparisons (a < b on vectors differs between the languages), compare components instead.
+// The entry point is float4 PSBody(float2 uv, float2 pixel): uv has D3D's top-left origin and pixel
+// is SV_Position.xy, on GL too (the generated main() flips both, and Sample_* flips back), so the
+// code is written once in D3D conventions. GL needs a float4 u_screenSize member for that flip.
 
 @output hlsl Shaders/Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl
 @output glsl Source/Renderer/Backends/OpenGL/Generated/SsaoBlurFS.glsl.inl
@@ -48,7 +55,7 @@ float LinearViewDepth(float deviceDepth)
     return 1.0 / max(invW, 1e-8);
 }
 
-float4 PSBody(float2 uv)
+float4 PSBody(float2 uv, float2 pixel)
 {
     const float2 texelSize = u_screenSize.zw;
     const float centerDepth = Sample_t_depth(uv);

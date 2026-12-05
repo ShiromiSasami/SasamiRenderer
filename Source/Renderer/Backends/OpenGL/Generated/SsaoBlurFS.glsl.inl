@@ -19,9 +19,9 @@ uniform sampler2D u_depthTexture;
 uniform sampler2D u_normalTexture;
 
 float saturate(float x) { return clamp(x, 0.0, 1.0); }
-vec4 Sample_t_ssao(vec2 uv) { return textureLod(u_ssaoTexture, uv, 0.0); }
-float Sample_t_depth(vec2 uv) { return textureLod(u_depthTexture, uv, 0.0).r; }
-vec4 Sample_t_normal(vec2 uv) { return textureLod(u_normalTexture, uv, 0.0); }
+vec4 Sample_t_ssao(vec2 uv) { return textureLod(u_ssaoTexture, vec2(uv.x, 1.0 - uv.y), 0.0); }
+float Sample_t_depth(vec2 uv) { return textureLod(u_depthTexture, vec2(uv.x, 1.0 - uv.y), 0.0).r; }
+vec4 Sample_t_normal(vec2 uv) { return textureLod(u_normalTexture, vec2(uv.x, 1.0 - uv.y), 0.0); }
 // Same remap as DecodeNormalFromEncoded in SSAO_NormalDecode.hlsli.
 vec3 DecodeNormal(vec2 uv)
 {
@@ -42,7 +42,7 @@ float LinearViewDepth(float deviceDepth)
     return 1.0 / max(invW, 1e-8);
 }
 
-vec4 PSBody(vec2 uv)
+vec4 PSBody(vec2 uv, vec2 pixel)
 {
     vec2 texelSize = u_screenSize.zw;
     float centerDepth = Sample_t_depth(uv);
@@ -107,6 +107,8 @@ vec4 PSBody(vec2 uv)
 
 void main()
 {
-    fragColor = PSBody(v_uv);
+    // gl_FragCoord.y counts up from the bottom; the target height turns it into SV_Position's row.
+    vec2 pixel = vec2(gl_FragCoord.x, u_screenSize.y - gl_FragCoord.y);
+    fragColor = PSBody(vec2(v_uv.x, 1.0 - v_uv.y), pixel);
 }
 )GLSL"

@@ -55,10 +55,10 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
     // Full-screen triangle for the SSAO pass; needs gl_VertexID, hence #version 330.
     extern const char* const kOpenGLSsaoVS;
 
-    // SSAO fragment stage, a translation of Shaders/Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl.
+    // SSAO fragment stage, generated with Shaders/Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl from SSAO.sir.
     extern const char* const kOpenGLSsaoFS;
 
-    // Depth- and normal-aware blur over the raw SSAO, a translation of SSAO_Blur_PS.hlsl.
+    // Depth- and normal-aware blur over the raw SSAO, generated with SSAO_Blur_PS.hlsl from SSAO_Blur.sir.
     extern const char* const kOpenGLSsaoBlurFS;
 
     // Grey-scale ambient-occlusion view for SASAMI_GL_AO_DEBUG=1.

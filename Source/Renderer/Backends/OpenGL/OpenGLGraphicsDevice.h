@@ -326,6 +326,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         int m_ssaoLocCameraInvPV   = -1;
         int m_ssaoLocParams        = -1;
         int m_ssaoLocCameraPos     = -1;
+        int m_ssaoLocScreenSize    = -1;
         int m_ssaoLocDepthTexture  = -1;
         int m_ssaoLocNormalTexture = -1;
         int m_ssaoBlurLocScreenSize    = -1;

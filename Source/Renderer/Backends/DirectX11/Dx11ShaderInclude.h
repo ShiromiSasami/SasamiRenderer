@@ -5,7 +5,7 @@
 // D3D_COMPILE_STANDARD_FILE_INCLUDE resolves a quoted include only against the directory of the
 // file that contains it. That covers the native path's own siblings, but not the shared shader
 // headers under Shaders/, which include each other by shader-root-relative path:
-// SSAO_Sampling.hlsli, for one, includes "Shared/Common/WorldPosReconstruction.hlsli". The D3D12
+// ContactShadowMaskBody.hlsli, for one, includes "Shared/Common/WorldPosReconstruction.hlsli". The D3D12
 // path makes those resolvable by handing dxc `-I <shader root>` (see ShaderCompilationService);
 // this handler gives the D3D11 compiler the same second chance, so the DX11 backend can compile
 // the shared shader sources unmodified instead of carrying forked copies of them.

@@ -15,7 +15,8 @@ import sys
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 
-GLSL_TYPES = {"float2": "vec2", "float3": "vec3", "float4": "vec4", "float4x4": "mat4"}
+GLSL_TYPES = {"float2": "vec2", "float3": "vec3", "float4": "vec4", "float4x4": "mat4", "uint2": "uvec2"}
+GLSL_FUNCTIONS = {"frac": "fract", "lerp": "mix", "rsqrt": "inversesqrt"}
 
 
 class SirSource:
@@ -66,6 +67,8 @@ def parse_sir(path):
         raise ValueError(f"{path}: needs '@output hlsl' and '@output glsl'")
     if src.cbuffer_name is None or src.sampler is None or not src.textures or not src.code:
         raise ValueError(f"{path}: needs @cbuffer, @texture, @sampler and @code")
+    if not any(name == "u_screenSize" and member_type == "float4" for member_type, name, _ in src.members):
+        raise ValueError(f"{path}: the GLSL entry point needs a 'float4 u_screenSize' member (y: height)")
     return src
 
 
@@ -117,6 +120,17 @@ def rewrite_mulvm_glsl(text):
 
 
 CONST_ARRAY_RE = re.compile(r"^(\s*)CONST_ARRAY\s+(\w+)\s+(\w+)\[(\d+)\]\s*=\s*\{(.*)\};\s*$")
+# A table too long for one line: "CONST_ARRAY type name[N] =", then "{", the entries, and "};" on their own lines.
+CONST_ARRAY_OPEN_RE = re.compile(r"^(\s*)CONST_ARRAY\s+(\w+)\s+(\w+)\[(\d+)\]\s*=\s*$")
+
+
+def glsl_spelling(line):
+    line = rewrite_mulvm_glsl(line)
+    for hlsl_type, glsl_type in GLSL_TYPES.items():
+        line = re.sub(r"\b" + hlsl_type + r"\b", glsl_type, line)
+    for hlsl_name, glsl_name in GLSL_FUNCTIONS.items():
+        line = re.sub(r"\b" + hlsl_name + r"\(", glsl_name + "(", line)
+    return line
 
 
 def code_hlsl(lines):
@@ -125,10 +139,11 @@ def code_hlsl(lines):
         if line.strip() == "LOOP":
             out.append(line.replace("LOOP", "[loop]"))
             continue
-        match = CONST_ARRAY_RE.match(line)
+        match = CONST_ARRAY_RE.match(line) or CONST_ARRAY_OPEN_RE.match(line)
         if match:
-            indent, elem, name, count, values = match.groups()
-            out.append(f"{indent}static const {elem} {name}[{count}] = {{{values}}};")
+            indent, elem, name, count = match.groups()[:4]
+            tail = f" = {{{match.group(5)}}};" if match.re is CONST_ARRAY_RE else " ="
+            out.append(f"{indent}static const {elem} {name}[{count}]{tail}")
             continue
         out.append(re.sub(r"\bMulVM\(", "mul(", line))
     return out
@@ -136,20 +151,41 @@ def code_hlsl(lines):
 
 def code_glsl(lines):
     out = []
+    in_table = None  # (indent, element type, count) while inside a multi-line CONST_ARRAY
     for line in lines:
+        if in_table:
+            stripped = line.strip()
+            if stripped == "{":
+                indent, elem, count = in_table
+                out.append(f"{indent}{elem}[{count}](")
+            elif stripped == "};":
+                out.append(line.replace("};", ");"))
+                in_table = None
+            else:
+                out.append(glsl_spelling(line))
+            continue
         if line.strip() == "LOOP":
             continue
-        match = CONST_ARRAY_RE.match(line)
+        match = CONST_ARRAY_RE.match(line) or CONST_ARRAY_OPEN_RE.match(line)
         if match:
-            indent, elem, name, count, values = match.groups()
+            indent, elem, name, count = match.groups()[:4]
             elem = GLSL_TYPES.get(elem, elem)
-            out.append(f"{indent}{elem} {name}[{count}] = {elem}[{count}]({values.strip()});")
+            # File scope keeps const (a global initializer has to be constant anyway); a local table
+            # is a plain array, as GLSL 330 has no static locals.
+            qualifier = "" if indent else "const "
+            if match.re is CONST_ARRAY_RE:
+                out.append(f"{indent}{qualifier}{elem} {name}[{count}] = {elem}[{count}]({glsl_spelling(match.group(5).strip())});")
+            else:
+                out.append(f"{indent}{qualifier}{elem} {name}[{count}] =")
+                in_table = (indent, elem, count)
             continue
-        line = rewrite_mulvm_glsl(line)
-        line = re.sub(r"\bconst\s+", "", line)
-        for hlsl_type, glsl_type in GLSL_TYPES.items():
-            line = re.sub(r"\b" + hlsl_type + r"\b", glsl_type, line)
-        out.append(line)
+        if re.match(r"^static const\s", line):
+            # A file-scope constant: HLSL needs static (a bare global const is a uniform), GLSL plain const.
+            out.append(glsl_spelling(line[len("static "):]))
+            continue
+        out.append(glsl_spelling(re.sub(r"\bconst\s+", "", line)))
+    if in_table:
+        raise ValueError("CONST_ARRAY table is not closed with '};'")
     return out
 
 
@@ -184,7 +220,7 @@ def emit_hlsl(src, sir_rel):
     out.append("")
     out.append("float4 PSMain(PSInput input) : SV_Target")
     out.append("{")
-    out.append("    return PSBody(input.uv);")
+    out.append("    return PSBody(input.uv, input.pos.xy);")
     out.append("}")
     return "\n".join(out) + "\n"
 
@@ -201,15 +237,19 @@ def emit_glsl(src, sir_rel):
         body.append(f"uniform sampler2D {uniform};")
     body.append("")
     body.append("float saturate(float x) { return clamp(x, 0.0, 1.0); }")
+    # PSBody works in D3D's top-left UV and pixel space on every backend, so the code needs no GL
+    # variant: main() flips the bottom-left GL uv and gl_FragCoord into it, and Sample_* flips back.
     for tex_type, name, _, uniform in src.textures:
         swizzle = ".r" if tex_type == "float" else ""
         body.append(f"{GLSL_TYPES.get(tex_type, tex_type)} Sample_{name}(vec2 uv) "
-                    f"{{ return textureLod({uniform}, uv, 0.0){swizzle}; }}")
+                    f"{{ return textureLod({uniform}, vec2(uv.x, 1.0 - uv.y), 0.0){swizzle}; }}")
     body.extend(code_glsl(src.code))
     body.append("")
     body.append("void main()")
     body.append("{")
-    body.append("    fragColor = PSBody(v_uv);")
+    body.append("    // gl_FragCoord.y counts up from the bottom; the target height turns it into SV_Position's row.")
+    body.append("    vec2 pixel = vec2(gl_FragCoord.x, u_screenSize.y - gl_FragCoord.y);")
+    body.append("    fragColor = PSBody(vec2(v_uv.x, 1.0 - v_uv.y), pixel);")
     body.append("}")
     if any(")GLSL\"" in line for line in body):
         raise ValueError("generated GLSL contains the raw string terminator")
@@ -235,9 +275,14 @@ def main(argv):
     sir_path = os.path.abspath(args.sir)
     sir_rel = os.path.relpath(sir_path, REPO_ROOT).replace(os.sep, "/")
     src = parse_sir(sir_path)
-    for lang, emit in (("hlsl", emit_hlsl), ("glsl", emit_glsl)):
-        target = os.path.join(os.path.abspath(args.out_dir), src.outputs[lang])
-        write_text(target, emit(src, sir_rel))
+    out_dir = os.path.abspath(args.out_dir)
+    # Translate both before writing either, so a .sir error leaves the previous outputs as a matching pair.
+    texts = {lang: emit(src, sir_rel) for lang, emit in (("hlsl", emit_hlsl), ("glsl", emit_glsl))}
+    for lang, text in texts.items():
+        target = os.path.abspath(os.path.join(out_dir, src.outputs[lang]))
+        if os.path.commonpath([out_dir, target]) != out_dir:
+            raise ValueError(f"@output {lang} leaves the output folder: {src.outputs[lang]}")
+        write_text(target, text)
         print(f"wrote {lang}: {target}")
     return 0
 

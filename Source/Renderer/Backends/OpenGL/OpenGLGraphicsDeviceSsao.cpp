@@ -6,7 +6,8 @@
 // SSAO_PS.hlsl and SSAO_Blur_PS.hlsl), not as compute dispatches, so this backend's missing compute
 // path costs nothing here. What it does cost is the shaders themselves: DX11 and Vulkan compile the
 // very same HLSL files DX12 uses, while GL consumes neither HLSL nor SPIR-V on this context, so
-// kOpenGLSsaoFS / kOpenGLSsaoBlurFS are hand translations that have to be kept in step by hand.
+// kOpenGLSsaoFS / kOpenGLSsaoBlurFS are GLSL generated from the same .sir sources as those HLSL files
+// (see OpenGLShaderSources.cpp).
 //
 // For the inputs these passes read, see OpenGLGraphicsDeviceAoPrepass.cpp. The output is a
 // single-channel visibility texture, exactly what DX12's DeferredLighting_PS.hlsl samples as
@@ -159,6 +160,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             m_ssaoLocCameraInvPV   = getUniformLocation(m_ssaoProgram, "u_cameraInvPV");
             m_ssaoLocParams        = getUniformLocation(m_ssaoProgram, "u_ssaoParams");
             m_ssaoLocCameraPos     = getUniformLocation(m_ssaoProgram, "u_cameraPos");
+            m_ssaoLocScreenSize    = getUniformLocation(m_ssaoProgram, "u_screenSize");
             m_ssaoLocDepthTexture  = getUniformLocation(m_ssaoProgram, "u_depthTexture");
             m_ssaoLocNormalTexture = getUniformLocation(m_ssaoProgram, "u_normalTexture");
         }
@@ -267,6 +269,10 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             };
             uniform4fv(m_ssaoLocCameraPos, 1, cameraPos);
         }
+        if (m_ssaoLocScreenSize >= 0) {
+            // The generated main() turns gl_FragCoord into a top-down pixel row with the height.
+            uniform4fv(m_ssaoLocScreenSize, 1, screenSize);
+        }
         activeTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, m_aoDepthTexture);
         activeTexture(GL_TEXTURE0 + 1);
@@ -339,6 +345,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         m_ssaoLocCameraInvPV       = -1;
         m_ssaoLocParams            = -1;
         m_ssaoLocCameraPos         = -1;
+        m_ssaoLocScreenSize        = -1;
         m_ssaoLocDepthTexture      = -1;
         m_ssaoLocNormalTexture     = -1;
         m_ssaoBlurLocScreenSize    = -1;

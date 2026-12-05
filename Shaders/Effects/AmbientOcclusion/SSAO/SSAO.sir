@@ -1,0 +1,235 @@
+// SSAO generation, written once for HLSL (DX12 / DX11 / Vulkan) and GLSL 330 (OpenGL).
+// Source/NativeTools/Compile/ShaderGen/ssao_shadergen.py turns this into SSAO_PS.hlsl and
+// Source/Renderer/Backends/OpenGL/Generated/SsaoFS.glsl.inl. Edit this file, not those.
+// The @code dialect is described at the top of SSAO_Blur.sir.
+
+@output hlsl Shaders/Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl
+@output glsl Source/Renderer/Backends/OpenGL/Generated/SsaoFS.glsl.inl
+
+@cbuffer SSAOCB b0
+float4x4 u_cameraPV
+float4x4 u_cameraInvPV
+float4 u_ssaoParams       // x: radius, y: bias, z: intensity, w: thickness
+float4 u_screenSize       // x: width, y: height, z: 1/width, w: 1/height
+float4 u_cameraPos        // xyz: camera world position, w: quality index
+float4 u_ssaoStability    // x: noise mode (SsaoNoiseMode), y: blur mode, z: min radius in pixels (0 = off), w: noise frame (0 unless temporal)
+float4 u_ssaoStability2   // x: blur depth tolerance (relative)
+
+// texture type, HLSL name, register, GLSL sampler uniform
+@texture float t_depth t0 u_depthTexture
+@texture float4 t_normal t1 u_normalTexture
+@sampler s_point s0
+
+@code
+static const float PI = 3.14159265;
+
+CONST_ARRAY float3 g_ssaoKernel[32] =
+{
+    float3( 0.1340,  0.0000,  0.9910),
+    float3( 0.4640, -0.2130,  0.8600),
+    float3(-0.1820,  0.5010,  0.8470),
+    float3(-0.5570, -0.2040,  0.8060),
+    float3( 0.5410,  0.4370,  0.7190),
+    float3( 0.0420, -0.7440,  0.6670),
+    float3(-0.6810,  0.3180,  0.6600),
+    float3( 0.5170, -0.5500,  0.6560),
+    float3(-0.6510, -0.4590,  0.6050),
+    float3( 0.7600,  0.2010,  0.6180),
+    float3(-0.0680,  0.7960,  0.6010),
+    float3(-0.2740, -0.7510,  0.6000),
+    float3( 0.7280, -0.4640,  0.5050),
+    float3(-0.7820,  0.3530,  0.5150),
+    float3( 0.2680,  0.8200,  0.5060),
+    float3(-0.5590, -0.6440,  0.5220),
+    float3( 0.8890,  0.0110,  0.4580),
+    float3( 0.6610,  0.6170,  0.4270),
+    float3(-0.0720,  0.9200,  0.3850),
+    float3(-0.7070,  0.6200,  0.3400),
+    float3(-0.9540, -0.0410,  0.2980),
+    float3(-0.6120, -0.7610,  0.2140),
+    float3( 0.1130, -0.9820,  0.1510),
+    float3( 0.7740, -0.6180,  0.1360),
+    float3( 0.9840,  0.0850,  0.1560),
+    float3( 0.5430,  0.8340,  0.0970),
+    float3(-0.1860,  0.9800,  0.0740),
+    float3(-0.8220,  0.5660,  0.0610),
+    float3(-0.9980, -0.0110,  0.0620),
+    float3(-0.5610, -0.8280,  0.0210),
+    float3( 0.2150, -0.9750,  0.0520),
+    float3( 0.8320, -0.5510,  0.0560)
+};
+
+// Same as Shaders/Shared/Common/WorldPosReconstruction.hlsli (uv has the top-left origin).
+float3 ReconstructWorldPos(float2 uv, float depth)
+{
+    const float4 ndc = float4(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, depth, 1.0);
+    const float4 worldH = MulVM(ndc, u_cameraInvPV);
+    return worldH.xyz / max(worldH.w, 1e-6);
+}
+
+// Same remap as DecodeNormalFromEncoded in SSAO_NormalDecode.hlsli.
+float3 DecodeNormal(float2 uv)
+{
+    float3 normal = Sample_t_normal(uv).xyz * 2.0 - 1.0;
+    float lenSq = dot(normal, normal);
+    if (lenSq <= 1e-5)
+    {
+        return float3(0.0, 1.0, 0.0);
+    }
+    return normalize(normal);
+}
+
+float Hash12(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
+}
+
+// Kernel rotation angle (radians) of a pixel. mode: 0 white hash (old), 1 4x4 interleaved tile (Bayer order,
+// rotations (i + 0.5) / 16 of a turn, so any 4x4 window holds all 16), 2 interleaved gradient noise
+// (Jimenez 2014). frame > 0 (temporal accumulation) moves the pattern every frame: hash/IGN offset the pixel
+// (IGN by 5.588238 px per frame, as in Jimenez's temporal variant), the tile adds a golden-ratio turn.
+// One return at the end: fxc (DX11's ps_5_0) reports X4000 "potentially uninitialized" for early returns here.
+float SsaoNoiseRotation(float2 pixel, uint mode, float frame)
+{
+    float turns;
+    if (mode == 1u)
+    {
+        CONST_ARRAY float kBayer4[16] = { 0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0 };
+        const uint2 p = uint2(pixel) & 3u;
+        const float index = kBayer4[p.y * 4u + p.x];
+        turns = frac((index + 0.5) / 16.0 + frame * 0.61803399);
+    }
+    else if (mode == 2u)
+    {
+        const float2 q = pixel + frame * 5.588238;
+        turns = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
+    }
+    else
+    {
+        const float2 q = (frame > 0.0) ? pixel + frame * float2(37.0, 17.0) : pixel;
+        turns = Hash12(q);
+    }
+    return turns * 2.0 * PI;
+}
+
+float3 BuildTangent(float3 normal, float angle)
+{
+    const float3 randDir = float3(cos(angle), sin(angle), 0.0);
+    float3 tangent = randDir - normal * dot(randDir, normal);
+    float lenSq = dot(tangent, tangent);
+    if (lenSq <= 1e-5)
+    {
+        tangent = (abs(normal.z) < 0.999) ? cross(normal, float3(0.0, 0.0, 1.0))
+                                          : cross(normal, float3(0.0, 1.0, 0.0));
+        lenSq = dot(tangent, tangent);
+    }
+    return tangent * rsqrt(max(lenSq, 1e-6));
+}
+
+uint ResolveSampleCount(uint quality)
+{
+    return (quality == 0u) ? 12u : ((quality == 1u) ? 20u : 32u);
+}
+
+float ResolveSampleRadius(uint sampleIndex, uint sampleCount)
+{
+    const float normalized = (float(sampleIndex) + 0.5) / float(sampleCount);
+    return lerp(0.12, 1.0, normalized * normalized);
+}
+
+float4 PSBody(float2 uv, float2 pixel)
+{
+    const float depth = Sample_t_depth(uv);
+    // Reverse-Z: far plane is depth == 0.0, so background/empty pixels satisfy depth <= 0.0.
+    if (depth <= 0.0)
+    {
+        return float4(1.0, 1.0, 1.0, 1.0);
+    }
+
+    const float3 worldPos = ReconstructWorldPos(uv, depth);
+    float3 normal = DecodeNormal(uv);
+    const float3 toCamera = u_cameraPos.xyz - worldPos;
+    if (dot(normal, toCamera) < 0.0)
+    {
+        normal = -normal;
+    }
+
+    float radius = max(u_ssaoParams.x, 0.01);
+    if (u_ssaoStability.z > 0.0)
+    {
+        // World size of one pixel at this depth: the next pixel's reconstruction at the same device depth.
+        const float pixelWorld = length(ReconstructWorldPos(uv + float2(0.0, u_screenSize.w), depth) - worldPos);
+        radius = max(radius, u_ssaoStability.z * pixelWorld);
+    }
+    const float bias = max(u_ssaoParams.y, 1e-4);
+    const float intensity = max(u_ssaoParams.z, 0.0);
+    const float thickness = max(u_ssaoParams.w, 1e-4);
+    const int qualityIndex = max(0, min(int(round(u_cameraPos.w)), 2));
+    const uint sampleCount = ResolveSampleCount(uint(qualityIndex));
+
+    const float angle = SsaoNoiseRotation(floor(pixel), uint(u_ssaoStability.x + 0.5), u_ssaoStability.w);
+    const float3 tangent = BuildTangent(normal, angle);
+    const float3 bitangent = normalize(cross(normal, tangent));
+
+    float occlusion = 0.0;
+    float weightSum = 0.0;
+
+    LOOP
+    for (uint i = 0u; i < sampleCount; ++i)
+    {
+        const float3 hemisphereDir = g_ssaoKernel[i];
+        const float3 sampleDir = normalize(tangent * hemisphereDir.x +
+                                           bitangent * hemisphereDir.y +
+                                           normal * hemisphereDir.z);
+
+        const float sampleRadius = radius * ResolveSampleRadius(i, sampleCount);
+        const float3 samplePos = worldPos + sampleDir * sampleRadius;
+        const float4 sampleClip = MulVM(float4(samplePos, 1.0), u_cameraPV);
+        if (sampleClip.w <= 1e-5)
+        {
+            continue;
+        }
+
+        const float3 sampleNdc = sampleClip.xyz / sampleClip.w;
+        const float2 sampleUv = sampleNdc.xy * float2(0.5, -0.5) + 0.5;
+        if (sampleUv.x < 0.0 || sampleUv.y < 0.0 || sampleUv.x > 1.0 || sampleUv.y > 1.0)
+        {
+            continue;
+        }
+
+        const float sceneDepth = Sample_t_depth(sampleUv);
+        // Reverse-Z: far plane is depth == 0.0, so background/empty pixels satisfy depth <= 0.0.
+        if (sceneDepth <= 0.0)
+        {
+            continue;
+        }
+
+        const float3 scenePos = ReconstructWorldPos(sampleUv, sceneDepth);
+        const float sceneDistance = length(scenePos - worldPos);
+        if (sceneDistance <= 1e-5)
+        {
+            continue;
+        }
+
+        // Occluded when the visible surface along the sample's pixel ray is nearer the camera
+        // than the sample point (Crytek / Bavoil-Sainz). The old sampleRadius - dot(sceneDelta,
+        // sampleDir) is positive for every sample above an open plane, so flat ground darkened.
+        const float depthDelta = length(samplePos - u_cameraPos.xyz) - length(scenePos - u_cameraPos.xyz);
+        const float rangeWeight = saturate(1.0 - sceneDistance / (radius * 1.5));
+        const float horizonWeight = saturate(dot(normal, sampleDir));
+
+        const float3 sceneNormal = DecodeNormal(sampleUv);
+        const float normalWeight = lerp(0.35, 1.0, saturate(dot(sceneNormal, -sampleDir)));
+
+        const float occlusionWeight = smoothstep(bias, bias + thickness, depthDelta);
+        occlusion += occlusionWeight * rangeWeight * horizonWeight * normalWeight;
+        weightSum += max(horizonWeight, 1e-4);
+    }
+
+    float visibility = 1.0;
+    if (weightSum > 0.0)
+    {
+        visibility = saturate(1.0 - (occlusion / weightSum) * intensity);
+    }
+    return float4(visibility, visibility, visibility, 1.0);
+}
