@@ -36,8 +36,15 @@ float SdRegularPolygon(float2 p, float radius, float bladeCount)
     return length(p) * sign(p.x);
 }
 
+// Area of the regular polygon SdRegularPolygon draws (radius is its circumradius).
+float RegularPolygonArea(float radius, float bladeCount)
+{
+    return 0.5f * bladeCount * radius * radius * sin(6.283185307179586f / bladeCount);
+}
+
 float4 PSMain(float4 position : SV_POSITION, float2 aperturePosition : TEXCOORD0, float intensity : TEXCOORD1,
-              float2 gridCoord : TEXCOORD2) : SV_TARGET
+              float2 entryMm : TEXCOORD2, float2 sensorMm : TEXCOORD3,
+              nointerpolation float sunImageOverPupil : TEXCOORD4) : SV_TARGET
 {
     const float bladeCount = max(u_flareTint.w, 3.0f);
 
@@ -58,38 +65,30 @@ float4 PSMain(float4 position : SV_POSITION, float2 aperturePosition : TEXCOORD0
     // since this shape comes from the trace, not a texture.
     const float edge = saturate(1.0f - smoothstep(-edgeSoftness, edgeSoftness, d));
 
-    // Ghosts are double reflections off anti-reflection-coated glass -- typically well under 1%
-    // per surface, and a ghost is two of those multiplied together -- so `intensity` here is
-    // already small on its own (see the VS's FresnelSchlick calls). Unlike LensFlare_PS.hlsl's
-    // procedural mode, there is no separate hand-tuned brightness constant layered on top: the
-    // number comes from the trace itself.
-    //
-    // Simplification: a full implementation would additionally weight each mesh quad by the
-    // ratio of its undistorted to distorted area (the Jacobian of the grid mapping) so ghosts
-    // conserve irradiance as the talk's method implies. That needs per-quad, not per-vertex,
-    // information and is left out here; brightness is the Fresnel product alone.
-    // Display scale. The Fresnel product above is physically right and physically invisible: two
-    // reflections off coated glass are well under a percent each, so the honest value lands far
-    // below the display range and the ghosts render as nothing (verified on screen -- the first
-    // build was correct and blank). The other two modes carry the same kind of constant; the
-    // difference is that here the *relative* brightness between ghosts is derived from the trace
-    // rather than authored, which is the part worth comparing.
-    // Energy conservation across the traced grid. The Jacobian of grid-to-screen tells how much
-    // entrance-pupil area each pixel covers: large where the trace compressed the grid, small where
-    // it fanned out. Multiplying by it makes a spread ghost dimmer per pixel by exactly the factor
-    // its area grew, which is what stops the compressed ghosts near the light from piling up into a
-    // white blob under additive blending. Hardware derivatives make this free -- the alternative
-    // was tracing two extra rays per vertex.
-    const float2 dGridDx = ddx(gridCoord);
-    const float2 dGridDy = ddy(gridCoord);
-    const float jacobian = abs(dGridDx.x * dGridDy.y - dGridDx.y * dGridDy.x);
+    // Brightness relative to the sun's own image, all from the trace except one exposure number.
+    // `intensity` is the two surfaces' Fresnel product (see the VS). The Jacobian of pupil-to-
+    // sensor is the entrance-pupil area this pixel's patch of sensor collects: large where the
+    // trace compressed the grid, small where it fanned out, so a spread ghost is dimmer by exactly
+    // the factor its area grew. Hardware derivatives make this free -- the alternative was tracing
+    // two extra rays per vertex.
+    const float entryArea = abs(ddx(entryMm).x * ddy(entryMm).y - ddx(entryMm).y * ddy(entryMm).x);
+    const float sensorArea = abs(ddx(sensorMm).x * ddy(sensorMm).y - ddx(sensorMm).y * ddy(sensorMm).x);
+    const float jacobian = entryArea / max(sensorArea, 1e-12f);
 
-    // Exposure. One global constant remains, and it is honestly that: the Fresnel product is a
-    // physical fraction of a percent squared, far below the display range. What the Jacobian buys
-    // is that the *relative* brightness across and between ghosts is now derived rather than tuned.
-    const float kDisplayScale = 2.2e5f;
-    const float3 colour = u_flareTint.rgb * intensity * jacobian * kDisplayScale * edge * max(u_flareParams.z, 0.0f);
+    // The sun's direct image takes all the light through the open pupil -- the diaphragm polygon
+    // scaled to the entrance pupil -- and squeezes it into the sun's disc. A ghost pixel over a
+    // sun-image pixel is therefore R1 * R2 * jacobian * (sun image area / open pupil area).
+    const float openStopFraction = RegularPolygonArea(apertureShapeRadius, bladeCount) / 3.141592653589793f;
+    const float ghostOverSunImage = intensity * jacobian * sunImageOverPupil / openStopFraction;
+
+    // Exposure: the sun's luminance (about 1.6e9 cd/m^2) over the display white of a daylight
+    // exposure, taken as a white diffuse surface under 1e5 lx of sunlight (1e5 / pi, about
+    // 3.2e4 cd/m^2). The ghosts are a fraction of a percent squared of the sun, and only show at
+    // all because the sun is this far past white. u_flareParams.z stays as the artistic knob.
+    const float kSunOverDisplayWhite = 5.0e4f;
+    const float brightness = ghostOverSunImage * kSunOverDisplayWhite * edge;
+    const float3 colour = u_flareTint.rgb * brightness * max(u_flareParams.z, 0.0f);
 
     // Premultiplied alpha: reads as additive without a separate blend-mode switch.
-    return float4(colour, saturate(edge * intensity * jacobian * kDisplayScale));
+    return float4(colour, saturate(brightness));
 }

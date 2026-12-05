@@ -18,18 +18,13 @@
 // ghost to the diaphragm's shape -- both exactly as the talk describes recording during the trace.
 //
 // Simplifications versus a real optical design, called out here rather than left implicit:
-//  - The lens table below is representative -- plausible double-Gauss-like radii and spacings --
-//    not a manufacturer's prescription. It is the one place to edit for a different lens.
-//  - One refractive index per glass, i.e. no chromatic dispersion; a real lens flare shows
+//  - One refractive index per glass (n_d), i.e. no chromatic dispersion; a real lens flare shows
 //    coloured fringing on ghosts from wavelength-dependent index, which this does not reproduce.
 //  - AR coatings are reduced to Schlick's unpolarised-light reflectance approximation per
 //    surface, not a spectral thin-film model.
 //  - The entry grid is a plain square over the front element's clear aperture, not pupil-weighted
 //    or mapped through a disc parameterisation; points outside the physical aperture just vignette
 //    to zero intensity instead of being excluded from the mesh.
-//  - No per-quad energy conservation: a full implementation would weight brightness by how much
-//    the grid mapping compresses or stretches area (its Jacobian) so ghosts conserve irradiance;
-//    here brightness is the Fresnel product alone (see LensFlareRayTraced_PS.hlsl).
 //  - Ray/sphere root selection always takes the nearer forward intersection, which is only valid
 //    for the near-axis field angles a flare uses; a general lens-design tracer would need to
 //    disambiguate the two roots more carefully.
@@ -45,47 +40,96 @@ cbuffer LensFlareCB : register(b0)
 
 // A lens surface is either a sphere (curvatureRadius != 0) or a plane (curvatureRadius == 0),
 // per the talk's "the lens is a sequence of planes and spheres" simplification -- both are cheap,
-// closed-form ray intersections, unlike a general aspheric surface.
+// closed-form ray intersections, unlike a general aspheric surface. The fields are the columns of
+// an ordinary lens design table, so a prescription can be copied in row by row.
 struct LensSurface
 {
-    float curvatureRadius; // signed radius of curvature, mm-scale; 0 = flat (e.g. the aperture stop)
-    float axialPosition;   // position along the optical axis z, front element vertex at z = 0
-    float apertureRadius;  // clear radius (semi-diameter); rays landing outside this are vignetted
-    float indexAfter;      // refractive index of the medium immediately following this surface
+    float curvatureRadius; // signed radius of curvature in mm, + = centre on the image side; 0 = flat
+    float thickness;       // axial distance in mm from this surface's vertex to the next one's
+    float indexAfter;      // refractive index (n_d) of the medium after this surface, 1 = air
+    float apertureRadius;  // clear radius (semi-diameter) in mm; rays landing outside are vignetted
 };
 
 static const uint kSurfaceCount = 11u;
 static const uint kApertureStopIndex = 5u;
 
-// Representative double-Gauss-like stack, NOT a real manufacturer's prescription -- radii,
-// spacings and glass indices are plausible round numbers chosen so the trace produces believable
-// ghosts. This array is the single place to edit to try a different lens design.
-//                                 R (mm)     z (mm)    semi-aperture (mm)  n after
+// Double-Gauss 50 mm f/2 (22 degree half field): Tronnier, US patent 2,673,491, as tabulated in
+// W. J. Smith, "Modern Lens Design" p.312 and scaled from 100 mm to 50 mm (the same data as pbrt's
+// dgauss.50mm.dat, whose last column is the clear diameter; halved here). It really focuses:
+// the paraxial trace in DeriveLens() gives f = 50.4 mm, f/2.03 and a back focus of 36.1 mm, and
+// .claude/scenarios/lensflare-raytraced-prescription.py checks that from this table. This array is
+// the single place to edit for a different lens; everything else below is derived from it.
+//                                 R (mm)   thickness (mm)  n_d     semi-aperture (mm)
 static const LensSurface kLensSurfaces[kSurfaceCount] = {
-    {  55.0f,     0.0f,     22.0f,               1.62f },  // 0: front element, front face (air -> glass)
-    { 220.0f,     9.0f,     21.0f,               1.00f },  // 1: front element, back face (glass -> air)
-    {  35.0f,    15.0f,     18.0f,               1.58f },  // 2: second element, front face (air -> glass)
-    {  20.0f,    21.0f,     16.0f,               1.65f },  // 3: cemented doublet interface (glass -> glass)
-    {  60.0f,    26.0f,     15.0f,               1.00f },  // 4: doublet, back face (glass -> air)
-    {   0.0f,    34.0f,     12.0f,               1.00f },  // 5: APERTURE STOP -- flat diaphragm, index unchanged
-    { -55.0f,    42.0f,     15.0f,               1.60f },  // 6: rear group, front face (air -> glass)
-    { -30.0f,    47.0f,     16.0f,               1.55f },  // 7: rear cemented interface (glass -> glass)
-    { -90.0f,    53.0f,     18.0f,               1.00f },  // 8: rear element, back face (glass -> air)
-    {-180.0f,    60.0f,     20.0f,               1.63f },  // 9: rearmost element, front face (air -> glass)
-    {-400.0f,    66.0f,     22.0f,               1.00f },  // 10: rearmost element, back face -> image space (air)
+    {  29.475f,  3.76f,   1.670f,  12.60f },  // 0: front element, front face
+    {  84.83f,   0.12f,   1.000f,  12.60f },  // 1: front element, back face
+    {  19.275f,  4.025f,  1.670f,  11.50f },  // 2: second element, front face
+    {  40.77f,   3.275f,  1.699f,  11.50f },  // 3: cemented interface
+    {  12.75f,   5.705f,  1.000f,   9.00f },  // 4: doublet, back face
+    {   0.0f,    4.5f,    1.000f,   8.55f },  // 5: APERTURE STOP -- flat diaphragm, index unchanged
+    { -14.495f,  1.18f,   1.603f,   8.50f },  // 6: rear doublet, front face
+    {  40.77f,   6.065f,  1.658f,  10.00f },  // 7: cemented interface
+    { -20.385f,  0.19f,   1.000f,  10.00f },  // 8: rear doublet, back face
+    { 437.065f,  3.22f,   1.717f,  10.00f },  // 9: rear element, front face
+    { -39.73f,   0.0f,    1.000f,  10.00f },  // 10: rear element, back face -> image space (air)
 };
 
-static const float kSensorZ = 106.0f;              // back focal distance, clear of the last element
-// Half of the sensor's shorter side, in the same millimetres as the table above -- but treat it as
-// the projection scale it actually is here, not as a physical sensor. The surface data above is
-// representative rather than a real design, so the system does not truly focus: rays arrive at the
-// image plane still spanning most of the entrance pupil. A physical 18 mm therefore mapped a single
-// ghost across the whole frame (verified on screen). Enlarging it brings the ghosts down to the
-// fraction of the frame real ones occupy. Replacing the table with a genuine prescription is what
-// would make this value physical again.
-static const float kSensorHalfSize = 85.0f;
-static const float kFrontStandoff = 2.0f;          // small gap the entry rays start from, ahead of surface 0
-static const float kMaxFieldAngleRadians = 0.35f;  // ~20 degree half-field at the frame edge; representative only
+// Half the width of a 36 x 24 mm full-frame sensor. The screen's width maps to the sensor's width;
+// the height follows the viewport's aspect ratio rather than the sensor's 3:2.
+static const float kSensorHalfWidth = 18.0f;
+static const float kFrontStandoff = 2.0f; // small gap the entry rays start from, ahead of surface 0
+// The sun's angular radius (0.267 degrees). Only used to size the sun's own image on the sensor,
+// which is what the ghosts' brightness is measured against (see LensFlareRayTraced_PS.hlsl).
+static const float kSunAngularRadius = 0.00465f;
+
+// Axial position of each surface's vertex (front vertex at z = 0), filled by DeriveLens() from the
+// thickness column. A per-invocation static, not a table of its own, so the table above stays the
+// only place lens data is written down.
+static float s_surfaceZ[kSurfaceCount];
+
+struct LensDerived
+{
+    float focalLength;         // effective focal length, mm
+    float sensorZ;             // image plane: last vertex + paraxial back focal distance
+    float entrancePupilRadius; // the aperture stop as seen from the front, mm
+};
+
+// Paraxial (first-order) trace of a ray parallel to the axis at unit height, y' = y + t*u and
+// n'u' = nu - y*c*(n' - n) per surface. Where it crosses the axis is the focus, so the sensor sits
+// exactly where this lens forms its image; the ray's height at the stop scales the stop radius
+// back to the entrance pupil. A few dozen flops per vertex, cheaper than a constant-buffer round
+// trip for numbers that only change when the table above does.
+LensDerived DeriveLens()
+{
+    float z = 0.0f;
+    float y = 1.0f;
+    float u = 0.0f;
+    float n = 1.0f;
+    float stopHeight = 1.0f;
+    [unroll]
+    for (uint s = 0u; s < kSurfaceCount; ++s)
+    {
+        s_surfaceZ[s] = z;
+        if (s == kApertureStopIndex)
+        {
+            stopHeight = y;
+        }
+        const float r = kLensSurfaces[s].curvatureRadius;
+        const float c = (abs(r) < 1e-6f) ? 0.0f : 1.0f / r;
+        const float nAfter = kLensSurfaces[s].indexAfter;
+        u = (n * u - y * c * (nAfter - n)) / nAfter;
+        n = nAfter;
+        y += kLensSurfaces[s].thickness * u;
+        z += kLensSurfaces[s].thickness;
+    }
+
+    LensDerived lens;
+    const float slope = min(u, -1e-6f); // a converging lens leaves the axis-parallel ray heading down
+    lens.focalLength = -1.0f / slope;
+    lens.sensorZ = s_surfaceZ[kSurfaceCount - 1u] - y / slope;
+    lens.entrancePupilRadius = kLensSurfaces[kApertureStopIndex].apertureRadius / max(abs(stopHeight), 1e-6f);
+    return lens;
+}
 
 static const uint kTotalGhostPaths = kSurfaceCount * (kSurfaceCount - 1u) / 2u;
 
@@ -196,7 +240,7 @@ void RefractForward(inout float3 rayOrigin, inout float3 rayDir, inout float cur
     for (uint s = surfaceLo; s < surfaceHi; ++s)
     {
         float3 hitPoint, normal;
-        if (!IntersectSurface(rayOrigin, rayDir, kLensSurfaces[s].curvatureRadius, kLensSurfaces[s].axialPosition, hitPoint, normal))
+        if (!IntersectSurface(rayOrigin, rayDir, kLensSurfaces[s].curvatureRadius, s_surfaceZ[s], hitPoint, normal))
         {
             intensity = 0.0f;
             return;
@@ -238,7 +282,7 @@ void RefractBackward(inout float3 rayOrigin, inout float3 rayDir, inout float cu
     {
         const uint su = uint(s);
         float3 hitPoint, normal;
-        if (!IntersectSurface(rayOrigin, rayDir, kLensSurfaces[su].curvatureRadius, kLensSurfaces[su].axialPosition, hitPoint, normal))
+        if (!IntersectSurface(rayOrigin, rayDir, kLensSurfaces[su].curvatureRadius, s_surfaceZ[su], hitPoint, normal))
         {
             intensity = 0.0f;
             return;
@@ -270,7 +314,10 @@ struct VSOutput
     float4 position : SV_POSITION;
     float2 aperturePosition : TEXCOORD0; // hit position on the aperture stop, normalised by its radius
     float intensity : TEXCOORD1;         // accumulated Fresnel product for this ghost's reflection pair
-    float2 gridCoord : TEXCOORD2;        // the entrance-pupil coordinate this vertex came from
+    float2 entryMm : TEXCOORD2;          // where this vertex's ray entered the front element, mm
+    float2 sensorMm : TEXCOORD3;         // where it landed on the sensor, mm
+    // The sun's image area on the sensor over the open entrance pupil's area, both from the lens.
+    nointerpolation float sunImageOverPupil : TEXCOORD4;
 };
 
 VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
@@ -280,20 +327,24 @@ VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
     uint i, j;
     DecodeGhostPath(instanceID, i, j);
 
+    const LensDerived lens = DeriveLens();
     const float aspect = max(u_flareParams.w, 0.0001f);
+    // Sensor half extents: full-frame width across the screen, height from the viewport's aspect.
+    const float2 sensorHalfSize = float2(kSensorHalfWidth, kSensorHalfWidth / aspect);
 
-    // Off-axis field angle from the light's screen position -- this, not any randomisation, is
-    // what makes a ghost move as the light moves, since every grid ray shares the same incoming
-    // direction (a distant point light) but the direction itself is the light's own bearing.
-    float2 fieldOffset = (u_flareParams.xy - 0.5f) * 2.0f;
-    fieldOffset.x *= aspect;
-    const float2 fieldAngle = fieldOffset * kMaxFieldAngleRadians;
-    const float3 incomingDir = normalize(float3(tan(fieldAngle.x), tan(fieldAngle.y), 1.0f));
+    // The light's direction of travel, chosen so that its direct (unreflected) image lands exactly
+    // on its screen position: a light seen at screen NDC p lies at tan(theta) = p * half / f, its
+    // rays travel the opposite way, and the lens forms the inverted image at sensor -p * half, which
+    // the 180-degree turn below puts back at p. This, not any randomisation, is what makes a ghost
+    // move as the light moves.
+    const float2 lightNdc = float2(u_flareParams.x * 2.0f - 1.0f, 1.0f - u_flareParams.y * 2.0f);
+    const float2 tanField = -lightNdc * sensorHalfSize / lens.focalLength;
+    const float3 incomingDir = normalize(float3(tanField, 1.0f));
 
     // Entrance-pupil point: centre the [0,1] grid and scale by the front element's clear radius.
     const float2 entryXY = (gridCoord * 2.0f - 1.0f) * kLensSurfaces[0].apertureRadius;
 
-    float3 rayOrigin = float3(entryXY, kLensSurfaces[0].axialPosition - kFrontStandoff);
+    float3 rayOrigin = float3(entryXY, -kFrontStandoff);
     float3 rayDir = incomingDir;
     float currentIor = 1.0f; // object space is air
     float intensity = 1.0f;
@@ -306,7 +357,7 @@ VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
     // light bounces here; the rest continues through and belongs to a different ghost (or none).
     {
         float3 hitPoint, normal;
-        if (IntersectSurface(rayOrigin, rayDir, kLensSurfaces[j].curvatureRadius, kLensSurfaces[j].axialPosition, hitPoint, normal))
+        if (IntersectSurface(rayOrigin, rayDir, kLensSurfaces[j].curvatureRadius, s_surfaceZ[j], hitPoint, normal))
         {
             if (length(hitPoint.xy) > kLensSurfaces[j].apertureRadius)
             {
@@ -335,7 +386,7 @@ VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
     // Reflect at i -- the near surface of the pair -- sending the ray forward again.
     {
         float3 hitPoint, normal;
-        if (IntersectSurface(rayOrigin, rayDir, kLensSurfaces[i].curvatureRadius, kLensSurfaces[i].axialPosition, hitPoint, normal))
+        if (IntersectSurface(rayOrigin, rayDir, kLensSurfaces[i].curvatureRadius, s_surfaceZ[i], hitPoint, normal))
         {
             if (length(hitPoint.xy) > kLensSurfaces[i].apertureRadius)
             {
@@ -366,7 +417,7 @@ VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
     float3 sensorHit = rayOrigin;
     if (abs(rayDir.z) > 1e-6f)
     {
-        const float t = (kSensorZ - rayOrigin.z) / rayDir.z;
+        const float t = (lens.sensorZ - rayOrigin.z) / rayDir.z;
         sensorHit = rayOrigin + rayDir * t;
     }
     else
@@ -376,9 +427,8 @@ VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
 
     // Sensor -> NDC: the sensor plane is flat and perpendicular to the axis, so this is a plain
     // linear divide by its half-size, not a projection matrix -- there is no camera in this pass,
-    // only the lens. Aspect is applied on x exactly as the contract specifies.
-    float2 ndc = sensorHit.xy / kSensorHalfSize;
-    ndc.x /= aspect;
+    // only the lens. Negated because the displayed frame is the sensor image turned 180 degrees.
+    const float2 ndc = -sensorHit.xy / sensorHalfSize;
 
     output.position = float4(ndc, 0.0f, 1.0f);
     // Normalised by the stop's own radius so the pixel shader tests against a canonical disc and
@@ -386,10 +436,13 @@ VSOutput VSMain(float2 gridCoord : POSITION0, uint instanceID : SV_InstanceID)
     output.aperturePosition = aperturePosition / max(kLensSurfaces[kApertureStopIndex].apertureRadius, 0.0001f);
     output.intensity = max(intensity, 0.0f);
 
-    // Carried so the pixel shader can measure how far the trace stretched this part of the grid.
-    // A ghost that spreads over more pixels must be dimmer per pixel -- the energy that entered
-    // through a fixed patch of the entrance pupil is the same however far it fans out. Without
-    // that, the ghosts that land compressed near the light pile up additively and blow out.
-    output.gridCoord = gridCoord;
+    // Carried so the pixel shader can measure how far the trace stretched this part of the grid:
+    // the pupil area per sensor area. A ghost that spreads over more of the sensor must be dimmer
+    // there -- the energy that entered through a fixed patch of the pupil is the same however far
+    // it fans out. Without that, ghosts compressed near the light pile up additively and blow out.
+    output.entryMm = entryXY;
+    output.sensorMm = sensorHit.xy;
+    const float sunImageRadius = lens.focalLength * tan(kSunAngularRadius);
+    output.sunImageOverPupil = (sunImageRadius * sunImageRadius) / (lens.entrancePupilRadius * lens.entrancePupilRadius);
     return output;
 }
