@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/RenderSettings.h"
+#include "Renderer/Graphics/RenderSettings.h"
 #include "Renderer/Structures/RendererEnums.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/Config/SwrtAoDenoiseSettings.h"
@@ -8,15 +8,15 @@
 
 namespace SasamiEngine::Renderer::Config
 {
-    using Common::Graphics::RenderSettings;
-    using Common::Graphics::LensFlareRandomness;
-    using Common::Graphics::WatercolorSettings;
-    using Common::Graphics::GBufferDebugView;
-    using Common::Graphics::RenderPathMode;
-    using Common::Graphics::RayTracingPerformancePreset;
-    using Common::Graphics::AmbientOcclusionMode;
-    using Common::Graphics::RuntimeAmbientOcclusionMethod;
-    using Common::Graphics::PunctualLightFalloff;
+    using Renderer::Graphics::RenderSettings;
+    using Renderer::Graphics::LensFlareRandomness;
+    using Renderer::Graphics::WatercolorSettings;
+    using Renderer::Graphics::GBufferDebugView;
+    using Renderer::Graphics::RenderPathMode;
+    using Renderer::Graphics::RayTracingPerformancePreset;
+    using Renderer::Graphics::AmbientOcclusionMode;
+    using Renderer::Graphics::RuntimeAmbientOcclusionMethod;
+    using Renderer::Graphics::PunctualLightFalloff;
 }
 
 namespace SasamiEngine::Renderer { using namespace Config; }

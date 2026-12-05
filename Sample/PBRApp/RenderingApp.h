@@ -2,7 +2,7 @@
 
 #include "IApplication.h"
 #include "Object/Camera.h"
-#include "Common/Materials/SurfaceMaterial.h"
+#include "Application/RenderTypes/Materials.h"
 #include <array>
 #include <string>
 #include <vector>

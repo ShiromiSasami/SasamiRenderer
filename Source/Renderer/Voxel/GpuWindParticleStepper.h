@@ -10,12 +10,12 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Common::Simulation { class StaggeredVelocityGrid; }
+namespace SasamiEngine::Renderer::Simulation { class StaggeredVelocityGrid; }
 
 namespace SasamiEngine::Renderer::Voxel
 {
     class SignedDistanceGrid;
-    using Common::Simulation::StaggeredVelocityGrid;
+    using Renderer::Simulation::StaggeredVelocityGrid;
 
     // The HLSL StepParams of WindParticleStep_CS.hlsl (128 bytes).
     struct WindParticleStepParamsGpu

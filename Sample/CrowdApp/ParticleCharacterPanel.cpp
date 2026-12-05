@@ -1,7 +1,7 @@
 #include "ParticleCharacterPanel.h"
 #include "Application/Tools/AppTools.h"
 #include "Application/Debug/DebugOverlays.h"
-#include "Common/Simulation/MolecularForce.h"
+#include "Application/RenderTypes/Simulation.h"
 
 #include "ApplicationCore.h"
 #include "Application/Debug/ParticleCharacterOverlay.h"
@@ -38,7 +38,7 @@ namespace SasamiEngine::Sample::Crowd
             }
             int force = static_cast<int>(pchar.Force());
             if (UI::Combo("Release Mode", &force, "Scatter\0Swirl\0Melt\0Wind\0")) {
-                pchar.SetForce(static_cast<Common::Simulation::MolecularForce>(force));
+                pchar.SetForce(static_cast<Application::Simulation::MolecularForce>(force));
             }
             // Stage 5b: left clicks in the view break off the part under the cursor (pchar.hit click 1).
             bool clickHit = pchar.ClickToHit();

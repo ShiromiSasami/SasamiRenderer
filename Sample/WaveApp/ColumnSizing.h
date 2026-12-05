@@ -2,7 +2,7 @@
 
 #include "FlipPressureSystem.h"
 
-#include "Common/Simulation/StaggeredVelocityGrid.h"
+#include "Application/RenderTypes/Simulation.h"
 
 #include <cstdint>
 #include <vector>
@@ -32,6 +32,6 @@ namespace SasamiEngine::Sample::Wave
     // Deviation from the paper: it is evaluated on the current step's cells and velocities (after P2G
     // and body forces), not on the previous step's, and the criteria/thresholds are this project's.
     std::vector<uint8_t> ComputeColumnDesiredLog2(const FlipCellGrid& cells,
-                                                  const Common::Simulation::StaggeredVelocityGrid& velocity,
+                                                  const Application::Simulation::StaggeredVelocityGrid& velocity,
                                                   const ColumnSizingSettings& settings, ColumnSizingStats* stats);
 }

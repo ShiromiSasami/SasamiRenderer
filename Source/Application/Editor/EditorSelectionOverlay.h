@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Common/Graphics/RenderCameraProxy.h"
+#include "Renderer/Graphics/RenderCameraProxy.h"
 
 #include <cstdint>
 
 struct ImDrawList;
 struct ImVec2;
 
-namespace SasamiEngine::Renderer { using Common::Graphics::RenderCameraProxy; }
+namespace SasamiEngine::Renderer { using Renderer::Graphics::RenderCameraProxy; }
 
 namespace SasamiEngine::Application
 {

@@ -2,7 +2,7 @@
 
 #include "ApplicationCore.h"
 #include "Object/StaticModel.h"
-#include "Common/Materials/SurfaceMaterial.h"
+#include "Application/RenderTypes/Materials.h"
 import Sasami.Common;
 
 #include <algorithm>

@@ -3,11 +3,12 @@
 #include "ApplicationCore.h"
 #include "Application/Debug/WindOverlayProjection.h"
 #include "Object/Camera.h"
-#include "Common/Graphics/RenderCameraProxy.h"
+#include "Application/RenderTypes/Graphics.h"
 #include "imgui.h"
 
 #include <algorithm>
 #include <cmath>
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Sample::Fluid
 {
@@ -33,24 +34,24 @@ namespace SasamiEngine::Sample::Fluid
         }
     }
 
-    void WindSourceOverlay::Draw(ApplicationCore& app, const Common::Simulation::DynamicWindSources& winds, const Application::Input::WindTapGesture& gesture) const
+    void WindSourceOverlay::Draw(ApplicationCore& app, const Application::Simulation::DynamicWindSources& winds, const Application::Input::WindTapGesture& gesture) const
     {
         const EngineViewport view = app.GetActiveView();
         if (!view.IsValid() || (winds.Empty() && !gesture.IsDragging())) {
             return;
         }
-        const Common::Graphics::RenderCameraProxy proxy = view.BuildProxy();
+        const Application::Graphics::RenderCameraProxy proxy = view.BuildProxy();
         const ImVec2 origin(view.x, view.y);
         const ImVec2 size(view.width, view.height);
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
-        for (const Common::Simulation::DynamicWindSource& s : winds.Sources()) {
+        for (const Application::Simulation::DynamicWindSource& s : winds.Sources()) {
             ImVec2 centre;
             float depth = 0.0f;
             if (!Application::Debug::ProjectToOverlay(proxy, origin, size, s.position, centre, &depth)) {
                 continue;
             }
-            const float alpha = 0.25f + 0.75f * Common::Simulation::DynamicWindSources::Envelope(s);
+            const float alpha = 0.25f + 0.75f * Application::Simulation::DynamicWindSources::Envelope(s);
             const ImU32 color = ImGui::GetColorU32(ImVec4(0.3f, 0.9f, 1.0f, alpha));
             const float radiusPx = s.radius * Application::Debug::OverlayPixelsPerUnit(proxy, size, depth);
             drawList->AddCircle(centre, (std::max)(radiusPx, 3.0f), color, 32, 1.5f);
@@ -78,7 +79,7 @@ namespace SasamiEngine::Sample::Fluid
             }
         }
     }
-    void WindSourceOverlay::DrawTargetCurrent(ApplicationCore& app, const Common::Simulation::DynamicWindSources& winds, float secondsShown) const
+    void WindSourceOverlay::DrawTargetCurrent(ApplicationCore& app, const Application::Simulation::DynamicWindSources& winds, float secondsShown) const
     {
         constexpr int ARROWS_PER_AXIS = 12;
         const EngineViewport view = app.GetActiveView();
@@ -91,7 +92,7 @@ namespace SasamiEngine::Sample::Fluid
         const float sizeX = app.GetFluidCellSize() * static_cast<float>(app.GetFluidCountX());
         const float sizeZ = app.GetFluidCellSize() * static_cast<float>(app.GetFluidCountZ());
         const float y = app.GetFluidSurfaceHeight();
-        const Common::Graphics::RenderCameraProxy proxy = view.BuildProxy();
+        const Application::Graphics::RenderCameraProxy proxy = view.BuildProxy();
         const ImVec2 origin(view.x, view.y);
         const ImVec2 size(view.width, view.height);
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/GIBakeStatus.h"
+#include "Renderer/Graphics/GIBakeStatus.h"
 #include "Renderer/GI/IrradianceProbeGrid.h"
 #include "Renderer/RayTracing/RayTracingSystem.h"
 
@@ -25,8 +25,8 @@ namespace SasamiEngine::Renderer
     class GlobalIlluminationSystem
     {
     public:
-        using GIBakeState = Common::Graphics::GIBakeState;
-        using GIBakeStatus = Common::Graphics::GIBakeStatus;
+        using GIBakeState = Renderer::Graphics::GIBakeState;
+        using GIBakeStatus = Renderer::Graphics::GIBakeStatus;
 
         // Renderer state the bake step reads each frame.
         struct BakeStepInputs

@@ -1,8 +1,7 @@
 #pragma once
 
-#include "Common/Ocean/CoastalWindField.h"
-#include "Common/Ocean/OceanSurfaceMesh.h"
-#include "Common/Meshes/Mesh.h"
+#include "Application/RenderTypes/Ocean.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <cstdint>
 #include <string>
@@ -10,7 +9,7 @@
 
 namespace SasamiEngine::Sample::Wave
 {
-    using namespace Common::Ocean;
+    using namespace Application::Ocean;
     struct WindFoliageSettings
     {
         uint32_t bladeCount = 4000;

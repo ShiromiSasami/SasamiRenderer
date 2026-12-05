@@ -2,7 +2,7 @@
 
 #include "FlipPressureSystem.h"
 
-#include "Common/Simulation/StaggeredVelocityGrid.h"
+#include "Application/RenderTypes/Simulation.h"
 
 #include <cstdint>
 #include <vector>
@@ -41,6 +41,6 @@ namespace SasamiEngine::Sample::Wave
     // d_min = max(2w, 4) for quadtree width w and d_max = ny/8 are replaced by minCells/maxCells, because
     // ny/8 = 2 on the 16-cell tank. Disconnected blobs are not handled (they never become tall cells).
     std::vector<uint16_t> ComputeOpticalLayerBands(const FlipCellGrid& cells,
-                                                   const Common::Simulation::StaggeredVelocityGrid& velocity,
+                                                   const Application::Simulation::StaggeredVelocityGrid& velocity,
                                                    const OpticalLayerSettings& settings, OpticalLayerStats* stats);
 }

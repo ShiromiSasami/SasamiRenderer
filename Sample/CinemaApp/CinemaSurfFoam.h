@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Application
 {
@@ -23,15 +24,15 @@ namespace SasamiEngine::Sample::Cinema
     class CinemaSurfFoam
     {
     public:
-        void Init(Application::Runtime::ApplicationCore& app, const Common::Ocean::OceanSurfaceSettings& ocean,
-                  Common::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks);
+        void Init(Application::Runtime::ApplicationCore& app, const Application::Ocean::OceanSurfaceSettings& ocean,
+                  Application::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks);
         // Advances the grains to `time` (seconds within the loop); does nothing while the surf is off.
-        void Step(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, float loopSeconds, float fps);
+        void Step(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, float loopSeconds, float fps);
         void Clear() { m_particles.Clear(); }
         // Writes the grains into the sprite buffer or the octahedra mesh.
         void WriteVertices(Application::Runtime::ApplicationCore& app);
         std::string Command(Application::Runtime::ApplicationCore& app, const std::vector<std::string>& args,
-                            const Common::Ocean::GerstnerWaveSet& waves, float fps);
+                            const Application::Ocean::GerstnerWaveSet& waves, float fps);
         // The model is gone with ClearObjects.
         void Forget() { m_model = nullptr; }
 

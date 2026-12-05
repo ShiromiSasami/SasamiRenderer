@@ -3,7 +3,7 @@
 #include "Application/Diagnostics/MeshReorder.h"
 #include "GpuClockProbe.h"
 #include "PerfCase.h"
-#include "Common/Meshes/Vertex.h"
+#include "Renderer/Meshes/Vertex.h"
 
 #include <cstdint>
 #include <map>
@@ -63,7 +63,7 @@ namespace SasamiEngine::Application::Diagnostics
         MeshReorderMode m_mode = MeshReorderMode::Full;
         std::string m_description;
 
-        std::vector<Common::Meshes::Vertex> m_vertices[2];
+        std::vector<Renderer::Meshes::Vertex> m_vertices[2];
         std::vector<uint32_t> m_indices[2];
         std::vector<PerfExtraMetric> m_extras[2];
         float m_translation[3] = {};

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Common/Materials/SurfaceMaterial.h"
+#include "Renderer/Materials/SurfaceMaterial.h"
 
 namespace SasamiEngine::Renderer::Scene
 {
-    using Common::Materials::MaterialWorkflow;
-    using Common::Materials::ShadingModel;
-    using Common::Materials::AlphaMode;
-    using Common::Materials::SurfaceMaterial;
+    using Renderer::Materials::MaterialWorkflow;
+    using Renderer::Materials::ShadingModel;
+    using Renderer::Materials::AlphaMode;
+    using Renderer::Materials::SurfaceMaterial;
 
     // Packs "which workflow" and "which shading model" into the single float that reaches the
     // shader as u_materialSpecularWorkflow.w and is stored in GBufferSpecularWorkflow.a.

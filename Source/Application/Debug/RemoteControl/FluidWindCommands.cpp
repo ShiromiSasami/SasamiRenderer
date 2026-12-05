@@ -86,7 +86,7 @@ namespace SasamiEngine::Application::Debug
     const char* SetWaterFogEnabled(Application::ApplicationCore& app, bool enabled)
     {
         Renderer::RenderEngine& renderer = Internal::RendererAccess::Get(app);
-        Common::Graphics::WaterFogSettings settings = renderer.GetWaterFogSettings();
+        Renderer::Graphics::WaterFogSettings settings = renderer.GetWaterFogSettings();
         settings.enabled = enabled;
         renderer.SetWaterFogSettings(settings);
         if (!enabled) {
@@ -128,7 +128,7 @@ namespace SasamiEngine::Application::Debug
                 if (!Application::Debug::ParseKeyValues(keyArgs, {"density", "height", "rate", "tau", "wind", "noise", "res", "jacobi"}, keys)) {
                     return "ERR usage: fluid.fog [on|off|status] [density= height= rate= tau= wind= noise= res= jacobi=]";
                 }
-                Common::Graphics::WaterFogSettings settings = renderer.GetWaterFogSettings();
+                Renderer::Graphics::WaterFogSettings settings = renderer.GetWaterFogSettings();
                 const struct { const char* name; float* value; float minValue; } floats[] = {
                     {"density", &settings.density, 0.0f}, {"height", &settings.height, 0.01f}, {"rate", &settings.rate, 0.0f},
                     {"tau", &settings.tau, 0.05f}, {"wind", &settings.windTau, 0.01f}, {"noise", &settings.noise, 0.0f},
@@ -155,7 +155,7 @@ namespace SasamiEngine::Application::Debug
                 if (toggle) {
                     note = SetWaterFogEnabled(app, *toggle);
                 }
-                const Common::Graphics::WaterFogSettings& s = renderer.GetWaterFogSettings();
+                const Renderer::Graphics::WaterFogSettings& s = renderer.GetWaterFogSettings();
                 const Renderer::WaterFogSheet::Stats stats = renderer.GetWaterFogStats();
                 const Renderer::VolumetricFogSettings fog = renderer.GetVolumetricFogSettings();
                 std::string out = std::string("OK fog=") + (s.enabled ? "on" : "off") + " density=" + FormatFloat(s.density) +

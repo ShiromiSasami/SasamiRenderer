@@ -3,6 +3,7 @@
 #include "CameraSpline.h"
 
 #include <cstddef>
+#include "Application/RenderTypes/Graphics.h"
 
 namespace SasamiEngine::Application
 {
@@ -10,13 +11,11 @@ namespace SasamiEngine::Application
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Common::Graphics { struct RenderCameraProxy; }
-
 namespace SasamiEngine::Sample::Cinema
 {
     // Index of the key whose projected position lies nearest to (x, y) (display pixels relative to the viewport
     // origin) within radiusPx, or -1. Keys behind the camera never match.
-    int PickCameraKey(const Common::Graphics::RenderCameraProxy& proxy, float width, float height, const CameraSpline& spline,
+    int PickCameraKey(const Application::Graphics::RenderCameraProxy& proxy, float width, float height, const CameraSpline& spline,
                       float x, float y, float radiusPx);
 
     // Stage E2-2b: selects one camera-path key with a left click on its marker (Edit mode, not over ImGui, drag

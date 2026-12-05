@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Simulation/VoxelGridDesc.h"
+#include "Renderer/Simulation/VoxelGridDesc.h"
 
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 
@@ -10,7 +10,7 @@ namespace SasamiEngine::Renderer::Voxel
 {
     // Grid placement in world space. Voxel (x, y, z) covers
     // [origin + (x, y, z) * voxelSize, origin + (x + 1, y + 1, z + 1) * voxelSize].
-    using Common::Simulation::VoxelGridDesc;
+    using Renderer::Simulation::VoxelGridDesc;
 
     // Triangle soup input. positions holds xyz triples; indices holds 3 per triangle.
     // When indices is null, every 3 consecutive positions form one triangle.

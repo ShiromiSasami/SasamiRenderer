@@ -323,7 +323,7 @@ namespace SasamiEngine::Application::Debug
                 if (!view) {
                     return "ERR no active camera";
                 }
-                const Common::Graphics::RenderCameraProxy proxy =
+                const Renderer::Graphics::RenderCameraProxy proxy =
                     view->BuildRenderCameraProxy(static_cast<float>(width), static_cast<float>(height));
                 for (int i = 0; i < 3; ++i) {
                     camera.position[i] = proxy.cameraPosition[i];

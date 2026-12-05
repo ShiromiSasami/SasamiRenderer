@@ -1,7 +1,7 @@
 #pragma once
 
 #include "GltfSkinRig.h"
-#include "Common/Meshes/Mesh.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <array>
 #include <string>

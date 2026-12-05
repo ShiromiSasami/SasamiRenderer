@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Ocean/GerstnerWaveSet.h"
+#include "Application/RenderTypes/Ocean.h"
 #include "FlipDiffuseMesh.h"
 #include "FlipDiffuseParticles.h"
 #include "FlipHeightFieldMesh.h"
@@ -28,7 +28,7 @@ namespace SasamiEngine::Sample::Wave
         void Reset();
         void ResetIfPending();
         // Paddle drive from the sea, one solver step (clamped dt) and the diffuse particles.
-        void Step(const Common::Ocean::GerstnerWaveSet& waves, float time, float deltaTime);
+        void Step(const Application::Ocean::GerstnerWaveSet& waves, float time, float deltaTime);
         void UpdateDiffuseMesh();
 
         const Mesh& SurfaceMesh() const { return m_surface.GetMesh(); }

@@ -55,6 +55,12 @@
     <ClInclude Include="Source\Application\IApplication.h" />
     <ClInclude Include="Source\Application\IAppTools.h" />
     <ClInclude Include="Source\Application\Tools\AppTools.h" />
+    <ClInclude Include="Source\Application\RenderTypes\Effects.h" />
+    <ClInclude Include="Source\Application\RenderTypes\Graphics.h" />
+    <ClInclude Include="Source\Application\RenderTypes\Materials.h" />
+    <ClInclude Include="Source\Application\RenderTypes\Meshes.h" />
+    <ClInclude Include="Source\Application\RenderTypes\Ocean.h" />
+    <ClInclude Include="Source\Application\RenderTypes\Simulation.h" />
     <ClInclude Include="Source\Application\Light\DirectionalLight.h" />
     <ClInclude Include="Source\Application\Light\DefaultSunLight.h" />
     <ClInclude Include="Source\Application\Component\MeshComponent.h" />

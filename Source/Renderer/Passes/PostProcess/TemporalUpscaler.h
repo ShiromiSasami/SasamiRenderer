@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/RenderSettings.h"
+#include "Renderer/Graphics/RenderSettings.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #include <functional>

@@ -5,7 +5,7 @@
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
 #include "Object/StaticModel.h"
-#include "Common/Materials/SurfaceMaterial.h"
+#include "Application/RenderTypes/Materials.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIVolume.h"
 #include "UI/UIColor.h"
@@ -19,6 +19,7 @@ import Sasami.Common;
 #include "Application/UI/UIText.h"
 #include "Application/UI/UILayout.h"
 #include "Application/UI/UIParts.h"
+#include "Application/RenderTypes/Effects.h"
 
 namespace SasamiEngine::Sample::Toon
 {
@@ -149,7 +150,7 @@ namespace SasamiEngine::Sample::Toon
             UI::Text("Cel Shading");
             UI::TextDisabled("Global: applies to every ShadingModel::Toon surface.");
 
-            Common::Effects::ToonSettings toon = m_app->GetToonSettings();
+            Application::Effects::ToonSettings toon = m_app->GetToonSettings();
             bool changed = false;
             changed |= UI::Volume("Bands", &toon.bandCount, 1.0f, 8.0f, "%.0f");
             changed |= UI::Volume("Band Softness", &toon.bandSoftness, 0.0f, 0.25f);
@@ -185,7 +186,7 @@ namespace SasamiEngine::Sample::Toon
             // whole frame, so it is not limited to toon surfaces.
             UI::Separator();
             UI::Text("Watercolor");
-            Common::Effects::WatercolorSettings watercolor = m_app->GetWatercolorSettings();
+            Application::Effects::WatercolorSettings watercolor = m_app->GetWatercolorSettings();
             bool watercolorChanged = UI::Checkbox("Enable Watercolor", &watercolor.enabled);
             if (watercolor.enabled) {
                 watercolorChanged |= UI::Volume("Pigment Density", &watercolor.density, 0.0f, 1.0f);

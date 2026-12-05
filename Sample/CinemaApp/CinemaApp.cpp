@@ -16,11 +16,10 @@ import Sasami.Common;
 #include "LoopedWaves.h"
 #include "OceanShadingVertices.h"
 #include "Object/StaticModel.h"
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
-#include "Common/Materials/SurfaceMaterial.h"
-#include "Common/Materials/SurfaceMaterialFactory.h"
+#include "Application/RenderTypes/Graphics.h"
+#include "Application/RenderTypes/Materials.h"
 #include "UI/ImGuiCoordinator.h"
-#include "Common/Ocean/WindWaveSpectrum.h"
+#include "Application/RenderTypes/Ocean.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -116,7 +115,7 @@ namespace SasamiEngine::Sample::Cinema
         RebuildWaves();
         ConfigureRipples(app);
 
-        Common::Ocean::OceanSurfaceSettings oceanSettings;
+        Application::Ocean::OceanSurfaceSettings oceanSettings;
         oceanSettings.size = kWorldSize;
         oceanSettings.resolution = kOceanResolution;
         m_ocean.Configure(oceanSettings, &CinemaSeaBedHeight);
@@ -232,7 +231,7 @@ namespace SasamiEngine::Sample::Cinema
 
     void CinemaApp::RebuildWaves()
     {
-        Common::Ocean::WindWaveSpectrumSettings spec;
+        Application::Ocean::WindWaveSpectrumSettings spec;
         // ~1 m swell (JONSWAP growth law: Hs 0.97 m, peak 29 m / 4.3 s); at 7 m/s and the default
         // 5 km fetch the sea was 0.25 m and read as flat across the 160 m shot (Discord 2026-10-28).
         spec.windSpeed = 11.0f;
@@ -245,8 +244,8 @@ namespace SasamiEngine::Sample::Cinema
             spec.spreadSteepness = m_waveSteepness;
             spec.seed = m_waveSeed;
         }
-        Common::Ocean::WindWaveSpectrumInfo info;
-        m_waves.SetWaves(QuantizeWavesToLoop(Common::Ocean::BuildWindWaves(spec, &info), m_shot.loopSeconds));
+        Application::Ocean::WindWaveSpectrumInfo info;
+        m_waves.SetWaves(QuantizeWavesToLoop(Application::Ocean::BuildWindWaves(spec, &info), m_shot.loopSeconds));
         m_waves.SetChoppiness(m_naturalWaves ? m_waveChop : 0.0f);
         m_loopError = MeasureLoopHeightError(m_waves, m_shot.loopSeconds);
     }
@@ -570,7 +569,7 @@ namespace SasamiEngine::Sample::Cinema
 
     std::string CinemaApp::StatusLine() const
     {
-        const Common::Ocean::OceanSurfaceStats& stats = m_ocean.Stats();
+        const Application::Ocean::OceanSurfaceStats& stats = m_ocean.Stats();
         char buffer[256];
         std::snprintf(buffer, sizeof(buffer),
             "OK time=%.2f loop=%.1f fps=%.1f loopErr=%.5f verts=%u foamVerts=%u updateMs=%.2f pushMs=%.2f fullPushes=%u water=%s",
@@ -893,7 +892,7 @@ namespace SasamiEngine::Sample::Cinema
         {
             std::vector<std::string> failures;
             uint32_t total = 0;
-            const uint32_t passed = Common::Ocean::RunWindWaveSpectrumSelfTest(&failures, &total);
+            const uint32_t passed = Application::Ocean::RunWindWaveSpectrumSelfTest(&failures, &total);
             std::string out = (passed == total ? "OK" : "FAIL") + std::string(" checks=") + std::to_string(passed) + "/" +
                               std::to_string(total);
             for (const std::string& f : failures)
@@ -977,8 +976,8 @@ namespace SasamiEngine::Sample::Cinema
         else if (args.size() == 1 && args[0] == "check")
         {
             // Same state and inputs through both paths; vertices, foam and stats must match bit for bit.
-            Common::Ocean::OceanSurfaceMesh serial = m_ocean;
-            Common::Ocean::OceanSurfaceMesh parallel = m_ocean;
+            Application::Ocean::OceanSurfaceMesh serial = m_ocean;
+            Application::Ocean::OceanSurfaceMesh parallel = m_ocean;
             serial.SetParallel(false);
             parallel.SetParallel(true);
             const float dt = 1.0f / 60.0f;

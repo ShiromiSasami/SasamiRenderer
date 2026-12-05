@@ -963,7 +963,7 @@
     <ClCompile Include="Source\Renderer\Scene\AtmosphereSkyGenerator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Common\Graphics\BrightStarCatalog.cpp">
+    <ClCompile Include="Source\Renderer\Graphics\BrightStarCatalog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Scene\SkyCubemapGenerator.cpp">
@@ -1149,7 +1149,7 @@
     <ClCompile Include="Source\Renderer\Fluid\WaterFogSheet.cpp">
       <Filter>Source Files\Fluid</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Common\Simulation\DynamicWindSources.cpp">
+    <ClCompile Include="Source\Renderer\Simulation\DynamicWindSources.cpp">
       <Filter>Source Files\Fluid</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Particles\FireworkSystem.cpp">
@@ -1918,7 +1918,7 @@
     <ClCompile Include="Source\Renderer\Voxel\WindFireReach.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Common\Simulation\StaggeredVelocityGrid.cpp">
+    <ClCompile Include="Source\Renderer\Simulation\StaggeredVelocityGrid.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\PressureProjector.cpp">
@@ -2687,112 +2687,112 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Effects\StylizedSettings.h">
+    <ClInclude Include="Source\Renderer\Effects\StylizedSettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Simulation\MolecularForce.h">
+    <ClInclude Include="Source\Renderer\Simulation\MolecularForce.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Meshes\Mesh.h">
+    <ClInclude Include="Source\Renderer\Meshes\Mesh.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Meshes\Vertex.h">
+    <ClInclude Include="Source\Renderer\Meshes\Vertex.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Meshes\SkinnedVertex.h">
+    <ClInclude Include="Source\Renderer\Meshes\SkinnedVertex.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Materials\SurfaceMaterial.h">
+    <ClInclude Include="Source\Renderer\Materials\SurfaceMaterial.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Materials\SurfaceMaterialFactory.h">
+    <ClInclude Include="Source\Renderer\Materials\SurfaceMaterialFactory.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Simulation\StaggeredVelocityGrid.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="Source\Common\Graphics\AutoExposureSettings.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\GpuPassTiming.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\GIBakeStatus.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\GraphicsRuntime.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\RayTracingLimits.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\RendererEnums.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\RenderFeature.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\RenderSettings.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\SsaoStabilitySettings.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\SwrtAoDenoiseSettings.h">
+    <ClInclude Include="Source\Renderer\Simulation\StaggeredVelocityGrid.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Graphics\AtmosphereSkySettings.h">
+    <ClInclude Include="Source\Renderer\Graphics\AutoExposureSettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\BrightStarCatalog.h">
+    <ClInclude Include="Source\Renderer\Graphics\GpuPassTiming.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\FluidSettings.h">
+    <ClInclude Include="Source\Renderer\Graphics\GIBakeStatus.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\GeneratedIblData.h">
+    <ClInclude Include="Source\Renderer\Graphics\GraphicsRuntime.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\RenderCameraProxy.h">
+    <ClInclude Include="Source\Renderer\Graphics\RayTracingLimits.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Graphics\WaterAndAtmosphereSettings.h">
+    <ClInclude Include="Source\Renderer\Graphics\RendererEnums.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Simulation\DynamicWindSources.h">
+    <ClInclude Include="Source\Renderer\Graphics\RenderFeature.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Common\Simulation\VoxelGridDesc.h">
+    <ClInclude Include="Source\Renderer\Graphics\RenderSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Graphics\SsaoStabilitySettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Graphics\SwrtAoDenoiseSettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Ocean\CoastalWindField.h">
+    <ClInclude Include="Source\Renderer\Graphics\AtmosphereSkySettings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClCompile Include="Source\Common\Ocean\CoastalWindField.cpp">
+    <ClInclude Include="Source\Renderer\Graphics\BrightStarCatalog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Graphics\FluidSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Graphics\GeneratedIblData.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Graphics\RenderCameraProxy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Graphics\WaterAndAtmosphereSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Simulation\DynamicWindSources.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Simulation\VoxelGridDesc.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Renderer\Ocean\CoastalWindField.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClCompile Include="Source\Renderer\Ocean\CoastalWindField.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClInclude Include="Source\Common\Ocean\GerstnerWaveSet.h">
+    <ClInclude Include="Source\Renderer\Ocean\GerstnerWaveSet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClCompile Include="Source\Common\Ocean\GerstnerWaveSet.cpp">
+    <ClCompile Include="Source\Renderer\Ocean\GerstnerWaveSet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClInclude Include="Source\Common\Ocean\OceanSurfaceMesh.h">
+    <ClInclude Include="Source\Renderer\Ocean\OceanSurfaceMesh.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClCompile Include="Source\Common\Ocean\OceanSurfaceMesh.cpp">
+    <ClCompile Include="Source\Renderer\Ocean\OceanSurfaceMesh.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClInclude Include="Source\Common\Ocean\WindWaveSpectrum.h">
+    <ClInclude Include="Source\Renderer\Ocean\WindWaveSpectrum.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClCompile Include="Source\Common\Ocean\WindWaveSpectrum.cpp">
+    <ClCompile Include="Source\Renderer\Ocean\WindWaveSpectrum.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

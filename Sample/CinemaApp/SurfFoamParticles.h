@@ -1,8 +1,7 @@
 #pragma once
 
 #include "CinemaRocks.h"
-#include "Common/Ocean/GerstnerWaveSet.h"
-#include "Common/Ocean/OceanSurfaceMesh.h"
+#include "Application/RenderTypes/Ocean.h"
 
 #include <cstdint>
 #include <vector>
@@ -89,15 +88,15 @@ namespace SasamiEngine::Sample::Cinema
     class SurfFoamParticles
     {
     public:
-        void Configure(const SurfFoamSettings& settings, const Common::Ocean::OceanSurfaceSettings& ocean,
-                       Common::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks);
+        void Configure(const SurfFoamSettings& settings, const Application::Ocean::OceanSurfaceSettings& ocean,
+                       Application::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks);
         void Clear();
         // Runs `steps` steps from empty once serially and once in parallel and compares every array bit for bit.
         // Returns the number of differing values (0 = identical); `alive` gets the final grain count.
-        static uint32_t CheckParallel(const SurfFoamParticles& source, const Common::Ocean::GerstnerWaveSet& waves, float fps,
+        static uint32_t CheckParallel(const SurfFoamParticles& source, const Application::Ocean::GerstnerWaveSet& waves, float fps,
                                       uint32_t steps, uint32_t& alive);
         // Advances by dt to `time` (seconds within the loop); frameInLoop seeds the spawns.
-        void Step(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop);
+        void Step(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop);
 
         uint32_t Count() const { return static_cast<uint32_t>(m_kind.size()); }
         const std::vector<float>& Positions() const { return m_position; }   // xyz per particle
@@ -124,19 +123,19 @@ namespace SasamiEngine::Sample::Cinema
             bool nearRock;
         };
 
-        float SurfaceHeight(const Common::Ocean::GerstnerWaveSet& waves, float x, float z, float time) const;
-        void SurfaceVelocity(const Common::Ocean::GerstnerWaveSet& waves, float x, float z, float time, float out[3]) const;
-        void Spawn(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop);
-        void Move(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt);
+        float SurfaceHeight(const Application::Ocean::GerstnerWaveSet& waves, float x, float z, float time) const;
+        void SurfaceVelocity(const Application::Ocean::GerstnerWaveSet& waves, float x, float z, float time, float out[3]) const;
+        void Spawn(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop);
+        void Move(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt);
         void ApplyCohesion(float dt);
         void Compact(const std::vector<uint8_t>& keep);
         // Simulates one step; touches only grain i. Returns kDie, kKeep or kBurst (dies and throws jet drops).
-        uint8_t MoveOne(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, size_t i);
+        uint8_t MoveOne(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, size_t i);
         void AppendGrain(const float p[3], const float v[3], float life, float radius, float seed, SurfFoamKind kind);
 
         SurfFoamSettings m_settings;
-        Common::Ocean::OceanSurfaceSettings m_ocean;
-        Common::Ocean::SeaBedFunction m_seaBed = nullptr;
+        Application::Ocean::OceanSurfaceSettings m_ocean;
+        Application::Ocean::SeaBedFunction m_seaBed = nullptr;
         std::vector<CinemaRock> m_rocks;
         std::vector<Emitter> m_emitters;
 

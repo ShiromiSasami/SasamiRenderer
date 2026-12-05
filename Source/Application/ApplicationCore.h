@@ -1,25 +1,25 @@
 #pragma once
 
-#include "Common/Graphics/FluidSettings.h"
-#include "Common/Simulation/DynamicWindSources.h"
+#include "Renderer/Graphics/FluidSettings.h"
+#include "Renderer/Simulation/DynamicWindSources.h"
 
-#include "Common/Graphics/GeneratedIblData.h"
+#include "Renderer/Graphics/GeneratedIblData.h"
 
-#include "Common/Graphics/AtmosphereSkySettings.h"
+#include "Renderer/Graphics/AtmosphereSkySettings.h"
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
-#include "Common/Graphics/RenderCameraProxy.h"
+#include "Renderer/Graphics/RenderCameraProxy.h"
 
-#include "Common/Graphics/GpuPassTiming.h"
+#include "Renderer/Graphics/GpuPassTiming.h"
 
-#include "Common/Graphics/GIBakeStatus.h"
-#include "Common/Graphics/RenderFeature.h"
-#include "Common/Graphics/RenderSettings.h"
-#include "Common/Graphics/SsaoStabilitySettings.h"
+#include "Renderer/Graphics/GIBakeStatus.h"
+#include "Renderer/Graphics/RenderFeature.h"
+#include "Renderer/Graphics/RenderSettings.h"
+#include "Renderer/Graphics/SsaoStabilitySettings.h"
 
-#include "Common/Effects/StylizedSettings.h"
-#include "Common/Meshes/Mesh.h"
+#include "Renderer/Effects/StylizedSettings.h"
+#include "Renderer/Meshes/Mesh.h"
 
 #include <wtypes.h>
 #include "IApplication.h"
@@ -56,7 +56,7 @@
 // the definitions, not new SasamiEngine:: types that happen to share a name.
 namespace SasamiEngine::Common::Boot { class InitTaskScheduler; struct BootStatus; }
 // Renderer layer types, for the same reason as the Foundation ones above.
-namespace SasamiEngine::Renderer { class IRenderNode; class IRenderPass; using Common::Graphics::RenderCameraProxy; }
+namespace SasamiEngine::Renderer { class IRenderNode; class IRenderPass; using Renderer::Graphics::RenderCameraProxy; }
 // The renderer implementation is accessed from Application implementation files.
 namespace SasamiEngine::Renderer::Runtime { class RenderEngine; }
 namespace SasamiEngine::Renderer { using Runtime::RenderEngine; }
@@ -176,18 +176,18 @@ namespace SasamiEngine::Application::Runtime
         void ResetAndRebakeGI();
         void CancelGIBake();
         float GetGIBakeProgress() const;
-        bool IsRenderFeatureSupported(Common::Graphics::RenderFeature feature) const;
-        const char* RenderFeatureUnsupportedReason(Common::Graphics::RenderFeature feature) const;
+        bool IsRenderFeatureSupported(Renderer::Graphics::RenderFeature feature) const;
+        const char* RenderFeatureUnsupportedReason(Renderer::Graphics::RenderFeature feature) const;
         std::vector<std::string> GetRenderPassTags() const;
-        std::vector<Common::Graphics::GpuPassTiming> GetGpuPassTimings() const;
+        std::vector<Renderer::Graphics::GpuPassTiming> GetGpuPassTimings() const;
         uint32_t GetGpuTimingLatencyFrames() const;
-        Common::Graphics::RendererEnums::IndirectLightingMethod GetIndirectLightingMethod() const;
-        bool SetIndirectLightingMethod(Common::Graphics::RendererEnums::IndirectLightingMethod method);
-        Common::Graphics::SsaoStabilitySettings GetSsaoStability() const;
-        void SetSsaoStability(const Common::Graphics::SsaoStabilitySettings& settings);
-        Common::Graphics::RenderSettings GetRenderSettings() const;
-        void SetRenderSettings(const Common::Graphics::RenderSettings& settings);
-        Common::Graphics::GIBakeStatus GetGIBakeStatus() const;
+        Renderer::Graphics::RendererEnums::IndirectLightingMethod GetIndirectLightingMethod() const;
+        bool SetIndirectLightingMethod(Renderer::Graphics::RendererEnums::IndirectLightingMethod method);
+        Renderer::Graphics::SsaoStabilitySettings GetSsaoStability() const;
+        void SetSsaoStability(const Renderer::Graphics::SsaoStabilitySettings& settings);
+        Renderer::Graphics::RenderSettings GetRenderSettings() const;
+        void SetRenderSettings(const Renderer::Graphics::RenderSettings& settings);
+        Renderer::Graphics::GIBakeStatus GetGIBakeStatus() const;
         bool GetGIEnabled() const;
         void SetGIEnabled(bool enabled);
         bool IsGIBaked() const;
@@ -226,9 +226,9 @@ namespace SasamiEngine::Application::Runtime
         void  FitFluidToSceneBounds(float minX, float minZ, float maxX, float maxZ, float margin = 1.0f);
         float GetFluidSurfaceHeight() const;
         void  SetFluidSurfaceHeight(float y);
-        Common::Simulation::DynamicWindSources& GetDynamicWind();
-        Common::Graphics::SmokeBuoyancyMode GetSmokeBuoyancyMode() const;
-        void SetSmokeBuoyancyMode(Common::Graphics::SmokeBuoyancyMode mode);
+        Renderer::Simulation::DynamicWindSources& GetDynamicWind();
+        Renderer::Graphics::SmokeBuoyancyMode GetSmokeBuoyancyMode() const;
+        void SetSmokeBuoyancyMode(Renderer::Graphics::SmokeBuoyancyMode mode);
         bool GetSmokeEnabled() const;
         void SetSmokeEnabled(bool enabled);
         bool GetSmokeEmitterActive() const;
@@ -248,19 +248,19 @@ namespace SasamiEngine::Application::Runtime
         float GetSmokeOriginY() const;
         float GetSmokeOriginZ() const;
         bool IsSmokeSolidActive() const;
-        Common::Graphics::FluidCurrentSettings GetFluidCurrentSettings() const;
-        void SetFluidCurrentSettings(const Common::Graphics::FluidCurrentSettings& settings);
-        Common::Graphics::FluidWindWaveSettings GetFluidWindWaveSettings() const;
-        void SetFluidWindWaveSettings(const Common::Graphics::FluidWindWaveSettings& settings);
-        Common::Graphics::WaterFogSettings GetWaterFogSettings() const;
-        void SetWaterFogSettings(const Common::Graphics::WaterFogSettings& settings);
+        Renderer::Graphics::FluidCurrentSettings GetFluidCurrentSettings() const;
+        void SetFluidCurrentSettings(const Renderer::Graphics::FluidCurrentSettings& settings);
+        Renderer::Graphics::FluidWindWaveSettings GetFluidWindWaveSettings() const;
+        void SetFluidWindWaveSettings(const Renderer::Graphics::FluidWindWaveSettings& settings);
+        Renderer::Graphics::WaterFogSettings GetWaterFogSettings() const;
+        void SetWaterFogSettings(const Renderer::Graphics::WaterFogSettings& settings);
         float GetFluidCurrentScale() const;
         float GetFluidCellSize() const;
         uint32_t GetFluidCountX() const;
         uint32_t GetFluidCountZ() const;
         float GetFluidOriginX() const;
         float GetFluidOriginZ() const;
-        static void SampleFluidTargetCurrent(const Common::Simulation::DynamicWindSources& winds, const float ambient[3],
+        static void SampleFluidTargetCurrent(const Renderer::Simulation::DynamicWindSources& winds, const float ambient[3],
                                              float scale, const float point[3], float out[3]);
 
         float GetFluidWaveSpeed() const;
@@ -372,39 +372,39 @@ namespace SasamiEngine::Application::Runtime
         void ClearOceanSurfaceMesh();
         void ClearFoamSprites();
         bool SetSkyStarCatalog(const std::vector<float>& packed);
-        bool SetOceanSurfaceMesh(const Common::Meshes::Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount);
-        bool UpdateOceanSurfaceVertices(const Common::Meshes::Vertex* vertices, size_t count);
+        bool SetOceanSurfaceMesh(const Renderer::Meshes::Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount);
+        bool UpdateOceanSurfaceVertices(const Renderer::Meshes::Vertex* vertices, size_t count);
         bool HasOceanSurfaceMesh() const;
         bool IsOceanSurfaceInGraph() const;
-        bool UpdateFoamSprites(const Common::Meshes::Vertex* vertices, size_t count, uint32_t liveGrains);
+        bool UpdateFoamSprites(const Renderer::Meshes::Vertex* vertices, size_t count, uint32_t liveGrains);
         // Fireworks (FireworkSystem): stepped every OnUpdate; their stars are drawn as sprites and their
         // representative lights are appended to the scene's point lights each frame (scene lights first).
         FireworkSystem& Fireworks() { return m_fireworks; }
         const FireworkSystem& Fireworks() const { return m_fireworks; }
-        Common::Graphics::FoamThicknessSettings GetFoamThicknessComposite() const;
-        void SetFoamThicknessComposite(const Common::Graphics::FoamThicknessSettings& settings);
-        Common::Graphics::OceanSurfaceShading GetOceanSurfaceShading() const;
-        void SetOceanSurfaceShading(const Common::Graphics::OceanSurfaceShading& settings);
+        Renderer::Graphics::FoamThicknessSettings GetFoamThicknessComposite() const;
+        void SetFoamThicknessComposite(const Renderer::Graphics::FoamThicknessSettings& settings);
+        Renderer::Graphics::OceanSurfaceShading GetOceanSurfaceShading() const;
+        void SetOceanSurfaceShading(const Renderer::Graphics::OceanSurfaceShading& settings);
         void SetSkyboxHdrEquirectData(std::vector<float> pixels, uint32_t width, uint32_t height);
         void SetSkyboxLoadFormat(SkyboxLoadFormat format);
         void RefreshEnvironmentAssets();
-        Common::Graphics::AtmosphereSkySettings GetAtmosphereSky() const;
-        Common::Graphics::AtmosphereSkyStats GetAtmosphereSkyStats() const;
-        void SetAtmosphereSky(const Common::Graphics::AtmosphereSkySettings& settings);
-        Common::Graphics::UnderwaterSettings GetUnderwaterSettings() const;
-        bool SetUnderwaterSettings(const Common::Graphics::UnderwaterSettings& settings);
+        Renderer::Graphics::AtmosphereSkySettings GetAtmosphereSky() const;
+        Renderer::Graphics::AtmosphereSkyStats GetAtmosphereSkyStats() const;
+        void SetAtmosphereSky(const Renderer::Graphics::AtmosphereSkySettings& settings);
+        Renderer::Graphics::UnderwaterSettings GetUnderwaterSettings() const;
+        bool SetUnderwaterSettings(const Renderer::Graphics::UnderwaterSettings& settings);
         bool IsUnderwaterInGraph() const;
-        void SetOceanSurfaceRippleParams(const Common::Graphics::OceanRippleParams& params);
+        void SetOceanSurfaceRippleParams(const Renderer::Graphics::OceanRippleParams& params);
         bool UpdateOceanSurfaceRipples(const float* slopes, uint32_t resolution);
         bool UpdateOceanSurfaceHeights(const float* heights, uint32_t side, float originX, float originZ, float cellSize);
-        Common::Graphics::AerialPerspectiveSettings GetAerialPerspectiveSettings() const;
-        void SetAerialPerspectiveSettings(const Common::Graphics::AerialPerspectiveSettings& settings);
-        void AdoptPregeneratedIbl(Common::Graphics::GeneratedIblData&& data);
+        Renderer::Graphics::AerialPerspectiveSettings GetAerialPerspectiveSettings() const;
+        void SetAerialPerspectiveSettings(const Renderer::Graphics::AerialPerspectiveSettings& settings);
+        void AdoptPregeneratedIbl(Renderer::Graphics::GeneratedIblData&& data);
         bool SetStaticMeshDrawIndexCount(size_t meshIndex, size_t count);
-        bool UpdateStaticMeshDynamicVertices(size_t meshIndex, const Common::Meshes::Vertex* vertices, size_t vertexCount, size_t firstVertex, size_t count);
+        bool UpdateStaticMeshDynamicVertices(size_t meshIndex, const Renderer::Meshes::Vertex* vertices, size_t vertexCount, size_t firstVertex, size_t count);
         bool SubmittedMeshHasVertexCount(size_t meshIndex, size_t count) const;
         static bool GenerateHdrIblData(const std::vector<float>& pixels, uint32_t width, uint32_t height,
-                                       Common::Graphics::GeneratedIblData& out);
+                                       Renderer::Graphics::GeneratedIblData& out);
 
         bool LoadSkybox(const std::string& resourcePath, SkyboxLoadFormat format = SkyboxLoadFormat::Auto);
         // HDR-equirect skyboxes: decode + IBL generation run on a JobSystem worker and the
@@ -419,12 +419,12 @@ namespace SasamiEngine::Application::Runtime
         // Default preset plus the toon outline pass. Opt-in: the outline is not part of
         // the default sequence, so other samples pay nothing for it.
         void UseToonRenderNodePreset();
-        Common::Effects::ToonSettings GetToonSettings() const;
-        void SetToonSettings(const Common::Effects::ToonSettings& settings);
-        Common::Effects::WatercolorSettings GetWatercolorSettings() const;
-        void SetWatercolorSettings(const Common::Effects::WatercolorSettings& settings);
-        size_t FindSubmittedMesh(const Common::Meshes::Mesh& topology) const;
-        bool UpdateSubmittedMeshVertices(size_t meshIndex, const Common::Meshes::Mesh& mesh);
+        Renderer::Effects::ToonSettings GetToonSettings() const;
+        void SetToonSettings(const Renderer::Effects::ToonSettings& settings);
+        Renderer::Effects::WatercolorSettings GetWatercolorSettings() const;
+        void SetWatercolorSettings(const Renderer::Effects::WatercolorSettings& settings);
+        size_t FindSubmittedMesh(const Renderer::Meshes::Mesh& topology) const;
+        bool UpdateSubmittedMeshVertices(size_t meshIndex, const Renderer::Meshes::Mesh& mesh);
         bool AddRenderPass(const std::shared_ptr<IRenderPass>& renderPass);
         bool AddRenderPassBefore(std::string_view targetTag, const std::shared_ptr<IRenderPass>& renderPass);
         bool AddRenderPassAfter(std::string_view targetTag, const std::shared_ptr<IRenderPass>& renderPass);
@@ -571,7 +571,7 @@ namespace SasamiEngine::Application::Runtime
         std::optional<std::vector<ReflectionProbeSettings>> m_pendingSceneProbes;
         void ApplyPendingSceneProbes();
         FireworkSystem m_fireworks;
-        std::vector<Common::Meshes::Vertex> m_fireworkVertices;
+        std::vector<Renderer::Meshes::Vertex> m_fireworkVertices;
         uint32_t m_fireworkLiveSprites = 0;        // sprites the renderer drew last; 0 once cleared
         uint32_t m_fireworkCapacityTried = 0;      // sprite capacity last asked of the renderer
 		};

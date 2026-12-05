@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/FluidSettings.h"
+#include "Renderer/Graphics/FluidSettings.h"
 
 #include <cstddef>
 
@@ -89,8 +89,8 @@ namespace SasamiEngine::Renderer
         WaterFogSheet(const WaterFogSheet&) = delete;
         WaterFogSheet& operator=(const WaterFogSheet&) = delete;
 
-        const Common::Graphics::WaterFogSettings& GetSettings() const { return m_settings; }
-        void SetSettings(const Common::Graphics::WaterFogSettings& settings);
+        const Renderer::Graphics::WaterFogSettings& GetSettings() const { return m_settings; }
+        void SetSettings(const Renderer::Graphics::WaterFogSettings& settings);
         Stats GetStats() const;
         const std::string& GetLastError() const { return m_lastError; }
 
@@ -120,7 +120,7 @@ namespace SasamiEngine::Renderer
         bool AllocateBuffers(IRHIDevice& device, uint32_t countX, uint32_t countZ);
         void ComputeGrid(const FluidHeightfieldSim& water, uint32_t& countX, uint32_t& countZ, float& cell) const;
 
-        Common::Graphics::WaterFogSettings m_settings;
+        Renderer::Graphics::WaterFogSettings m_settings;
         std::string m_lastError;
         bool        m_pipelineTried = false;
 

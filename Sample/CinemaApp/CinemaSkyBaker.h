@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CinemaSunsetSky.h"
-#include "Common/Graphics/GeneratedIblData.h"
+#include "Application/RenderTypes/Graphics.h"
 
 #include <atomic>
 #include <mutex>
@@ -26,7 +26,7 @@ namespace SasamiEngine::Sample::Cinema
         SkyBakeRequest request;
         // IBL of this sky, generated on the bake thread too: without it every skybox swap regenerated the
         // IBL on the frame thread (~400 ms frames, fps ~4 while the time played).
-        Common::Graphics::GeneratedIblData ibl;
+        Application::Graphics::GeneratedIblData ibl;
         bool iblValid = false;
         float iblMs = 0.0f;
     };

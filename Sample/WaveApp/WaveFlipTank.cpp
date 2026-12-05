@@ -9,10 +9,11 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Wave
 {
-    using namespace Common::Ocean;
+    using namespace Application::Ocean;
     namespace
     {
         double NowMs()

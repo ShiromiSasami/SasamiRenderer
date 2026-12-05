@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Common/Simulation/VoxelGridDesc.h"
+#include "Renderer/Simulation/VoxelGridDesc.h"
 
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
 
 namespace SasamiEngine::Renderer::Voxel
 {
     class SignedDistanceGrid;
-    using Common::Simulation::VoxelGridDesc;
+    using Renderer::Simulation::VoxelGridDesc;
 
     // Zero level set of a voxel SDF (VoxelDistanceTransform.h, voxel units) as a world-space triangle mesh,
     // through the same Marching Tetrahedra as the particle iso-surfaces (Fluid::ExtractIsoSurface).

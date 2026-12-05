@@ -8,11 +8,11 @@
 #include <cstdint>
 #include <filesystem>
 
-namespace SasamiEngine::Common::Meshes { struct Mesh; }
+namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Meshes::Mesh;
+    using Renderer::Meshes::Mesh;
 
     // <directory>/<key as 16 hex>.sdag
     class ClusterDagCache

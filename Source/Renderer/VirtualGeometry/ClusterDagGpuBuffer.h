@@ -4,11 +4,11 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Common::Meshes { struct Mesh; }
+namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Meshes::Mesh;
+    using Renderer::Meshes::Mesh;
     class ClusterDagStore;
 
     // Matches HLSL ClusterDesc (48 bytes)

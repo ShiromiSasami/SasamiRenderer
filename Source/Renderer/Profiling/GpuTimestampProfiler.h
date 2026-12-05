@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/GpuPassTiming.h"
+#include "Renderer/Graphics/GpuPassTiming.h"
 
 #include <cstdint>
 #include <string>
@@ -26,7 +26,7 @@ namespace SasamiEngine::Renderer
         static constexpr uint32_t kMaxScopesPerFrame = 128u;
         static constexpr uint32_t kFrameLatency      = 3u;
 
-        using ScopeResult = Common::Graphics::GpuPassTiming;
+        using ScopeResult = Renderer::Graphics::GpuPassTiming;
 
         bool Initialize(ID3D12Device* device, ID3D12CommandQueue* queue);
         void Shutdown();

@@ -5,6 +5,7 @@
 import Sasami.Common;
 
 #include <cstdio>
+#include "Application/RenderTypes/Meshes.h"
 
 namespace SasamiEngine::Sample::PerfLab
 {
@@ -12,7 +13,7 @@ namespace SasamiEngine::Sample::PerfLab
 
     namespace
     {
-        constexpr size_t kVertexSize = sizeof(Common::Meshes::Vertex);
+        constexpr size_t kVertexSize = sizeof(Application::Meshes::Vertex);
     }
 
     VertexCacheCase::VertexCacheCase(std::string name, std::string assetPath)
@@ -41,7 +42,7 @@ namespace SasamiEngine::Sample::PerfLab
     PerfMetrics VertexCacheCase::RunVariant(PerfVariant variant)
     {
         const uint32_t v = static_cast<uint32_t>(variant);
-        std::vector<Common::Meshes::Vertex>& outVertices = m_outVertices[v];
+        std::vector<Application::Meshes::Vertex>& outVertices = m_outVertices[v];
         std::vector<uint32_t>& outIndices = m_outIndices[v];
         const auto start = Common::Performance::ScopedPerfTimer::Now();
         if (variant == PerfVariant::Baseline) {
@@ -66,9 +67,9 @@ namespace SasamiEngine::Sample::PerfLab
 
     bool VertexCacheCase::Check(std::string& detail)
     {
-        const std::vector<Common::Meshes::Vertex>& baseV = m_outVertices[0];
+        const std::vector<Application::Meshes::Vertex>& baseV = m_outVertices[0];
         const std::vector<uint32_t>& baseI = m_outIndices[0];
-        const std::vector<Common::Meshes::Vertex>& optV = m_outVertices[1];
+        const std::vector<Application::Meshes::Vertex>& optV = m_outVertices[1];
         const std::vector<uint32_t>& optI = m_outIndices[1];
         const MeshOrderComparison cmp = CompareMeshOrder(baseV, baseI, optV, optI);
         char text[256] = {};

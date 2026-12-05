@@ -1,16 +1,16 @@
 #pragma once
 
-#include "Common/Graphics/BrightStarCatalog.h"
+#include "Renderer/Graphics/BrightStarCatalog.h"
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Graphics::BrightStarCatalogStats;
-    using Common::Graphics::BuildBrightStarGrid;
-    using Common::Graphics::RunBrightStarCatalogSelfTest;
-    using Common::Graphics::kStarGridWidth;
-    using Common::Graphics::kStarGridHeight;
-    using Common::Graphics::kStarGridMaxPerCell;
-    using Common::Graphics::kStarBrightnessScale;
+    using Renderer::Graphics::BrightStarCatalogStats;
+    using Renderer::Graphics::BuildBrightStarGrid;
+    using Renderer::Graphics::RunBrightStarCatalogSelfTest;
+    using Renderer::Graphics::kStarGridWidth;
+    using Renderer::Graphics::kStarGridHeight;
+    using Renderer::Graphics::kStarGridMaxPerCell;
+    using Renderer::Graphics::kStarBrightnessScale;
 }
 
 namespace SasamiEngine { using namespace Renderer; }

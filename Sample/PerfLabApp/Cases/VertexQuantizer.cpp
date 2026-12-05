@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include "Application/RenderTypes/Meshes.h"
 
 namespace SasamiEngine::Sample::PerfLab
 {
@@ -47,7 +48,7 @@ namespace SasamiEngine::Sample::PerfLab
         }
 
         // Normalised source normal; false (and +z) for a zero-length one.
-        bool UnitNormal(const Common::Meshes::Vertex& vertex, float n[3])
+        bool UnitNormal(const Application::Meshes::Vertex& vertex, float n[3])
         {
             const float len = std::sqrt(vertex.normal[0] * vertex.normal[0] + vertex.normal[1] * vertex.normal[1]
                                         + vertex.normal[2] * vertex.normal[2]);
@@ -66,7 +67,7 @@ namespace SasamiEngine::Sample::PerfLab
         constexpr float kSnorm16 = 32767.0f;
     }
 
-    VertexQuantizeBounds ComputeQuantizeBounds(const std::vector<Common::Meshes::Vertex>& vertices)
+    VertexQuantizeBounds ComputeQuantizeBounds(const std::vector<Application::Meshes::Vertex>& vertices)
     {
         VertexQuantizeBounds bounds;
         if (vertices.empty()) {
@@ -77,7 +78,7 @@ namespace SasamiEngine::Sample::PerfLab
             bounds.min[a] = vertices[0].position[a];
             maxv[a] = vertices[0].position[a];
         }
-        for (const Common::Meshes::Vertex& vertex : vertices) {
+        for (const Application::Meshes::Vertex& vertex : vertices) {
             for (int a = 0; a < 3; ++a) {
                 bounds.min[a] = (std::min)(bounds.min[a], vertex.position[a]);
                 maxv[a] = (std::max)(maxv[a], vertex.position[a]);
@@ -89,12 +90,12 @@ namespace SasamiEngine::Sample::PerfLab
         return bounds;
     }
 
-    void QuantizeVertices(const std::vector<Common::Meshes::Vertex>& vertices, const VertexQuantizeBounds& bounds,
+    void QuantizeVertices(const std::vector<Application::Meshes::Vertex>& vertices, const VertexQuantizeBounds& bounds,
                           std::vector<QuantizedVertex>& out)
     {
         out.resize(vertices.size());
         for (size_t i = 0; i < vertices.size(); ++i) {
-            const Common::Meshes::Vertex& src = vertices[i];
+            const Application::Meshes::Vertex& src = vertices[i];
             QuantizedVertex& q = out[i];
             for (int a = 0; a < 3; ++a) {
                 const float t = bounds.extent[a] > 0.0f ? (src.position[a] - bounds.min[a]) / bounds.extent[a] : 0.0f;
@@ -118,9 +119,9 @@ namespace SasamiEngine::Sample::PerfLab
         }
     }
 
-    Common::Meshes::Vertex DequantizeVertex(const QuantizedVertex& q, const VertexQuantizeBounds& bounds)
+    Application::Meshes::Vertex DequantizeVertex(const QuantizedVertex& q, const VertexQuantizeBounds& bounds)
     {
-        Common::Meshes::Vertex out{};
+        Application::Meshes::Vertex out{};
         for (int a = 0; a < 3; ++a) {
             out.position[a] = bounds.min[a] + static_cast<float>(q.position[a]) / 65535.0f * bounds.extent[a];
         }
@@ -134,7 +135,7 @@ namespace SasamiEngine::Sample::PerfLab
         return out;
     }
 
-    VertexQuantizeError MeasureQuantizeError(const std::vector<Common::Meshes::Vertex>& source,
+    VertexQuantizeError MeasureQuantizeError(const std::vector<Application::Meshes::Vertex>& source,
                                              const std::vector<QuantizedVertex>& quantized,
                                              const VertexQuantizeBounds& bounds)
     {
@@ -147,8 +148,8 @@ namespace SasamiEngine::Sample::PerfLab
         }
         const size_t count = (std::min)(source.size(), quantized.size());
         for (size_t i = 0; i < count; ++i) {
-            const Common::Meshes::Vertex& src = source[i];
-            const Common::Meshes::Vertex dq = DequantizeVertex(quantized[i], bounds);
+            const Application::Meshes::Vertex& src = source[i];
+            const Application::Meshes::Vertex dq = DequantizeVertex(quantized[i], bounds);
             for (int a = 0; a < 3; ++a) {
                 err.maxPositionErr = (std::max)(err.maxPositionErr,
                     std::fabs(static_cast<double>(src.position[a]) - static_cast<double>(dq.position[a])));

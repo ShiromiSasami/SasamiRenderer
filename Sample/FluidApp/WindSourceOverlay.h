@@ -2,7 +2,7 @@
 
 namespace SasamiEngine::Application::Input { class WindTapGesture; }
 
-#include "Common/Simulation/DynamicWindSources.h"
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Application
 {
@@ -19,9 +19,9 @@ namespace SasamiEngine::Sample::Fluid
     class WindSourceOverlay
     {
     public:
-        void Draw(ApplicationCore& app, const Common::Simulation::DynamicWindSources& winds, const Application::Input::WindTapGesture& gesture) const;
+        void Draw(ApplicationCore& app, const Application::Simulation::DynamicWindSources& winds, const Application::Input::WindTapGesture& gesture) const;
         // Arrows of the TARGET surface current (CPU twin of the water shader's target, not the relaxed
         // GPU field) on a coarse grid over the water; arrow length = current * `secondsShown`.
-        void DrawTargetCurrent(ApplicationCore& app, const Common::Simulation::DynamicWindSources& winds, float secondsShown) const;
+        void DrawTargetCurrent(ApplicationCore& app, const Application::Simulation::DynamicWindSources& winds, float secondsShown) const;
     };
 }

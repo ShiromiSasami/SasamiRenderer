@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Common/Graphics/AutoExposureSettings.h"
+#include "Renderer/Graphics/AutoExposureSettings.h"
 
 namespace SasamiEngine::Renderer::Config
 {
-    using Common::Graphics::AutoExposureSettings;
+    using Renderer::Graphics::AutoExposureSettings;
 }
 
 namespace SasamiEngine::Renderer { using namespace Config; }

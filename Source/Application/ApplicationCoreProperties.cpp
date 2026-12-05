@@ -933,12 +933,12 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->SetSkyStarCatalog(packed);
     }
 
-    bool ApplicationCore::SetOceanSurfaceMesh(const Common::Meshes::Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount)
+    bool ApplicationCore::SetOceanSurfaceMesh(const Renderer::Meshes::Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount)
     {
         return m_renderer->SetOceanSurfaceMesh(vertices, vertexCount, indices, indexCount);
     }
 
-    bool ApplicationCore::UpdateOceanSurfaceVertices(const Common::Meshes::Vertex* vertices, size_t count)
+    bool ApplicationCore::UpdateOceanSurfaceVertices(const Renderer::Meshes::Vertex* vertices, size_t count)
     {
         return m_renderer->UpdateOceanSurfaceVertices(vertices, count);
     }
@@ -953,27 +953,27 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->IsOceanSurfaceInGraph();
     }
 
-    bool ApplicationCore::UpdateFoamSprites(const Common::Meshes::Vertex* vertices, size_t count, uint32_t liveGrains)
+    bool ApplicationCore::UpdateFoamSprites(const Renderer::Meshes::Vertex* vertices, size_t count, uint32_t liveGrains)
     {
         return m_renderer->UpdateFoamSprites(vertices, count, liveGrains);
     }
 
-    Common::Graphics::FoamThicknessSettings ApplicationCore::GetFoamThicknessComposite() const
+    Renderer::Graphics::FoamThicknessSettings ApplicationCore::GetFoamThicknessComposite() const
     {
         return m_renderer->GetFoamThicknessComposite();
     }
 
-    void ApplicationCore::SetFoamThicknessComposite(const Common::Graphics::FoamThicknessSettings& settings)
+    void ApplicationCore::SetFoamThicknessComposite(const Renderer::Graphics::FoamThicknessSettings& settings)
     {
         m_renderer->SetFoamThicknessComposite(settings);
     }
 
-    Common::Graphics::OceanSurfaceShading ApplicationCore::GetOceanSurfaceShading() const
+    Renderer::Graphics::OceanSurfaceShading ApplicationCore::GetOceanSurfaceShading() const
     {
         return m_renderer->GetOceanSurfaceShading();
     }
 
-    void ApplicationCore::SetOceanSurfaceShading(const Common::Graphics::OceanSurfaceShading& settings)
+    void ApplicationCore::SetOceanSurfaceShading(const Renderer::Graphics::OceanSurfaceShading& settings)
     {
         m_renderer->SetOceanSurfaceShading(settings);
     }
@@ -993,27 +993,27 @@ namespace SasamiEngine::Application::Runtime
         m_renderer->RefreshEnvironmentAssets();
     }
 
-    Common::Graphics::AtmosphereSkySettings ApplicationCore::GetAtmosphereSky() const
+    Renderer::Graphics::AtmosphereSkySettings ApplicationCore::GetAtmosphereSky() const
     {
         return m_renderer->GetAtmosphereSky();
     }
 
-    Common::Graphics::AtmosphereSkyStats ApplicationCore::GetAtmosphereSkyStats() const
+    Renderer::Graphics::AtmosphereSkyStats ApplicationCore::GetAtmosphereSkyStats() const
     {
         return m_renderer->GetAtmosphereSkyStats();
     }
 
-    void ApplicationCore::SetAtmosphereSky(const Common::Graphics::AtmosphereSkySettings& settings)
+    void ApplicationCore::SetAtmosphereSky(const Renderer::Graphics::AtmosphereSkySettings& settings)
     {
         m_renderer->SetAtmosphereSky(settings);
     }
 
-    Common::Graphics::UnderwaterSettings ApplicationCore::GetUnderwaterSettings() const
+    Renderer::Graphics::UnderwaterSettings ApplicationCore::GetUnderwaterSettings() const
     {
         return m_renderer->GetUnderwaterSettings();
     }
 
-    bool ApplicationCore::SetUnderwaterSettings(const Common::Graphics::UnderwaterSettings& settings)
+    bool ApplicationCore::SetUnderwaterSettings(const Renderer::Graphics::UnderwaterSettings& settings)
     {
         return m_renderer->SetUnderwaterSettings(settings);
     }
@@ -1023,7 +1023,7 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->IsUnderwaterInGraph();
     }
 
-    void ApplicationCore::SetOceanSurfaceRippleParams(const Common::Graphics::OceanRippleParams& params)
+    void ApplicationCore::SetOceanSurfaceRippleParams(const Renderer::Graphics::OceanRippleParams& params)
     {
         m_renderer->SetOceanSurfaceRippleParams(params);
     }
@@ -1038,17 +1038,17 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->UpdateOceanSurfaceHeights(heights, side, originX, originZ, cellSize);
     }
 
-    Common::Graphics::AerialPerspectiveSettings ApplicationCore::GetAerialPerspectiveSettings() const
+    Renderer::Graphics::AerialPerspectiveSettings ApplicationCore::GetAerialPerspectiveSettings() const
     {
         return m_renderer->GetAerialPerspectiveSettings();
     }
 
-    void ApplicationCore::SetAerialPerspectiveSettings(const Common::Graphics::AerialPerspectiveSettings& settings)
+    void ApplicationCore::SetAerialPerspectiveSettings(const Renderer::Graphics::AerialPerspectiveSettings& settings)
     {
         m_renderer->SetAerialPerspectiveSettings(settings);
     }
 
-    void ApplicationCore::AdoptPregeneratedIbl(Common::Graphics::GeneratedIblData&& data)
+    void ApplicationCore::AdoptPregeneratedIbl(Renderer::Graphics::GeneratedIblData&& data)
     {
         m_renderer->AdoptPregeneratedIbl(std::move(data));
     }
@@ -1058,7 +1058,7 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->SetStaticMeshDrawIndexCount(meshIndex, count);
     }
 
-    bool ApplicationCore::UpdateStaticMeshDynamicVertices(size_t meshIndex, const Common::Meshes::Vertex* vertices, size_t vertexCount, size_t firstVertex, size_t count)
+    bool ApplicationCore::UpdateStaticMeshDynamicVertices(size_t meshIndex, const Renderer::Meshes::Vertex* vertices, size_t vertexCount, size_t firstVertex, size_t count)
     {
         return m_renderer->UpdateStaticMeshDynamicVertices(meshIndex, vertices, vertexCount, firstVertex, count);
     }
@@ -1070,22 +1070,22 @@ namespace SasamiEngine::Application::Runtime
     }
 
     bool ApplicationCore::GenerateHdrIblData(const std::vector<float>& pixels, uint32_t width, uint32_t height,
-                                             Common::Graphics::GeneratedIblData& out)
+                                             Renderer::Graphics::GeneratedIblData& out)
     {
         return Renderer::IblSystem::GenerateHdrIblData(pixels, width, height, out);
     }
 
-    bool ApplicationCore::IsRenderFeatureSupported(Common::Graphics::RenderFeature feature) const
+    bool ApplicationCore::IsRenderFeatureSupported(Renderer::Graphics::RenderFeature feature) const
     {
         return GetFeatureSupport().IsSupported(feature);
     }
 
-    const char* ApplicationCore::RenderFeatureUnsupportedReason(Common::Graphics::RenderFeature feature) const
+    const char* ApplicationCore::RenderFeatureUnsupportedReason(Renderer::Graphics::RenderFeature feature) const
     {
         return GetFeatureSupport().UnsupportedReason(feature);
     }
 
-    std::vector<Common::Graphics::GpuPassTiming> ApplicationCore::GetGpuPassTimings() const
+    std::vector<Renderer::Graphics::GpuPassTiming> ApplicationCore::GetGpuPassTimings() const
     {
         return m_renderer->GetGpuPassTimings();
     }
@@ -1100,37 +1100,37 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->GetRenderPassTags();
     }
 
-    Common::Graphics::RendererEnums::IndirectLightingMethod ApplicationCore::GetIndirectLightingMethod() const
+    Renderer::Graphics::RendererEnums::IndirectLightingMethod ApplicationCore::GetIndirectLightingMethod() const
     {
         return m_renderer->GetIndirectLightingMethod();
     }
 
-    bool ApplicationCore::SetIndirectLightingMethod(Common::Graphics::RendererEnums::IndirectLightingMethod method)
+    bool ApplicationCore::SetIndirectLightingMethod(Renderer::Graphics::RendererEnums::IndirectLightingMethod method)
     {
         return m_renderer->SetIndirectLightingMethod(method);
     }
 
-    Common::Graphics::SsaoStabilitySettings ApplicationCore::GetSsaoStability() const
+    Renderer::Graphics::SsaoStabilitySettings ApplicationCore::GetSsaoStability() const
     {
         return m_renderer->GetSsaoStability();
     }
 
-    void ApplicationCore::SetSsaoStability(const Common::Graphics::SsaoStabilitySettings& settings)
+    void ApplicationCore::SetSsaoStability(const Renderer::Graphics::SsaoStabilitySettings& settings)
     {
         m_renderer->SetSsaoStability(settings);
     }
 
-    Common::Graphics::RenderSettings ApplicationCore::GetRenderSettings() const
+    Renderer::Graphics::RenderSettings ApplicationCore::GetRenderSettings() const
     {
         return m_renderer->GetRenderSettings();
     }
 
-    void ApplicationCore::SetRenderSettings(const Common::Graphics::RenderSettings& settings)
+    void ApplicationCore::SetRenderSettings(const Renderer::Graphics::RenderSettings& settings)
     {
         m_renderer->SetRenderSettings(settings);
     }
 
-    Common::Graphics::GIBakeStatus ApplicationCore::GetGIBakeStatus() const
+    Renderer::Graphics::GIBakeStatus ApplicationCore::GetGIBakeStatus() const
     {
         return m_renderer->GetGIBakeStatus();
     }

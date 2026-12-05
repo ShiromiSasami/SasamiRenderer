@@ -9,7 +9,7 @@
 #include "Application/Debug/WindEffectsOverlay.h"
 #include "Application/Debug/WindFlowOverlay.h"
 #include "ApplicationCore.h"
-#include "Common/Materials/SurfaceMaterialFactory.h"
+#include "Application/RenderTypes/Materials.h"
 #include "Object/SampleFloorBox.h"
 #include "Light/DefaultSunLight.h"
 #include "ApplicationEntryPoint.h"
@@ -18,7 +18,6 @@
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
 #include "Object/StaticModel.h"
-#include "Common/Materials/SurfaceMaterial.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIButton.h"
 #include "UI/UIIntVolume.h"
@@ -35,6 +34,8 @@ import Sasami.Common;
 #include <boost/signals2/connection.hpp>
 #include "Application/UI/UIParts.h"
 #include "Application/UI/UILayout.h"
+#include "Application/RenderTypes/Graphics.h"
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Sample::Fluid
 {
@@ -102,8 +103,8 @@ namespace SasamiEngine::Sample::Fluid
         // held off for that time.
         ui.RegisterOverlay([this, &app]() {
             Tools::GetEditorWindows(app).SetPickingSuppressed(m_windTap.IsArmed());
-            Common::Simulation::DynamicWindSources& winds = app.GetDynamicWind();
-            Common::Simulation::DynamicWindSource source;
+            Application::Simulation::DynamicWindSources& winds = app.GetDynamicWind();
+            Application::Simulation::DynamicWindSource source;
             if (m_windTap.Update(app, source)) {
                 winds.Add(source);
             }
@@ -175,7 +176,7 @@ namespace SasamiEngine::Sample::Fluid
         ImGui::SameLine();
         modeChanged |= UI::RadioButton("temperature (Fedkiw 2001)", &buoyancyMode, 1);
         if (modeChanged) {
-            app.SetSmokeBuoyancyMode(static_cast<Common::Graphics::SmokeBuoyancyMode>(buoyancyMode));
+            app.SetSmokeBuoyancyMode(static_cast<Application::Graphics::SmokeBuoyancyMode>(buoyancyMode));
         }
 
         float vorticity = app.GetSmokeVorticity();
@@ -250,7 +251,7 @@ namespace SasamiEngine::Sample::Fluid
             if (!overlay.HasField()) {
                 UI::Text("State: building the first window...");
             } else if (overlay.IsStreamWindow()) {
-                const Common::Simulation::VoxelGridDesc& desc = overlay.Desc();
+                const Application::Simulation::VoxelGridDesc& desc = overlay.Desc();
                 UI::Text("State: ready  window %u x %u x %u voxels (%.0f x %.0f x %.0f m)", desc.dimX, desc.dimY, desc.dimZ,
                          desc.dimX * desc.voxelSize, desc.dimY * desc.voxelSize, desc.dimZ * desc.voxelSize);
             } else {
@@ -269,7 +270,7 @@ namespace SasamiEngine::Sample::Fluid
     {
         DrawCameraWindowSection(app);
         UI::SeparatorText("Tapped wind sources");
-        Common::Simulation::DynamicWindSources& winds = app.GetDynamicWind();
+        Application::Simulation::DynamicWindSources& winds = app.GetDynamicWind();
         bool armed = m_windTap.IsArmed();
         if (UI::Checkbox("Tap to blow (left click / drag in the view)", &armed)) {
             m_windTap.SetArmed(armed);
@@ -284,7 +285,7 @@ namespace SasamiEngine::Sample::Fluid
 
         UI::SeparatorText("Sources");
         uint32_t removeId = 0;
-        for (const Common::Simulation::DynamicWindSource& s : winds.Sources()) {
+        for (const Application::Simulation::DynamicWindSource& s : winds.Sources()) {
             const float speed = std::sqrt(s.velocity[0] * s.velocity[0] + s.velocity[1] * s.velocity[1] + s.velocity[2] * s.velocity[2]);
             ImGui::PushID(static_cast<int>(s.id));
             if (UI::SmallButton("x")) {
@@ -302,14 +303,14 @@ namespace SasamiEngine::Sample::Fluid
             winds.Remove(removeId);
         }
         if (winds.Empty()) {
-            UI::TextDisabled("none (max %u)", Common::Simulation::DynamicWindSources::MAX_SOURCES);
+            UI::TextDisabled("none (max %u)", Application::Simulation::DynamicWindSources::MAX_SOURCES);
         } else if (UI::Button("Clear all")) {
             winds.Clear();
         }
         UI::TextDisabled("Smoke follows these sources and the Smoke tab's ambient wind.");
 
         UI::SeparatorText("Water current");
-        Common::Graphics::FluidCurrentSettings current = app.GetFluidCurrentSettings();
+        Application::Graphics::FluidCurrentSettings current = app.GetFluidCurrentSettings();
         bool currentChanged = UI::Checkbox("Water follows the wind", &current.enabled);
         currentChanged |= UI::Volume("Gain (x 3% of wind)", &current.gain, 0.0f, 30.0f);
         currentChanged |= UI::Volume("Response time tau (s)", &current.tau, 0.1f, 10.0f);
@@ -320,7 +321,7 @@ namespace SasamiEngine::Sample::Fluid
         UI::TextDisabled("Surface drift ~3%% of the wind (Keulegan 1951, Wu 1983); ripples are carried along it.");
 
         UI::SeparatorText("Wind pressure on the water");
-        Common::Graphics::FluidWindWaveSettings waves = app.GetFluidWindWaveSettings();
+        Application::Graphics::FluidWindWaveSettings waves = app.GetFluidWindWaveSettings();
         bool wavesChanged = UI::Checkbox("Wind pushes the surface", &waves.enabled);
         wavesChanged |= UI::Volume("Pressure gain", &waves.gain, 0.0f, 100.0f);
         wavesChanged |= UI::Volume("Gust ripples", &waves.gust, 0.0f, 0.5f);
@@ -330,7 +331,7 @@ namespace SasamiEngine::Sample::Fluid
         UI::TextDisabled("Downward wind dents the water (p = 0.5 rho v^2); horizontal wind ruffles it (Phillips 1957).");
 
         UI::SeparatorText("Water fog");
-        Common::Graphics::WaterFogSettings fog = app.GetWaterFogSettings();
+        Application::Graphics::WaterFogSettings fog = app.GetWaterFogSettings();
         bool fogOn = fog.enabled;
         if (UI::Checkbox("Fog sheet on the water", &fogOn)) {
             Application::Debug::SetWaterFogEnabled(app, fogOn);

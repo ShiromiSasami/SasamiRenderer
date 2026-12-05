@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
@@ -14,13 +14,13 @@
 namespace SasamiEngine::Renderer
 {
     // Water shading constants; they ride in the camera CB extras (layout in OceanSurfaceRenderPass.cpp).
-    using Common::Graphics::OceanSurfaceShading;
+    using Renderer::Graphics::OceanSurfaceShading;
 
     // Per-pixel ripple normals on top of the mesh normal. The owner uploads a tiling slope field
     // (dh/dx, dh/dz per texel, resolution^2 float2, row-major in z) covering patchSize x patchSize metres;
     // the PS reads it at world xz. Where a texel is smaller than the pixel footprint the ripples fade out and
     // their slope variance goes into the glint roughness instead (Bruneton, Neyret & Holzschuch 2010).
-    using Common::Graphics::OceanRippleParams;
+    using Renderer::Graphics::OceanRippleParams;
 
     // Forward water pass for a CPU-animated ocean mesh (CinemaApp). Drawn after the opaque scene and the sky,
     // it reflects the Skybox pass's cubemap and reads the TransmissionSceneColor snapshot that FluidBackdropCopyRenderPass takes right before

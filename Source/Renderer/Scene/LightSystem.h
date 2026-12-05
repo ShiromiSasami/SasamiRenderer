@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Effects/StylizedSettings.h"
+#include "Renderer/Effects/StylizedSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
@@ -227,7 +227,7 @@ namespace SasamiEngine::Renderer::Scene
             m_directionalShadowSourceMode = !useSwrt ? 0.0f : (swrtDataTrustworthy ? 1.0f : 2.0f);
         }
 
-        using ToonSettings = Common::Effects::ToonSettings;
+        using ToonSettings = Renderer::Effects::ToonSettings;
         ToonSettings GetToonSettings() const
         {
             ToonSettings settings{};

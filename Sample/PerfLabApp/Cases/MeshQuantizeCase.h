@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "Application/RenderTypes/Meshes.h"
 
 namespace SasamiEngine::Sample::PerfLab
 {
@@ -35,7 +36,7 @@ namespace SasamiEngine::Sample::PerfLab
         std::string m_description;
 
         size_t m_vertexCount = 0;
-        std::vector<Common::Meshes::Vertex> m_vertices;
+        std::vector<Application::Meshes::Vertex> m_vertices;
         std::vector<QuantizedVertex> m_quantized;
         VertexQuantizeBounds m_bounds;
         VertexQuantizeError m_error;

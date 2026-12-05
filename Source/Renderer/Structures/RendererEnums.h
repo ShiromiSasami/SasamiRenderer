@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Common/Graphics/RendererEnums.h"
+#include "Renderer/Graphics/RendererEnums.h"
 
 namespace SasamiEngine::Renderer
 {
-    namespace RendererEnums = Common::Graphics::RendererEnums;
+    namespace RendererEnums = Renderer::Graphics::RendererEnums;
 }
 
 namespace SasamiEngine { using namespace Renderer; }

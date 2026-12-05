@@ -45,7 +45,7 @@ namespace SasamiEngine::Application::Diagnostics
             return false;
         }
 
-        std::vector<Common::Meshes::Vertex> vertices;
+        std::vector<Renderer::Meshes::Vertex> vertices;
         std::vector<uint32_t> indices;
         for (const Application::LoadedStaticMesh& m : meshes) {
             const uint32_t base = static_cast<uint32_t>(vertices.size());
@@ -61,7 +61,7 @@ namespace SasamiEngine::Application::Diagnostics
         }
 
         // OBJ loads unindexed, so welding duplicates first is what makes an index buffer meaningful.
-        constexpr size_t kVertexSize = sizeof(Common::Meshes::Vertex);
+        constexpr size_t kVertexSize = sizeof(Renderer::Meshes::Vertex);
         std::vector<uint32_t> remap(vertices.size());
         const size_t vertexCount = meshopt_generateVertexRemap(remap.data(), indices.data(), indices.size(),
                                                                vertices.data(), vertices.size(), kVertexSize);

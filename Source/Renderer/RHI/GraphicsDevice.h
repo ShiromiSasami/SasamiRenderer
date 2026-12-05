@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/GraphicsRuntime.h"
+#include "Renderer/Graphics/GraphicsRuntime.h"
 
 #include <memory>
 #include <vector>
@@ -81,7 +81,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX12 { class Dx12GraphicsDevice
 namespace SasamiEngine::Renderer::RHI
 {
     using Microsoft::WRL::ComPtr;
-    using Common::Graphics::GraphicsRuntime;
+    using Renderer::Graphics::GraphicsRuntime;
 
     using Format = DXGI_FORMAT;
     using Viewport = D3D12_VIEWPORT;

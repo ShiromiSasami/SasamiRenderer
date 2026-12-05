@@ -12,7 +12,7 @@ namespace SasamiEngine::Application::Diagnostics
     {
         constexpr unsigned kCacheSize = 16;          // meshopt's default FIFO size, also used inside optimizeOverdraw
         constexpr float kOverdrawThreshold = 1.05f;  // allow up to 5% worse ACMR for less overdraw (meshoptimizer README)
-        constexpr size_t kVertexSize = sizeof(Common::Meshes::Vertex);
+        constexpr size_t kVertexSize = sizeof(Renderer::Meshes::Vertex);
 
         using Triangle = std::array<uint32_t, 3>;
 
@@ -30,7 +30,7 @@ namespace SasamiEngine::Application::Diagnostics
             return tris;
         }
 
-        bool SameVertex(const Common::Meshes::Vertex& a, const Common::Meshes::Vertex& b)
+        bool SameVertex(const Renderer::Meshes::Vertex& a, const Renderer::Meshes::Vertex& b)
         {
             return std::memcmp(&a, &b, kVertexSize) == 0;
         }
@@ -47,8 +47,8 @@ namespace SasamiEngine::Application::Diagnostics
         return "?";
     }
 
-    void ReorderForVertexCache(const std::vector<Common::Meshes::Vertex>& vertices, const std::vector<uint32_t>& indices,
-                               std::vector<Common::Meshes::Vertex>& outVertices, std::vector<uint32_t>& outIndices,
+    void ReorderForVertexCache(const std::vector<Renderer::Meshes::Vertex>& vertices, const std::vector<uint32_t>& indices,
+                               std::vector<Renderer::Meshes::Vertex>& outVertices, std::vector<uint32_t>& outIndices,
                                MeshReorderMode mode)
     {
         const size_t indexCount = indices.size();
@@ -73,7 +73,7 @@ namespace SasamiEngine::Application::Diagnostics
         meshopt_remapVertexBuffer(outVertices.data(), vertices.data(), vertexCount, kVertexSize, remap.data());
     }
 
-    std::vector<PerfExtraMetric> AnalyzeMeshOrder(const std::vector<Common::Meshes::Vertex>& vertices,
+    std::vector<PerfExtraMetric> AnalyzeMeshOrder(const std::vector<Renderer::Meshes::Vertex>& vertices,
                                                   const std::vector<uint32_t>& indices)
     {
         const meshopt_VertexCacheStatistics cache = meshopt_analyzeVertexCache(
@@ -90,9 +90,9 @@ namespace SasamiEngine::Application::Diagnostics
         };
     }
 
-    MeshOrderComparison CompareMeshOrder(const std::vector<Common::Meshes::Vertex>& baseVertices,
+    MeshOrderComparison CompareMeshOrder(const std::vector<Renderer::Meshes::Vertex>& baseVertices,
                                          const std::vector<uint32_t>& baseIndices,
-                                         const std::vector<Common::Meshes::Vertex>& optVertices,
+                                         const std::vector<Renderer::Meshes::Vertex>& optVertices,
                                          const std::vector<uint32_t>& optIndices)
     {
         MeshOrderComparison result;
@@ -103,10 +103,10 @@ namespace SasamiEngine::Application::Diagnostics
 
         // Map each optimised vertex back to its welded source. The remap is a bijection between
         // used vertices, so sort the base by bytes and look each optimised vertex up.
-        auto less = [](const Common::Meshes::Vertex* a, const Common::Meshes::Vertex* b) {
+        auto less = [](const Renderer::Meshes::Vertex* a, const Renderer::Meshes::Vertex* b) {
             return std::memcmp(a, b, kVertexSize) < 0;
         };
-        std::vector<const Common::Meshes::Vertex*> baseSorted(baseVertices.size());
+        std::vector<const Renderer::Meshes::Vertex*> baseSorted(baseVertices.size());
         for (size_t i = 0; i < baseVertices.size(); ++i) {
             baseSorted[i] = &baseVertices[i];
         }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Sample::Wave
 {
@@ -18,7 +19,7 @@ namespace SasamiEngine::Sample::Wave
             float velocity[3] = {0.0f, 0.0f, 0.0f};
         };
 
-        void FillColumnInfo(const FlipCellGrid& cells, const Common::Simulation::StaggeredVelocityGrid& velocity,
+        void FillColumnInfo(const FlipCellGrid& cells, const Application::Simulation::StaggeredVelocityGrid& velocity,
                             bool velocityValid, uint32_t x, uint32_t z, ColumnInfo& info)
         {
             for (uint32_t y = cells.ny; y > 0; --y)
@@ -63,7 +64,7 @@ namespace SasamiEngine::Sample::Wave
     }
 
     std::vector<uint8_t> ComputeColumnDesiredLog2(const FlipCellGrid& cells,
-                                                  const Common::Simulation::StaggeredVelocityGrid& velocity,
+                                                  const Application::Simulation::StaggeredVelocityGrid& velocity,
                                                   const ColumnSizingSettings& settings, ColumnSizingStats* stats)
     {
         const uint32_t nx = cells.nx;

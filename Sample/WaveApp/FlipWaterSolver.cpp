@@ -6,6 +6,7 @@ import Sasami.Common;
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Sample::Wave
 {
@@ -28,7 +29,7 @@ namespace SasamiEngine::Sample::Wave
     namespace
     {
         using Clock = std::chrono::steady_clock;
-        using Common::Simulation::StaggeredVelocityGrid;
+        using Application::Simulation::StaggeredVelocityGrid;
 
         constexpr float PI = 3.14159265358979f;
         constexpr uint32_t PARTICLE_CHUNK = 4096;

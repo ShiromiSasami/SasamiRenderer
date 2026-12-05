@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PerfCase.h"
-#include "Common/Meshes/Vertex.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <cstdint>
 #include <string>
@@ -37,10 +37,10 @@ namespace SasamiEngine::Sample::PerfLab
         std::string m_assetPath;
         std::string m_description;
 
-        std::vector<Common::Meshes::Vertex> m_vertices;   // welded, loader order
+        std::vector<Application::Meshes::Vertex> m_vertices;   // welded, loader order
         std::vector<uint32_t> m_indices;
 
-        std::vector<Common::Meshes::Vertex> m_outVertices[2];
+        std::vector<Application::Meshes::Vertex> m_outVertices[2];
         std::vector<uint32_t> m_outIndices[2];
         std::vector<PerfExtraMetric> m_extras[2];
         bool m_analyzed[2] = {};

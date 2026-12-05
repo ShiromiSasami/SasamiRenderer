@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
@@ -13,7 +13,7 @@ namespace SasamiEngine::Renderer
     // Full-screen triangle over SceneColor, reading the UnderwaterBackdropCopy snapshot (t0) and SceneDepth
     // (t1). Inserted after "FoamSprites" (else "OceanSurface") by the Renderer; does nothing above the water.
     // DX12-only debt like the rest of the ocean (descriptor tables of the frame's SRV heap).
-    using Common::Graphics::UnderwaterSettings;
+    using Renderer::Graphics::UnderwaterSettings;
 
     class UnderwaterRenderPass : public IRenderPass
     {

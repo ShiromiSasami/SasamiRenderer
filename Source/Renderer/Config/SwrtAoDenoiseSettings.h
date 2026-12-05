@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Common/Graphics/SwrtAoDenoiseSettings.h"
+#include "Renderer/Graphics/SwrtAoDenoiseSettings.h"
 
 namespace SasamiEngine::Renderer::Config
 {
-    using Common::Graphics::SwrtAoDenoiseSettings;
+    using Renderer::Graphics::SwrtAoDenoiseSettings;
 }
 
 namespace SasamiEngine::Renderer { using namespace Config; }

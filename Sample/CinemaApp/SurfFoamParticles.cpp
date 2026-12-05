@@ -8,6 +8,7 @@ import Sasami.Common;
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Cinema
 {
@@ -96,8 +97,8 @@ namespace SasamiEngine::Sample::Cinema
         }
     }
 
-    void SurfFoamParticles::Configure(const SurfFoamSettings& settings, const Common::Ocean::OceanSurfaceSettings& ocean,
-                                      Common::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks)
+    void SurfFoamParticles::Configure(const SurfFoamSettings& settings, const Application::Ocean::OceanSurfaceSettings& ocean,
+                                      Application::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks)
     {
         m_settings = settings;
         m_ocean = ocean;
@@ -148,27 +149,27 @@ namespace SasamiEngine::Sample::Cinema
         m_stats.candidates = uint32_t(m_emitters.size());
     }
 
-    float SurfFoamParticles::SurfaceHeight(const Common::Ocean::GerstnerWaveSet& waves, float x, float z, float time) const
+    float SurfFoamParticles::SurfaceHeight(const Application::Ocean::GerstnerWaveSet& waves, float x, float z, float time) const
     {
         const float depth = m_seaBed ? -m_seaBed(x, z) : 100.0f;
         const float shoal = std::clamp(depth / (std::max)(m_ocean.shoalDepth, 1e-3f), 0.15f, 1.0f);
         return waves.Evaluate(x, z, time, shoal).position[1];
     }
 
-    void SurfFoamParticles::SurfaceVelocity(const Common::Ocean::GerstnerWaveSet& waves, float x, float z, float time,
+    void SurfFoamParticles::SurfaceVelocity(const Application::Ocean::GerstnerWaveSet& waves, float x, float z, float time,
                                             float out[3]) const
     {
         const float depth = m_seaBed ? -m_seaBed(x, z) : 100.0f;
         const float shoal = std::clamp(depth / (std::max)(m_ocean.shoalDepth, 1e-3f), 0.15f, 1.0f);
-        const Common::Ocean::GerstnerSample a = waves.Evaluate(x, z, time - kDerivativeStep, shoal);
-        const Common::Ocean::GerstnerSample b = waves.Evaluate(x, z, time + kDerivativeStep, shoal);
+        const Application::Ocean::GerstnerSample a = waves.Evaluate(x, z, time - kDerivativeStep, shoal);
+        const Application::Ocean::GerstnerSample b = waves.Evaluate(x, z, time + kDerivativeStep, shoal);
         for (int c = 0; c < 3; ++c)
         {
             out[c] = (b.position[c] - a.position[c]) / (2.0f * kDerivativeStep);
         }
     }
 
-    void SurfFoamParticles::Step(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop)
+    void SurfFoamParticles::Step(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop)
     {
         const auto start = std::chrono::steady_clock::now();
         if (dt > 0.0f)
@@ -197,7 +198,7 @@ namespace SasamiEngine::Sample::Cinema
         m_stats.stepMs = MsSince(start);
     }
 
-    void SurfFoamParticles::Spawn(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop)
+    void SurfFoamParticles::Spawn(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, uint32_t frameInLoop)
     {
         const SurfFoamSettings& s = m_settings;
         // Grains each emitter wants this step, evaluated in parallel; appended below in emitter order so the cap
@@ -217,9 +218,9 @@ namespace SasamiEngine::Sample::Cinema
             for (uint32_t e = begin; e < end; ++e)
             {
                 const Emitter& em = m_emitters[e];
-                const Common::Ocean::GerstnerSample prev = waves.Evaluate(em.x, em.z, time - kDerivativeStep, em.shoal);
-                const Common::Ocean::GerstnerSample now = waves.Evaluate(em.x, em.z, time, em.shoal);
-                const Common::Ocean::GerstnerSample next = waves.Evaluate(em.x, em.z, time + kDerivativeStep, em.shoal);
+                const Application::Ocean::GerstnerSample prev = waves.Evaluate(em.x, em.z, time - kDerivativeStep, em.shoal);
+                const Application::Ocean::GerstnerSample now = waves.Evaluate(em.x, em.z, time, em.shoal);
+                const Application::Ocean::GerstnerSample next = waves.Evaluate(em.x, em.z, time + kDerivativeStep, em.shoal);
                 float v[3];
                 float a[3];
                 for (int c = 0; c < 3; ++c)
@@ -380,7 +381,7 @@ namespace SasamiEngine::Sample::Cinema
         m_stuck.push_back(0);
     }
 
-    void SurfFoamParticles::Move(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt)
+    void SurfFoamParticles::Move(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt)
     {
         const uint32_t count = Count();
         std::vector<uint8_t> keep(count, 0);
@@ -444,7 +445,7 @@ namespace SasamiEngine::Sample::Cinema
         m_stats.jetDropsLastStep = uint32_t(drops.size());
     }
 
-    uint8_t SurfFoamParticles::MoveOne(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, size_t i)
+    uint8_t SurfFoamParticles::MoveOne(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, size_t i)
     {
         m_life[i] -= dt;
         if (m_life[i] <= 0.0f)
@@ -697,7 +698,7 @@ namespace SasamiEngine::Sample::Cinema
         m_stuck.resize(out);
     }
 
-    uint32_t SurfFoamParticles::CheckParallel(const SurfFoamParticles& source, const Common::Ocean::GerstnerWaveSet& waves,
+    uint32_t SurfFoamParticles::CheckParallel(const SurfFoamParticles& source, const Application::Ocean::GerstnerWaveSet& waves,
                                               float fps, uint32_t steps, uint32_t& alive)
     {
         SurfFoamParticles serial = source;

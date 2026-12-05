@@ -1,7 +1,7 @@
 #pragma once
 
 #include "FlipWaterSolver.h"
-#include "Common/Meshes/Mesh.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <cstdint>
 #include <vector>

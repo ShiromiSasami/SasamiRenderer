@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/FluidSettings.h"
+#include "Renderer/Graphics/FluidSettings.h"
 
 #include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/RHI/GraphicsDevice.h"
@@ -91,12 +91,12 @@ namespace SasamiEngine::Renderer
         // No Miles/Jeffreys growth feedback (forcing only, so it cannot make the step unstable).
         static constexpr float AIR_DENSITY = 1.225f;
         static constexpr float WATER_DENSITY = 1000.0f;
-        using WindWaveSettings = Common::Graphics::FluidWindWaveSettings;
+        using WindWaveSettings = Renderer::Graphics::FluidWindWaveSettings;
 
         // Wind-driven surface drift: about 3% of the 10 m wind (Keulegan 1951; Wu 1983 field data
         // 2.8-3.5%). `gain` exaggerates it for a small pool; tau is how fast the water follows.
         static constexpr float WIND_DRIFT_FACTOR = 0.03f;
-        using CurrentSettings = Common::Graphics::FluidCurrentSettings;
+        using CurrentSettings = Renderer::Graphics::FluidCurrentSettings;
 
         struct SplashDesc
         {

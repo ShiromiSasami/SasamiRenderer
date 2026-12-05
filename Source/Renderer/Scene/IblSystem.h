@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/GeneratedIblData.h"
+#include "Renderer/Graphics/GeneratedIblData.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 
@@ -26,7 +26,7 @@ namespace SasamiEngine::Renderer::Scene
                                                              CpuDescriptorHandle& outCpu,
                                                              GpuDescriptorHandle& outGpu)>;
 
-        using GeneratedIblData = Common::Graphics::GeneratedIblData;
+        using GeneratedIblData = Renderer::Graphics::GeneratedIblData;
 
         // Pure-CPU IBL generation from equirect pixels (no device access) -- callable
         // from a JobSystem worker so the multi-second generation never blocks a frame.

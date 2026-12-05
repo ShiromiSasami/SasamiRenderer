@@ -81,13 +81,13 @@ namespace SasamiEngine::Renderer
                 result += name;
             };
 
-            if ((mask & Common::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED) != 0u) append("SWRT not initialized");
-            if ((mask & Common::Graphics::GI_BVH_MISSING_BVH_NODES) != 0u) append("bvhNodes");
-            if ((mask & Common::Graphics::GI_BVH_MISSING_TRIANGLES) != 0u) append("triangles");
-            if ((mask & Common::Graphics::GI_BVH_MISSING_MESH_INFO) != 0u) append("meshInfo");
-            if ((mask & Common::Graphics::GI_BVH_MISSING_INSTANCES) != 0u) append("instances");
-            if ((mask & Common::Graphics::GI_BVH_MISSING_TLAS_NODES) != 0u) append("tlasNodes");
-            if ((mask & Common::Graphics::GI_BVH_MISSING_MATERIALS) != 0u) append("materials");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED) != 0u) append("SWRT not initialized");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_BVH_NODES) != 0u) append("bvhNodes");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_TRIANGLES) != 0u) append("triangles");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_MESH_INFO) != 0u) append("meshInfo");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_INSTANCES) != 0u) append("instances");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_TLAS_NODES) != 0u) append("tlasNodes");
+            if ((mask & Renderer::Graphics::GI_BVH_MISSING_MATERIALS) != 0u) append("materials");
             return result;
         }
     }
@@ -619,7 +619,7 @@ namespace SasamiEngine::Renderer
                         SetBakePhase("Render tail: waiting for SWRT BVH");
                         const auto& bvhDiag = m_rayTracing.SoftwareTracer().GetBvhBuildDiagnostics();
                         const std::string missing = FormatGIBvhMissingMask(bvhAddrs.missingMask);
-                        if (bvhAddrs.missingMask & Common::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED) {
+                        if (bvhAddrs.missingMask & Renderer::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED) {
                             m_bakeRequested = false;
                             SetBakePhase("Render tail: SWRT unavailable");
                             RefreshBakeStatus(GIBakeState::Failed);

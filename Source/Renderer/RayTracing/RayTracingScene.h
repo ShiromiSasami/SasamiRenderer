@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/RayTracingLimits.h"
+#include "Renderer/Graphics/RayTracingLimits.h"
 
 #include "Renderer/Scene/RenderLightProxy.h"
 #include "Renderer/Scene/RenderProxy.h"
@@ -14,12 +14,12 @@
 namespace SasamiEngine::Renderer
 {
     static constexpr uint32_t kRayTracingFrameFlagDirectionalShadow = 1u << 0;
-    using Common::Graphics::kMinRayTracingBounceCount;
-    using Common::Graphics::kDefaultRayTracingBounceCount;
-    using Common::Graphics::kMaxRayTracingBounceCount;
-    using Common::Graphics::kMinRayTracingSamplesPerPixel;
-    using Common::Graphics::kDefaultRayTracingSamplesPerPixel;
-    using Common::Graphics::kMaxRayTracingSamplesPerPixel;
+    using Renderer::Graphics::kMinRayTracingBounceCount;
+    using Renderer::Graphics::kDefaultRayTracingBounceCount;
+    using Renderer::Graphics::kMaxRayTracingBounceCount;
+    using Renderer::Graphics::kMinRayTracingSamplesPerPixel;
+    using Renderer::Graphics::kDefaultRayTracingSamplesPerPixel;
+    using Renderer::Graphics::kMaxRayTracingSamplesPerPixel;
 
     struct RayTracingMaterial
     {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
@@ -18,7 +18,7 @@ namespace SasamiEngine::Renderer
     // s(T) = 1 / (1 + exp(-k (T - t0))), shared among the grains by their own coverage (alpha_i = C(T) c_i / T).
     // The paper maps thickness through a sigmoid; the normalisation (C(0) = 0, C(inf) = 1), the per-grain share
     // and k, t0 are ours (by eye).
-    using Common::Graphics::FoamThicknessSettings;
+    using Renderer::Graphics::FoamThicknessSettings;
 
     // Whitewater grains (spray / foam / bubbles) drawn as camera-facing soft sprites, after the scaled-down
     // screen-space foam of Akinci, Dippel, Akinci & Teschner 2013 ("Screen Space Foam Rendering", WSCG 21(3)):

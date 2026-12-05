@@ -72,7 +72,7 @@ namespace SasamiEngine::Application::Diagnostics
             soup->boundsMin[a] = FLT_MAX;
             soup->boundsMax[a] = -FLT_MAX;
         }
-        for (const Common::Meshes::Vertex& vertex : source.vertices) {
+        for (const Renderer::Meshes::Vertex& vertex : source.vertices) {
             for (uint32_t a = 0; a < 3; ++a) {
                 soup->boundsMin[a] = (std::min)(soup->boundsMin[a], vertex.position[a]);
                 soup->boundsMax[a] = (std::max)(soup->boundsMax[a], vertex.position[a]);

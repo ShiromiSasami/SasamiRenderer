@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Sample::Wave
 {
@@ -31,14 +32,14 @@ namespace SasamiEngine::Sample::Wave
             return run;
         }
 
-        void HorizontalVelocity(const Common::Simulation::StaggeredVelocityGrid& velocity, uint32_t x, uint32_t y,
+        void HorizontalVelocity(const Application::Simulation::StaggeredVelocityGrid& velocity, uint32_t x, uint32_t y,
                                 uint32_t z, float out[2])
         {
             out[0] = 0.5f * (velocity.U(x, y, z) + velocity.U(x + 1, y, z));
             out[1] = 0.5f * (velocity.W(x, y, z) + velocity.W(x, y, z + 1));
         }
 
-        float ColumnIndicator(const FlipCellGrid& cells, const Common::Simulation::StaggeredVelocityGrid& velocity,
+        float ColumnIndicator(const FlipCellGrid& cells, const Application::Simulation::StaggeredVelocityGrid& velocity,
                               const GroundedRun& run, uint32_t x, uint32_t z, float invRefSpeed)
         {
             float sum = 0.0f;
@@ -59,7 +60,7 @@ namespace SasamiEngine::Sample::Wave
     }
 
     std::vector<uint16_t> ComputeOpticalLayerBands(const FlipCellGrid& cells,
-                                                   const Common::Simulation::StaggeredVelocityGrid& velocity,
+                                                   const Application::Simulation::StaggeredVelocityGrid& velocity,
                                                    const OpticalLayerSettings& settings, OpticalLayerStats* stats)
     {
         const uint32_t nx = cells.nx;

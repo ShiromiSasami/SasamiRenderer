@@ -3,7 +3,7 @@
 #include "Object/Camera.h"
 import Sasami.Common;
 #include "Object/StaticModel.h"
-#include "Common/Graphics/RenderCameraProxy.h"
+#include "Renderer/Graphics/RenderCameraProxy.h"
 #include "Input/InputSystem.h"
 
 #include <algorithm>
@@ -25,7 +25,7 @@ namespace SasamiEngine::Application::Input
             float px = 0.0f;
             float py = 0.0f;
             view.ToViewPixels(clientX, clientY, px, py);
-            const Common::Graphics::RenderCameraProxy proxy = view.BuildProxy();
+            const Renderer::Graphics::RenderCameraProxy proxy = view.BuildProxy();
             const float sx = 2.0f * px / view.width - 1.0f;
             const float sy = 1.0f - 2.0f * py / view.height;
             float viewRay[3] = {};
@@ -120,7 +120,7 @@ namespace SasamiEngine::Application::Input
         }
     }
 
-    bool WindTapGesture::Update(ApplicationCore& app, Common::Simulation::DynamicWindSource& out)
+    bool WindTapGesture::Update(ApplicationCore& app, Renderer::Simulation::DynamicWindSource& out)
     {
         if (!m_armed) {
             return false;
@@ -163,7 +163,7 @@ namespace SasamiEngine::Application::Input
         const float dragLength = std::sqrt(dx * dx + dz * dz);
         const bool tap = pointer.tap || dragLength < 1e-3f;
 
-        out = Common::Simulation::DynamicWindSource{};
+        out = Renderer::Simulation::DynamicWindSource{};
         std::copy(m_pressPoint, m_pressPoint + 3, out.position);
         out.radius = m_settings.radius;
         out.lifetime = m_settings.lifetime;

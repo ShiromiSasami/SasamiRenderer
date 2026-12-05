@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Common/Simulation/MolecularForce.h"
+#include "Renderer/Simulation/MolecularForce.h"
 
 #include <cstdint>
 #include <vector>
 
 namespace SasamiEngine::Renderer::ParticleCharacter
 {
-    using Common::Simulation::MolecularForce;
+    using Renderer::Simulation::MolecularForce;
 
     struct MolecularBodySettings
     {

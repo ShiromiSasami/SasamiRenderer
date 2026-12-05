@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/RenderFeature.h"
+#include "Renderer/Graphics/RenderFeature.h"
 
 #include "Renderer/RHI/RhiTypes.h"
 
@@ -9,7 +9,7 @@
 
 namespace SasamiEngine::Renderer::Config
 {
-    using Common::Graphics::RenderFeature;
+    using Renderer::Graphics::RenderFeature;
 
     // Which features the running backend can actually do.
     //

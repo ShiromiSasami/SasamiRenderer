@@ -5,7 +5,7 @@
 #include "OpticalLayerSizing.h"
 #include "QuadtreeColumnLayout.h"
 #include "TallCellPressureBasis.h"
-#include "Common/Simulation/StaggeredVelocityGrid.h"
+#include "Application/RenderTypes/Simulation.h"
 
 #include <cstdint>
 #include <string>
@@ -134,7 +134,7 @@ namespace SasamiEngine::Sample::Wave
         // it. Same rule as the particle Advect, for passengers such as the diffuse particles.
         bool ConfineToDomain(float position[3], float velocity[3]) const;
 
-        const Common::Simulation::StaggeredVelocityGrid& Velocity() const { return m_velocity; }
+        const Application::Simulation::StaggeredVelocityGrid& Velocity() const { return m_velocity; }
         const FlipCellGrid& Cells() const { return m_cells; }
         const TallCellLayout& Layout() const { return m_layout; }
         const QuadtreeColumnLayout& Quadtree() const { return m_quadtree; }   // empty without the quadtree
@@ -158,8 +158,8 @@ namespace SasamiEngine::Sample::Wave
         FlipWaterStats m_stats;
         std::vector<float> m_px;
         std::vector<float> m_pv;
-        Common::Simulation::StaggeredVelocityGrid m_velocity;
-        Common::Simulation::StaggeredVelocityGrid m_savedVelocity;   // after P2G, before forces (FLIP delta)
+        Application::Simulation::StaggeredVelocityGrid m_velocity;
+        Application::Simulation::StaggeredVelocityGrid m_savedVelocity;   // after P2G, before forces (FLIP delta)
         std::vector<uint8_t> m_staticSolid;                     // sea bed + nothing else, per cell
         FlipCellGrid m_cells;
         TallCellLayout m_layout;

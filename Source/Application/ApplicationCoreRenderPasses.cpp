@@ -86,22 +86,22 @@ namespace SasamiEngine::Application::Runtime
         m_renderer->UseToonRenderNodePreset();
     }
 
-    Common::Effects::ToonSettings ApplicationCore::GetToonSettings() const
+    Renderer::Effects::ToonSettings ApplicationCore::GetToonSettings() const
     {
         return m_renderer->GetToonSettings();
     }
 
-    void ApplicationCore::SetToonSettings(const Common::Effects::ToonSettings& settings)
+    void ApplicationCore::SetToonSettings(const Renderer::Effects::ToonSettings& settings)
     {
         m_renderer->SetToonSettings(settings);
     }
 
-    Common::Effects::WatercolorSettings ApplicationCore::GetWatercolorSettings() const
+    Renderer::Effects::WatercolorSettings ApplicationCore::GetWatercolorSettings() const
     {
         return m_renderer->GetWatercolorSettings();
     }
 
-    void ApplicationCore::SetWatercolorSettings(const Common::Effects::WatercolorSettings& settings)
+    void ApplicationCore::SetWatercolorSettings(const Renderer::Effects::WatercolorSettings& settings)
     {
         m_renderer->SetWatercolorSettings(settings);
     }

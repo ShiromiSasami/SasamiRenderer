@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/FrameConstantRing.h"
@@ -16,7 +16,7 @@ namespace SasamiEngine::Renderer::Config { struct RayTracingStats; }
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Graphics::OceanSurfaceShading;
+    using Renderer::Graphics::OceanSurfaceShading;
     namespace Resources { class RenderPipelineStateCache; }
     using Resources::RenderPipelineStateCache;
     namespace Scene { class Skybox; }

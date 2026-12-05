@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Common/Meshes/Vertex.h"
+#include "Renderer/Meshes/Vertex.h"
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Meshes::Vertex;
+    using Renderer::Meshes::Vertex;
 }
 
 namespace SasamiEngine { using namespace Renderer; }

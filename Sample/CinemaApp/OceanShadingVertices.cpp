@@ -1,10 +1,11 @@
 #include "OceanShadingVertices.h"
 
 #include <algorithm>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Cinema
 {
-    void PackOceanShadingVertices(const Mesh& mesh, const std::vector<float>& foam, Common::Ocean::SeaBedFunction seaBed,
+    void PackOceanShadingVertices(const Mesh& mesh, const std::vector<float>& foam, Application::Ocean::SeaBedFunction seaBed,
                                   float restLevel, std::vector<Vertex>& out)
     {
         out.assign(mesh.vertices.begin(), mesh.vertices.end());

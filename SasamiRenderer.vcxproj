@@ -489,12 +489,12 @@
     <ClInclude Include="Source\Renderer\Scene\BrightStarCatalog.h" />
     <ClInclude Include="Source\Renderer\Scene\AtmosphereSkySettings.h" />
     <ClInclude Include="Source\Renderer\Scene\Skybox.h" />
-    <ClInclude Include="Source\Common\Meshes\Mesh.h" />
-    <ClInclude Include="Source\Common\Meshes\Vertex.h" />
-    <ClInclude Include="Source\Common\Meshes\SkinnedVertex.h" />
-    <ClInclude Include="Source\Common\Materials\SurfaceMaterial.h" />
-    <ClInclude Include="Source\Common\Materials\SurfaceMaterialFactory.h" />
-    <ClInclude Include="Source\Common\Simulation\StaggeredVelocityGrid.h" />
+    <ClInclude Include="Source\Renderer\Meshes\Mesh.h" />
+    <ClInclude Include="Source\Renderer\Meshes\Vertex.h" />
+    <ClInclude Include="Source\Renderer\Meshes\SkinnedVertex.h" />
+    <ClInclude Include="Source\Renderer\Materials\SurfaceMaterial.h" />
+    <ClInclude Include="Source\Renderer\Materials\SurfaceMaterialFactory.h" />
+    <ClInclude Include="Source\Renderer\Simulation\StaggeredVelocityGrid.h" />
     <ClInclude Include="Source\Renderer\Structures\Mesh.h" />
     <ClInclude Include="Source\Renderer\Structures\Texture.h" />
     <ClInclude Include="Source\Renderer\Structures\Vertex.h" />
@@ -590,7 +590,7 @@
     <ClCompile Include="Source\Renderer\Fluid\FluidHeightfieldSim.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\WaterFogSheet.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\SmokeVolumeSim.cpp" />
-    <ClCompile Include="Source\Common\Simulation\DynamicWindSources.cpp" />
+    <ClCompile Include="Source\Renderer\Simulation\DynamicWindSources.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.cpp" />
     <ClCompile Include="Source\Renderer\Particles\FireworkSystem.cpp" />
     <ClCompile Include="Source\Renderer\Particles\ParticleSystem.cpp" />
@@ -602,7 +602,7 @@
     <ClCompile Include="Source\Renderer\Scene\IblSystem.cpp" />
     <ClCompile Include="Source\Renderer\Scene\SkyCubemapGenerator.cpp" />
     <ClCompile Include="Source\Renderer\Scene\AtmosphereSkyGenerator.cpp" />
-    <ClCompile Include="Source\Common\Graphics\BrightStarCatalog.cpp" />
+    <ClCompile Include="Source\Renderer\Graphics\BrightStarCatalog.cpp" />
     <ClCompile Include="Source\Renderer\Scene\Skybox.cpp" />
     <ClCompile Include="Source\Renderer\Scene\LightSystemShadow.cpp" />
     <ClCompile Include="Source\Renderer\Scene\SkyboxIBL.cpp" />
@@ -714,7 +714,7 @@
     <ClCompile Include="Source\Renderer\Voxel\FlameColor.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\WindEmitterSet.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\WindFireReach.cpp" />
-    <ClCompile Include="Source\Common\Simulation\StaggeredVelocityGrid.cpp" />
+    <ClCompile Include="Source\Renderer\Simulation\StaggeredVelocityGrid.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\PressureProjector.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\GustedWindField.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\ProjectedWindField.cpp" />
@@ -1517,40 +1517,40 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Effects\StylizedSettings.h" />
-    <ClInclude Include="Source\Common\Simulation\MolecularForce.h" />
+    <ClInclude Include="Source\Renderer\Effects\StylizedSettings.h" />
+    <ClInclude Include="Source\Renderer\Simulation\MolecularForce.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Graphics\AutoExposureSettings.h" />
-    <ClInclude Include="Source\Common\Graphics\GpuPassTiming.h" />
-    <ClInclude Include="Source\Common\Graphics\GIBakeStatus.h" />
-    <ClInclude Include="Source\Common\Graphics\GraphicsRuntime.h" />
-    <ClInclude Include="Source\Common\Graphics\RayTracingLimits.h" />
-    <ClInclude Include="Source\Common\Graphics\RendererEnums.h" />
-    <ClInclude Include="Source\Common\Graphics\RenderFeature.h" />
-    <ClInclude Include="Source\Common\Graphics\RenderSettings.h" />
-    <ClInclude Include="Source\Common\Graphics\SsaoStabilitySettings.h" />
-    <ClInclude Include="Source\Common\Graphics\SwrtAoDenoiseSettings.h" />
+    <ClInclude Include="Source\Renderer\Graphics\AutoExposureSettings.h" />
+    <ClInclude Include="Source\Renderer\Graphics\GpuPassTiming.h" />
+    <ClInclude Include="Source\Renderer\Graphics\GIBakeStatus.h" />
+    <ClInclude Include="Source\Renderer\Graphics\GraphicsRuntime.h" />
+    <ClInclude Include="Source\Renderer\Graphics\RayTracingLimits.h" />
+    <ClInclude Include="Source\Renderer\Graphics\RendererEnums.h" />
+    <ClInclude Include="Source\Renderer\Graphics\RenderFeature.h" />
+    <ClInclude Include="Source\Renderer\Graphics\RenderSettings.h" />
+    <ClInclude Include="Source\Renderer\Graphics\SsaoStabilitySettings.h" />
+    <ClInclude Include="Source\Renderer\Graphics\SwrtAoDenoiseSettings.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Graphics\AtmosphereSkySettings.h" />
-    <ClInclude Include="Source\Common\Graphics\BrightStarCatalog.h" />
-    <ClInclude Include="Source\Common\Graphics\FluidSettings.h" />
-    <ClInclude Include="Source\Common\Graphics\GeneratedIblData.h" />
-    <ClInclude Include="Source\Common\Graphics\RenderCameraProxy.h" />
-    <ClInclude Include="Source\Common\Graphics\WaterAndAtmosphereSettings.h" />
-    <ClInclude Include="Source\Common\Simulation\DynamicWindSources.h" />
-    <ClInclude Include="Source\Common\Simulation\VoxelGridDesc.h" />
+    <ClInclude Include="Source\Renderer\Graphics\AtmosphereSkySettings.h" />
+    <ClInclude Include="Source\Renderer\Graphics\BrightStarCatalog.h" />
+    <ClInclude Include="Source\Renderer\Graphics\FluidSettings.h" />
+    <ClInclude Include="Source\Renderer\Graphics\GeneratedIblData.h" />
+    <ClInclude Include="Source\Renderer\Graphics\RenderCameraProxy.h" />
+    <ClInclude Include="Source\Renderer\Graphics\WaterAndAtmosphereSettings.h" />
+    <ClInclude Include="Source\Renderer\Simulation\DynamicWindSources.h" />
+    <ClInclude Include="Source\Renderer\Simulation\VoxelGridDesc.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Common\Ocean\CoastalWindField.h" />
-    <ClCompile Include="Source\Common\Ocean\CoastalWindField.cpp" />
-    <ClInclude Include="Source\Common\Ocean\GerstnerWaveSet.h" />
-    <ClCompile Include="Source\Common\Ocean\GerstnerWaveSet.cpp" />
-    <ClInclude Include="Source\Common\Ocean\OceanSurfaceMesh.h" />
-    <ClCompile Include="Source\Common\Ocean\OceanSurfaceMesh.cpp" />
-    <ClInclude Include="Source\Common\Ocean\WindWaveSpectrum.h" />
-    <ClCompile Include="Source\Common\Ocean\WindWaveSpectrum.cpp" />
+    <ClInclude Include="Source\Renderer\Ocean\CoastalWindField.h" />
+    <ClCompile Include="Source\Renderer\Ocean\CoastalWindField.cpp" />
+    <ClInclude Include="Source\Renderer\Ocean\GerstnerWaveSet.h" />
+    <ClCompile Include="Source\Renderer\Ocean\GerstnerWaveSet.cpp" />
+    <ClInclude Include="Source\Renderer\Ocean\OceanSurfaceMesh.h" />
+    <ClCompile Include="Source\Renderer\Ocean\OceanSurfaceMesh.cpp" />
+    <ClInclude Include="Source\Renderer\Ocean\WindWaveSpectrum.h" />
+    <ClCompile Include="Source\Renderer\Ocean\WindWaveSpectrum.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="SasamiPch.targets" />

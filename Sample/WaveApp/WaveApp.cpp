@@ -2,14 +2,13 @@
 #include "Application/Tools/AppTools.h"
 
 #include "ApplicationCore.h"
-#include "Common/Materials/SurfaceMaterialFactory.h"
+#include "Application/RenderTypes/Materials.h"
 #include "Light/DefaultSunLight.h"
 #include "ApplicationEntryPoint.h"
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
 #include "Object/StaticModel.h"
-#include "Common/Materials/SurfaceMaterial.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIText.h"
 import Sasami.Common;
@@ -24,10 +23,11 @@ import Sasami.Common;
 #include <boost/signals2/connection.hpp>
 #include "Application/UI/UIParts.h"
 #include "Application/UI/UILayout.h"
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Wave
 {
-    using namespace Common::Ocean;
+    using namespace Application::Ocean;
     namespace
     {
         // Sea bed: 4.5 m deep around the origin, rising 1 in 4 toward +x; the waterline (bed = 0)

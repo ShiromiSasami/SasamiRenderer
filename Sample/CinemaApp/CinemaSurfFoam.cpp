@@ -2,9 +2,8 @@
 
 #include "ApplicationCore.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
-#include "Common/Materials/SurfaceMaterial.h"
-#include "Common/Materials/SurfaceMaterialFactory.h"
+#include "Application/RenderTypes/Graphics.h"
+#include "Application/RenderTypes/Materials.h"
 #include "Object/StaticModel.h"
 
 #include <algorithm>
@@ -13,6 +12,7 @@
 #include <cstdio>
 #include <map>
 #include <optional>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Cinema
 {
@@ -25,8 +25,8 @@ namespace SasamiEngine::Sample::Cinema
         }
     }
 
-    void CinemaSurfFoam::Init(ApplicationCore& app, const Common::Ocean::OceanSurfaceSettings& ocean,
-                              Common::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks)
+    void CinemaSurfFoam::Init(ApplicationCore& app, const Application::Ocean::OceanSurfaceSettings& ocean,
+                              Application::Ocean::SeaBedFunction seaBed, std::vector<CinemaRock> rocks)
     {
         m_particles.Configure(SurfFoamSettings{}, ocean, seaBed, std::move(rocks));
         {
@@ -48,7 +48,7 @@ namespace SasamiEngine::Sample::Cinema
         }
     }
 
-    void CinemaSurfFoam::Step(const Common::Ocean::GerstnerWaveSet& waves, float time, float dt, float loopSeconds,
+    void CinemaSurfFoam::Step(const Application::Ocean::GerstnerWaveSet& waves, float time, float dt, float loopSeconds,
                               float fps)
     {
         if (!m_enabled)
@@ -101,9 +101,9 @@ namespace SasamiEngine::Sample::Cinema
     }
 
     std::string CinemaSurfFoam::Command(ApplicationCore& app, const std::vector<std::string>& args,
-                                        const Common::Ocean::GerstnerWaveSet& waves, float fps)
+                                        const Application::Ocean::GerstnerWaveSet& waves, float fps)
     {
-        Common::Graphics::FoamThicknessSettings thick = app.GetFoamThicknessComposite();
+        Application::Graphics::FoamThicknessSettings thick = app.GetFoamThicknessComposite();
         if (args.size() >= 2 && args[0] == "thick")
         {
             // Stage 4b-2b-2: Akinci 2013 thickness -> sigmoid composite for the foam grains.

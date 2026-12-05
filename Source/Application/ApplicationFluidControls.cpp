@@ -3,17 +3,17 @@
 
 namespace SasamiEngine::Application::Runtime
 {
-    Common::Simulation::DynamicWindSources& ApplicationCore::GetDynamicWind()
+    Renderer::Simulation::DynamicWindSources& ApplicationCore::GetDynamicWind()
     {
         return m_renderer->GetDynamicWind();
     }
 
-    Common::Graphics::SmokeBuoyancyMode ApplicationCore::GetSmokeBuoyancyMode() const
+    Renderer::Graphics::SmokeBuoyancyMode ApplicationCore::GetSmokeBuoyancyMode() const
     {
         return m_renderer->GetSmokeBuoyancyMode();
     }
 
-    void ApplicationCore::SetSmokeBuoyancyMode(Common::Graphics::SmokeBuoyancyMode mode)
+    void ApplicationCore::SetSmokeBuoyancyMode(Renderer::Graphics::SmokeBuoyancyMode mode)
     {
         m_renderer->SetSmokeBuoyancyMode(mode);
     }
@@ -113,32 +113,32 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->IsSmokeSolidActive();
     }
 
-    Common::Graphics::FluidCurrentSettings ApplicationCore::GetFluidCurrentSettings() const
+    Renderer::Graphics::FluidCurrentSettings ApplicationCore::GetFluidCurrentSettings() const
     {
         return m_renderer->GetFluidCurrentSettings();
     }
 
-    void ApplicationCore::SetFluidCurrentSettings(const Common::Graphics::FluidCurrentSettings& settings)
+    void ApplicationCore::SetFluidCurrentSettings(const Renderer::Graphics::FluidCurrentSettings& settings)
     {
         m_renderer->SetFluidCurrentSettings(settings);
     }
 
-    Common::Graphics::FluidWindWaveSettings ApplicationCore::GetFluidWindWaveSettings() const
+    Renderer::Graphics::FluidWindWaveSettings ApplicationCore::GetFluidWindWaveSettings() const
     {
         return m_renderer->GetFluidWindWaveSettings();
     }
 
-    void ApplicationCore::SetFluidWindWaveSettings(const Common::Graphics::FluidWindWaveSettings& settings)
+    void ApplicationCore::SetFluidWindWaveSettings(const Renderer::Graphics::FluidWindWaveSettings& settings)
     {
         m_renderer->SetFluidWindWaveSettings(settings);
     }
 
-    Common::Graphics::WaterFogSettings ApplicationCore::GetWaterFogSettings() const
+    Renderer::Graphics::WaterFogSettings ApplicationCore::GetWaterFogSettings() const
     {
         return m_renderer->GetWaterFogSettings();
     }
 
-    void ApplicationCore::SetWaterFogSettings(const Common::Graphics::WaterFogSettings& settings)
+    void ApplicationCore::SetWaterFogSettings(const Renderer::Graphics::WaterFogSettings& settings)
     {
         m_renderer->SetWaterFogSettings(settings);
     }
@@ -173,7 +173,7 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->GetFluidOriginZ();
     }
 
-    void ApplicationCore::SampleFluidTargetCurrent(const Common::Simulation::DynamicWindSources& winds, const float ambient[3],
+    void ApplicationCore::SampleFluidTargetCurrent(const Renderer::Simulation::DynamicWindSources& winds, const float ambient[3],
                                                    float scale, const float point[3], float out[3])
     {
         Renderer::FluidHeightfieldSim::TargetCurrent(winds, ambient, scale, point, out);

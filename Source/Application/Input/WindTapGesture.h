@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Simulation/DynamicWindSources.h"
+#include "Renderer/Simulation/DynamicWindSources.h"
 
 namespace SasamiEngine::Application
 {
@@ -48,7 +48,7 @@ namespace SasamiEngine::Application::Input
         bool IsArmed() const { return m_armed; }
 
         // True when a gesture finished this frame and `out` holds the source to add.
-        bool Update(ApplicationCore& app, Common::Simulation::DynamicWindSource& out);
+        bool Update(ApplicationCore& app, Renderer::Simulation::DynamicWindSource& out);
 
         bool IsDragging() const { return m_dragging; }
         const float* PressPoint() const { return m_pressPoint; }

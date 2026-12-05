@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Common::Meshes { struct Mesh; }
+namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Meshes::Mesh;
+    using Renderer::Meshes::Mesh;
 
     struct ClusterDagStoreStats
     {

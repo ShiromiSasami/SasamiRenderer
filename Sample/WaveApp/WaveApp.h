@@ -3,8 +3,7 @@
 #include "IApplication.h"
 #include "Object/Camera.h"
 #include "Object/StaticModel.h"
-#include "Common/Ocean/GerstnerWaveSet.h"
-#include "Common/Ocean/OceanSurfaceMesh.h"
+#include "Application/RenderTypes/Ocean.h"
 #include "WaveFlipTank.h"
 #include "WaveWind.h"
 #include <cstdint>
@@ -14,7 +13,7 @@
 
 namespace SasamiEngine::Sample::Wave
 {
-    using namespace Common::Ocean;
+    using namespace Application::Ocean;
     // Playground for wave rendering research. Stage 1: Gerstner swell over a sloped beach, with
     // Jacobian whitecap foam and a shore surf band. Stage 2: a FLIP water tank over the same beach
     // (optionally with the tall-cell pressure basis, WaveFlipTank), drawn as a column height field. The

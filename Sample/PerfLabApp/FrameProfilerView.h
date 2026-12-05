@@ -1,7 +1,7 @@
 #pragma once
 
 import Sasami.Common;
-#include "Common/Graphics/GpuPassTiming.h"
+#include "Application/RenderTypes/Graphics.h"
 
 #include <cstdint>
 #include <deque>
@@ -31,7 +31,7 @@ namespace SasamiEngine::Sample::PerfLab
         struct GpuSample
         {
             double totalMs = 0.0;
-            std::vector<Common::Graphics::GpuPassTiming> passes;
+            std::vector<Application::Graphics::GpuPassTiming> passes;
         };
 
         struct ZoneStat

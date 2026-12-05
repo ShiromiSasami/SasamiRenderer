@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Common/Graphics/RenderCameraProxy.h"
+#include "Renderer/Graphics/RenderCameraProxy.h"
 
 #include <cstdint>
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Graphics::RenderCameraProxy;
+    using Renderer::Graphics::RenderCameraProxy;
 }
 
 namespace SasamiEngine::Application

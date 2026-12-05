@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <optional>
+#include "Application/RenderTypes/Graphics.h"
 
 namespace SasamiEngine::Sample::Cinema
 {
@@ -95,7 +96,7 @@ namespace SasamiEngine::Sample::Cinema
             m_keyEditor.Draw(app, m_path);
             return;
         }
-        const Common::Graphics::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
+        const Application::Graphics::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
         constexpr ImU32 kLine = IM_COL32(255, 200, 60, 220);
         constexpr ImU32 kKey = IM_COL32(255, 120, 40, 255);
@@ -255,7 +256,7 @@ namespace SasamiEngine::Sample::Cinema
             {
                 return "ERR usage: cinema.path pick x y";
             }
-            const Common::Graphics::RenderCameraProxy proxy = viewCamera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
+            const Application::Graphics::RenderCameraProxy proxy = viewCamera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
             m_keyEditor.Select(PickCameraKey(proxy, viewSize.x, viewSize.y, m_path, *x, *y, 10.0f));
         }
         else if (verb == "gizmo" && args.size() > 1 && (args[1] == "translate" || args[1] == "rotate"))

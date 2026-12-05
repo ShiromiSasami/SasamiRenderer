@@ -4,7 +4,7 @@
 #include "PerfCsvReader.h"
 #include "ApplicationCore.h"
 #include "ApplicationEntryPoint.h"
-#include "Common/Materials/SurfaceMaterialFactory.h"
+#include "Application/RenderTypes/Materials.h"
 #include "Object/SampleFloorBox.h"
 #include "Object/StaticModel.h"
 #include "Light/DefaultSunLight.h"

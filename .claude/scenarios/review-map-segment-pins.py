@@ -6,7 +6,7 @@ Work Hub (D:/AI/work-hub) の codemap を読み込み、保存済みの graph.js
 期待: 全行 OK、終了コード 0。
 1. review-map.json の pins の先が、すべて review-map.json の segments にある
 2. 20261202-cinemacharacter の 9 件の指摘に載っていた依存線が、どれも同じセグメント内か、許可された組になっている
-3. Source/Application と Source/Common/Ocean のクラスが「サンプルアプリ」に入っていない
+3. Source/Application と Source/Renderer/Ocean のクラスが「サンプルアプリ」に入っていない
 4. Claude の割り当てが無い (heuristic) Source/ と Sample/ のクラスが残っていない
 5. CrowdCase と CoastalWindField のセグメント
 6. 20261202-inittaskscheduler の 6 件 (Renderer / Common から出る依存違反) が出ない。Renderer / Common に入るクラスが無い
@@ -73,12 +73,12 @@ check(f"2 9 件の依存線 {len(target_edges)} 本が許可された組にな�
 
 real = [n for n in graph["nodes"] if not n.get("external")]
 wrong = [n["name"] for n in real if n["segment"] == "seg.samples"
-         and (n["file"].startswith("Source/Application/") or n["file"].startswith("Source/Common/Ocean/"))]
-check("3 Source/Application と Common/Ocean がサンプルアプリに無い", not wrong, wrong[:10])
+         and (n["file"].startswith("Source/Application/") or n["file"].startswith("Source/Renderer/Ocean/"))]
+check("3 Source/Application と Renderer/Ocean がサンプルアプリに無い", not wrong, wrong[:10])
 heur = [n["file"] for n in real if n.get("segment_src") == "heuristic" and n["file"].startswith(("Source/", "Sample/"))]
 check("4 heuristic のクラスが残らない", not heur, heur[:10])
 want = {"cpp:SasamiEngine::Application::Diagnostics::CrowdCase": "seg.app-framework",
-        "cpp:SasamiEngine::Common::Ocean::CoastalWindField": "seg.render-sim"}
+        "cpp:SasamiEngine::Renderer::Ocean::CoastalWindField": "seg.render-sim"}
 got = {k: nodes[k]["segment"] if k in nodes else None for k in want}
 check("5 CrowdCase はアプリケーションフレームワーク、CoastalWindField はシミュレーション", got == want, got)
 

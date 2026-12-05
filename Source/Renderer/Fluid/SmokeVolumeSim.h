@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/FluidSettings.h"
+#include "Renderer/Graphics/FluidSettings.h"
 
 #include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/Fluid/GpuBufferReadbackRing.h"
@@ -159,7 +159,7 @@ namespace SasamiEngine::Renderer
 
         // Which quantity drives buoyancy. Density is the legacy model and stays the default so
         // existing scenes are unchanged; Temperature carries a separate advected scalar.
-        using BuoyancyMode = Common::Graphics::SmokeBuoyancyMode;
+        using BuoyancyMode = Renderer::Graphics::SmokeBuoyancyMode;
         void SetBuoyancyMode(BuoyancyMode mode) { m_pending.buoyancyMode = static_cast<uint32_t>(mode); }
         BuoyancyMode GetBuoyancyMode() const { return static_cast<BuoyancyMode>(m_pending.buoyancyMode); }
         // Temperature-mode coefficients; negative inputs are clamped to 0 by the setter.

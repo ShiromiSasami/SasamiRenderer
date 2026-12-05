@@ -6,6 +6,7 @@ import Sasami.Common;
 
 #include <cstdio>
 #include <cstring>
+#include "Application/RenderTypes/Meshes.h"
 
 namespace SasamiEngine::Sample::PerfLab
 {
@@ -37,12 +38,12 @@ namespace SasamiEngine::Sample::PerfLab
         if (!LoadWeldedMesh(m_assetPath, source, error)) {
             return false;
         }
-        constexpr size_t kVertexSize = sizeof(Common::Meshes::Vertex);
+        constexpr size_t kVertexSize = sizeof(Application::Meshes::Vertex);
         static_assert(kVertexSize % 4 == 0 && kVertexSize <= 256, "meshopt vertex codec limits");
         m_vertexCount = source.vertices.size();
         m_indexCount = source.indices.size();
         m_indices = std::move(source.indices);
-        const std::vector<Common::Meshes::Vertex>& welded = source.vertices;
+        const std::vector<Application::Meshes::Vertex>& welded = source.vertices;
 
         meshopt_optimizeVertexCache(m_indices.data(), m_indices.data(), m_indexCount, m_vertexCount);
         m_vertices.resize(m_vertexCount * kVertexSize);
@@ -93,7 +94,7 @@ namespace SasamiEngine::Sample::PerfLab
             std::memcpy(outVertices.data(), m_vertices.data(), m_vertices.size());
             std::memcpy(outIndices.data(), m_indices.data(), m_indexCount * sizeof(uint32_t));
         } else {
-            const int vr = meshopt_decodeVertexBuffer(outVertices.data(), m_vertexCount, sizeof(Common::Meshes::Vertex),
+            const int vr = meshopt_decodeVertexBuffer(outVertices.data(), m_vertexCount, sizeof(Application::Meshes::Vertex),
                                                       m_encodedVertices.data(), m_encodedVertices.size());
             const int ir = meshopt_decodeIndexBuffer(outIndices.data(), m_indexCount, sizeof(uint32_t),
                                                      m_encodedIndices.data(), m_encodedIndices.size());

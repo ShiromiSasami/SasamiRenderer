@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
-#include "Common/Graphics/GIBakeStatus.h"
+#include "Renderer/Graphics/GIBakeStatus.h"
 #include "Renderer/Runtime/ViewOutputTarget.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Config/BackendFeatureSupport.h"
@@ -89,7 +89,7 @@ namespace SasamiEngine::Renderer
 }
 namespace SasamiEngine::Renderer
 {
-    using Common::Graphics::AerialPerspectiveSettings;
+    using Renderer::Graphics::AerialPerspectiveSettings;
     class FroxelFogVolume;
     struct VolumetricFogSettings;
 }
@@ -134,21 +134,21 @@ namespace SasamiEngine::Renderer::Runtime
         using PassHandle = RenderPassRegistry::PassHandle;
         using NodeHandle = RenderPassRegistry::NodeHandle;
 
-        using GIBakeState = Common::Graphics::GIBakeState;
-        using GIBakeStatus = Common::Graphics::GIBakeStatus;
-        static constexpr uint32_t GI_BVH_MISSING_SWRT_NOT_INITIALIZED = Common::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED;
+        using GIBakeState = Renderer::Graphics::GIBakeState;
+        using GIBakeStatus = Renderer::Graphics::GIBakeStatus;
+        static constexpr uint32_t GI_BVH_MISSING_SWRT_NOT_INITIALIZED = Renderer::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED;
         static_assert(GI_BVH_MISSING_SWRT_NOT_INITIALIZED == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_SWRT_NOT_INITIALIZED);
-        static constexpr uint32_t GI_BVH_MISSING_BVH_NODES = Common::Graphics::GI_BVH_MISSING_BVH_NODES;
+        static constexpr uint32_t GI_BVH_MISSING_BVH_NODES = Renderer::Graphics::GI_BVH_MISSING_BVH_NODES;
         static_assert(GI_BVH_MISSING_BVH_NODES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_BVH_NODES);
-        static constexpr uint32_t GI_BVH_MISSING_TRIANGLES = Common::Graphics::GI_BVH_MISSING_TRIANGLES;
+        static constexpr uint32_t GI_BVH_MISSING_TRIANGLES = Renderer::Graphics::GI_BVH_MISSING_TRIANGLES;
         static_assert(GI_BVH_MISSING_TRIANGLES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_TRIANGLES);
-        static constexpr uint32_t GI_BVH_MISSING_MESH_INFO = Common::Graphics::GI_BVH_MISSING_MESH_INFO;
+        static constexpr uint32_t GI_BVH_MISSING_MESH_INFO = Renderer::Graphics::GI_BVH_MISSING_MESH_INFO;
         static_assert(GI_BVH_MISSING_MESH_INFO == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_MESH_INFO);
-        static constexpr uint32_t GI_BVH_MISSING_INSTANCES = Common::Graphics::GI_BVH_MISSING_INSTANCES;
+        static constexpr uint32_t GI_BVH_MISSING_INSTANCES = Renderer::Graphics::GI_BVH_MISSING_INSTANCES;
         static_assert(GI_BVH_MISSING_INSTANCES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_INSTANCES);
-        static constexpr uint32_t GI_BVH_MISSING_TLAS_NODES = Common::Graphics::GI_BVH_MISSING_TLAS_NODES;
+        static constexpr uint32_t GI_BVH_MISSING_TLAS_NODES = Renderer::Graphics::GI_BVH_MISSING_TLAS_NODES;
         static_assert(GI_BVH_MISSING_TLAS_NODES == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_TLAS_NODES);
-        static constexpr uint32_t GI_BVH_MISSING_MATERIALS = Common::Graphics::GI_BVH_MISSING_MATERIALS;
+        static constexpr uint32_t GI_BVH_MISSING_MATERIALS = Renderer::Graphics::GI_BVH_MISSING_MATERIALS;
         static_assert(GI_BVH_MISSING_MATERIALS == GpuSoftwareRayTracer::BvhGpuAddresses::MISSING_MATERIALS);
 
 #pragma endregion
@@ -914,8 +914,8 @@ namespace SasamiEngine::Renderer::Runtime
         uint32_t GetFluidCountZ() const { return m_fluidSim.GetCountZ(); }
         // FG-1 water fog sheet: 2D fog over the heightfield, driven by the same wind as the current. Its
         // extinction is added to the VolumetricFog medium, so the fog pass must be enabled to see it.
-        const Common::Graphics::WaterFogSettings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
-        void  SetWaterFogSettings(const Common::Graphics::WaterFogSettings& s) { m_waterFogSheet.SetSettings(s); }
+        const Renderer::Graphics::WaterFogSettings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
+        void  SetWaterFogSettings(const Renderer::Graphics::WaterFogSettings& s) { m_waterFogSheet.SetSettings(s); }
         WaterFogSheet::Stats GetWaterFogStats() const { return m_waterFogSheet.GetStats(); }
         const std::string& GetWaterFogError() const { return m_waterFogSheet.GetLastError(); }
         // Wind sources added at run time (FluidApp taps, fluid.wind). Advanced and handed to the smoke

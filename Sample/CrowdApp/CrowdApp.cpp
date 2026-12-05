@@ -4,7 +4,7 @@
 #include "Input/CameraInputBinding.h"
 #include "Light/DefaultSunLight.h"
 #include "Object/StaticModel.h"
-#include "Common/Materials/SurfaceMaterial.h"
+#include "Application/RenderTypes/Materials.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIVolume.h"
 import Sasami.Common;

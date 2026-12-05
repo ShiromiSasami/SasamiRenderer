@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Meshes/Mesh.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <vector>
 

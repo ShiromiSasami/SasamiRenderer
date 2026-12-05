@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Common/Graphics/SsaoStabilitySettings.h"
+#include "Renderer/Graphics/SsaoStabilitySettings.h"
 
 namespace SasamiEngine::Renderer::Config
 {
-    using Common::Graphics::SsaoStabilitySettings;
-    using Common::Graphics::SsaoNoiseMode;
-    using Common::Graphics::SsaoBlurMode;
+    using Renderer::Graphics::SsaoStabilitySettings;
+    using Renderer::Graphics::SsaoNoiseMode;
+    using Renderer::Graphics::SsaoBlurMode;
 }
 
 namespace SasamiEngine::Renderer { using namespace Config; }

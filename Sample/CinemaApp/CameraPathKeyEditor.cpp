@@ -8,7 +8,7 @@
 #include "Application/Editor/EditorSelection.h"
 #include "Application/Editor/EditorWindows.h"
 #include "Application/Object/Camera.h"
-#include "Common/Graphics/RenderCameraProxy.h"
+#include "Application/RenderTypes/Graphics.h"
 
 #include "imgui.h"
 #include "ImGuizmo/ImGuizmo.h"
@@ -26,7 +26,7 @@ namespace SasamiEngine::Sample::Cinema
         return operation == CameraPathKeyEditor::Operation::Rotate ? "rotate" : "translate";
     }
 
-    int PickCameraKey(const Common::Graphics::RenderCameraProxy& proxy, float width, float height, const CameraSpline& spline,
+    int PickCameraKey(const Application::Graphics::RenderCameraProxy& proxy, float width, float height, const CameraSpline& spline,
                       float x, float y, float radiusPx)
     {
         int best = -1;
@@ -73,7 +73,7 @@ namespace SasamiEngine::Sample::Cinema
             return;
         }
         const ImGuiIO& io = ImGui::GetIO();
-        const Common::Graphics::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
+        const Application::Graphics::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
         if (m_selected >= 0)

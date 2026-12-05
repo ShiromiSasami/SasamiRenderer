@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Simulation/VoxelGridDesc.h"
+#include "Renderer/Simulation/VoxelGridDesc.h"
 
 #include "Application/Debug/ParticleCharacterModel.h"
 #include "Application/Debug/ParticleCharacterSceneMesh.h"
@@ -24,7 +24,7 @@ namespace SasamiEngine::Renderer::ParticleCharacter
 namespace SasamiEngine::Renderer::Voxel
 {
     class SignedDistanceGrid;
-    using Common::Simulation::VoxelGridDesc;
+    using Renderer::Simulation::VoxelGridDesc;
 }
 
 namespace SasamiEngine::Application

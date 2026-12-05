@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include "Application/UI/UIParts.h"
+#include "Application/RenderTypes/Graphics.h"
 
 namespace SasamiEngine::Sample::PBR
 {
@@ -371,20 +372,20 @@ namespace SasamiEngine::Sample::PBR
                         }
                         // Stability options (2026-10-30, far-field AO boiled when the camera moved). The first
                         // entry of each combo is the old behaviour.
-                        Common::Graphics::SsaoStabilitySettings stability = app.GetSsaoStability();
+                        Application::Graphics::SsaoStabilitySettings stability = app.GetSsaoStability();
                         bool stabilityChanged = false;
                         int noise = static_cast<int>(stability.noise);
                         if (UI::Combo("SSAO Noise", &noise, "White hash (old)\0Tiled 4x4\0Interleaved gradient\0")) {
-                            stability.noise = static_cast<Common::Graphics::SsaoNoiseMode>(noise);
+                            stability.noise = static_cast<Application::Graphics::SsaoNoiseMode>(noise);
                             stabilityChanged = true;
                         }
                         ImGui::SetItemTooltip("Per-pixel kernel rotation. Tiled 4x4 pairs with the 4x4 box blur.");
                         int blur = static_cast<int>(stability.blur);
                         if (UI::Combo("SSAO Blur", &blur, "5x5 NDC depth (old)\0005x5 linear depth\0004x4 box linear depth\0")) {
-                            stability.blur = static_cast<Common::Graphics::SsaoBlurMode>(blur);
+                            stability.blur = static_cast<Application::Graphics::SsaoBlurMode>(blur);
                             stabilityChanged = true;
                         }
-                        if (stability.blur != Common::Graphics::SsaoBlurMode::NdcGaussian5) {
+                        if (stability.blur != Application::Graphics::SsaoBlurMode::NdcGaussian5) {
                             stabilityChanged |= UI::Volume("SSAO Blur Depth Tol", &stability.blurDepthTolerance, 0.002f, 0.2f, "%.3f");
                         }
                         stabilityChanged |= UI::Volume("SSAO Min Radius (px)", &stability.minRadiusPixels, 0.0f, 32.0f, "%.1f");
@@ -396,15 +397,15 @@ namespace SasamiEngine::Sample::PBR
                             stabilityChanged |= UI::Checkbox("SSAO Temporal Clamp", &stability.temporalClamp);
                         }
                         if (UI::Button("SSAO Stable Preset")) {
-                            stability.noise = Common::Graphics::SsaoNoiseMode::Tiled4x4;
-                            stability.blur = Common::Graphics::SsaoBlurMode::LinearBox4;
+                            stability.noise = Application::Graphics::SsaoNoiseMode::Tiled4x4;
+                            stability.blur = Application::Graphics::SsaoBlurMode::LinearBox4;
                             stability.minRadiusPixels = 6.0f;
                             stability.temporal = true;
                             stabilityChanged = true;
                         }
                         ImGui::SameLine();
                         if (UI::Button("SSAO Old")) {
-                            stability = Common::Graphics::SsaoStabilitySettings{};
+                            stability = Application::Graphics::SsaoStabilitySettings{};
                             stabilityChanged = true;
                         }
                         if (stabilityChanged) {

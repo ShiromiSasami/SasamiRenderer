@@ -74,7 +74,7 @@ namespace SasamiEngine::Application::Diagnostics
         float hi[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
         std::vector<float> positions;
         positions.reserve(source.vertices.size() * 3);
-        for (const Common::Meshes::Vertex& vertex : source.vertices) {
+        for (const Renderer::Meshes::Vertex& vertex : source.vertices) {
             for (uint32_t a = 0; a < 3; ++a) {
                 lo[a] = (std::min)(lo[a], vertex.position[a]);
                 hi[a] = (std::max)(hi[a], vertex.position[a]);

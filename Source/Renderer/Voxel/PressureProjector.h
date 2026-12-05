@@ -3,12 +3,12 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Common::Simulation { class StaggeredVelocityGrid; }
+namespace SasamiEngine::Renderer::Simulation { class StaggeredVelocityGrid; }
 
 namespace SasamiEngine::Renderer::Voxel
 {
     class OccupancyBitGrid;
-    using Common::Simulation::StaggeredVelocityGrid;
+    using Renderer::Simulation::StaggeredVelocityGrid;
 
     // Preconditioner of the PCG solve. Both give the same pressure up to the tolerance.
     enum class PressurePreconditioner : uint8_t

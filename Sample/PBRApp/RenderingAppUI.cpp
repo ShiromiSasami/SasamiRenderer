@@ -29,26 +29,27 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 #include "Application/UI/UIParts.h"
+#include "Application/RenderTypes/Graphics.h"
 
 namespace SasamiEngine::Sample::PBR
 {
     namespace
     {
-        const char* ToGIBakeStateLabel(Common::Graphics::GIBakeState state)
+        const char* ToGIBakeStateLabel(Application::Graphics::GIBakeState state)
         {
             switch (state) {
-            case Common::Graphics::GIBakeState::Idle: return "Idle";
-            case Common::Graphics::GIBakeState::Baking: return "Baking";
-            case Common::Graphics::GIBakeState::Completed: return "Completed";
-            case Common::Graphics::GIBakeState::Continuous: return "Continuous (DDGI)";
-            case Common::Graphics::GIBakeState::WaitingForProbeGrid: return "Waiting for probe grid";
-            case Common::Graphics::GIBakeState::WaitingForBvh: return "Waiting for software ray tracing BVH buffers";
-            case Common::Graphics::GIBakeState::Failed: return "Failed";
+            case Application::Graphics::GIBakeState::Idle: return "Idle";
+            case Application::Graphics::GIBakeState::Baking: return "Baking";
+            case Application::Graphics::GIBakeState::Completed: return "Completed";
+            case Application::Graphics::GIBakeState::Continuous: return "Continuous (DDGI)";
+            case Application::Graphics::GIBakeState::WaitingForProbeGrid: return "Waiting for probe grid";
+            case Application::Graphics::GIBakeState::WaitingForBvh: return "Waiting for software ray tracing BVH buffers";
+            case Application::Graphics::GIBakeState::Failed: return "Failed";
             default: return "Unknown";
             }
         }
 
-        void DrawGIBakeStatus(const Common::Graphics::GIBakeStatus& status)
+        void DrawGIBakeStatus(const Application::Graphics::GIBakeStatus& status)
         {
             const float progress = std::clamp(status.progress, 0.0f, 1.0f);
             char progressText[64]{};
@@ -71,37 +72,37 @@ namespace SasamiEngine::Sample::PBR
                 UI::TextDisabled("Stalled: %u frame(s)", status.stalledFrames);
             }
 
-            if (status.state == Common::Graphics::GIBakeState::WaitingForBvh) {
+            if (status.state == Application::Graphics::GIBakeState::WaitingForBvh) {
                 UI::TextColored({1.f, 0.6f, 0.2f, 1.f},
                                    "Waiting: software ray tracing BVH GPU buffers are not ready.");
                 if (status.bvhMissingMask != 0u) {
                     UI::TextDisabled("Missing BVH buffers:");
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_SWRT_NOT_INITIALIZED) != 0u) {
                         UI::BulletText("software ray tracer is not initialized");
                     }
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_BVH_NODES) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_BVH_NODES) != 0u) {
                         UI::BulletText("bvhNodes");
                     }
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_TRIANGLES) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_TRIANGLES) != 0u) {
                         UI::BulletText("triangles");
                     }
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_MESH_INFO) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_MESH_INFO) != 0u) {
                         UI::BulletText("meshInfo");
                     }
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_INSTANCES) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_INSTANCES) != 0u) {
                         UI::BulletText("instances");
                     }
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_TLAS_NODES) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_TLAS_NODES) != 0u) {
                         UI::BulletText("tlasNodes");
                     }
-                    if ((status.bvhMissingMask & Common::Graphics::GI_BVH_MISSING_MATERIALS) != 0u) {
+                    if ((status.bvhMissingMask & Application::Graphics::GI_BVH_MISSING_MATERIALS) != 0u) {
                         UI::BulletText("materials");
                     }
                 }
-            } else if (status.state == Common::Graphics::GIBakeState::WaitingForProbeGrid) {
+            } else if (status.state == Application::Graphics::GIBakeState::WaitingForProbeGrid) {
                 UI::TextColored({1.f, 0.6f, 0.2f, 1.f},
                                    "Waiting: GI probe grid is not initialized.");
-            } else if (status.state == Common::Graphics::GIBakeState::Failed) {
+            } else if (status.state == Application::Graphics::GIBakeState::Failed) {
                 UI::TextColored({1.f, 0.3f, 0.3f, 1.f},
                                    "Failed: check the debug output for the dispatch/reallocation error.");
             }
@@ -111,8 +112,8 @@ namespace SasamiEngine::Sample::PBR
                 UI::TextDisabled("(no bake events)");
             } else {
                 ImGui::BeginChild("GIBakeLog", ImVec2(0.0f, 150.0f), ImGuiChildFlags_Borders);
-                const uint32_t first = status.logCount > Common::Graphics::GIBakeStatus::kLogCapacity
-                    ? status.logCount - Common::Graphics::GIBakeStatus::kLogCapacity
+                const uint32_t first = status.logCount > Application::Graphics::GIBakeStatus::kLogCapacity
+                    ? status.logCount - Application::Graphics::GIBakeStatus::kLogCapacity
                     : 0u;
                 for (uint32_t i = first; i < status.logCount; ++i) {
                     const auto& entry = status.logEntries[i];

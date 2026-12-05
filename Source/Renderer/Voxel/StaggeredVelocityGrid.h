@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Common/Simulation/StaggeredVelocityGrid.h"
+#include "Renderer/Simulation/StaggeredVelocityGrid.h"
 
 namespace SasamiEngine::Renderer::Voxel
 {
-    using Common::Simulation::StaggeredVelocityGrid;
+    using Renderer::Simulation::StaggeredVelocityGrid;
 }
 
 namespace SasamiEngine { using namespace Renderer; }

@@ -3,15 +3,14 @@
 #include "IApplication.h"
 #include "Object/Camera.h"
 #include "Object/StaticModel.h"
-#include "Common/Ocean/GerstnerWaveSet.h"
-#include "Common/Ocean/OceanSurfaceMesh.h"
+#include "Application/RenderTypes/Ocean.h"
 #include "CinemaCameraPath.h"
 #include "CinemaCharacter.h"
 #include "CinemaShot.h"
 #include "CinemaSkyController.h"
 #include "CinemaSurfFoam.h"
 #include "LoopedRippleField.h"
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Application/RenderTypes/Graphics.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -84,8 +83,8 @@ namespace SasamiEngine::Sample::Cinema
         CinemaSurfFoam m_surfFoam;
 
         CinemaShot m_shot;
-        Common::Ocean::GerstnerWaveSet m_waves;
-        Common::Ocean::OceanSurfaceMesh m_ocean;
+        Application::Ocean::GerstnerWaveSet m_waves;
+        Application::Ocean::OceanSurfaceMesh m_ocean;
         float m_loopError = 0.0f;     // MeasureLoopHeightError of m_waves, m
         // 2026-11-11 (Work Hub "FF16-like sea"): JONSWAP bins split over Donelan-Banner directions with random
         // phases (WindWaveSpectrumSettings::directionalSamples); false = the older 4 swell waves, fixed directions.

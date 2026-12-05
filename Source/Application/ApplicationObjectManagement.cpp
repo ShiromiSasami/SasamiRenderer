@@ -225,7 +225,7 @@ namespace SasamiEngine::Application::Runtime
         ++m_sceneGeneration;
     }
 
-    size_t ApplicationCore::FindSubmittedMesh(const Common::Meshes::Mesh& topology) const
+    size_t ApplicationCore::FindSubmittedMesh(const Renderer::Meshes::Mesh& topology) const
     {
         const auto& meshes = m_renderer->GetSceneSubmitter().GetMeshes();
         for (size_t i = 0; i < meshes.size(); ++i) {
@@ -236,7 +236,7 @@ namespace SasamiEngine::Application::Runtime
         return SIZE_MAX;
     }
 
-    bool ApplicationCore::UpdateSubmittedMeshVertices(size_t meshIndex, const Common::Meshes::Mesh& mesh)
+    bool ApplicationCore::UpdateSubmittedMeshVertices(size_t meshIndex, const Renderer::Meshes::Mesh& mesh)
     {
         return m_renderer->UpdateStaticMeshVertices(meshIndex, mesh.vertices.data(), mesh.vertices.size());
     }

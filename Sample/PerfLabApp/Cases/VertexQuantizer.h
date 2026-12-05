@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Meshes/Vertex.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <cstdint>
 #include <vector>
@@ -42,11 +42,11 @@ namespace SasamiEngine::Sample::PerfLab
         uint32_t zeroNormals = 0;      // source normals of length 0, stored as +z
     };
 
-    VertexQuantizeBounds ComputeQuantizeBounds(const std::vector<Common::Meshes::Vertex>& vertices);
-    void QuantizeVertices(const std::vector<Common::Meshes::Vertex>& vertices, const VertexQuantizeBounds& bounds,
+    VertexQuantizeBounds ComputeQuantizeBounds(const std::vector<Application::Meshes::Vertex>& vertices);
+    void QuantizeVertices(const std::vector<Application::Meshes::Vertex>& vertices, const VertexQuantizeBounds& bounds,
                           std::vector<QuantizedVertex>& out);
-    Common::Meshes::Vertex DequantizeVertex(const QuantizedVertex& q, const VertexQuantizeBounds& bounds);
-    VertexQuantizeError MeasureQuantizeError(const std::vector<Common::Meshes::Vertex>& source,
+    Application::Meshes::Vertex DequantizeVertex(const QuantizedVertex& q, const VertexQuantizeBounds& bounds);
+    VertexQuantizeError MeasureQuantizeError(const std::vector<Application::Meshes::Vertex>& source,
                                              const std::vector<QuantizedVertex>& quantized,
                                              const VertexQuantizeBounds& bounds);
 }

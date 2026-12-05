@@ -10,6 +10,7 @@ import Sasami.Common;
 #include <filesystem>
 #include <system_error>
 #include <vector>
+#include "Application/RenderTypes/Meshes.h"
 
 namespace SasamiEngine::Sample::PerfLab
 {
@@ -71,7 +72,7 @@ namespace SasamiEngine::Sample::PerfLab
         {
             uint64_t hash = 14695981039346656037ull;
             for (const Application::LoadedStaticMesh& m : meshes) {
-                Mix(hash, m.mesh.vertices.data(), m.mesh.vertices.size() * sizeof(Common::Meshes::Vertex));
+                Mix(hash, m.mesh.vertices.data(), m.mesh.vertices.size() * sizeof(Application::Meshes::Vertex));
                 Mix(hash, m.mesh.indices.data(), m.mesh.indices.size() * sizeof(uint32_t));
                 Mix(hash, m.localTransform, sizeof(m.localTransform));
                 for (const std::string* path : { &m.texturePath, &m.occlusionTexturePath, &m.normalTexturePath,
@@ -87,7 +88,7 @@ namespace SasamiEngine::Sample::PerfLab
         {
             uint64_t total = 0;
             for (const Application::LoadedStaticMesh& m : meshes) {
-                total += m.mesh.vertices.size() * sizeof(Common::Meshes::Vertex) + m.mesh.indices.size() * sizeof(uint32_t);
+                total += m.mesh.vertices.size() * sizeof(Application::Meshes::Vertex) + m.mesh.indices.size() * sizeof(uint32_t);
             }
             return total;
         }

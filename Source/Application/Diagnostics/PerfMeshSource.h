@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Meshes/Vertex.h"
+#include "Renderer/Meshes/Vertex.h"
 
 #include <cstdint>
 #include <string>
@@ -12,7 +12,7 @@ namespace SasamiEngine::Application::Diagnostics
     // (meshopt_generateVertexRemap). Triangle and vertex order stay as the loader produced them.
     struct PerfMeshSource
     {
-        std::vector<Common::Meshes::Vertex> vertices;
+        std::vector<Renderer::Meshes::Vertex> vertices;
         std::vector<uint32_t> indices;
     };
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
@@ -13,7 +13,7 @@ namespace SasamiEngine::Renderer
     // volume each frame (Renderer feeds it the camera); this pass samples it once per pixel and composites
     // final = scene * T + S over SceneColor. Active only while the atmosphere sky is on (CinemaApp day cycle).
     // Inserted after the sky (and clouds) and before VolumetricFog. No shadowing of the medium, DX12 only.
-    using Common::Graphics::AerialPerspectiveSettings;
+    using Renderer::Graphics::AerialPerspectiveSettings;
 
     class AerialPerspectiveRenderPass : public IRenderPass
     {

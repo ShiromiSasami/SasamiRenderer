@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include "Application/RenderTypes/Simulation.h"
 
 namespace SasamiEngine::Sample::Wave
 {
@@ -90,7 +91,7 @@ namespace SasamiEngine::Sample::Wave
                 }
             }
 
-            Common::Simulation::StaggeredVelocityGrid velocity;
+            Application::Simulation::StaggeredVelocityGrid velocity;
             velocity.Reset(NX, NY, NZ);
             for (uint32_t z = 0; z < NZ; ++z)
             {
@@ -314,7 +315,7 @@ namespace SasamiEngine::Sample::Wave
         {
             const HydrostaticCase hc = BuildHydrostaticCase();
             const uint32_t nx = hc.cells.nx, ny = hc.cells.ny, nz = hc.cells.nz;
-            Common::Simulation::StaggeredVelocityGrid still;
+            Application::Simulation::StaggeredVelocityGrid still;
             still.Reset(nx, ny, nz);
             OpticalLayerSettings aol;
             aol.enabled = true;
@@ -336,7 +337,7 @@ namespace SasamiEngine::Sample::Wave
             check(same, "uniform band array differs from the scalar band");
 
             // U faces x=4,5 at y=8, z=2: columns x=3..5 get I >= 1.25, d = maxCells (6).
-            Common::Simulation::StaggeredVelocityGrid curved;
+            Application::Simulation::StaggeredVelocityGrid curved;
             curved.Reset(nx, ny, nz);
             curved.U(4, 8, 2) = 10.0f;
             curved.U(5, 8, 2) = 10.0f;

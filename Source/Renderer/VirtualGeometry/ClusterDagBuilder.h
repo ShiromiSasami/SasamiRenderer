@@ -1,11 +1,11 @@
 #pragma once
 #include "Renderer/VirtualGeometry/ClusterDag.h"
 
-namespace SasamiEngine::Common::Meshes { struct Mesh; }
+namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
 
 namespace SasamiEngine::Renderer
 {
-    using Common::Meshes::Mesh;
+    using Renderer::Meshes::Mesh;
 
     // Builds the cluster LOD DAG of one static mesh (CPU only, deterministic, thread-safe:
     // may be called concurrently for different meshes).

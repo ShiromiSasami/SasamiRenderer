@@ -4,10 +4,11 @@ import Sasami.Common;
 
 #include <algorithm>
 #include <cmath>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Wave
 {
-    using namespace Common::Ocean;
+    using namespace Application::Ocean;
     namespace
     {
         constexpr float TWO_PI = 6.28318530718f;

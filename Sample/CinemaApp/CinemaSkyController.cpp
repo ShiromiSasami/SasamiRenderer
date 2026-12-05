@@ -8,8 +8,7 @@
 #include "Application/Tools/AppTools.h"
 #include "Application/UI/UIParts.h"
 #include "CinemaShot.h"
-#include "Common/Graphics/BrightStarCatalog.h"
-#include "Common/Graphics/WaterAndAtmosphereSettings.h"
+#include "Application/RenderTypes/Graphics.h"
 import Sasami.Common;
 #include "imgui.h"
 

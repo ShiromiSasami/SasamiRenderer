@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SurfFoamParticles.h"
-#include "Common/Meshes/Vertex.h"
+#include "Application/RenderTypes/Meshes.h"
 
 #include <cstdint>
 #include <vector>

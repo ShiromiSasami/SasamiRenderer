@@ -6,6 +6,7 @@ import Sasami.Common;
 
 #include <cstdio>
 #include <cstring>
+#include "Application/RenderTypes/Meshes.h"
 
 namespace SasamiEngine::Sample::PerfLab
 {
@@ -13,8 +14,8 @@ namespace SasamiEngine::Sample::PerfLab
 
     namespace
     {
-        constexpr size_t kStride[2] = { sizeof(Common::Meshes::Vertex), sizeof(QuantizedVertex) };
-        static_assert(sizeof(Common::Meshes::Vertex) % 4 == 0 && sizeof(Common::Meshes::Vertex) <= 256, "meshopt vertex codec limits");
+        constexpr size_t kStride[2] = { sizeof(Application::Meshes::Vertex), sizeof(QuantizedVertex) };
+        static_assert(sizeof(Application::Meshes::Vertex) % 4 == 0 && sizeof(Application::Meshes::Vertex) <= 256, "meshopt vertex codec limits");
         static_assert(sizeof(QuantizedVertex) % 4 == 0, "meshopt vertex codec limits");
 
         // 2^-11: half keeps 11 significant bits, so round-to-nearest is within half of that.
@@ -48,7 +49,7 @@ namespace SasamiEngine::Sample::PerfLab
         meshopt_optimizeVertexCache(indices.data(), indices.data(), indices.size(), m_vertexCount);
         m_vertices.resize(m_vertexCount);
         meshopt_optimizeVertexFetch(m_vertices.data(), indices.data(), indices.size(),
-                                    source.vertices.data(), m_vertexCount, sizeof(Common::Meshes::Vertex));
+                                    source.vertices.data(), m_vertexCount, sizeof(Application::Meshes::Vertex));
 
         const auto start = Common::Performance::ScopedPerfTimer::Now();
         m_bounds = ComputeQuantizeBounds(m_vertices);

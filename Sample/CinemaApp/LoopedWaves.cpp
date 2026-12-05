@@ -2,19 +2,20 @@
 
 #include <algorithm>
 #include <cmath>
+#include "Application/RenderTypes/Ocean.h"
 
 namespace SasamiEngine::Sample::Cinema
 {
-    std::vector<Common::Ocean::GerstnerWave> QuantizeWavesToLoop(const std::vector<Common::Ocean::GerstnerWave>& waves, float loopSeconds)
+    std::vector<Application::Ocean::GerstnerWave> QuantizeWavesToLoop(const std::vector<Application::Ocean::GerstnerWave>& waves, float loopSeconds)
     {
-        std::vector<Common::Ocean::GerstnerWave> out = waves;
+        std::vector<Application::Ocean::GerstnerWave> out = waves;
         if (loopSeconds <= 0.0f) {
             return out;
         }
         constexpr float TWO_PI = 6.28318530718f;
-        constexpr float g = Common::Ocean::GerstnerWaveSet::GRAVITY;
+        constexpr float g = Application::Ocean::GerstnerWaveSet::GRAVITY;
         const float base = TWO_PI / loopSeconds;
-        for (Common::Ocean::GerstnerWave& wave : out) {
+        for (Application::Ocean::GerstnerWave& wave : out) {
             const float k = TWO_PI / wave.wavelength;
             const float omega = std::sqrt(g * k);
             const long n = (std::max)(1L, std::lround(omega / base));
@@ -25,7 +26,7 @@ namespace SasamiEngine::Sample::Cinema
         return out;
     }
 
-    float MeasureLoopHeightError(const Common::Ocean::GerstnerWaveSet& waves, float loopSeconds)
+    float MeasureLoopHeightError(const Application::Ocean::GerstnerWaveSet& waves, float loopSeconds)
     {
         if (loopSeconds <= 0.0f) {
             return 0.0f;

@@ -6,7 +6,7 @@
 #include "ApplicationCore.h"
 #include "Object/StaticModel.h"
 #include "Object/Camera.h"
-#include "Common/Materials/SurfaceMaterialFactory.h"
+#include "Renderer/Materials/SurfaceMaterialFactory.h"
 #include "Renderer/Runtime/Renderer.h"
 import Sasami.Common;
 
@@ -76,7 +76,7 @@ namespace SasamiEngine::Application::Diagnostics
 
         float lo[3] = { 1e30f, 1e30f, 1e30f };
         float hi[3] = { -1e30f, -1e30f, -1e30f };
-        for (const Common::Meshes::Vertex& vertex : m_vertices[0]) {
+        for (const Renderer::Meshes::Vertex& vertex : m_vertices[0]) {
             for (int c = 0; c < 3; ++c) {
                 lo[c] = (std::min)(lo[c], vertex.position[c]);
                 hi[c] = (std::max)(hi[c], vertex.position[c]);
@@ -126,11 +126,11 @@ namespace SasamiEngine::Application::Diagnostics
     void GBufferDrawCase::ShowVariant(PerfVariant variant)
     {
         const uint32_t v = static_cast<uint32_t>(variant);
-        Common::Meshes::Mesh mesh;
+        Renderer::Meshes::Mesh mesh;
         mesh.vertices = m_vertices[v];
         mesh.indices = m_indices[v];
         m_model->ClearModel();
-        m_model->AddStaticMesh(std::move(mesh), Common::Materials::MakeOpaqueSurfaceMaterial(0.7f, 0.7f, 0.7f, 0.6f, 0.0f));
+        m_model->AddStaticMesh(std::move(mesh), Renderer::Materials::MakeOpaqueSurfaceMaterial(0.7f, 0.7f, 0.7f, 0.6f, 0.0f));
         m_app.InvalidateRenderObjects();
     }
 
@@ -229,7 +229,7 @@ namespace SasamiEngine::Application::Diagnostics
             // the scope boundary. The reorder also changes every other pass that draws the mesh.
             out.gpuMs = m_frameSamples[m_frameSamples.size() / 2];
         }
-        out.cpuBytes = m_vertices[v].size() * sizeof(Common::Meshes::Vertex) + m_indices[v].size() * sizeof(uint32_t);
+        out.cpuBytes = m_vertices[v].size() * sizeof(Renderer::Meshes::Vertex) + m_indices[v].size() * sizeof(uint32_t);
         out.gpuBytes = out.cpuBytes;
         out.extras = m_extras[v];
         if (!m_samples.empty()) {

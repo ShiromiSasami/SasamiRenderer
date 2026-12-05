@@ -5,6 +5,9 @@ Checks:
     and Source/Common/Sasami.Common.ixx reads each of them inside export { }.
   - every <system header> those headers include is listed in Source/Common/SasamiCommonStd.h (the GMF).
   - no file under Source/ or Sample/ outside the five folders #includes "Common/(Math|Jobs|Tools|Profiling|Boot)/...".
+  - Source/Common holds only the five folders (Graphics / Materials / Meshes / Ocean / Simulation / Effects moved to
+    Source/Renderer), and no source or root project file (.vcxproj / .filters / .targets / .props) names
+    "Common/<moved folder>" (or with a backslash) or "Common::<moved namespace>".
   - the five folders and the .ixx read nothing from Renderer / Application / Sample and import no other module.
   - the module .cpp files are implementation units ("module Sasami.Common;") listed in SasamiCommon.vcxproj,
     and no longer listed in SasamiRenderer.vcxproj / AppFramework.vcxproj / SasamiFeatureLibraries.targets.
@@ -76,6 +79,16 @@ include_pattern = re.compile(r'^\s*#\s*include\s*[<"]Common/(' + "|".join(FOLDER
 outside = [p for top in ("Source", "Sample") for p in sources(top)
            if p not in module_files and not p.endswith(".ixx") and include_pattern.search(read(p))]
 check("no #include of the module headers outside the module", not outside, "found: " + ", ".join(outside[:5]))
+
+# Graphics / Materials / Meshes / Ocean / Simulation / Effects moved to Source/Renderer (SasamiEngine::Renderer::*);
+# Samples reach them through Source/Application/RenderTypes (task 20260829-todo143).
+extra = sorted(set(os.listdir(os.path.join(REPO, "Source", "Common"))) - set(FOLDERS)
+               - {"Sasami.Common.ixx", "SasamiCommonStd.h"})
+check("Source/Common holds only the module", not extra, "extra: " + ", ".join(extra))
+moved = re.compile(r'Common\s*(/|\\|::)\s*(Graphics|Materials|Meshes|Ocean|Simulation|Effects)\b')
+projects = [f for f in os.listdir(REPO) if f.endswith((".vcxproj", ".vcxproj.filters", ".targets", ".props"))]
+stale = [p for p in [p for top in ("Source", "Sample") for p in sources(top)] + projects if moved.search(read(p))]
+check("no Common/<moved folder> include or Common::<moved namespace> left", not stale, "found: " + ", ".join(stale[:5]))
 
 upward = re.compile(r'#\s*include\s*"(Renderer|Application|Sample)/|^\s*(export\s+)?import\s+(?!Sasami\.Common;)', re.M)
 leaks = [p for p in module_files + ["Source/Common/Sasami.Common.ixx"] if upward.search(read(p))]

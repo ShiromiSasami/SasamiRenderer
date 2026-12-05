@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'SasamiRenderer'">
-    <ClCompile Update="Source\Common\Graphics\**\*.cpp" FeatureLibrary="Common.Graphics" />
-    <ClCompile Update="Source\Common\Simulation\**\*.cpp" FeatureLibrary="Common.Simulation" />
-    <ClCompile Update="Source\Common\Ocean\**\*.cpp" FeatureLibrary="Common.Ocean" />
+    <ClCompile Update="Source\Renderer\Graphics\**\*.cpp" FeatureLibrary="Renderer.Graphics" />
+    <ClCompile Update="Source\Renderer\Simulation\**\*.cpp" FeatureLibrary="Renderer.Simulation" />
+    <ClCompile Update="Source\Renderer\Ocean\**\*.cpp" FeatureLibrary="Renderer.Ocean" />
     <ClCompile Update="Source\Renderer\Runtime\**\*.cpp" FeatureLibrary="Renderer.Runtime" />
     <ClCompile Update="Source\Renderer\RHI\**\*.cpp" FeatureLibrary="Renderer.RHI" />
     <ClCompile Update="Source\Renderer\Config\**\*.cpp" FeatureLibrary="Renderer.Config" />
