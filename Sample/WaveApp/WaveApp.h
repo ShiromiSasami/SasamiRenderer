@@ -4,6 +4,7 @@
 #include "Object/Camera.h"
 #include "Object/StaticModel.h"
 #include "Application/RenderTypes/Ocean.h"
+#include "RockFoamBuffer.h"
 #include "WaveFlipTank.h"
 #include "WaveWind.h"
 #include <cstdint>
@@ -48,6 +49,8 @@ namespace SasamiEngine::Sample::Wave
         std::string FlipStatusLine() const;
         std::string DiffuseCommand(const std::vector<std::string>& args);
         std::string FlipCommand(ApplicationCore& app, const std::vector<std::string>& args);
+        void UpdateRockFoam(float dt);
+        std::string RockFoamCommand(const std::vector<std::string>& args);
 
         std::vector<boost::signals2::scoped_connection> m_inputConnections;
         Camera* m_camera = nullptr;
@@ -71,6 +74,8 @@ namespace SasamiEngine::Sample::Wave
         // Index of the water mesh in SceneSubmitter::GetMeshes(), found after the first submit; SIZE_MAX = unknown.
         size_t m_waterMeshIndex = SIZE_MAX;
         uint32_t m_fullPushes = 0;   // full rebuilds (init, resolution change, failed in-place writes)
+        // Foam around the rocks (m_flip.Rocks()) on the Gerstner sea, on the ocean's vertex grid. Off: the ocean's own colours.
+        RockFoamBuffer m_rockFoam;
 
         // Wind (shared by waves and foliage).
         WaveWind m_wind;

@@ -54,6 +54,7 @@
     <ClInclude Include="Sample\WaveApp\FlipWaterSolver.h" />
     <ClInclude Include="Sample\WaveApp\OpticalLayerSizing.h" />
     <ClInclude Include="Sample\WaveApp\QuadtreeColumnLayout.h" />
+    <ClInclude Include="Sample\WaveApp\RockFoamBuffer.h" />
     <ClInclude Include="Sample\WaveApp\ColumnSizing.h" />
     <ClInclude Include="Sample\WaveApp\TallCellPressureBasis.h" />
     <ClInclude Include="Sample\WaveApp\WaveApp.h" />
@@ -70,6 +71,7 @@
     <ClCompile Include="Sample\WaveApp\FlipWaterSolver.cpp" />
     <ClCompile Include="Sample\WaveApp\OpticalLayerSizing.cpp" />
     <ClCompile Include="Sample\WaveApp\QuadtreeColumnLayout.cpp" />
+    <ClCompile Include="Sample\WaveApp\RockFoamBuffer.cpp" />
     <ClCompile Include="Sample\WaveApp\ColumnSizing.cpp" />
     <ClCompile Include="Sample\WaveApp\TallCellPressureBasis.cpp" />
     <ClCompile Include="Sample\WaveApp\WaveApp.cpp" />

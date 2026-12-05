@@ -57,12 +57,18 @@ namespace SasamiEngine::Renderer::Ocean
         bool IsParallel() const { return m_parallel; }
         // Per-vertex foam 0..1, same order as GetMesh().vertices.
         const std::vector<float>& Foam() const { return m_foam; }
+        // Per-vertex horizontal Jacobian of the last Update, same order as GetMesh().vertices.
+        const std::vector<float>& Jacobian() const { return m_jacobian; }
+        // Rewrites the vertex colours with max(Foam(), extra) per vertex (extra: same order and size, 0..1),
+        // for foam kept outside this mesh (WaveApp's rock foam buffer). Ignored on a size mismatch.
+        void ApplyExtraFoam(const std::vector<float>& extra);
 
     private:
         OceanSurfaceSettings m_settings;
         SeaBedFunction m_seaBed = nullptr;
         Mesh m_mesh;
         std::vector<float> m_foam;
+        std::vector<float> m_jacobian;
         std::vector<float> m_gust;     // per-vertex gust of the last Update, summed serially for the mean
         OceanSurfaceStats m_stats;
         bool m_parallel = true;

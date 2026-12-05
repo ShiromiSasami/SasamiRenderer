@@ -380,6 +380,7 @@ namespace SasamiEngine::Sample::Wave
         const double start = NowMs();
         m_ocean.Update(m_waves, m_time, dt, &m_wind.Field());
         m_updateMs = static_cast<float>(NowMs() - start);
+        UpdateRockFoam(dt);
         UpdateFoliage(app);
         // Before the first submit after a rebuild the mesh is not in the submitter yet; skip the write
         // rather than rebuilding again. A write that fails on a known index falls back to a rebuild.
@@ -464,6 +465,7 @@ namespace SasamiEngine::Sample::Wave
         bool rocksChanged = false;
         const std::string error = m_flip.ApplySettings(args, reset ? 1 : 0, reset, rocksChanged);
         if (rocksChanged) {
+            m_rockFoam.Reset();   // foam of removed rocks would otherwise linger (and stay while paused)
             BuildRocks();
             PushWaterMesh(app);
         }
@@ -478,6 +480,41 @@ namespace SasamiEngine::Sample::Wave
             m_flip.Reset();
         }
         return FlipStatusLine();
+    }
+
+    void WaveApp::UpdateRockFoam(float dt)
+    {
+        if (!m_rockFoam.Settings().enabled) {
+            // Off: Update already wrote the ocean's own colours; start clean when it comes back on.
+            m_rockFoam.Reset();
+            return;
+        }
+        const OceanSurfaceSettings& s = m_ocean.Settings();
+        m_rockFoam.Update(m_ocean.GetMesh(), m_ocean.Jacobian(), s.resolution + 1, s.size / static_cast<float>(s.resolution),
+            m_flip.Rocks(), dt);
+        m_ocean.ApplyExtraFoam(m_rockFoam.Foam());
+    }
+
+    std::string WaveApp::RockFoamCommand(const std::vector<std::string>& args)
+    {
+        const std::string sub = args.empty() ? "status" : args[0];
+        if (sub == "selftest") {
+            std::vector<std::string> failures;
+            uint32_t total = 0;
+            const uint32_t passed = RunRockFoamSelfTest(&failures, &total);
+            return FormatSelfTest(passed, total, failures);
+        }
+        if (sub == "on" || sub == "off") {
+            m_rockFoam.MutableSettings().enabled = sub == "on";
+        } else if (sub == "reset") {
+            m_rockFoam.Reset();
+        } else if (sub != "status") {
+            const std::string error = m_rockFoam.ApplySettings(args);
+            if (!error.empty()) {
+                return error;
+            }
+        }
+        return m_rockFoam.StatusLine();
     }
 
     std::string WaveApp::StatusLine() const
@@ -580,6 +617,10 @@ namespace SasamiEngine::Sample::Wave
             "status | selftest | reset | [on= dta= dtamax= dwc= dwcmax= dek= dekmax= kta= kwc= max= life= lifemax= buoy= drag=] "
             "- spray/foam/bubble particles on the FLIP tank (Ihmsen, Akinci, Akinci & Teschner 2012); not drawn yet",
             [this](const std::vector<std::string>& args) -> std::string { return DiffuseCommand(args); });
+        registry->Register("wave.rockfoam",
+            "status | on | off | reset | selftest | [on= range= height= inject= diffuse= decay=] - foam buffer around the "
+            "rocks on the Gerstner sea (Sea of Thieves 2018 style: inject, blur, fade on the vertex grid)",
+            [this](const std::vector<std::string>& args) -> std::string { return RockFoamCommand(args); });
     }
 
     std::string WaveApp::WindStatusLine() const
@@ -646,6 +687,12 @@ namespace SasamiEngine::Sample::Wave
         UI::SliderFloat("Foam decay (s)", &s.foamDecay, 0.05f, 6.0f);
         UI::SliderFloat("Shore foam depth (m)", &s.shoreFoamDepth, 0.0f, 2.0f);
         UI::SliderFloat("Shoal depth (m)", &s.shoalDepth, 0.1f, 8.0f);
+        RockFoamSettings& rf = m_rockFoam.MutableSettings();
+        UI::Checkbox("Rock foam buffer", &rf.enabled);
+        UI::SliderFloat("Rock foam range (m)", &rf.range, 0.1f, 5.0f);
+        UI::SliderFloat("Rock foam decay (s)", &rf.decay, 0.1f, 8.0f);
+        UI::Text("rock foam max %.2f  cells>0.5 %u  %.2f ms", m_rockFoam.Stats().maxFoam, m_rockFoam.Stats().foamCells,
+            m_rockFoam.Stats().updateMs);
         int res = static_cast<int>(s.resolution);
         if (UI::SliderInt("Resolution", &res, 16, 256)) {
             ApplySetting("res", std::to_string(res));

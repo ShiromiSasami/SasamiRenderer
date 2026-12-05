@@ -7,6 +7,18 @@ import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Ocean
 {
+    namespace
+    {
+        // Vertex RGB = lerp(water, foam colour, foam); shared by Update and ApplyExtraFoam so they stay identical.
+        void WriteFoamColor(const OceanSurfaceSettings& s, float foam, Vertex& v)
+        {
+            for (int c = 0; c < 3; ++c)
+            {
+                v.color[c] = s.waterColor[c] + (s.foamColor[c] - s.waterColor[c]) * foam;
+            }
+        }
+    }
+
     void OceanSurfaceMesh::Configure(const OceanSurfaceSettings& settings, SeaBedFunction seaBed)
     {
         m_settings = settings;
@@ -31,6 +43,7 @@ namespace SasamiEngine::Renderer::Ocean
             }
         }
         m_foam.assign(side * side, 0.0f);
+        m_jacobian.assign(side * side, 1.0f);
         m_stats = {};
     }
 
@@ -76,6 +89,7 @@ namespace SasamiEngine::Renderer::Ocean
                     const float gust = wind ? wind->Sample(x, z, time).gust : 1.0f;
                     m_gust[index] = gust;
                     const GerstnerSample s = waves.Evaluate(x, z, time, shoal, gust);
+                    m_jacobian[index] = s.jacobian;
                     rs.minJacobian = (std::min)(rs.minJacobian, s.jacobian);
                     rs.maxHeight = (std::max)(rs.maxHeight, s.position[1]);
 
@@ -107,10 +121,7 @@ namespace SasamiEngine::Renderer::Ocean
                     v.normal[0] = s.normal[0];
                     v.normal[1] = s.normal[1];
                     v.normal[2] = s.normal[2];
-                    for (int c = 0; c < 3; ++c)
-                    {
-                        v.color[c] = m_settings.waterColor[c] + (m_settings.foamColor[c] - m_settings.waterColor[c]) * foam;
-                    }
+                    WriteFoamColor(m_settings, foam, v);
                     v.color[3] = 1.0f;
                     v.uv[0] = static_cast<float>(xi) / static_cast<float>(m_settings.resolution);
                     v.uv[1] = static_cast<float>(zi) / static_cast<float>(m_settings.resolution);
@@ -146,5 +157,18 @@ namespace SasamiEngine::Renderer::Ocean
         }
         stats.meanGust = static_cast<float>(gustSum / (std::max)(stats.vertices, 1u));
         m_stats = stats;
+    }
+
+    void OceanSurfaceMesh::ApplyExtraFoam(const std::vector<float>& extra)
+    {
+        if (extra.size() != m_mesh.vertices.size() || extra.size() != m_foam.size())
+        {
+            return;
+        }
+        for (size_t i = 0; i < extra.size(); ++i)
+        {
+            const float foam = (std::max)(m_foam[i], std::clamp(extra[i], 0.0f, 1.0f));
+            WriteFoamColor(m_settings, foam, m_mesh.vertices[i]);
+        }
     }
 }
