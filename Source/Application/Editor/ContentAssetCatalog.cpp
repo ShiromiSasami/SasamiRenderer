@@ -1,6 +1,7 @@
 #include "Application/Editor/ContentAssetCatalog.h"
 
 #include "Application/ApplicationResourcePaths.h"
+#include "Application/Loader/SplitModelParts.h"
 
 #include <algorithm>
 #include <cctype>
@@ -85,6 +86,21 @@ namespace SasamiEngine::Application::Editor
             entry.relPath = it->path().lexically_relative(root).generic_string();
             entry.format = format;
             entry.sizeBytes = it->file_size(ec);
+
+            // A split model (X.part00.fbx, X.part01.fbx, ...) is listed once, as X.fbx: that
+            // is the path the loader takes, and the parts alone are not loadable.
+            std::string wholeName;
+            if (Loader::ParseModelPartName(it->path().filename().string(), wholeName) >= 0)
+            {
+                entry.relPath = (it->path().parent_path() / wholeName).lexically_relative(root).generic_string();
+                const auto existing = std::find_if(m_entries.begin(), m_entries.end(),
+                    [&](const ContentAssetEntry& e) { return e.relPath == entry.relPath; });
+                if (existing != m_entries.end())
+                {
+                    existing->sizeBytes += entry.sizeBytes;
+                    continue;
+                }
+            }
             m_entries.push_back(entry);
         }
 

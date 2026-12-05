@@ -1,5 +1,8 @@
 #include "Loader/StaticMeshCache.h"
+#include "Loader/SplitModelParts.h"
 
+#include <algorithm>
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -70,20 +73,32 @@ namespace SasamiEngine::Application::Loader
                 return out;
             }
 
+            // A model split into parts (SplitModelParts.h) is stamped with the parts' total size
+            // and their newest write time, so replacing any part invalidates the cache.
             bool ReadSourceStamp(const std::string& sourcePath, uint64_t& outSize, int64_t& outWriteTime)
             {
-                std::error_code ec;
-                const std::filesystem::path source(sourcePath);
-                const auto size = std::filesystem::file_size(source, ec);
-                if (ec) {
+                const std::vector<std::filesystem::path> files = ResolveModelSourceFiles(sourcePath);
+                if (files.empty()) {
                     return false;
                 }
-                const auto writeTime = std::filesystem::last_write_time(source, ec);
-                if (ec) {
-                    return false;
+                uint64_t totalSize = 0;
+                int64_t newestWriteTime = INT64_MIN;
+                for (const std::filesystem::path& source : files) {
+                    std::error_code ec;
+                    const auto size = std::filesystem::file_size(source, ec);
+                    if (ec) {
+                        return false;
+                    }
+                    const auto writeTime = std::filesystem::last_write_time(source, ec);
+                    if (ec) {
+                        return false;
+                    }
+                    totalSize += static_cast<uint64_t>(size);
+                    newestWriteTime = (std::max)(newestWriteTime,
+                                                 static_cast<int64_t>(writeTime.time_since_epoch().count()));
                 }
-                outSize = static_cast<uint64_t>(size);
-                outWriteTime = static_cast<int64_t>(writeTime.time_since_epoch().count());
+                outSize = totalSize;
+                outWriteTime = newestWriteTime;
                 return true;
             }
 

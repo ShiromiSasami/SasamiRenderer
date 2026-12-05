@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,6 +18,7 @@
 
 import Sasami.Common;
 #include "Application/Loader/DdsTextureLoader.h"
+#include "Application/Loader/SplitModelParts.h"
 
 #include "ufbx/ufbx.h"
 
@@ -277,9 +279,10 @@ namespace SasamiEngine::Application::Loader
         }
     }
 
-    bool LoadStaticModelFbx(const std::string& path,
-                            float uniformScale,
-                            std::vector<LoadedStaticMesh>& outMeshes)
+    // One FBX file. LoadStaticModelFbx below calls this once per part for split models.
+    static bool LoadSingleFbxFile(const std::string& path,
+                                  float uniformScale,
+                                  std::vector<LoadedStaticMesh>& outMeshes)
     {
         outMeshes.clear();
 
@@ -473,6 +476,35 @@ namespace SasamiEngine::Application::Loader
                  (totalVertices * sizeof(Vertex) + totalTriangles * 3 * sizeof(uint32_t)) / (1024 * 1024));
         DebugLog(stats);
 
+        return !outMeshes.empty();
+    }
+
+    bool LoadStaticModelFbx(const std::string& path,
+                            float uniformScale,
+                            std::vector<LoadedStaticMesh>& outMeshes)
+    {
+        outMeshes.clear();
+        const std::vector<std::filesystem::path> files = ResolveModelSourceFiles(path);
+        if (files.empty()) {
+            DebugLog(("ModelLoaderFbx: \"" + path + "\" not found (neither the file nor its .part00 split)\n").c_str());
+            return false;
+        }
+        if (files.size() == 1 && files.front() == std::filesystem::path(path)) {
+            return LoadSingleFbxFile(path, uniformScale, outMeshes);
+        }
+
+        // Parts are disjoint runs of the original geometry in file order, so appending them in
+        // part order reproduces the whole file's mesh list.
+        std::vector<LoadedStaticMesh> partMeshes;
+        for (const std::filesystem::path& file : files) {
+            if (!LoadSingleFbxFile(file.string(), uniformScale, partMeshes)) {
+                outMeshes.clear();
+                return false;
+            }
+            outMeshes.insert(outMeshes.end(),
+                             std::make_move_iterator(partMeshes.begin()),
+                             std::make_move_iterator(partMeshes.end()));
+        }
         return !outMeshes.empty();
     }
 }

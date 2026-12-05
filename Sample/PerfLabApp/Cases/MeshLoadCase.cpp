@@ -2,6 +2,7 @@
 
 #include "ApplicationResourcePaths.h"
 #include "Loader/ModelLoader.h"
+#include "Loader/SplitModelParts.h"
 #include "Loader/StaticMeshCache.h"
 import Sasami.Common;
 
@@ -36,11 +37,16 @@ namespace SasamiEngine::Sample::PerfLab
             return true;
         }
 
+        // A split model (X.part00.fbx, ...) counts as the sum of its parts.
         uint64_t FileBytes(const std::filesystem::path& path)
         {
-            std::error_code ec;
-            const uintmax_t size = std::filesystem::file_size(path, ec);
-            return ec ? 0 : static_cast<uint64_t>(size);
+            uint64_t total = 0;
+            for (const std::filesystem::path& file : Application::Loader::ResolveModelSourceFiles(path.string())) {
+                std::error_code ec;
+                const uintmax_t size = std::filesystem::file_size(file, ec);
+                total += ec ? 0 : static_cast<uint64_t>(size);
+            }
+            return total;
         }
 
         // The source file plus, for .gltf, the .bin buffers in its directory.

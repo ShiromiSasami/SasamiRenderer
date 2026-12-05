@@ -124,6 +124,7 @@
     <ClInclude Include="Source\Application\Loader\AsyncAssetLoadService.h" />
     <ClInclude Include="Source\Application\Loader\CrowdVatAssetLoader.h" />
     <ClInclude Include="Source\Application\Loader\ModelLoaderFbx.h" />
+    <ClInclude Include="Source\Application\Loader\SplitModelParts.h" />
     <ClInclude Include="Source\Application\Loader\StaticMeshCache.h" />
     <ClInclude Include="Source\Application\Loader\DdsTextureLoader.h" />
     <ClInclude Include="Libraries\ufbx\ufbx.h" />
@@ -232,6 +233,7 @@
     <ClCompile Include="Source\Application\Loader\AsyncAssetLoadService.cpp" />
     <ClCompile Include="Source\Application\Loader\CrowdVatAssetLoader.cpp" />
     <ClCompile Include="Source\Application\Loader\ModelLoaderFbx.cpp" />
+    <ClCompile Include="Source\Application\Loader\SplitModelParts.cpp" />
     <ClCompile Include="Source\Application\Loader\StaticMeshCache.cpp" />
     <ClCompile Include="Source\Application\Loader\DdsTextureLoader.cpp" />
     <ClCompile Include="Source\Application\UI\BootProgressWindow.cpp" />
