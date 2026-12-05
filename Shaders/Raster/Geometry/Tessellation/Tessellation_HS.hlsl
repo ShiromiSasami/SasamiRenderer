@@ -42,49 +42,22 @@ static const float3 kPatchDebugColors[16] =
     float3(0.75f, 0.20f, 0.40f),
 };
 
-// Distance-based LOD thresholds — must match MeshShader_AS.hlsl exactly.
-//   LOD 0 (< 5 m)   : TessFactor = 8  (subdivide 3 times → ×4 triangles)
-//   LOD 1 (5–15 m)  : TessFactor = 2  (minimal subdivision)
-//   LOD 2 (≥ 15 m)  : TessFactor = 0  (cull patch — same as mesh shader culling meshlet)
-static const float kLodNear = 5.0f;
-static const float kLodFar  = 15.0f;
+// Distance LOD and off-screen test are shared with the mesh-shader path (PhongTessMeshlet_AS.hlsl).
+#include "Shared/Common/PhongTessellation.hlsli"
 
 // Compute a tessellation factor from the clip-space depth of one edge midpoint.
 // clip.w equals view-space Z for a standard perspective projection.
 float EdgeFactor(float3 objMid)
 {
-    float4 c     = mul(float4(objMid, 1.0f), u_mvp);
-    float depth  = max(c.w, 0.001f);
-    if (depth <  kLodNear) return 8.0f;  // LOD 0 – dense
-    if (depth <  kLodFar)  return 2.0f;  // LOD 1 – medium
-    return 0.0f;                          // LOD 2 – cull
+    return PhongTessEdgeFactor(mul(float4(objMid, 1.0f), u_mvp).w);
 }
 
-// Returns true when all three control points project outside the NDC frustum
-// (with a 10 % margin to avoid popping at exact frustum boundary).
+// Returns true when all three control points project outside the NDC frustum.
 bool IsPatchOffscreen(InputPatch<HSInput, 3> patch)
 {
-    // Use a conservative threshold: all three must be outside the *same* plane.
-    float4 c0 = mul(float4(patch[0].position, 1.0f), u_mvp);
-    float4 c1 = mul(float4(patch[1].position, 1.0f), u_mvp);
-    float4 c2 = mul(float4(patch[2].position, 1.0f), u_mvp);
-
-    // Behind the near plane?
-    if (c0.w <= 0.0f && c1.w <= 0.0f && c2.w <= 0.0f)
-        return true;
-
-    const float kMargin = 1.1f;
-    float3 x = float3(c0.x / max(c0.w, 0.001f),
-                      c1.x / max(c1.w, 0.001f),
-                      c2.x / max(c2.w, 0.001f));
-    float3 y = float3(c0.y / max(c0.w, 0.001f),
-                      c1.y / max(c1.w, 0.001f),
-                      c2.y / max(c2.w, 0.001f));
-
-    if (all(x < -kMargin) || all(x > kMargin)) return true;
-    if (all(y < -kMargin) || all(y > kMargin)) return true;
-
-    return false;
+    return IsPhongTessPatchOffscreen(mul(float4(patch[0].position, 1.0f), u_mvp),
+                                     mul(float4(patch[1].position, 1.0f), u_mvp),
+                                     mul(float4(patch[2].position, 1.0f), u_mvp));
 }
 
 [domain("tri")]

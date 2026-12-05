@@ -487,6 +487,34 @@ namespace SasamiEngine::Renderer::Runtime
                 ClusterDrawSubmitter::DrawProcedural(in, 64u, 4.0f);
             };
         }
+        // render.tessellation 2. The wireframe / patch-colour views have no AS/MS variant and stay on HS/DS.
+        if (m_settings.useTessellation && m_settings.tessellationMeshShader &&
+            !m_settings.tessWireframeEnabled && !m_settings.tessDebugColorsEnabled) {
+            const bool dynamicVerticesOnly = executionPolicy.useMeshShader; // as drawOpaqueItems
+            executionServices.drawTessellationMeshlets = [this, &cmdList, frame, &graphicsCommandEncoder, dynamicVerticesOnly]() {
+                ClusterDrawInputs in{};
+                in.encoder            = &graphicsCommandEncoder;
+                in.cmdList            = cmdList;
+                in.pipelineStateCache = &m_pipelineStateCache;
+                in.srvHeap            = m_srvAllocator.GetHeap();
+                in.viewport           = &m_viewport;
+                in.scissorRect        = &m_scissorRect;
+                in.frameConstants     = &frame->constants;
+                in.camera             = &m_cameraState;
+                in.drawItems          = &m_sceneSubmitter.GetDrawItems();
+                in.meshBuffer         = &m_meshBuffer;
+                in.effectiveAoMode    = GetEffectiveAmbientOcclusionMode();
+                in.defaultAlbedo      = m_defaultAlbedoTexture;
+                in.defaultOcclusion   = m_defaultOcclusionTexture;
+                in.defaultNormal      = m_defaultNormalTexture;
+                in.defaultEmissive    = m_defaultEmissiveTexture;
+                in.nullTextureSrv     = m_nullTextureSrv;
+                in.toonFace           = BuildClusterToonFaceShadow(m_lightSystem, m_toonFaceShadowMap, m_srvAllocator);
+                in.lodThresholdPx     = m_settings.clusterLodThresholdPx;
+                in.debugMode          = m_settings.clusterDebugMode;
+                return ClusterDrawSubmitter::DrawPhongTessellation(in, dynamicVerticesOnly);
+            };
+        }
         // Depth-only cluster path for the directional shadow cascades: invoked once per cascade
         // by LightSystem with the cascade DSV, viewport and scissor already set.
         executionServices.drawClusterShadowItems = [this, &cmdList, frame, backIndex, &graphicsCommandEncoder, &executionPolicy](const LightSystem::ShadowPassContext& ctx) {

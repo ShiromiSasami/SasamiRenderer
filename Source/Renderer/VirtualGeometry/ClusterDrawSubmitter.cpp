@@ -127,6 +127,68 @@ namespace SasamiEngine::Renderer
             result.nearClip = camera.GetNearClip();
             return result;
         }
+
+        // Shared by Draw and DrawPhongTessellation: the per-item material CB (root [5]) in the
+        // MaterialConstants layout of the VS OpaqueGBuffer loop, and the texture tables [6][7][8][11][12].
+        void BindItemMaterial(const ClusterDrawInputs& in, const SceneSubmitter::DrawItem& item)
+        {
+            const MaterialConstants mc = PackMaterialConstants(item, in.effectiveAoMode);
+            const RhiGpuAddress materialCbGpu = in.frameConstants->PushCameraCB(
+                item.model /* mvp unused by PS */, item.model,
+                mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
+            if (materialCbGpu != 0) {
+                in.encoder->SetGraphicsConstantBufferView(5, materialCbGpu);
+            }
+
+            if (item.texture) {
+                in.encoder->SetGraphicsDescriptorTable(6, { item.texture->srv.ptr });
+            } else if (in.defaultAlbedo) {
+                in.encoder->SetGraphicsDescriptorTable(6, { in.defaultAlbedo->srv.ptr });
+            } else {
+                in.encoder->SetGraphicsDescriptorTable(6, { in.nullTextureSrv.ptr });
+            }
+
+            if (item.occlusionTexture) {
+                in.encoder->SetGraphicsDescriptorTable(7, { item.occlusionTexture->srv.ptr });
+            } else if (in.defaultOcclusion) {
+                in.encoder->SetGraphicsDescriptorTable(7, { in.defaultOcclusion->srv.ptr });
+            } else {
+                in.encoder->SetGraphicsDescriptorTable(7, { in.nullTextureSrv.ptr });
+            }
+
+            if (item.normalTexture) {
+                in.encoder->SetGraphicsDescriptorTable(8, { item.normalTexture->srv.ptr });
+            } else if (in.defaultNormal) {
+                in.encoder->SetGraphicsDescriptorTable(8, { in.defaultNormal->srv.ptr });
+            } else {
+                in.encoder->SetGraphicsDescriptorTable(8, { in.nullTextureSrv.ptr });
+            }
+
+            if (item.emissiveTexture) {
+                in.encoder->SetGraphicsDescriptorTable(11, { item.emissiveTexture->srv.ptr });
+            } else if (in.defaultEmissive) {
+                in.encoder->SetGraphicsDescriptorTable(11, { in.defaultEmissive->srv.ptr });
+            } else {
+                in.encoder->SetGraphicsDescriptorTable(11, { in.nullTextureSrv.ptr });
+            }
+            // Same fallback chain as the VS path's face-map slot (RendererDrawCallbacks.cpp).
+            if (in.toonFace.mapSrv.ptr != 0) {
+                in.encoder->SetGraphicsDescriptorTable(12, { in.toonFace.mapSrv.ptr });
+            } else if (in.defaultEmissive) {
+                in.encoder->SetGraphicsDescriptorTable(12, { in.defaultEmissive->srv.ptr });
+            } else {
+                in.encoder->SetGraphicsDescriptorTable(12, { in.nullTextureSrv.ptr });
+            }
+        }
+
+        // Degenerate (near-singular) model matrix: fall back to the model matrix itself rather than
+        // propagate garbage into the normal-transform math downstream.
+        void InverseModelOrSelf(const float model[16], float inverseModel[16])
+        {
+            if (!Common::Math::Invert4x4(model, inverseModel)) {
+                std::memcpy(inverseModel, model, 16 * sizeof(float));
+            }
+        }
     }
 
     ClusterDrawStats ClusterDrawSubmitter::Draw(const ClusterDrawInputs& in)
@@ -280,60 +342,10 @@ namespace SasamiEngine::Renderer
                 continue;
             }
 
-            const MaterialConstants mc = PackMaterialConstants(item, in.effectiveAoMode);
-            const RhiGpuAddress materialCbGpu = in.frameConstants->PushCameraCB(
-                item.model /* mvp unused by PS */, item.model,
-                mc.extra[0], mc.extra[1], mc.extra[2], mc.extra[3], mc.extra[4], mc.extra[5], mc.extra[6]);
-            if (materialCbGpu != 0) {
-                in.encoder->SetGraphicsConstantBufferView(5, materialCbGpu);
-            }
-
-            if (item.texture) {
-                in.encoder->SetGraphicsDescriptorTable(6, { item.texture->srv.ptr });
-            } else if (in.defaultAlbedo) {
-                in.encoder->SetGraphicsDescriptorTable(6, { in.defaultAlbedo->srv.ptr });
-            } else {
-                in.encoder->SetGraphicsDescriptorTable(6, { in.nullTextureSrv.ptr });
-            }
-
-            if (item.occlusionTexture) {
-                in.encoder->SetGraphicsDescriptorTable(7, { item.occlusionTexture->srv.ptr });
-            } else if (in.defaultOcclusion) {
-                in.encoder->SetGraphicsDescriptorTable(7, { in.defaultOcclusion->srv.ptr });
-            } else {
-                in.encoder->SetGraphicsDescriptorTable(7, { in.nullTextureSrv.ptr });
-            }
-
-            if (item.normalTexture) {
-                in.encoder->SetGraphicsDescriptorTable(8, { item.normalTexture->srv.ptr });
-            } else if (in.defaultNormal) {
-                in.encoder->SetGraphicsDescriptorTable(8, { in.defaultNormal->srv.ptr });
-            } else {
-                in.encoder->SetGraphicsDescriptorTable(8, { in.nullTextureSrv.ptr });
-            }
-
-            if (item.emissiveTexture) {
-                in.encoder->SetGraphicsDescriptorTable(11, { item.emissiveTexture->srv.ptr });
-            } else if (in.defaultEmissive) {
-                in.encoder->SetGraphicsDescriptorTable(11, { in.defaultEmissive->srv.ptr });
-            } else {
-                in.encoder->SetGraphicsDescriptorTable(11, { in.nullTextureSrv.ptr });
-            }
-            // Same fallback chain as the VS path's face-map slot (RendererDrawCallbacks.cpp).
-            if (in.toonFace.mapSrv.ptr != 0) {
-                in.encoder->SetGraphicsDescriptorTable(12, { in.toonFace.mapSrv.ptr });
-            } else if (in.defaultEmissive) {
-                in.encoder->SetGraphicsDescriptorTable(12, { in.defaultEmissive->srv.ptr });
-            } else {
-                in.encoder->SetGraphicsDescriptorTable(12, { in.nullTextureSrv.ptr });
-            }
+            BindItemMaterial(in, item);
 
             float inverseModel[16];
-            if (!Common::Math::Invert4x4(item.model, inverseModel)) {
-                // Degenerate (near-singular) model matrix: fall back to the model matrix itself
-                // rather than propagate garbage into the normal-transform math downstream.
-                std::memcpy(inverseModel, item.model, sizeof(inverseModel));
-            }
+            InverseModelOrSelf(item.model, inverseModel);
             if (vertexPath) {
                 in.cmdList->SetGraphicsRootShaderResourceView(1, vertexBufferVA);
                 in.cmdList->SetGraphicsRootShaderResourceView(2, in.clusterBuffer->GetClusterVertexGpuVA());
@@ -443,6 +455,121 @@ namespace SasamiEngine::Renderer
         cmdList6->SetGraphicsRoot32BitConstants(3, 36, &drawCb, 0);
 
         cmdList6->DispatchMesh((drawCb.clusterCount + 63u) / 64u, 1, 1);
+        return true;
+    }
+
+    bool ClusterDrawSubmitter::DrawPhongTessellation(const ClusterDrawInputs& in, bool dynamicVerticesOnly)
+    {
+        if (!in.encoder || !in.cmdList || !in.pipelineStateCache || !in.frameConstants || !in.camera ||
+            !in.drawItems || !in.meshBuffer) {
+            return false;
+        }
+        PipelineState& pso = in.pipelineStateCache->GetPhongTessMeshletPipelineState();
+        RootSignature& rootSig = in.pipelineStateCache->GetMeshShaderRootSignature();
+        if (!pso.Get() || !rootSig.Get()) {
+            static bool loggedOnce = false;
+            if (!loggedOnce) {
+                DebugLog("ClusterDrawSubmitter::DrawPhongTessellation: PhongTessMeshlet PSO not available, using HS/DS.\n");
+                loggedOnce = true;
+            }
+            return false;
+        }
+        ComPtr<ID3D12GraphicsCommandList6> cmdList6;
+        if (FAILED(in.cmdList->Get()->QueryInterface(IID_PPV_ARGS(&cmdList6))) || !cmdList6) {
+            return false;
+        }
+
+        // Same items as the HS/DS GBuffer loop (RendererDrawCallbacks.cpp drawItems): opaque, and only
+        // dynamic-vertex items while the cluster path owns the static ones.
+        const auto& meshItems = in.meshBuffer->Items();
+        const auto isCandidate = [&](const SceneSubmitter::DrawItem& item) {
+            return !item.transparent && (!dynamicVerticesOnly || item.dynamicVertices) &&
+                   item.meshIndex < meshItems.size();
+        };
+        // The HS/DS fallback covers the whole pass, so an item this path cannot draw (GPU indirect
+        // arguments, vertices without indices, or more triangles than one DispatchMesh row of 65535
+        // groups) sends every item back to HS/DS rather than dropping it from the GBuffer. Checked before
+        // frustum culling so the path does not flip as the camera turns.
+        constexpr uint32_t kMaxTriangles = 65535u * 64u;
+        for (const auto& item : *in.drawItems) {
+            if (!isCandidate(item)) {
+                continue;
+            }
+            const MeshBuffer::GPUItem& gpuItem = meshItems[item.meshIndex];
+            const bool unindexed = gpuItem.indexCount == 0u && gpuItem.vertexCount > 0u;
+            if (gpuItem.indirectArgs.IsValid() || unindexed || gpuItem.indexCount / 3u > kMaxTriangles) {
+                static bool loggedOnce = false;
+                if (!loggedOnce) {
+                    DebugLog("ClusterDrawSubmitter::DrawPhongTessellation: an item has indirect args, no indices "
+                             "or too many triangles; PhongTessMeshlet not used, using HS/DS.\n");
+                    loggedOnce = true;
+                }
+                return false;
+            }
+        }
+
+        in.encoder->SetGraphicsPipelineLayout(RenderPipelineStateCache::MakeLayoutHandle(rootSig));
+        in.encoder->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso));
+        if (in.srvHeap) {
+            in.encoder->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(*in.srvHeap));
+        }
+        if (in.viewport) {
+            in.encoder->SetViewports(reinterpret_cast<const RhiViewport*>(in.viewport), 1);
+        }
+        if (in.scissorRect) {
+            in.encoder->SetScissors(reinterpret_cast<const RhiRect*>(in.scissorRect), 1);
+        }
+
+        // Same CameraCB as Draw; the AS/MS only read g_viewProj, the PS the debug mode and face frame.
+        const MainViewCamera view = ComputeMainViewCamera(*in.camera, in.viewport);
+        const float extra0[4] = { view.camPos[0], view.camPos[1], view.camPos[2], in.lodThresholdPx };
+        const float extra1[4] = { view.projScale, view.nearClip, 0.0f, static_cast<float>(in.debugMode) };
+        const float extra2[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        float faceExtra[3][4];
+        PackToonFaceExtras(in.toonFace, faceExtra);
+        const RhiGpuAddress cameraCbGpu = in.frameConstants->PushCameraCB(
+            in.camera->GetPV(), in.camera->GetProj(), extra0, extra1, extra2,
+            faceExtra[0], faceExtra[1], faceExtra[2]);
+        if (cameraCbGpu == 0) {
+            return false;
+        }
+        in.encoder->SetGraphicsConstantBufferView(4, cameraCbGpu);
+        // PhongTessMeshlet_AS/MS read only t1 (vertices) and t2 (indices). The other root SRVs get a
+        // valid address so no root argument of the signature is left unset; the shaders never access it.
+        for (const UINT rootIndex : { 0u, 9u, 10u }) {
+            in.cmdList->SetGraphicsRootShaderResourceView(rootIndex, cameraCbGpu);
+        }
+
+        const Culling::FrustumPlanes cameraFrustum = Culling::ExtractFrustumPlanes(in.camera->GetPV());
+        for (const auto& item : *in.drawItems) {
+            if (!isCandidate(item)) {
+                continue;
+            }
+            if (item.hasWorldBounds &&
+                !Culling::IsAabbVisible(cameraFrustum, item.worldBoundsMin, item.worldBoundsMax)) {
+                continue;
+            }
+            const uint32_t triangleCount = meshItems[item.meshIndex].indexCount / 3u;
+            if (triangleCount == 0u) {
+                continue;
+            }
+            const D3D12_GPU_VIRTUAL_ADDRESS vertexBufferVA = in.meshBuffer->GetVertexBufferGpuVA(item.meshIndex);
+            const D3D12_GPU_VIRTUAL_ADDRESS indexBufferVA = in.meshBuffer->GetIndexBufferGpuVA(item.meshIndex);
+            if (vertexBufferVA == 0 || indexBufferVA == 0) {
+                continue;
+            }
+
+            BindItemMaterial(in, item);
+            in.cmdList->SetGraphicsRootShaderResourceView(1, vertexBufferVA);
+            in.cmdList->SetGraphicsRootShaderResourceView(2, indexBufferVA);
+
+            DrawCBData drawCb{};
+            std::memcpy(drawCb.model, item.model, sizeof(drawCb.model));
+            InverseModelOrSelf(item.model, drawCb.inverseModel);
+            drawCb.clusterCount = triangleCount; // AS threads, one per input triangle
+            cmdList6->SetGraphicsRoot32BitConstants(3, 36, &drawCb, 0);
+            cmdList6->DispatchMesh((triangleCount + 63u) / 64u, 1, 1);
+        }
         return true;
     }
 

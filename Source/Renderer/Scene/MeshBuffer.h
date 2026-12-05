@@ -55,6 +55,8 @@ namespace SasamiEngine::Renderer::Scene
         // virtual-geometry mesh shader reads vertices as a StructuredBuffer). Resolves the RHI
         // handle first and falls back to the legacy view; 0 when the mesh has no vertex buffer.
         D3D12_GPU_VIRTUAL_ADDRESS GetVertexBufferGpuVA(size_t i) const;
+        // Same for the (R32) index buffer, read by the mesh-shader Phong tessellation (render.tessellation 2).
+        D3D12_GPU_VIRTUAL_ADDRESS GetIndexBufferGpuVA(size_t i) const;
 
         // Draws only the first `count` indices of mesh i from now on (every vertex-path draw reads
         // GPUItem::indexCount). For a fixed-capacity mesh whose tail is unused; the next Upload restores the

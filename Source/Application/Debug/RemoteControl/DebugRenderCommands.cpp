@@ -121,18 +121,26 @@ namespace SasamiEngine::Application::Debug
 
         // Independent of render.meshshader: this picks the pipeline for the vertex-shader draws
         // (skinned meshes always, static opaque whenever the cluster path is off).
-        registry.Register("render.tessellation", "<0|1> - enable the tessellation pipeline for the vertex-shader draws (no argument: report current)",
+        // 2 = the same Phong tessellation on amplification / mesh shaders for the opaque GBuffer draw
+        // (ClusterDrawSubmitter::DrawPhongTessellation); everything else stays on HS/DS as with 1.
+        registry.Register("render.tessellation", "<0|1|2> - enable the tessellation pipeline for the vertex-shader draws, 2 = opaque GBuffer on AS/MS (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                const auto report = [&renderer]() {
+                    const char* mode = !renderer.GetUseTessellation() ? "0"
+                                     : renderer.GetTessellationMeshShader() ? "2" : "1";
+                    return std::string("OK tessellation=") + mode;
+                };
                 if (args.empty()) {
-                    return std::string("OK tessellation=") + (renderer.GetUseTessellation() ? "1" : "0");
+                    return report();
                 }
                 const auto value = ParseInt(args[0]);
-                if (!value || (*value != 0 && *value != 1)) {
-                    return "ERR usage: render.tessellation <0|1>";
+                if (!value || *value < 0 || *value > 2) {
+                    return "ERR usage: render.tessellation <0|1|2>";
                 }
                 renderer.SetUseTessellation(*value != 0);
-                return std::string("OK tessellation=") + (renderer.GetUseTessellation() ? "1" : "0");
+                renderer.SetTessellationMeshShader(*value == 2);
+                return report();
             });
 
         registry.Register("render.meshshader", "<0|1> - draw static opaque geometry through the virtual-geometry cluster path (AS LOD selection + mesh shader); no argument: report current",

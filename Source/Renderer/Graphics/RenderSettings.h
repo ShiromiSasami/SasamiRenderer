@@ -43,6 +43,9 @@ namespace SasamiEngine::Renderer::Graphics
         bool     useTessellation                                    = false;
         bool     tessWireframeEnabled                               = false;
         bool     tessDebugColorsEnabled                             = false;  // flat-shade by per-patch hash color
+        // With useTessellation: the opaque GBuffer draw tessellates on AS/MS (PhongTessMeshlet_AS/MS) instead
+        // of HS/DS (render.tessellation 2). Wireframe / patch colours, shadows and skinned draws stay HS/DS.
+        bool     tessellationMeshShader                             = false;
         // Virtual-geometry cluster path. Default on: measured 13 -> 65 fps on Bistro (Release) with a
         // pixel-identical image at clusterLodThresholdPx = 1. BuildRenderPassExecutionPolicy falls back
         // to the vertex-shader path by itself when the mesh-shader PSOs could not be created.

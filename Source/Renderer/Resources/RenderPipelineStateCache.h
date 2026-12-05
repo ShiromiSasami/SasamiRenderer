@@ -225,6 +225,9 @@ namespace SasamiEngine::Renderer::Resources
         // GPU-generated terrain (ProceduralMeshlet_AS/MS + MeshShaderGBuffer_PS) on the mesh-shader
         // root signature, cull none. Null when mesh shaders are unsupported or the shaders failed.
         inline PipelineState& GetProceduralMeshletPipelineState()  { return m_proceduralMeshletPipelineState; }
+        // Phong tessellation on the mesh-shader pipeline (render.tessellation 2, PhongTessMeshlet_AS/MS +
+        // MeshShaderGBuffer_PS), same root signature and state. Null when unsupported or the shaders failed.
+        inline PipelineState& GetPhongTessMeshletPipelineState()  { return m_phongTessMeshletPipelineState; }
 
         // Bindless root signature + depth-only mesh-shader PSO for the indirect (GPU-driven)
         // cluster shadow dispatch. No AS: the visible cluster list is produced by a separate
@@ -414,6 +417,7 @@ namespace SasamiEngine::Renderer::Resources
         PipelineState m_meshShaderShadowPipelineState;
         RootSignature m_meshShaderRootSignature;
         PipelineState m_proceduralMeshletPipelineState;
+        PipelineState m_phongTessMeshletPipelineState;
         RootSignature m_clusterIndirectRootSignature;
         PipelineState m_clusterIndirectShadowPipelineState;
         RootSignature m_clusterIndirectGBufferRootSignature;

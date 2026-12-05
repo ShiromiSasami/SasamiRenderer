@@ -147,6 +147,21 @@ namespace SasamiEngine::Renderer::Scene
         return item.vbv.BufferLocation;
     }
 
+    D3D12_GPU_VIRTUAL_ADDRESS MeshBuffer::GetIndexBufferGpuVA(size_t i) const
+    {
+        if (i >= m_items.size()) {
+            return 0;
+        }
+        const GPUItem& item = m_items[i];
+        if (m_device && item.rhiIb.IsValid()) {
+            if (const Resource* resource = m_device->GetD3D12CompatibilityResource(item.rhiIb);
+                resource && resource->IsValid()) {
+                return resource->GetGPUVirtualAddress();
+            }
+        }
+        return item.ibv.BufferLocation;
+    }
+
     bool MeshBuffer::SetDrawIndexCount(size_t i, UINT count)
     {
         if (i >= m_items.size()) {

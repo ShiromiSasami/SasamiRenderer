@@ -390,7 +390,10 @@ namespace SasamiEngine::Renderer::Runtime
         void SetLensFlareRandomness(const LensFlareRandomness& randomness) { m_settings.lensFlareRandomness = randomness; }
 
         bool GetUseTessellation() const { return m_settings.useTessellation; }
-        void SetUseTessellation(bool enable) { m_settings.useTessellation = enable; }
+        // Turning tessellation on or off means HS/DS (the UI's mode); render.tessellation 2 sets the AS/MS flag after this.
+        void SetUseTessellation(bool enable) { m_settings.useTessellation = enable; m_settings.tessellationMeshShader = false; }
+        bool GetTessellationMeshShader() const { return m_settings.tessellationMeshShader; }
+        void SetTessellationMeshShader(bool enable) { m_settings.tessellationMeshShader = enable; }
         bool GetTessWireframeEnabled() const { return m_settings.tessWireframeEnabled; }
         void SetTessWireframeEnabled(bool enable) { m_settings.tessWireframeEnabled = enable; }
         bool GetTessDebugColorsEnabled() const { return m_settings.tessDebugColorsEnabled; }

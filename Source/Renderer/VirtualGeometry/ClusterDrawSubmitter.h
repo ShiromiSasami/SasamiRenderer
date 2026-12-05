@@ -197,6 +197,15 @@ namespace SasamiEngine::Renderer
         // camera, viewport, frame constants, default textures and debugMode of 'in'; drawItems,
         // meshBuffer and clusterBuffer are not read. Returns false when nothing was recorded.
         static bool DrawProcedural(const ClusterDrawInputs& in, uint32_t tilesPerSide, float tileSize);
+
+        // render.tessellation 2: the opaque DrawItems (only the dynamic-vertex ones when
+        // dynamicVerticesOnly) through PhongTessMeshlet_AS/MS, which apply the Phong tessellation of the
+        // HS/DS GBuffer path with one AS thread per input triangle and one MS group per tessellated
+        // triangle. Uses drawItems, meshBuffer, camera, frame constants, textures and debugMode of 'in';
+        // clusterBuffer is not read. Returns false before recording anything when the PSO or
+        // ID3D12GraphicsCommandList6 is unavailable, or when one of those items cannot be drawn here
+        // (indirect arguments, no indices, too many triangles), so the caller can draw the HS/DS path instead.
+        static bool DrawPhongTessellation(const ClusterDrawInputs& in, bool dynamicVerticesOnly);
     };
 }
 

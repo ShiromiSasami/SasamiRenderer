@@ -194,6 +194,9 @@ namespace SasamiEngine::Renderer
         std::function<void()> drawOpaqueItemsVertexPath;
         std::function<void()> drawClusterItems; // static opaque items through the mesh-shader cluster path; null when unsupported
         std::function<void()> drawProceduralMeshlets; // render.procmesh GPU-generated terrain; null when off
+        // render.tessellation 2: the GBuffer pass's opaque draw on AS/MS instead of HS/DS; null otherwise.
+        // Returns false when nothing was drawn (no PSO), and the pass then takes the HS/DS path.
+        std::function<bool()> drawTessellationMeshlets;
         std::function<void()> drawTransparentItems;
         std::function<void(const LightSystem::ShadowPassContext&)> drawShadowItems;
         std::function<void(const LightSystem::ShadowPassContext&)> drawClusterShadowItems; // static opaque items through the mesh-shader cluster path for one directional cascade; null when unsupported

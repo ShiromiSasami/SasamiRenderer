@@ -63,10 +63,13 @@ namespace SasamiEngine::Renderer::Runtime
         // ClusterDrawSubmitter::DrawProcedural (render.procmesh) pushes a camera and a material CB;
         // reserved always, like bloom.
         const size_t cameraCbProceduralMeshletSlots = 2u;
+        // ClusterDrawSubmitter::DrawPhongTessellation (render.tessellation 2) pushes one camera CB; its
+        // per-item material CBs take the main-pass slot the VS loop would have used. Reserved always.
+        const size_t cameraCbTessellationMeshletSlots = 1u;
         // Every view recorded this frame pushes its own set (V3-2b-1); PushCameraCB only appends.
         const size_t cameraCbRequired = (cameraCbDrawSlots + cameraCbExtraSlots + cameraCbBloomSlots +
                                          cameraCbAutoExposureSlots + cameraCbDecalSlots +
-                                         cameraCbProceduralMeshletSlots)
+                                         cameraCbProceduralMeshletSlots + cameraCbTessellationMeshletSlots)
                                       * static_cast<size_t>((std::max)(1u, m_frameViewCount));
         const UINT cameraCbRequiredClamped = static_cast<UINT>(
             (std::min)(cameraCbRequired, static_cast<size_t>((std::numeric_limits<UINT>::max)())));

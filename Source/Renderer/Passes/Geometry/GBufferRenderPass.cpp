@@ -42,16 +42,21 @@ namespace SasamiEngine::Renderer
         const RenderPassFrameInputs& inputs = context.Inputs();
         const RenderPassExecutionServices& services = context.Services();
 
-        Execute(inputs.execution.commandEncoder,
-                *inputs.execution.pipelineStateCache,
-                *inputs.execution.srvHeap,
-                *inputs.execution.viewport,
-                *inputs.execution.scissorRect,
-                inputs.lighting.lightCbGpu,
-                policy.useTessellation,
-                policy.useTessellationWireframe,
-                policy.useTessellationDebugColors,
-                services.drawOpaqueItems);
+        // render.tessellation 2 draws the same opaque items on AS/MS; HS/DS when that path is unavailable.
+        const bool drawnOnMeshShader = policy.useTessellation && services.drawTessellationMeshlets &&
+                                       services.drawTessellationMeshlets();
+        if (!drawnOnMeshShader) {
+            Execute(inputs.execution.commandEncoder,
+                    *inputs.execution.pipelineStateCache,
+                    *inputs.execution.srvHeap,
+                    *inputs.execution.viewport,
+                    *inputs.execution.scissorRect,
+                    inputs.lighting.lightCbGpu,
+                    policy.useTessellation,
+                    policy.useTessellationWireframe,
+                    policy.useTessellationDebugColors,
+                    services.drawOpaqueItems);
+        }
 
         if (services.drawSkinnedOpaqueItems) {
             SkinnedOpaqueDrawUtility::ExecuteSkinnedOpaqueDraw(inputs.execution.commandEncoder,

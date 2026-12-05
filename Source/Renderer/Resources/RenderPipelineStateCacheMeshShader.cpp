@@ -144,8 +144,8 @@ namespace SasamiEngine::Renderer::Resources
 
         // Root Signature (virtual-geometry cluster path)
         // [0]  t0 - ClusterDesc SRV      (AS + MS, inline root SRV)
-        // [1]  t1 - Vertex SRV           (MS, inline root SRV)
-        // [2]  t2 - ClusterVertexId SRV  (MS, inline root SRV)
+        // [1]  t1 - Vertex SRV           (AS + MS, inline root SRV; PhongTessMeshlet_AS reads it)
+        // [2]  t2 - ClusterVertexId SRV  (AS + MS, inline root SRV; PhongTessMeshlet_AS reads the index buffer here)
         // [3]  b1 - DrawCB 32-bit constants (AS + MS, 36 uint32: model 16 + inverseModel 16 + 4 uints)
         // [4]  b0 - CameraCB             (AS + MS + PS, root CBV)
         // [5]  b2 - MaterialCB           (PS, root CBV, per-draw material block)
@@ -165,11 +165,11 @@ namespace SasamiEngine::Renderer::Resources
 
         msParams[1].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
         msParams[1].Descriptor.ShaderRegister = 1;
-        msParams[1].ShaderVisibility          = D3D12_SHADER_VISIBILITY_MESH;
+        msParams[1].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
 
         msParams[2].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
         msParams[2].Descriptor.ShaderRegister = 2;
-        msParams[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_MESH;
+        msParams[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
 
         msParams[3].ParameterType            = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         msParams[3].Constants.ShaderRegister = 1;
@@ -356,6 +356,24 @@ namespace SasamiEngine::Renderer::Resources
                 }
             } else {
                 DebugLog("RenderPipelineStateCache: ProceduralMeshlet shader load failed.\n");
+            }
+        }
+
+        // Phong tessellation on AS/MS (render.tessellation 2): same root signature, PS and GBuffer
+        // state, only the AS/MS differ. Optional; a failure leaves the PSO null and the HS/DS path draws.
+        {
+            ComPtr<ID3DBlob> tessAsBlob, tessMsBlob;
+            MeshShaderPipelineStream tessStream = stream;
+            if (LoadMsShaderBlob(m_shaderBlobCache, L"Raster/Geometry/MeshShader/PhongTessMeshlet_AS.hlsl", "AS_PhongTessMeshlet", asProfile.c_str(), tessAsBlob) &&
+                LoadMsShaderBlob(m_shaderBlobCache, L"Raster/Geometry/MeshShader/PhongTessMeshlet_MS.hlsl", "MS_PhongTessMeshlet", msProfile.c_str(), tessMsBlob)) {
+                tessStream.as.inner = { tessAsBlob->GetBufferPointer(), tessAsBlob->GetBufferSize() };
+                tessStream.ms.inner = { tessMsBlob->GetBufferPointer(), tessMsBlob->GetBufferSize() };
+                if (FAILED(device.CreatePipelineStateFromStream(&tessStream, sizeof(MeshShaderPipelineStream),
+                                                                 m_phongTessMeshletPipelineState))) {
+                    DebugLog("RenderPipelineStateCache: PhongTessMeshlet CreatePipelineState failed.\n");
+                }
+            } else {
+                DebugLog("RenderPipelineStateCache: PhongTessMeshlet shader load failed.\n");
             }
         }
 
