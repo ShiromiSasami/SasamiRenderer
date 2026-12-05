@@ -332,6 +332,9 @@
     <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Gameplay\XpbdSolverInternal.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     </ClInclude>
     <ClInclude Include="Source\Application\Debug\VoxelOccupancyViewer.h">
       <Filter>Source Files\Debug</Filter>
@@ -733,6 +736,9 @@
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\VoxelOccupancyViewer.cpp">
       <Filter>Source Files\Debug</Filter>
+    <ClCompile Include="Source\Application\Gameplay\XpbdSolverConvex.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\FrameRecorder.cpp">
       <Filter>Source Files\Debug</Filter>

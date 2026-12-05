@@ -1,4 +1,5 @@
 #include "Gameplay/XpbdSolver.h"
+#include "Gameplay/XpbdSolverInternal.h"
 
 #include <algorithm>
 #include <cassert>
@@ -10,6 +11,7 @@
 namespace SasamiEngine::Application::Gameplay
 {
     using namespace Renderer::Anim;
+    using namespace XpbdDetail;
 
     namespace
     {
@@ -63,58 +65,6 @@ namespace SasamiEngine::Application::Gameplay
             const Vec3 axis = QuatRotate(rotation, Vec3{ 0.0f, halfHeight, 0.0f });
             e0 = position - axis;
             e1 = position + axis;
-        }
-
-        // R (I^-1 (R^T v)) for a world vector v; 0 for the world / static bodies.
-        Vec3 InvInertiaWorld(const XpbdBody* b, const Vec3& v)
-        {
-            if (!b || b->invMass <= 0.0f)
-                return {};
-            const Vec3 local = QuatRotate(QuatConjugate(b->rotation), v);
-            return QuatRotate(b->rotation, MulComponents(local, b->invInertia));
-        }
-
-        // q += 0.5 [w, 0] q (paper eq. 8 / 9 and the sub-step integration), normalized.
-        void RotateBody(XpbdBody& b, const Vec3& w)
-        {
-            const Quat dq = QuatMul({ w.x, w.y, w.z, 0.0f }, b.rotation);
-            b.rotation = QuatNormalize({ b.rotation.x + 0.5f * dq.x, b.rotation.y + 0.5f * dq.y,
-                                         b.rotation.z + 0.5f * dq.z, b.rotation.w + 0.5f * dq.w });
-        }
-
-        float PositionalW(const XpbdBody* b, const Vec3& r, const Vec3& n)
-        {
-            if (!b || b->invMass <= 0.0f)
-                return 0.0f;
-            const Vec3 rn = Cross(r, n);
-            return b->invMass + Dot(rn, InvInertiaWorld(b, rn));
-        }
-
-        // Removes `error` = (point on b0) - (point on b1), r0 / r1 = the points minus the body
-        // centers, null = world (paper eq. 2-9).
-        void ApplyPositional(XpbdBody* b0, XpbdBody* b1, const Vec3& r0, const Vec3& r1, const Vec3& error,
-                             float alpha, float& lambda)
-        {
-            const float c = Length(error);
-            if (c < 1e-9f)
-                return;
-            const Vec3 n = error * (1.0f / c);
-            const float w = PositionalW(b0, r0, n) + PositionalW(b1, r1, n);
-            if (w + alpha <= 0.0f)
-                return;
-            const float dl = (-c - alpha * lambda) / (w + alpha);
-            lambda += dl;
-            const Vec3 p = n * dl;
-            if (b0 && b0->invMass > 0.0f)
-            {
-                b0->position += p * b0->invMass;
-                RotateBody(*b0, InvInertiaWorld(b0, Cross(r0, p)));
-            }
-            if (b1 && b1->invMass > 0.0f)
-            {
-                b1->position -= p * b1->invMass;
-                RotateBody(*b1, -InvInertiaWorld(b1, Cross(r1, p)));
-            }
         }
 
         // Removes the rotation `error` (axis * angle) of b0 relative to b1 (paper eq. 11-14).
@@ -187,11 +137,6 @@ namespace SasamiEngine::Application::Gameplay
             const Vec3 f1 = Normalize(pose.ref1 - outN * Dot(pose.ref1, outN));
             return std::atan2(Dot(Cross(f1, f0), outN), Dot(f1, f0));
         }
-
-        XpbdBody* BodyOf(std::vector<XpbdBody>& bodies, uint32_t id)
-        {
-            return id == XPBD_WORLD ? nullptr : &bodies[id];
-        }
     }
 
     Vec3 CapsuleInvInertia(float mass, float radius, float halfHeight)
@@ -225,6 +170,9 @@ namespace SasamiEngine::Application::Gameplay
         m_joints.clear();
         m_candidateOffsets.clear();
         m_candidates.clear();
+        m_hulls.clear();
+        m_hullPairs.clear();
+        m_hullContacts.clear();
     }
 
     uint32_t XpbdSolver::AddBody(const Vec3& position, const Quat& rotation, float invMass, const Vec3& invInertia,
@@ -312,7 +260,7 @@ namespace SasamiEngine::Application::Gameplay
         for (size_t i = 0; i < m_bodies.size(); ++i)
         {
             XpbdBody& b = m_bodies[i];
-            if (b.invMass <= 0.0f)
+            if (b.invMass <= 0.0f || b.hull >= 0)
                 continue;
             // Contacts are inequalities with compliance 0, so lambda is not carried over.
             const auto push = [&](const Vec3& onBody, const Vec3& error, const Vec3& normal)
@@ -555,7 +503,7 @@ namespace SasamiEngine::Application::Gameplay
                 for (const XpbdBody& b : m_bodies)
                 {
                     m_candidateOffsets.push_back(static_cast<uint32_t>(m_candidates.size()));
-                    if (b.invMass <= 0.0f)
+                    if (b.invMass <= 0.0f || b.hull >= 0)
                         continue;
                     Vec3 a0, a1, c0, c1;
                     CapsuleSegment(b.prevPosition, b.prevRotation, b.halfHeight, a0, a1);
@@ -566,6 +514,7 @@ namespace SasamiEngine::Application::Gameplay
                 m_candidateOffsets.push_back(static_cast<uint32_t>(m_candidates.size()));
                 stats.candidates += static_cast<uint32_t>(m_candidates.size());
             }
+            FindHullPairs(stats);
 
             for (int it = 0; it < iterations; ++it)
             {
@@ -573,6 +522,7 @@ namespace SasamiEngine::Application::Gameplay
                 SolveJoints(alphaScale);
                 SolveCollisions(useBvh ? bvh : nullptr, stats);
                 SolveBodyCollisions(useBvh ? bvh : nullptr, stats);
+                SolveHullContacts(stats);
             }
 
             for (XpbdParticle& p : m_particles)
@@ -593,13 +543,14 @@ namespace SasamiEngine::Application::Gameplay
                 b.velocity = (b.position - b.prevPosition) * (1.0f / h);
                 const Quat dq = QuatMul(b.rotation, QuatConjugate(b.prevRotation));
                 b.angularVelocity = Vec3{ dq.x, dq.y, dq.z } * ((dq.w >= 0.0f ? 2.0f : -2.0f) / h);
-                if (b.contact)
+                if (b.contact && b.hull < 0)
                 {
                     const Vec3 vn = b.contactNormal * Dot(b.velocity, b.contactNormal);
                     b.velocity = vn + (b.velocity - vn) * keep;
                     b.angularVelocity = b.angularVelocity * keep;
                 }
             }
+            SolveHullFriction(h);
             ++stats.subSteps;
         }
 
@@ -967,6 +918,7 @@ namespace SasamiEngine::Application::Gameplay
                 F("maxUpVel", maxUp) + " " + F("x", p.x) + " " + F("y", p.y));
         }
 
+        RunXpbdConvexSelfTest([&](const std::string& name, bool pass, const std::string& detail) { report.Check(name, pass, detail); });
         return report.Finish();
     }
 }

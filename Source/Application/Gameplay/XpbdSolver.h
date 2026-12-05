@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 // XPBD particle solver (Macklin, Mueller & Chentanez 2016, "XPBD: Position-Based Simulation of
@@ -25,8 +26,15 @@
 // collision against the ground and the BVH: the closest segment / triangle points (alternating
 // projection, plus both end points) are pushed out by the radius. Body friction is velocity-level
 // like the particles' (tangential v and omega scaled by 1 - friction on contact).
-// Not here yet: rigid sub-step tunnelling (no crossing test for bodies), body-body and
-// particle-body collision, particle-particle collision, damping other than the implicit integrator's.
+// Convex hull bodies (XpbdSolverConvex.cpp) collide with the ground and with each other: a sweep
+// over x of bounding spheres finds the pairs once per sub-step, then every vertex of one hull inside
+// the other is pushed out along the pair's least-overlap face normal (SAT over face axes; vertex-face
+// contacts only; a vertex up to 0.1 mm outside counts, so equal boxes stacked edge on edge still touch). Their friction is the
+// paper's dynamic friction at each contact point (settings.friction = Coulomb mu), not the
+// velocity scaling of the capsules, so a box can tip over an edge.
+// Not here yet: rigid sub-step tunnelling (no crossing test for bodies), capsule-capsule, capsule-hull,
+// hull-BVH, hull edge-edge contacts, sleeping, particle-body and particle-particle collision, damping
+// other than the implicit integrator's.
 namespace SasamiEngine::Application::Gameplay
 {
     using Renderer::Anim::Quat;
@@ -45,6 +53,7 @@ namespace SasamiEngine::Application::Gameplay
         Vec3 invInertia{};             // body-space principal axes, 0 = does not rotate about that axis
         float radius = 0.05f;          // capsule along the local y axis
         float halfHeight = 0.0f;       // half the segment length, 0 = sphere
+        int32_t hull = -1;             // index into XpbdSolver::Hulls(), -1 = the capsule above
         bool contact = false;
         Vec3 contactNormal{};
     };
@@ -65,6 +74,19 @@ namespace SasamiEngine::Application::Gameplay
         float lambdaPos = 0.0f;
         float lambdaSwing = 0.0f;
         float lambdaTwist = 0.0f;
+    };
+
+    struct XpbdPlane
+    {
+        Vec3 normal{};                 // outward, unit
+        float offset = 0.0f;           // Dot(normal, p) = offset on the face
+    };
+
+    struct XpbdConvexHull
+    {
+        std::vector<Vec3> vertices;    // body space, about the center of mass
+        std::vector<XpbdPlane> planes; // body space
+        float boundRadius = 0.0f;      // max |vertex|, set by AddHull
     };
 
     struct XpbdParticle
@@ -94,7 +116,7 @@ namespace SasamiEngine::Application::Gameplay
         Vec3 gravity{ 0.0f, -9.81f, 0.0f };
         bool useGround = true;
         float groundY = 0.0f;
-        float friction = 0.5f;         // tangential velocity removed on contact, [0, 1]
+        float friction = 0.5f;         // tangential velocity removed on contact, [0, 1]; Coulomb mu for hull bodies
     };
 
     struct XpbdStepStats
@@ -102,6 +124,7 @@ namespace SasamiEngine::Application::Gameplay
         uint32_t subSteps = 0;
         uint32_t contacts = 0;         // pushes applied
         uint32_t candidates = 0;       // triangles returned by the BVH queries
+        uint32_t hullPairs = 0;        // hull body pairs whose bounding spheres overlapped, summed over sub-steps
         float maxStretch = 0.0f;       // max |C| / restLength after the last sub-step
         float maxJointError = 0.0f;    // max attachment point gap after the last sub-step, m
         float maxLimitExcess = 0.0f;   // max swing / twist beyond its limit after the last sub-step, rad
@@ -110,6 +133,10 @@ namespace SasamiEngine::Application::Gameplay
     // Solid capsule (cylinder of half length halfHeight + two hemispheres) about its center, local y
     // = segment axis. halfHeight 0 gives the solid sphere 2/5 m r^2. Returns 1 / I per axis.
     Vec3 CapsuleInvInertia(float mass, float radius, float halfHeight);
+
+    // Box about its center, axes = body axes.
+    XpbdConvexHull MakeBoxHull(const Vec3& halfExtents);
+    Vec3 BoxInvInertia(float mass, const Vec3& halfExtents);
 
     // Swing (angle between the twist axes) and twist (signed angle from the reference of body1 to that
     // of body0 about the mean twist axis) of a joint, in radians.
@@ -132,6 +159,9 @@ namespace SasamiEngine::Application::Gameplay
         // anchors and axes are taken from the current poses (the reference is made perpendicular).
         uint32_t AddJoint(uint32_t body0, uint32_t body1, const Vec3& at, const Vec3& twistAxis, const Vec3& reference,
                           float maxSwing, float maxTwist, float compliance = 0.0f);
+        uint32_t AddHull(XpbdConvexHull hull);
+        // Body shaped by AddHull's hull (radius / halfHeight are unused).
+        uint32_t AddHullBody(const Vec3& position, const Quat& rotation, float invMass, const Vec3& invInertia, uint32_t hull);
 
         // bvh may be null (ground only).
         XpbdStepStats Step(float dt, const TriangleBvh* bvh);
@@ -142,12 +172,29 @@ namespace SasamiEngine::Application::Gameplay
         std::vector<XpbdBody>& Bodies() { return m_bodies; }
         const std::vector<XpbdBody>& Bodies() const { return m_bodies; }
         const std::vector<XpbdJoint>& Joints() const { return m_joints; }
+        const std::vector<XpbdConvexHull>& Hulls() const { return m_hulls; }
 
     private:
         void SolveDistances(float alphaScale);
         void SolveJoints(float alphaScale);
         void SolveCollisions(const TriangleBvh* bvh, XpbdStepStats& stats);
         void SolveBodyCollisions(const TriangleBvh* bvh, XpbdStepStats& stats);
+        void FindHullPairs(XpbdStepStats& stats);
+        void SolveHullContacts(XpbdStepStats& stats);
+        // Moves onA (on body a) to onB (on body b, XPBD_WORLD = fixed); normal points from b to a.
+        void PushContact(uint32_t a, uint32_t b, const Vec3& onA, const Vec3& onB, const Vec3& normal, XpbdStepStats& stats);
+        // Dynamic friction of the sub-step's hull contacts on the velocities (paper 3.6, eq. 30-33).
+        void SolveHullFriction(float h);
+
+        struct HullContact
+        {
+            uint32_t a = 0;
+            uint32_t b = XPBD_WORLD;
+            Vec3 localA{};             // contact point in body space of a / b (world space for XPBD_WORLD)
+            Vec3 localB{};
+            Vec3 normal{};             // from b to a
+            float lambda = 0.0f;       // normal correction, f_n = lambda / h^2
+        };
 
         XpbdSettings m_settings;
         std::vector<XpbdParticle> m_particles;
@@ -158,6 +205,10 @@ namespace SasamiEngine::Application::Gameplay
         // Per particle, then per body (size particles + bodies + 1), into m_candidates.
         std::vector<uint32_t> m_candidateOffsets;
         std::vector<uint32_t> m_candidates;
+        std::vector<XpbdConvexHull> m_hulls;
+        std::vector<uint32_t> m_sweep;
+        std::vector<std::pair<uint32_t, uint32_t>> m_hullPairs;
+        std::vector<HullContact> m_hullContacts;
     };
 
     // Pendulum period, rigid chain length, compliant stretch = m g compliance, ground and BVH plate /

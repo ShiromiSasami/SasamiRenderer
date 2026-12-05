@@ -161,6 +161,7 @@
     <ClInclude Include="Source\Application\Gameplay\CapsuleCharacterController.h" />
     <ClInclude Include="Source\Application\Gameplay\XpbdSolver.h" />
     <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h" />
+    <ClInclude Include="Source\Application\Gameplay\XpbdSolverInternal.h" />
     <ClInclude Include="Source\Application\Debug\VoxelOccupancyViewer.h" />
     <ClInclude Include="Source\Application\Debug\FrameRecorder.h" />
     <ClInclude Include="Source\Application\Debug\VoxelStreamOverlay.h" />
@@ -352,6 +353,7 @@
     <ClCompile Include="Source\Application\Gameplay\XpbdSolver.cpp" />
     <ClCompile Include="Source\Application\Gameplay\GameplaySelfTest.cpp" />
     <ClCompile Include="Source\Application\Debug\VoxelOccupancyViewer.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\XpbdSolverConvex.cpp" />
     <ClCompile Include="Source\Application\Debug\FrameRecorder.cpp" />
     <ClCompile Include="Source\Application\Debug\VoxelStreamOverlay.cpp" />
     <ClCompile Include="Source\Application\Debug\ParticleCharacterModel.cpp" />
