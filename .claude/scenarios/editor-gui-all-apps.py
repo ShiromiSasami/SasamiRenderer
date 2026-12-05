@@ -3,8 +3,9 @@
 For each app (default PBRApp, ToonApp, WaveApp, PerfLabApp, RayMarchApp, NeuralShaderApp; Release, headless, private
 pipe) checks that `editor on` brings up the UE-style editor:
   - `editor panels` lists WorldObjects / Details / Content Browser open and docked (dock != 0),
-  - every app panel registered through RegisterTab is listed and docked in the same dock node as Details
-    (EditorDockLayout::Build / AdoptFloatingPanels; a panel moved by hand in imgui.ini is reported as NG),
+  - the app's RegisterTab panels (APPS: name and tab count, from Sample/<App>/*.cpp) are listed with that many tabs
+    and docked in the same dock node as Details (EditorDockLayout::Build / AdoptFloatingPanels; a panel moved by
+    hand in the shared imgui.ini is reported as NG: `editor layout reset` or a fresh imgui.ini restores it),
   - `editor content list` answers OK (Content Browser catalog),
   - `editor select directional 0` + `editor gizmo rotate` -> selected=directional, op=rotate (gizmo target),
   - `editor play` -> playing=1, `editor stop` -> playing=0 (Play toolbar),
@@ -13,7 +14,8 @@ Whether the panels and the gizmo look right on screen is not checked here (the p
 
   python -I .claude/scenarios/editor-gui-all-apps.py [--build] [--config Release|Debug] [--apps A,B,...]
 
-Prints one OK / NG line per check; exit code 0 when all pass. An app that is already running is NG and skipped.
+Prints one OK / NG line per check; exit code 0 when all pass. An app that is already running is NG and skipped;
+each app is closed with close-app.ps1 and a forced close or a leftover process is NG.
 """
 import argparse
 import os
@@ -23,19 +25,32 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sasami_lib as lib  # noqa: E402
 
-APPS = ("PBRApp", "ToonApp", "WaveApp", "PerfLabApp", "RayMarchApp", "NeuralShaderApp")
+# app -> {panel window: tab count} registered with ImGuiCoordinator::RegisterTab.
+APPS = {
+    "PBRApp": {"PBR Controls": 5},
+    "ToonApp": {"Toon Shading": 1},
+    "WaveApp": {"Wave": 1},
+    "PerfLabApp": {"PerfLab": 2},
+    "RayMarchApp": {"Camera": 1},
+    "NeuralShaderApp": {"Neural Shader": 1},
+}
 EDITOR_PANELS = ("WorldObjects", "Details", "Content Browser")
 
 
 def parse_panels(reply):
-    """{name: (category, open, dock)} from `OK panels=N [Cat/Name tabs=T open=O dock=0xD] ...`."""
+    """{name: (category, tabs, open, dock)} from `OK panels=N [Cat/Name tabs=T open=O dock=0xD] ...`."""
     out = {}
     for item in reply.split(" [")[1:]:
         head, rest = item.split("]", 1)[0].rsplit(" tabs=", 1)
         category, name = head.split("/", 1)
-        fields = dict(kv.split("=", 1) for kv in rest.split()[1:])
-        out[name] = (category, fields.get("open"), int(fields.get("dock", "0x0"), 16))
+        tabs, *pairs = rest.split()
+        fields = dict(kv.split("=", 1) for kv in pairs)
+        out[name] = (category, int(tabs), fields.get("open"), int(fields.get("dock", "0x0"), 16))
     return out
+
+
+def all_docked(panels, names):
+    return all(panels.get(n, (None, 0, None, 0))[3] != 0 for n in names)
 
 
 def check_app(rep, app, config):
@@ -52,22 +67,26 @@ def check_app(rep, app, config):
         ready, reply = lib.wait_ready(pipe, "editor on", 180)
         if not rep.report(f"{tag}: pipe ready (editor on)", ready, f"last reply: {reply}"):
             return
-        # Docking is applied while frames are drawn; wait until Details has a dock node.
+        # Docking is applied while frames are drawn (AdoptFloatingPanels may take a later frame than Details);
+        # wait until every expected panel has a dock node.
+        expected = APPS[app]
         panels = {}
         for _ in range(20):
             panels = parse_panels(lib.send_retry(pipe, "editor panels"))
-            if panels.get("Details", (None, None, 0))[2] != 0:
+            if all_docked(panels, EDITOR_PANELS + tuple(expected)):
                 break
             time.sleep(0.5)
-        print(f"-- {tag} panels: " + ", ".join(f"{c}/{n} open={o} dock={d:#x}" for n, (c, o, d) in panels.items()))
+        print(f"-- {tag} panels: " + ", ".join(f"{c}/{n} tabs={t} open={o} dock={d:#x}"
+                                               for n, (c, t, o, d) in panels.items()))
         for name in EDITOR_PANELS:
-            _, is_open, dock = panels.get(name, (None, None, 0))
+            _, _, is_open, dock = panels.get(name, (None, 0, None, 0))
             rep.report(f"{tag}: {name} open and docked", is_open == "1" and dock != 0, f"open={is_open} dock={dock:#x}")
-        details_dock = panels.get("Details", (None, None, 0))[2]
-        app_panels = {n: v for n, v in panels.items() if n not in EDITOR_PANELS}
-        rep.report(f"{tag}: app panels registered (RegisterTab)", app_panels, "none listed")
-        for name, (category, is_open, dock) in app_panels.items():
-            rep.report(f"{tag}: app panel {category}/{name} docked with Details", dock != 0 and dock == details_dock,
+        details_dock = panels.get("Details", (None, 0, None, 0))[3]
+        for name, tab_count in expected.items():
+            category, tabs, _, dock = panels.get(name, (None, 0, None, 0))
+            rep.report(f"{tag}: app panel {name} listed with {tab_count} tab(s)", tabs == tab_count,
+                       f"listed={name in panels} tabs={tabs}")
+            rep.report(f"{tag}: app panel {name} docked with Details", dock != 0 and dock == details_dock,
                        f"dock={dock:#x} details={details_dock:#x}")
         lib.check(pipe, rep, "editor content list", f"{tag}: OK", lambda x: x.startswith("OK"))
         lib.check(pipe, rep, "editor select directional 0", f"{tag}: OK", lambda x: x.startswith("OK"))
@@ -84,7 +103,8 @@ def check_app(rep, app, config):
                 pipe.close()
             except OSError:
                 pass
-        lib.close([p for p in started if p in lib.app_pids(app)])
+        if started:
+            lib.close_exe_checked(rep, tag, lib.exe_path(app, config))
 
 
 def main():
@@ -94,7 +114,11 @@ def main():
     ap.add_argument("--apps", default=",".join(APPS))
     args = ap.parse_args()
     rep = lib.Reporter()
-    for app in [a for a in args.apps.split(",") if a]:
+    apps = [a for a in args.apps.split(",") if a]
+    unknown = [a for a in apps if a not in APPS]
+    if not rep.report("--apps names known apps", apps and not unknown, f"apps={apps} known={list(APPS)}"):
+        return rep.finish()
+    for app in apps:
         if args.build:
             r, errors, _ = lib.build_app(app, args.config)
             if not rep.report(f"build {app} {args.config}", r.returncode == 0 and not errors,
