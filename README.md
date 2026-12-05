@@ -1092,7 +1092,7 @@ Nanite 型の仮想ジオメトリを段階的に導入しています。2026-09
 - `CrowdGpuCuller` + `Shaders/Compute/Crowd/CrowdCull_CS.hlsl`: 各エージェントの包囲球を視錐台 6 平面で判定し（Gribb & Hartmann 2001）、カメラ距離で LOD を選び、LOD ごとの可視リストと DrawIndexed 引数を書く（Wihlidal GDC 2016 の方式）。
 - LOD は `CrowdVatGpuAsset` が meshoptimizer の `meshopt_simplify` で作る（LOD0 / 0.5 / 0.2、1本のインデックスバッファ）。
 - `CrowdRenderPass` は LOD ごとに `DrawIndexedIndirect`（ExecuteIndirect）を1回ずつ発行する。
-- 使い方: `crowd.cull on|off`、`crowd.cull frustum on|off`、`crowd.lod <d1> <d2> [force|auto]`、`crowd.step recorded|immediate`、`crowd.status`（visible0..2 / visibleTotal）。
+- 使い方: `crowd.cull on|off`、`crowd.cull frustum on|off`、`crowd.cull occlusion on|off`（群衆より前に描いた深度の HZB で遮蔽判定、既定 off）、`crowd.lod <d1> <d2> [force|auto]`、`crowd.step recorded|immediate`、`crowd.status`（visible0..2 / visibleTotal）。
 - 制限: パラメータのリングは8スロットで、在りフレーム数が8未満と仮定（未検証）。Cpu 更新モードは毎フレーム同期待ちする。
 
 ## CPU 参照実装: PBF 流体 / 顔影 SDF マップ / HZB（2026-10-20 ビルド・selftest 確認済み、描画は未接続）

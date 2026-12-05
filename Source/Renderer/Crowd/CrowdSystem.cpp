@@ -44,6 +44,7 @@ namespace SasamiEngine::Renderer::Crowd
         }
         m_asset.Release();
         m_culler.Shutdown();
+        m_occlusionHzb.Release();
         m_updater.Shutdown();
         m_pendingDeltaTime = 0.0f;
         m_store.Resize(0);
@@ -161,7 +162,7 @@ namespace SasamiEngine::Renderer::Crowd
     }
 
     bool CrowdSystem::RecordFrameWork(IRhiCommandEncoder& encoder, const float* viewProj, const float* cameraPos,
-                                      bool& outCulled, std::string& outError)
+                                      const CrowdHzbInputs* hzb, bool& outCulled, std::string& outError)
     {
         outCulled = false;
         if (m_device == nullptr || m_store.Count() == 0)
@@ -187,6 +188,7 @@ namespace SasamiEngine::Renderer::Crowd
             inputs.agentCount = agentCount;
             inputs.agentBuffer = m_updater.GetAgentBuffer();
             inputs.asset = &m_asset;
+            inputs.hzb = hzb;
             if (!m_culler.Record(encoder, inputs, m_cullSettings, outError))
             {
                 return false;

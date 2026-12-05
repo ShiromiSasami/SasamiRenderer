@@ -18,7 +18,7 @@ namespace SasamiEngine::Renderer::Crowd
 
         constexpr uint32_t kThreadsPerGroup = 64;
         constexpr uint32_t kMaxGroupsX = 65535;
-        constexpr uint32_t kBindingCount = 4;
+        constexpr uint32_t kBindingCount = 5;
 
         // Mirrors CullParams in CrowdCull_CS.hlsl (structured element).
         struct CullParamsGpu
@@ -37,11 +37,16 @@ namespace SasamiEngine::Renderer::Crowd
             uint32_t capacity;
             uint32_t frustumEnabled;
             uint32_t threadsPerRow;
-            uint32_t pad0;
+            uint32_t occlusionEnabled;
             uint32_t lodIndexCount[4];
             uint32_t lodFirstIndex[4];
+            float viewProj[16];         // row-major, as CrowdCullInputs::viewProj
+            uint32_t hzbWidth;
+            uint32_t hzbHeight;
+            uint32_t hzbLevels;
+            float zNear;
         };
-        static_assert(sizeof(CullParamsGpu) == 192, "CullParamsGpu must match the HLSL CullParams layout");
+        static_assert(sizeof(CullParamsGpu) == 272, "CullParamsGpu must match the HLSL CullParams layout");
         static_assert(sizeof(CullParamsGpu) <= CrowdGpuCuller::kParamsStrideBytes,
                       "CullParamsGpu must fit one ring slot");
 
@@ -147,11 +152,13 @@ namespace SasamiEngine::Renderer::Crowd
         }
 
         RhiBindingRangeDesc bindings[kBindingCount]{};
+        // [0] t0 params, [1..3] u0..u2, [4] t1 HZB pyramid.
         for (uint32_t i = 0; i < kBindingCount; ++i)
         {
-            bindings[i].type = (i == 0) ? RhiBindingType::ShaderResource : RhiBindingType::UnorderedAccess;
+            const bool srv = (i == 0 || i == 4);
+            bindings[i].type = srv ? RhiBindingType::ShaderResource : RhiBindingType::UnorderedAccess;
             bindings[i].visibility = RhiShaderStageFlags::Compute;
-            bindings[i].baseRegister = (i == 0) ? 0 : i - 1;
+            bindings[i].baseRegister = (i == 0) ? 0 : ((i == 4) ? 1 : i - 1);
             bindings[i].registerSpace = 0;
             bindings[i].descriptorCount = 1;
             bindings[i].inlineRootDescriptor = true;
@@ -250,6 +257,7 @@ namespace SasamiEngine::Renderer::Crowd
         m_paramsRingCursor = 0;
         m_capacity = 0;
         m_recordedLodCount = 0;
+        m_recordedOcclusion = false;
         m_inDrawState = false;
         m_device = nullptr;
     }
@@ -367,6 +375,18 @@ namespace SasamiEngine::Renderer::Crowd
             params.lodIndexCount[i] = lod.indexCount;
             params.lodFirstIndex[i] = lod.firstIndex;
         }
+        const CrowdHzbInputs* hzb = inputs.hzb;
+        const bool occlusion = settings.occlusion && hzb != nullptr && hzb->pyramid != 0 && hzb->width > 0
+            && hzb->height > 0 && hzb->levels > 0 && hzb->zNear > 0.0f;
+        std::memcpy(params.viewProj, inputs.viewProj, sizeof(params.viewProj));
+        if (occlusion)
+        {
+            params.occlusionEnabled = 1u;
+            params.hzbWidth = hzb->width;
+            params.hzbHeight = hzb->height;
+            params.hzbLevels = hzb->levels;
+            params.zNear = hzb->zNear;
+        }
 
         const uint32_t slot = m_paramsRingCursor;
         if (!m_device->UpdateRhiBuffer(m_paramsRing, static_cast<uint64_t>(slot) * kParamsStrideBytes,
@@ -385,6 +405,8 @@ namespace SasamiEngine::Renderer::Crowd
         encoder.SetComputeUnorderedAccessView(1, agentAddress);
         encoder.SetComputeUnorderedAccessView(2, m_argsAddress);
         encoder.SetComputeUnorderedAccessView(3, m_visibleAddress);
+        // Without occlusion t1 is never read; bind the params ring so the root SRV stays valid.
+        encoder.SetComputeShaderResourceView(4, occlusion ? hzb->pyramid : m_paramsRingAddress);
 
         encoder.SetComputePipeline(m_resetPipeline);
         RhiDispatchDesc reset{};
@@ -413,6 +435,7 @@ namespace SasamiEngine::Renderer::Crowd
         encoder.EndDebugLabel();
 
         m_recordedLodCount = lodCount;
+        m_recordedOcclusion = occlusion;
         m_inDrawState = true;
         return true;
     }

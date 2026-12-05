@@ -8,7 +8,7 @@
 
 namespace SasamiEngine::Renderer
 {
-    namespace Crowd { class CrowdSystem; }
+    namespace Crowd { class CrowdSystem; struct CrowdHzbInputs; }
 
     // Draws every crowd agent with one DrawIndexedInstanced into the GBuffer (TODO stage 8c).
     // No input layout: CrowdVat_VS fetches the animated vertex from the VAT tables by
@@ -22,6 +22,10 @@ namespace SasamiEngine::Renderer
     // LOD's list (DX12 SV_InstanceID does not include StartInstanceLocation, so the offset goes
     // into the root SRV address instead). The VS switches to g_visible[instanceId] when
     // g_drawParams[0].x (the PushCameraCB world-matrix slot) holds asuint 1.
+    // With CullSettings().occlusion, Execute first builds the crowd system's ClusterHzb from the
+    // SceneDepth drawn so far (OpaqueGBuffer / MeshShader run before this pass) with this frame's
+    // viewProj, the same raw DEPTH_WRITE <-> NON_PIXEL_SHADER_RESOURCE round trip as the VG-a
+    // retest in ClusterDrawSubmitter, and CrowdCull_CS tests each agent's sphere against it.
     class CrowdRenderPass : public IRenderPass
     {
     public:
@@ -58,6 +62,9 @@ namespace SasamiEngine::Renderer
 
     private:
         bool CreatePipeline(IRHIDevice& device);
+        // Builds the occlusion HZB and fills out; false (nothing recorded) when occlusion is off or
+        // an input is missing.
+        bool RecordOcclusionHzb(const RenderPassFrameInputs& inputs, Crowd::CrowdHzbInputs& out) const;
 
         IRHIDevice* m_device = nullptr;
         RhiPipelineLayoutHandle m_pipelineLayout{};
@@ -78,6 +85,7 @@ namespace SasamiEngine::Renderer
         bool  m_initialized = false;
         bool  m_enabled = false;
         bool  m_castShadows = true;
+        mutable bool m_hzbInitFailed = false;   // ClusterHzb::Initialize is not retried after a failure
     };
 }
 

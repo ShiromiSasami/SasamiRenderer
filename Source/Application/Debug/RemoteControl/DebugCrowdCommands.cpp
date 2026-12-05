@@ -529,7 +529,8 @@ namespace SasamiEngine::Application::Debug
                 Renderer::Crowd::CrowdGpuCuller& culler = crowd.Culler();
                 out << " stepMode=" << StepModeName(crowd.GetGpuStepMode())
                     << " cull=" << (cull.enabled ? "on" : "off")
-                    << " frustum=" << (cull.frustum ? "on" : "off");
+                    << " frustum=" << (cull.frustum ? "on" : "off")
+                    << " occlusion=" << (cull.occlusion ? "on" : "off");
                 if (crowd.HasAsset()) {
                     const Renderer::Crowd::CrowdVatGpuAsset& asset = crowd.Asset();
                     out << " lodCount=" << asset.LodCount();
@@ -542,7 +543,8 @@ namespace SasamiEngine::Application::Debug
                     out << " lodCount=0";
                 }
                 out << " cullerReady=" << (culler.IsInitialized() ? 1 : 0)
-                    << " capacity=" << culler.Capacity();
+                    << " capacity=" << culler.Capacity()
+                    << " occlusionRecorded=" << (culler.RecordedOcclusion() ? 1 : 0);
                 if (culler.IsInitialized() && culler.RecordedLodCount() > 0) {
                     uint32_t counts[CROWD_MAX_LODS] = {};
                     std::string error;
@@ -560,12 +562,12 @@ namespace SasamiEngine::Application::Debug
                 return out.str();
             });
 
-        registry.Register("crowd.cull", "[on|off | frustum [on|off]] - GPU culling master switch / frustum test switch (no argument reports)",
+        registry.Register("crowd.cull", "[on|off | frustum [on|off] | occlusion [on|off]] - GPU culling master switch / frustum test / HZB occlusion test against the scene depth (no argument reports)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 try {
-                    constexpr const char* USAGE = "ERR usage: crowd.cull [on|off | frustum [on|off]]";
+                    constexpr const char* USAGE = "ERR usage: crowd.cull [on|off | frustum [on|off] | occlusion [on|off]]";
                     Renderer::Crowd::CrowdCullSettings& cull = Internal::RendererAccess::Get(app).GetCrowdSystem().CullSettings();
-                    if (args.size() == 1 && args[0] == "frustum") {
+                    if (args.size() == 1 && (args[0] == "frustum" || args[0] == "occlusion")) {
                         // report only
                     } else if (args.size() == 1) {
                         const auto value = ParseOnOff(args[0]);
@@ -579,10 +581,17 @@ namespace SasamiEngine::Application::Debug
                             return USAGE;
                         }
                         cull.frustum = *value;
+                    } else if (args.size() == 2 && args[0] == "occlusion") {
+                        const auto value = ParseOnOff(args[1]);
+                        if (!value) {
+                            return USAGE;
+                        }
+                        cull.occlusion = *value;
                     } else if (!args.empty()) {
                         return USAGE;
                     }
-                    return std::string("OK cull=") + (cull.enabled ? "on" : "off") + " frustum=" + (cull.frustum ? "on" : "off");
+                    return std::string("OK cull=") + (cull.enabled ? "on" : "off") + " frustum=" + (cull.frustum ? "on" : "off")
+                        + " occlusion=" + (cull.occlusion ? "on" : "off");
                 } catch (const std::exception& e) {
                     return std::string("ERR ") + e.what();
                 } catch (...) {

@@ -5,8 +5,10 @@
 #include "Renderer/Crowd/CrowdSystem.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
+#include "d3dx12.h"
 import Sasami.Common;
 
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -197,9 +199,13 @@ namespace SasamiEngine::Renderer
 
         enc->BeginDebugLabel("Crowd");
 
+        Crowd::CrowdHzbInputs hzbInputs{};
+        const bool hzbRecorded = RecordOcclusionHzb(inputs, hzbInputs);
+
         bool culled = false;
         std::string err;
-        if (!m_system->RecordFrameWork(*enc, inputs.camera.pv, inputs.camera.pos, culled, err)) {
+        if (!m_system->RecordFrameWork(*enc, inputs.camera.pv, inputs.camera.pos, hzbRecorded ? &hzbInputs : nullptr,
+                                       culled, err)) {
             DebugLog(("CrowdRenderPass: RecordFrameWork failed: " + err + "\n").c_str());
             culled = false;
         }
@@ -281,6 +287,61 @@ namespace SasamiEngine::Renderer
 
         enc->EndDebugLabel();
         return true;
+    }
+
+    bool CrowdRenderPass::RecordOcclusionHzb(const RenderPassFrameInputs& inputs, Crowd::CrowdHzbInputs& out) const
+    {
+        const Crowd::CrowdCullSettings& cull = m_system->CullSettings();
+        // Without the culler the pass draws every agent directly, so the HZB would go unused.
+        if (!cull.enabled || !cull.occlusion || m_hzbInitFailed || !m_system->Culler().IsInitialized()) {
+            return false;
+        }
+        CommandList* cmdList = inputs.execution.cmdList;
+        const float* proj = inputs.camera.proj;
+        ID3D12Resource* depth = inputs.gbuffer.depthResource;
+        if (cmdList == nullptr || cmdList->Get() == nullptr || inputs.execution.srvHeap == nullptr
+            || inputs.execution.viewport == nullptr || depth == nullptr || inputs.gbuffer.depthSrv.ptr == 0
+            || proj == nullptr || inputs.camera.pv == nullptr) {
+            return false;
+        }
+        // Reverse-Z perspective (ViewProjection.h): z_ndc = proj[10] + proj[14] / z_view, 1 at the
+        // near plane, so near = proj[14] / (1 - proj[10]) (proj[10] = 0 for the infinite form).
+        if (proj[11] != 1.0f || std::fabs(1.0f - proj[10]) < 1e-6f) {
+            return false;
+        }
+        const float zNear = proj[14] / (1.0f - proj[10]);
+        const uint32_t width = static_cast<uint32_t>(inputs.execution.viewport->Width);
+        const uint32_t height = static_cast<uint32_t>(inputs.execution.viewport->Height);
+        if (!(zNear > 0.0f) || !std::isfinite(zNear) || width == 0 || height == 0) {
+            return false;
+        }
+
+        ClusterHzb& hzb = m_system->OcclusionHzb();
+        if (!hzb.IsInitialized() && !hzb.Initialize(*m_device)) {
+            DebugLog("CrowdRenderPass: ClusterHzb initialization failed; crowd occlusion stays off.\n");
+            m_hzbInitFailed = true;
+            return false;
+        }
+
+        DescriptorHeap* heaps[] = { inputs.execution.srvHeap };
+        cmdList->SetDescriptorHeaps(1, heaps);
+        const D3D12_RESOURCE_BARRIER toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
+            depth, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        cmdList->Get()->ResourceBarrier(1, &toSrv);
+        const bool recorded = hzb.Record(*cmdList, inputs.gbuffer.depthSrv, width, height, inputs.camera.pv);
+        const D3D12_RESOURCE_BARRIER toDepth = CD3DX12_RESOURCE_BARRIER::Transition(
+            depth, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        cmdList->Get()->ResourceBarrier(1, &toDepth);
+        if (!recorded) {
+            return false;
+        }
+
+        out.pyramid = hzb.GetPyramidVA();
+        out.width = hzb.Width();
+        out.height = hzb.Height();
+        out.levels = hzb.LevelCount();
+        out.zNear = zNear;
+        return out.pyramid != 0;
     }
 
     void CrowdRenderPass::DrawShadowDepth(IRhiCommandEncoder& enc,

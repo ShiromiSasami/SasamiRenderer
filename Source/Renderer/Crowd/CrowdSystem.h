@@ -6,6 +6,7 @@
 #include "Renderer/Crowd/CrowdVatGpuAsset.h"
 #include "Renderer/Crowd/GpuCrowdUpdater.h"
 #include "Renderer/RHI/RhiDevice.h"
+#include "Renderer/VirtualGeometry/ClusterHzb.h"
 
 #include <cstdint>
 #include <string>
@@ -65,12 +66,13 @@ namespace SasamiEngine::Renderer::Crowd
         // Called by CrowdRenderPass inside its Execute, before the draw. Records into `encoder`
         // (no submit): the pending GPU step (Gpu + Recorded with pending time > 0), then, when
         // culling is enabled and the asset has LODs, the culler's reset + cull. viewProj is the
-        // row-major camera matrix (16 floats), cameraPos 3 floats.
+        // row-major camera matrix (16 floats), cameraPos 3 floats. hzb (may be null) is this
+        // frame's scene-depth HZB for CullSettings().occlusion.
         // On return, outCulled tells the pass whether to draw indirectly from Culler() (true) or
         // with one DrawIndexed of every agent (false). The pass must call EndFrameWork after the
         // draw, which restores the culler's buffer states.
         bool RecordFrameWork(IRhiCommandEncoder& encoder, const float* viewProj, const float* cameraPos,
-                             bool& outCulled, std::string& outError);
+                             const CrowdHzbInputs* hzb, bool& outCulled, std::string& outError);
         // Records the pending GPU step (Gpu + Recorded with pending time > 0) and consumes it, so a
         // later RecordFrameWork in the same frame does not step twice. The shadow pass calls this
         // first so the shadow and the drawn crowd use the same agent state. No-op otherwise.
@@ -81,6 +83,9 @@ namespace SasamiEngine::Renderer::Crowd
         const CrowdCullSettings& CullSettings() const { return m_cullSettings; }
         CrowdGpuCuller& Culler() { return m_culler; }
         const CrowdGpuCuller& Culler() const { return m_culler; }
+        // Scene-depth HZB for CullSettings().occlusion. CrowdRenderPass initializes it on first use
+        // and records it each frame; Shutdown releases it. DX12 only.
+        ClusterHzb& OcclusionHzb() { return m_occlusionHzb; }
 
         // Switching Gpu -> Cpu reads the GPU state back first so the CPU path continues from it.
         bool SetUpdateMode(CrowdUpdateMode mode, std::string& outError);
@@ -102,6 +107,7 @@ namespace SasamiEngine::Renderer::Crowd
         CrowdVatGpuAsset m_asset;
         GpuCrowdUpdater m_updater;
         CrowdGpuCuller m_culler;
+        ClusterHzb m_occlusionHzb;
         CrowdCullSettings m_cullSettings{};
         CrowdGpuStepMode m_gpuStepMode = CrowdGpuStepMode::Recorded;
         float m_pendingDeltaTime = 0.0f;

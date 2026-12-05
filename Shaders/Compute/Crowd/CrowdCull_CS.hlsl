@@ -7,13 +7,19 @@
 // camera distance, bumps that LOD's InstanceCount and appends the agent index to the LOD's
 // compacted list. Pattern after Wihlidal, "Optimizing the Graphics Pipeline with Compute"
 // (GDC 2016).
+// With occlusionEnabled, a sphere that survives the frustum test is also tested against g_hzb, the
+// reverse-Z min pyramid ClusterHzb built from the scene depth drawn before the crowd this frame
+// (same viewProj), with the VG-a test of ClusterOcclusion.hlsli. Agents do not occlude each other.
 //
 // Bindings (inline root descriptors, see CrowdGpuCuller):
 //   t0 : g_params   single CullParams element
 //   u0 : g_agents   CrowdAgent array (read only)
 //   u1 : g_args     raw, CROWD_MAX_LODS * 20 bytes of DrawIndexed arguments
 //   u2 : g_visible  CROWD_MAX_LODS * capacity agent indices, LOD i starts at i * capacity
+//   t1 : g_hzb      ClusterHzb pyramid (read only when occlusionEnabled != 0)
 //
+
+#include "Raster/Geometry/MeshShader/ClusterOcclusion.hlsli"
 
 #define CROWD_MAX_LODS 3
 
@@ -45,15 +51,21 @@ struct CullParams
     uint   capacity;
     uint   frustumEnabled;
     uint   threadsPerRow;   // threads along X of the dispatch (groupsX * 64)
-    uint   pad0;
+    uint   occlusionEnabled;
     uint4  lodIndexCount;
     uint4  lodFirstIndex;
+    row_major float4x4 viewProj;
+    uint   hzbWidth;
+    uint   hzbHeight;
+    uint   hzbLevels;
+    float  zNear;
 };
 
 StructuredBuffer<CullParams> g_params : register(t0);
 RWStructuredBuffer<CrowdAgent> g_agents : register(u0);
 RWByteAddressBuffer g_args : register(u1);
 RWStructuredBuffer<uint> g_visible : register(u2);
+StructuredBuffer<float> g_hzb : register(t1);
 
 [numthreads(1, 1, 1)]
 void CSReset()
@@ -105,6 +117,13 @@ void CSCull(uint3 id : SV_DispatchThreadID)
                 return;
             }
         }
+    }
+
+    if (p.occlusionEnabled != 0
+        && IsSphereOccludedByHzb(center, radius, p.viewProj, p.cameraPos, p.zNear, false,
+                                 p.hzbWidth, p.hzbHeight, p.hzbLevels, g_hzb))
+    {
+        return;
     }
 
     float dist = length(center - p.cameraPos);
