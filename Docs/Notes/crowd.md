@@ -11,8 +11,9 @@
   on a fixed S-curve; Bunny x3 or the static Fox; mesh-shader checkbox. Particle Fox (`ParticleCharacterPanel`): the pchar.view
   UI, moved out of ToonApp (the overlay and pchar.* stay in AppFramework). The Fox VAT load/bake is shared as
   `App::LoadCrowdVatAsset` (Loader/CrowdVatAssetLoader). Checked over the pipe: 5000 agents, visible 4770, fps 100,
-  pchar.view and scene.spline (239 bunnies) draw. The Instances buttons themselves were NOT clicked (pipe cannot). The sky is
-  the 1x1 debug cube (no environment set).
+  pchar.view and scene.spline (239 bunnies) draw. The Instances buttons themselves were NOT clicked (pipe cannot). The sky was
+  the 1x1 debug cube (no environment set) until 2026-12-06; OnInit now loads `Assets/HDR/citrus_orchard_road_puresky_4k.hdr`
+  with `LoadSkyboxAsync` (same call as PBRApp; IBL stays off). Its look is not yet checked on screen.
 
 - Crowd VAT (`Source/Renderer/Crowd/`): `BakeVat` bakes skinned clips into Vertex mode (float4 pos+normal per frame x vertex)
   or Bone mode (3x4 rows per frame x bone). Use a fresh `AnimationController` per clip, because a shared one leaks the previous

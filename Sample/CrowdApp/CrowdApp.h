@@ -13,7 +13,7 @@
 namespace SasamiEngine::Sample::Crowd
 {
     // Home of the crowd / mass-instancing work (Discord 2026-11-03): the VAT Fox crowd, scattered and
-    // spline-placed static instances, and the particle-character Fox. A large flat ground and a sun;
+    // spline-placed static instances, and the particle-character Fox. A large flat ground, a sun and an HDR sky;
     // the tabs live in the "Crowd" window.
     class CrowdApp : public IApplication
     {

@@ -22,6 +22,8 @@ namespace SasamiEngine::Sample::Crowd
         constexpr float kInitialHalfExtent = 30.0f;
         // The ground covers the largest placement extent the tabs offer (200 m).
         constexpr float kGroundSize = 420.0f;
+        // Without an environment the skybox falls back to a 1x1 solid-colour cube.
+        constexpr const char* kSkyboxPanoramaPath = "Assets/HDR/citrus_orchard_road_puresky_4k.hdr";
 
         SurfaceMaterial MakeGroundMaterial()
         {
@@ -67,6 +69,9 @@ namespace SasamiEngine::Sample::Crowd
         ground->SetTranslation(0.0f, -0.1f, 0.0f);
 
         app.SetDirectionalLight(MakeDefaultSunLight());
+        if (!app.LoadSkyboxAsync(kSkyboxPanoramaPath, ApplicationCore::SkyboxLoadFormat::HdrEquirect)) {
+            DebugLog("CrowdApp: skybox load failed: invalid path for selected format.\n");
+        }
         m_crowdPanel.Configure(kInitialAgents, kInitialHalfExtent);
 
         m_inputConnections = ConnectCameraInput([this]() { return m_camera; });
