@@ -283,7 +283,7 @@ namespace SasamiEngine::Sample::PBR
         READ_F(ssrIntensity);
         READ_B(rasterSoftwareRayTracedAmbientOcclusionEnabled);
         READ_E(ambientOcclusionMode, AmbientOcclusionMode::Hybrid);
-        READ_E(runtimeAoMethod, RuntimeAmbientOcclusionMethod::RayTraced);
+        READ_E(runtimeAoMethod, RuntimeAmbientOcclusionMethod::GTAO);
         READ_B(swrtUseReSTIR);
         READ_U(swrtSamplingMode);
         READ_U(swrtSamplesPerPixel);

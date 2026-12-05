@@ -47,7 +47,22 @@
   (式は解析しない)。
 - コードは D3D の向き (UV 左上原点、pixel = SV_Position.xy) で 1 回だけ書く。GL では生成した main() が v_uv と gl_FragCoord を
   反転して渡し、`Sample_*` が反転して読む。この反転のため、GL では `u_screenSize` を SSAO 本体のプログラムにも渡す。
-- GL は `u_ssaoStability(2)` を設定しない (0 = 元の SSAO)。DX11 / Vulkan も 0 のままで、`SsaoStabilitySettings` は DX12 だけ。
+- GL は `u_ssaoStability` と `u_ssaoStability2.x` を設定しない (0 = 元の SSAO)。DX11 / Vulkan も 0 のままで、
+  `SsaoStabilitySettings` は DX12 だけ。`u_ssaoStability2.y` (GTAO の切り替え、下の節) だけは 4 バックエンドすべてが設定する。
   `SSAO_Temporal_PS` は生成の対象外 (GL に temporal は無い)。
 - 確認: `.claude/scenarios/ssao-shadergen.py` (生成の一致、dxc / fxc -WX、glslangValidator、約 2 秒)。`--build --launch` で
   PBRApp Release_OpenGL の AO on/off の画像差まで見る (2026-12-05: changed>8 が 2.08%、ノイズ床 0.23%)。
+
+## GTAO (Hi-Z トラッカー H4a、2026-12-06)
+
+- `render.runtimeao.method 2` (`RuntimeAmbientOcclusionMethod::GTAO`、PBRApp の Runtime AO Method で GTAO) で、SSAO パスの
+  ピクセルシェーダーが `SSAO.sir` の `GtaoVisibility` を通る。切り替えは `u_ssaoStability2.y = 1`。DX12 は Renderer.cpp の
+  SSAO CB、DX11 / Vulkan / OpenGL は `runtimeAoGtao` (RhiTypes.h のフレーム記述) から各バックエンドが書く。ブラー・temporal・
+  ノイズの設定は SSAO と共通。
+- 方式は Jimenez et al. 2016 (GTAO) で、減衰 (半径の外側 61.5% で弱める) と歩幅の分布 (二乗、最初の 1.3 px を飛ばす) は
+  XeGTAO (MIT) に合わせた。コードは写していない。ワールド空間で計算し、スライス方向は同じデバイス深度で 1 px ずらした点との差
+  (= ビュー空間の (dx, dy, 0))。スライス × 歩数 × 両側 = 12 / 20 / 32 タップ (quality 0 / 1 / 2、SSAO の標本数と同じ)。
+- `runtimeAoIntensity` は可視度の指数 (XeGTAO の finalValuePower 相当。既定 2.5)。bias と thickness は使わない。
+- 未実装: 深度ミップチェーンからの読み (H4b)、bent normal の出力と利用 (H4c)、薄い遮蔽物の補正。いまは深度をミップ 0 だけで読む。
+- 確認: `.claude/scenarios/runtime-ao-gtao.py [--build] --config <構成,...>` (method 切り替え、GTAO / off / SSAO の画像差、
+  exe.log)。2026-12-06 に PBRApp Release (DX12) で PASS。DX11 / Vulkan / OpenGL は実行時未確認で、速度は測っていない。

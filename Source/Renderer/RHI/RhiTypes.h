@@ -777,6 +777,9 @@ namespace SasamiEngine::Renderer::RHI
         float    runtimeAoThickness = 0.15f;
         // 0 = 12 samples, 1 = 20, 2 = 32 (ResolveSampleCount in SSAO_PS.hlsl).
         uint32_t runtimeAoQuality = 1u;
+        // runtimeAoMethod == GTAO: the SSAO pass runs GtaoVisibility instead of its kernel (u_ssaoStability2.y).
+        // The other methods still render SSAO on these backends (20261205-ao-method-native-backends).
+        bool     runtimeAoGtao = false;
         // Directional contact shadow (CS-2a; same constants as LightSystemShadow's contactShadowParams).
         // contactShadowBlur selects the bilateral-blurred mask over the raw march (render.contactshadow blur).
         bool     enableContactShadow = false;

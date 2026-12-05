@@ -96,6 +96,8 @@ namespace SasamiEngine::Renderer::Graphics
         {
             SSAO = 0,
             RayTraced = 1,
+            // Horizon-based AO in the SSAO pass (GtaoVisibility in SSAO.sir, u_ssaoStability2.y = 1), every backend.
+            GTAO = 2,
         };
 
         // Point/spot distance attenuation, shared by every lighting path. Values match

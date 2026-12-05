@@ -39,6 +39,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             float intensity = 1.0f;
             float thickness = 0.15f;
             uint32_t quality = 1u;  // clamped to 0..2 by SSAO_PS.hlsl's ResolveSampleCount
+            bool gtao = false;      // u_ssaoStability2.y: GtaoVisibility instead of the SSAO kernel
         };
 
         // Runs the SSAO pass and its bilateral blur. Binds its own targets, viewport and states

@@ -161,6 +161,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             m_ssaoLocParams        = getUniformLocation(m_ssaoProgram, "u_ssaoParams");
             m_ssaoLocCameraPos     = getUniformLocation(m_ssaoProgram, "u_cameraPos");
             m_ssaoLocScreenSize    = getUniformLocation(m_ssaoProgram, "u_screenSize");
+            m_ssaoLocStability2    = getUniformLocation(m_ssaoProgram, "u_ssaoStability2");
             m_ssaoLocDepthTexture  = getUniformLocation(m_ssaoProgram, "u_depthTexture");
             m_ssaoLocNormalTexture = getUniformLocation(m_ssaoProgram, "u_normalTexture");
         }
@@ -273,6 +274,11 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             // The generated main() turns gl_FragCoord into a top-down pixel row with the height.
             uniform4fv(m_ssaoLocScreenSize, 1, screenSize);
         }
+        if (m_ssaoLocStability2 >= 0) {
+            // y: GTAO instead of the SSAO kernel. x (blur tolerance) stays 0 as on DX11 / Vulkan.
+            const float stability2[4] = { 0.0f, desc.runtimeAoGtao ? 1.0f : 0.0f, 0.0f, 0.0f };
+            uniform4fv(m_ssaoLocStability2, 1, stability2);
+        }
         activeTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, m_aoDepthTexture);
         activeTexture(GL_TEXTURE0 + 1);
@@ -346,6 +352,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         m_ssaoLocParams            = -1;
         m_ssaoLocCameraPos         = -1;
         m_ssaoLocScreenSize        = -1;
+        m_ssaoLocStability2        = -1;
         m_ssaoLocDepthTexture      = -1;
         m_ssaoLocNormalTexture     = -1;
         m_ssaoBlurLocScreenSize    = -1;

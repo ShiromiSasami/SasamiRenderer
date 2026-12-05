@@ -2240,14 +2240,14 @@ namespace SasamiEngine::Application::Debug
                        " normal=" + FormatFloat(s.normalThreshold) + " plane=" + FormatFloat(s.planeTolerance);
             });
 
-        registry.Register("render.runtimeao.method", "<0=SSAO|1=RayTraced> - runtime AO generator (no argument: report current)",
+        registry.Register("render.runtimeao.method", "<0=SSAO|1=RayTraced|2=GTAO> - runtime AO generator (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {
                     return "OK runtimeAoMethod=" + std::to_string(app.GetRuntimeAOMethodIndex());
                 }
                 const auto value = ParseInt(args[0]);
-                if (!value || (*value != 0 && *value != 1)) {
-                    return "ERR usage: render.runtimeao.method <0|1>";
+                if (!value || *value < 0 || *value > 2) {
+                    return "ERR usage: render.runtimeao.method <0|1|2>";
                 }
                 app.SetRuntimeAOMethodIndex(*value);
                 return "OK runtimeAoMethod=" + std::to_string(app.GetRuntimeAOMethodIndex());

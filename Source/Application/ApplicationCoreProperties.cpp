@@ -668,7 +668,7 @@ namespace SasamiEngine::Application::Runtime
         if (!m_renderer) {
             return;
         }
-        const int clamped = (methodIndex < 0) ? 0 : (methodIndex > 1 ? 1 : methodIndex);
+        const int clamped = (methodIndex < 0) ? 0 : (methodIndex > 2 ? 2 : methodIndex);
         m_renderer->SetRuntimeAmbientOcclusionMethod(
             static_cast<RendererEnums::RuntimeAmbientOcclusionMethod>(clamped));
     }

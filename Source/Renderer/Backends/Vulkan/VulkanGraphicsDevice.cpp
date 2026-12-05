@@ -551,6 +551,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         params.intensity = desc.runtimeAoIntensity;
         params.thickness = desc.runtimeAoThickness;
         params.quality = desc.runtimeAoQuality;
+        params.gtao = desc.runtimeAoGtao;
 
         return m_nativeAmbientOcclusion.Render(cmd, m_nativeShadowCasters.data(), occluderCount, params);
     }

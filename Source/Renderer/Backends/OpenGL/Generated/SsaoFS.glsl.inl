@@ -13,7 +13,7 @@ uniform vec4 u_ssaoParams;          // x: radius, y: bias, z: intensity, w: thic
 uniform vec4 u_screenSize;          // x: width, y: height, z: 1/width, w: 1/height
 uniform vec4 u_cameraPos;           // xyz: camera world position, w: quality index
 uniform vec4 u_ssaoStability;       // x: noise mode (SsaoNoiseMode), y: blur mode, z: min radius in pixels (0 = off), w: noise frame (0 unless temporal)
-uniform vec4 u_ssaoStability2;      // x: blur depth tolerance (relative)
+uniform vec4 u_ssaoStability2;      // x: blur depth tolerance (relative), y: 1 = GTAO instead of the SSAO kernel
 uniform sampler2D u_depthTexture;
 uniform sampler2D u_normalTexture;
 
@@ -136,6 +136,106 @@ float ResolveSampleRadius(uint sampleIndex, uint sampleCount)
     return mix(0.12, 1.0, normalized * normalized);
 }
 
+// GTAO (Jimenez et al. 2016, "Practical Real-Time Strategies for Accurate Indirect Occlusion"; XeGTAO's
+// falloff and step distribution), used when u_ssaoStability2.y is 1 (RuntimeAmbientOcclusionMethod::GTAO).
+// Slices through the view vector are rotated by the SSAO kernel noise. Each slice marches both ways in
+// screen space up to the projected radius, keeps the highest horizon cosine (faded out over the far 61.5%
+// of the radius), and integrates the cosine-weighted visible arc against the normal projected into the
+// slice. Works in world space: the slice direction is the world offset of a screen step at the same device
+// depth, i.e. view-space (dx, dy, 0) as in XeGTAO. Depth is read at mip 0 (the mip-chain read is a later
+// H4 step). bias and thickness are not used; intensity is the exponent on the visibility.
+uint ResolveGtaoSliceCount(uint quality)
+{
+    return (quality == 2u) ? 4u : 2u;
+}
+
+// Slices x steps x 2 sides = 12 / 20 / 32 depth taps, the SSAO sample counts of the same quality.
+uint ResolveGtaoStepCount(uint quality)
+{
+    return (quality == 0u) ? 3u : ((quality == 1u) ? 5u : 4u);
+}
+
+// Horizon cosine of one tap, faded towards lowCos (the tangent plane) with distance. Taps off screen or on
+// the background leave the horizon at lowCos.
+float GtaoTapHorizonCos(vec2 tapUv, vec3 worldPos, vec3 viewDir, float lowCos, float falloffMul, float falloffAdd)
+{
+    float horizonCos = lowCos;
+    if (tapUv.x >= 0.0 && tapUv.y >= 0.0 && tapUv.x <= 1.0 && tapUv.y <= 1.0)
+    {
+        float tapDepth = Sample_t_depth(tapUv);
+        if (tapDepth > 0.0)
+        {
+            vec3 delta = ReconstructWorldPos(tapUv, tapDepth) - worldPos;
+            float len = length(delta);
+            if (len > 1e-5)
+            {
+                float weight = saturate(len * falloffMul + falloffAdd);
+                horizonCos = mix(lowCos, dot(delta / len, viewDir), weight);
+            }
+        }
+    }
+    return horizonCos;
+}
+
+float GtaoVisibility(vec2 uv, vec2 pixel, float depth, vec3 worldPos, vec3 normal, float radius)
+{
+    float halfPi = 0.5 * PI;
+    vec3 viewDir = normalize(u_cameraPos.xyz - worldPos);
+    // World size of one pixel at this depth turns the world radius into pixels.
+    float pixelWorld = max(length(ReconstructWorldPos(uv + vec2(0.0, u_screenSize.w), depth) - worldPos), 1e-6);
+    float screenRadius = radius / pixelWorld;
+    float falloffRange = 0.615 * radius;
+    float falloffMul = -1.0 / falloffRange;
+    float falloffAdd = (radius - falloffRange) / falloffRange + 1.0;
+    // The first tap clears the centre pixel (1.3 px, as XeGTAO's pixelTooCloseThreshold).
+    float minStep = 1.3 / max(screenRadius, 1e-3);
+
+    uint quality = uint(max(0, min(int(round(u_cameraPos.w)), 2)));
+    uint sliceCount = ResolveGtaoSliceCount(quality);
+    uint stepCount = ResolveGtaoStepCount(quality);
+    float noiseTurns = SsaoNoiseRotation(floor(pixel), uint(u_ssaoStability.x + 0.5), u_ssaoStability.w) / (2.0 * PI);
+    float stepNoise = fract(noiseTurns * 4.0 + 0.5);
+
+    float visibility = 0.0;
+    for (uint sliceIndex = 0u; sliceIndex < sliceCount; ++sliceIndex)
+    {
+        float phi = (float(sliceIndex) + noiseTurns) / float(sliceCount) * PI;
+        vec2 omega = vec2(cos(phi), sin(phi));
+        vec2 radiusUv = omega * screenRadius * u_screenSize.zw;
+
+        vec3 sliceDir = ReconstructWorldPos(uv + omega * u_screenSize.zw, depth) - worldPos;
+        sliceDir = sliceDir - viewDir * dot(sliceDir, viewDir);
+        sliceDir = sliceDir * inversesqrt(max(dot(sliceDir, sliceDir), 1e-12));
+        vec3 axis = normalize(cross(sliceDir, viewDir));
+        vec3 projNormal = normal - axis * dot(normal, axis);
+        float projLen = max(length(projNormal), 1e-4);
+        float cosNorm = saturate(dot(projNormal, viewDir) / projLen);
+        // Signed angle of the projected normal from the view vector, positive towards sliceDir (side 0).
+        float n = sign(dot(sliceDir, projNormal)) * acos(cosNorm);
+        float lowCos0 = cos(n + halfPi);
+        float lowCos1 = cos(n - halfPi);
+        float horizonCos0 = lowCos0;
+        float horizonCos1 = lowCos1;
+
+        for (uint stepIndex = 0u; stepIndex < stepCount; ++stepIndex)
+        {
+            float t = (float(stepIndex) + stepNoise) / float(stepCount);
+            t = t * t + minStep;
+            vec2 offset = radiusUv * t;
+            horizonCos0 = max(horizonCos0, GtaoTapHorizonCos(uv + offset, worldPos, viewDir, lowCos0, falloffMul, falloffAdd));
+            horizonCos1 = max(horizonCos1, GtaoTapHorizonCos(uv - offset, worldPos, viewDir, lowCos1, falloffMul, falloffAdd));
+        }
+
+        float h0 = n + clamp(-acos(clamp(horizonCos1, -1.0, 1.0)) - n, -halfPi, halfPi);
+        float h1 = n + clamp(acos(clamp(horizonCos0, -1.0, 1.0)) - n, -halfPi, halfPi);
+        float arc0 = (cosNorm + 2.0 * h0 * sin(n) - cos(2.0 * h0 - n)) * 0.25;
+        float arc1 = (cosNorm + 2.0 * h1 * sin(n) - cos(2.0 * h1 - n)) * 0.25;
+        visibility += projLen * (arc0 + arc1);
+    }
+    visibility = saturate(visibility / float(sliceCount));
+    return pow(max(visibility, 1e-4), max(u_ssaoParams.z, 0.0));
+}
+
 vec4 PSBody(vec2 uv, vec2 pixel)
 {
     float depth = Sample_t_depth(uv);
@@ -159,6 +259,11 @@ vec4 PSBody(vec2 uv, vec2 pixel)
         // World size of one pixel at this depth: the next pixel's reconstruction at the same device depth.
         float pixelWorld = length(ReconstructWorldPos(uv + vec2(0.0, u_screenSize.w), depth) - worldPos);
         radius = max(radius, u_ssaoStability.z * pixelWorld);
+    }
+    if (u_ssaoStability2.y > 0.5)
+    {
+        float gtao = GtaoVisibility(uv, pixel, depth, worldPos, normal, radius);
+        return vec4(gtao, gtao, gtao, 1.0);
     }
     float bias = max(u_ssaoParams.y, 1e-4);
     float intensity = max(u_ssaoParams.z, 0.0);

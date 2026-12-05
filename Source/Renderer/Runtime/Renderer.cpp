@@ -426,7 +426,12 @@ namespace SasamiEngine::Renderer::Runtime
                 m_ssaoStability.minRadiusPixels,
                 m_ssaoTemporalActiveThisFrame ? static_cast<float>(m_ssaoTemporalFrame % 1024u + 1u) : 0.0f,
             };
-            const float ssaoExtra4[4] = { m_ssaoStability.blurDepthTolerance, 0.0f, 0.0f, 0.0f };
+            const float ssaoExtra4[4] = {
+                m_ssaoStability.blurDepthTolerance,
+                (m_settings.runtimeAoMethod == RendererEnums::RuntimeAmbientOcclusionMethod::GTAO) ? 1.0f : 0.0f,
+                0.0f,
+                0.0f,
+            };
             inputs.ao.ssaoCbGpu = m_frameCoordinator.PushCameraCB(
                 *frame, m_cameraState.GetPV(), m_cameraState.GetInvPV(), ssaoExtra0, ssaoExtra1, ssaoExtra2,
                 ssaoExtra3, ssaoExtra4);

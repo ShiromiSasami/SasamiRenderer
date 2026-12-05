@@ -447,6 +447,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         tuning.intensity = desc.runtimeAoIntensity;
         tuning.thickness = desc.runtimeAoThickness;
         tuning.quality = desc.runtimeAoQuality;
+        tuning.gtao = desc.runtimeAoGtao;
         m_ssaoGenerator.Render(m_context.Get(),
                                m_aoPrepass.DepthSrv(),
                                m_aoPrepass.NormalSrv(),

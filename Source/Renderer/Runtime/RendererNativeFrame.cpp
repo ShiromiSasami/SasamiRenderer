@@ -390,6 +390,8 @@ namespace SasamiEngine::Renderer::Runtime
                 meshDesc.runtimeAoIntensity = m_settings.runtimeAoIntensity;
                 meshDesc.runtimeAoThickness = m_settings.runtimeAoThickness;
                 meshDesc.runtimeAoQuality = m_settings.runtimeAoQuality;
+                meshDesc.runtimeAoGtao =
+                    (m_settings.runtimeAoMethod == RendererEnums::RuntimeAmbientOcclusionMethod::GTAO);
                 // Only the DX11 backend reads these so far (CS-2b/2c: Vulkan, OpenGL).
                 meshDesc.enableContactShadow = light.contactShadowEnabled;
                 meshDesc.contactShadowBlur = m_contactShadowBlurEnabled;

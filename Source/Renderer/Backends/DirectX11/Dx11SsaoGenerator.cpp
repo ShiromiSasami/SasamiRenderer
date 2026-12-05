@@ -281,6 +281,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             constants.cameraPos[1] = cameraPos[1];
             constants.cameraPos[2] = cameraPos[2];
             constants.cameraPos[3] = static_cast<float>(tuning.quality);
+            constants.ssaoStability2[1] = tuning.gtao ? 1.0f : 0.0f;
             std::memcpy(mapped.pData, &constants, sizeof(constants));
             context->Unmap(m_constantBuffer.Get(), 0);
         }

@@ -655,6 +655,10 @@ namespace SasamiEngine::Renderer::Runtime
         RuntimeAmbientOcclusionMethod GetRuntimeAmbientOcclusionMethod() const { return m_settings.runtimeAoMethod; }
         void SetRuntimeAmbientOcclusionMethod(RuntimeAmbientOcclusionMethod method)
         {
+            // SSAO and GTAO share the SSAO temporal history; do not blend one method's AO into the other.
+            if (method != m_settings.runtimeAoMethod) {
+                m_ssaoTemporalHistoryValid = false;
+            }
             m_settings.SetRuntimeAmbientOcclusionMethod(method);
         }
         bool GetRasterSoftwareRayTracedReSTIRLightingEnabled() const

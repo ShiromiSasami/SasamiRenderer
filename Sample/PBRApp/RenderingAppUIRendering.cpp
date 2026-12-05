@@ -313,12 +313,14 @@ namespace SasamiEngine::Sample::PBR
                 int runtimeAoMethod = app.GetRuntimeAOMethodIndex();
                 const bool forceRtaoOnly = (aoMode == 2);
                 if (aoUsesRuntimeAo && !forceRtaoOnly) {
-                    if (UI::Combo("Runtime AO Method", &runtimeAoMethod, "SSAO\0RTAO\0")) {
+                    if (UI::Combo("Runtime AO Method", &runtimeAoMethod, "SSAO\0RTAO\0GTAO\0")) {
                         app.SetRuntimeAOMethodIndex(runtimeAoMethod);
                     }
                 }
                 aoUsesRtao = aoUsesRuntimeAo && (forceRtaoOnly || runtimeAoMethod == 1);
                 const bool aoUsesSsao = aoUsesRuntimeAo && !aoUsesRtao;
+                // GTAO ignores bias and thickness (Docs/Notes/ao-contact-shadow.md), so their sliders are hidden.
+                const bool aoUsesGtao = aoUsesSsao && runtimeAoMethod == 2;
                 if (aoUsesRuntimeAo) {
                     float runtimeAoRadius = app.GetRuntimeAORadius();
                     if (UI::Volume("Runtime AO Radius",
@@ -328,14 +330,16 @@ namespace SasamiEngine::Sample::PBR
                         app.SetRuntimeAORadius(runtimeAoRadius);
                     }
                     float runtimeAoBias = app.GetRuntimeAOBias();
-                    if (UI::Volume("Runtime AO Bias",
-                                   &runtimeAoBias,
-                                   0.001f,
-                                   0.1f)) {
+                    if (!aoUsesGtao && UI::Volume("Runtime AO Bias",
+                                                  &runtimeAoBias,
+                                                  0.001f,
+                                                  0.1f)) {
                         app.SetRuntimeAOBias(runtimeAoBias);
                     }
                     float runtimeAoIntensity = app.GetRuntimeAOIntensity();
-                    if (UI::Volume(aoUsesRtao ? "Runtime AO Power" : "Runtime AO Intensity",
+                    // RTAO and GTAO raise visibility to this power; SSAO scales its occlusion by it.
+                    const bool aoIntensityIsPower = aoUsesRtao || aoUsesGtao;
+                    if (UI::Volume(aoIntensityIsPower ? "Runtime AO Power" : "Runtime AO Intensity",
                                    &runtimeAoIntensity,
                                    0.0f,
                                    4.0f)) {
@@ -359,10 +363,10 @@ namespace SasamiEngine::Sample::PBR
                     }
                     ImGui::SetItemTooltip("How much AO darkens direct lighting (non-physical, fakes occlusion for unshadowed point/spot lights).");
                     float runtimeAoThickness = app.GetRuntimeAOThickness();
-                    if (UI::Volume("Runtime AO Thickness",
-                                   &runtimeAoThickness,
-                                   0.01f,
-                                   0.75f)) {
+                    if (!aoUsesGtao && UI::Volume("Runtime AO Thickness",
+                                                  &runtimeAoThickness,
+                                                  0.01f,
+                                                  0.75f)) {
                         app.SetRuntimeAOThickness(runtimeAoThickness);
                     }
                     if (aoUsesSsao) {

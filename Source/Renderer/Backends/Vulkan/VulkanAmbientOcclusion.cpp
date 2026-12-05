@@ -916,6 +916,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         constants.cameraPos[1] = params.cameraPos[1];
         constants.cameraPos[2] = params.cameraPos[2];
         constants.cameraPos[3] = static_cast<float>(params.quality);
+        constants.ssaoStability2[1] = params.gtao ? 1.0f : 0.0f;
         std::memcpy(m_constantMapped, &constants, sizeof(constants));
 
         RecordPrepass(cmd, geometry, geometryCount, params);
