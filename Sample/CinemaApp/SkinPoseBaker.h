@@ -19,12 +19,16 @@ namespace SasamiEngine::Application
         float angleRad = 0.0f;
     };
 
+    // Node indices with parents before children. A parent index out of range or a cycle makes the node a root.
+    std::vector<int> BuildParentFirstOrder(const GltfSkinRig& rig);
+
     // Global (model-space) matrix of every node after the rotations, same layout as GltfRigNode::local.
     void ComputePosedGlobals(const GltfSkinRig& rig, const std::vector<JointRotation>& rotations,
                              std::vector<std::array<float, 16>>& outGlobals);
 
     // Linear-blend skins one primitive's bind-pose mesh (positions and normals replaced in place).
-    // Fails when the primitive is unknown or its vertex count differs from mesh.vertices.size().
+    // Fails when the primitive is unknown or mesh.vertices is shorter than its vertex count; vertices
+    // past that count (e.g. appended bounds corners) are left as they are.
     bool SkinPrimitiveToPose(const GltfSkinRig& rig, size_t primitiveIndex,
                              const std::vector<std::array<float, 16>>& globals, Mesh& mesh, std::string& error);
 }

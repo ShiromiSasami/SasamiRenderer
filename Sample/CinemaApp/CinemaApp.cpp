@@ -10,6 +10,7 @@
 #include "CinemaBeach.h"
 #include "CausticEstimate.h"
 #include "CinemaRocks.h"
+#include "Application/Debug/KimodoMotionGenerator.h"
 import Sasami.Common;
 #include "Input/CameraInputBinding.h"
 #include "Input/InputSystem.h"
@@ -27,6 +28,7 @@ import Sasami.Common;
 #include <cstring>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -139,6 +141,7 @@ namespace SasamiEngine::Sample::Cinema
         }
         m_sky.Tick(app, deltaTime, SkyClock());
         m_cameraPath.Follow(app, m_camera, m_time, m_shot.loopSeconds);
+        m_motion.Update(app, deltaTime);
         if (!m_waterModel)
         {
             return;
@@ -211,6 +214,7 @@ namespace SasamiEngine::Sample::Cinema
         app.ClearFoamSprites();
         app.ClearObjects();
         m_character.Forget();
+        m_motion.Forget();
         m_camera = nullptr;
         m_beachModel = nullptr;
         m_waterModel = nullptr;
@@ -339,6 +343,12 @@ namespace SasamiEngine::Sample::Cinema
 
     bool CinemaApp::BuildCharacter(ApplicationCore& app, std::string& error)
     {
+        if (m_motion.IsShown())
+        {
+            // Same meshes: FindSubmittedMesh could not tell the two avatars apart.
+            error = "cinema.motion is shown; cinema.motion off first";
+            return false;
+        }
         const float seatX = m_characterOnGround ? m_characterGround[0] : m_shot.seatPosition[0];
         const float seatZ = m_characterOnGround ? m_characterGround[1] : m_shot.seatPosition[2];
         CinemaCharacter::Placement placement;
@@ -370,6 +380,11 @@ namespace SasamiEngine::Sample::Cinema
             }
             if (arg == "on" || arg == "off")
             {
+                if (arg == "on" && m_motion.IsShown())
+                {
+                    // Same meshes: FindSubmittedMesh could not tell the two avatars apart.
+                    return "ERR cinema.motion is shown; cinema.motion off first";
+                }
                 m_characterOn = (arg == "on");
                 rebuild = true;
                 continue;
@@ -439,6 +454,104 @@ namespace SasamiEngine::Sample::Cinema
         return "OK " + m_character.Status() + line;
     }
 
+    std::string CinemaApp::MotionCommand(ApplicationCore& app, const std::vector<std::string>& args)
+    {
+        const char* usage = "ERR usage: cinema.motion load <bvh> [at=x,z] [yaw=DEG] [root=0|1] | play | pause | time <s> | speed <x> | off | status | selftest";
+        if (args.empty() || args[0] == "status")
+        {
+            return "OK " + m_motion.Status();
+        }
+        const std::string& verb = args[0];
+        if (verb == "selftest")
+        {
+            return Gameplay::RunMotionRetargetSelfTest();
+        }
+        if (verb == "play" || verb == "pause")
+        {
+            m_motion.SetPlaying(verb == "play");
+            return "OK " + m_motion.Status();
+        }
+        if (verb == "off")
+        {
+            m_motion.Remove(app);
+            return "OK " + m_motion.Status();
+        }
+        if (verb == "time" || verb == "speed")
+        {
+            const std::optional<float> value = args.size() == 2 ? Debug::ParseFiniteFloat(args[1]) : std::nullopt;
+            if (!value)
+            {
+                return usage;
+            }
+            if (verb == "time")
+            {
+                m_motion.SetTime(*value);
+            }
+            else
+            {
+                m_motion.SetSpeed(*value);
+            }
+            return "OK " + m_motion.Status();
+        }
+        if (verb != "load" || args.size() < 2)
+        {
+            return usage;
+        }
+        std::filesystem::path path(args[1]);
+        if (path.is_relative())
+        {
+            path = Debug::KimodoMotionGenerator::FindRepoRoot() / path;
+        }
+        float x = m_characterGround[0];
+        float z = m_characterGround[1];
+        float yawDeg = 0.0f;
+        bool rootMotion = false;   // in place by default: the clip loops on one spot
+        std::map<std::string, std::string> values;
+        if (!Debug::ParseKeyValues(std::vector<std::string>(args.begin() + 2, args.end()), { "at", "yaw", "root" }, values))
+        {
+            return usage;
+        }
+        for (const auto& [key, text] : values)
+        {
+            if (key == "at")
+            {
+                if (sscanf_s(text.c_str(), "%f,%f", &x, &z) != 2 || !std::isfinite(x) || !std::isfinite(z))
+                {
+                    return "ERR bad at (x,z)";
+                }
+                continue;
+            }
+            const std::optional<float> parsed = Debug::ParseFiniteFloat(text);
+            if (!parsed)
+            {
+                return "ERR bad " + key;
+            }
+            if (key == "yaw")
+            {
+                yawDeg = *parsed;
+            }
+            else
+            {
+                rootMotion = *parsed != 0.0f;
+            }
+        }
+        CinemaMotionActor::Placement placement;
+        placement.position[0] = x;
+        placement.position[1] = CinemaSeaBedHeight(x, z);
+        placement.position[2] = z;
+        placement.yawRad = yawDeg * kPi / 180.0f;
+        std::string error;
+        if (!m_motion.Load(app, path.string(), placement, rootMotion, error))
+        {
+            return "ERR " + error;
+        }
+        // The seated avatar shares the meshes (see CinemaMotionActor); it goes while the motion plays.
+        // Removed only after a successful load, so a bad path keeps it; both reach the scene at the next sync.
+        m_characterOn = false;
+        m_character.Remove(app);
+        return "OK " + m_motion.Status();
+    }
+
     void CinemaApp::WarmUpOcean()
     {
         const float dt = 1.0f / (std::max)(m_shot.fps, 1.0f);
@@ -496,6 +609,13 @@ namespace SasamiEngine::Sample::Cinema
             [this, &app](const std::vector<std::string>& args) -> std::string
             {
                 return CharacterCommand(app, args);
+            });
+
+        registry->Register("cinema.motion",
+            "cinema.motion load <bvh> [at=x,z] [yaw=DEG] [root=0|1] | play | pause | time <s> | speed <x> | off | status | selftest",
+            [this, &app](const std::vector<std::string>& args) -> std::string
+            {
+                return MotionCommand(app, args);
             });
 
         registry->Register("cinema.water",

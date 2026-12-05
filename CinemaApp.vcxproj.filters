@@ -35,6 +35,9 @@
     <ClInclude Include="Sample\CinemaApp\CinemaSitPose.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Sample\CinemaApp\CinemaMotionActor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Sample\CinemaApp\CinemaCharacter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -107,6 +110,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Sample\CinemaApp\CinemaSitPose.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Sample\CinemaApp\CinemaMotionActor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Sample\CinemaApp\CinemaCharacter.cpp">

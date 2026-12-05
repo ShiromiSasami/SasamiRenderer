@@ -56,6 +56,7 @@
     <ClInclude Include="Sample\CinemaApp\SkinPoseBaker.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaSitPose.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaCharacter.h" />
+    <ClInclude Include="Sample\CinemaApp\CinemaMotionActor.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaShot.h" />
     <ClInclude Include="Sample\CinemaApp\LoopedWaves.h" />
     <ClInclude Include="Sample\CinemaApp\SurfFoamMesh.h" />
@@ -82,6 +83,7 @@
     <ClCompile Include="Sample\CinemaApp\SkinPoseBaker.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaSitPose.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaCharacter.cpp" />
+    <ClCompile Include="Sample\CinemaApp\CinemaMotionActor.cpp" />
     <ClCompile Include="Sample\CinemaApp\LoopedWaves.cpp" />
     <ClCompile Include="Sample\CinemaApp\SurfFoamMesh.cpp" />
     <ClCompile Include="Sample\CinemaApp\SurfFoamSprites.cpp" />

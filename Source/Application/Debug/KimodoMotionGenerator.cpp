@@ -77,7 +77,7 @@ namespace SasamiEngine::Application::Debug
         const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
         const std::filesystem::path exeDir = length > 0 ? std::filesystem::path(buffer).parent_path() : std::filesystem::current_path();
         for (std::filesystem::path p = exeDir; !p.empty() && p.has_parent_path() && p != p.parent_path(); p = p.parent_path()) {
-            if (std::filesystem::exists(p / L"Tools" / L"Kimodo" / L"kimodo-gen.sh")) {
+            if (std::filesystem::exists(p / L"Source" / L"NativeTools" / L"Kimodo" / L"kimodo-gen.sh")) {
                 return p;
             }
         }

@@ -317,6 +317,9 @@
     <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Gameplay\MotionRetarget.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\Gameplay\FollowCamera.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -722,6 +725,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\FollowCamera.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\MotionRetarget.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\CameraShake.cpp">

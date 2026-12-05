@@ -157,6 +157,7 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.h" />
     <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h" />
     <ClInclude Include="Source\Application\Gameplay\FollowCamera.h" />
+    <ClInclude Include="Source\Application\Gameplay\MotionRetarget.h" />
     <ClInclude Include="Source\Application\Gameplay\CameraShake.h" />
     <ClInclude Include="Source\Application\Gameplay\TriangleBvh.h" />
     <ClInclude Include="Source\Application\Gameplay\CapsuleCharacterController.h" />
@@ -350,6 +351,7 @@
     <ClCompile Include="Source\Application\Gameplay\CharacterMovement.cpp" />
     <ClCompile Include="Source\Application\Gameplay\FollowCamera.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CameraShake.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\MotionRetarget.cpp" />
     <ClCompile Include="Source\Application\Gameplay\TriangleBvh.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CapsuleCharacterController.cpp" />
     <ClCompile Include="Source\Application\Gameplay\XpbdSolver.cpp" />

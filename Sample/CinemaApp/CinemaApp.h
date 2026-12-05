@@ -6,6 +6,7 @@
 #include "Application/RenderTypes/Ocean.h"
 #include "CinemaCameraPath.h"
 #include "CinemaCharacter.h"
+#include "CinemaMotionActor.h"
 #include "CinemaShot.h"
 #include "CinemaSkyController.h"
 #include "CinemaSurfFoam.h"
@@ -53,6 +54,7 @@ namespace SasamiEngine::Sample::Cinema
         std::string WaterCommand(ApplicationCore& app, const std::vector<std::string>& args);
         std::string CharacterCommand(ApplicationCore& app, const std::vector<std::string>& args);
         bool BuildCharacter(ApplicationCore& app, std::string& error);
+        std::string MotionCommand(ApplicationCore& app, const std::vector<std::string>& args);
         void ConfigureRipples(ApplicationCore& app);
         void PushRipples(ApplicationCore& app);
         std::string RippleCommand(ApplicationCore& app, const std::vector<std::string>& args);
@@ -71,6 +73,7 @@ namespace SasamiEngine::Sample::Cinema
         StaticModel* m_seatModel = nullptr;
         // A VRoid avatar posed seated on the bench, looking out to sea (baked on the CPU, static).
         CinemaCharacter m_character;
+        CinemaMotionActor m_motion;   // cinema.motion: Kimodo BVH on the avatar (hides the seated one)
         SitPoseParams m_sitPose = SitPoseParams::HugKnees();
         bool m_characterOn = true;
         float m_characterYawDeg = 0.0f;   // added to the seaward direction (downhill of the sand)

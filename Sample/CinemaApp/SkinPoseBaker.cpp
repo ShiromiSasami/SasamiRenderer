@@ -34,43 +34,42 @@ namespace SasamiEngine::Application
             out[15] = 1.0f;
         }
 
-        // Parents before children. A parent index out of range or a cycle makes the node a root.
-        std::vector<int> BuildParentFirstOrder(const GltfSkinRig& rig)
-        {
-            const int count = static_cast<int>(rig.nodes.size());
-            std::vector<char> done(count, 0);
-            std::vector<int> order;
-            order.reserve(count);
-            std::vector<int> chain;
-
-            for (int start = 0; start < count; ++start)
-            {
-                if (done[start])
-                    continue;
-                chain.clear();
-                int n = start;
-                while (n >= 0 && n < count && !done[n] && static_cast<int>(chain.size()) <= count)
-                {
-                    chain.push_back(n);
-                    n = rig.nodes[n].parent;
-                }
-                for (size_t i = chain.size(); i-- > 0;)
-                {
-                    const int node = chain[i];
-                    if (!done[node])
-                    {
-                        done[node] = 1;
-                        order.push_back(node);
-                    }
-                }
-            }
-            return order;
-        }
-
         bool ValidParent(int parent, int count)
         {
             return parent >= 0 && parent < count;
         }
+    }
+
+    std::vector<int> BuildParentFirstOrder(const GltfSkinRig& rig)
+    {
+        const int count = static_cast<int>(rig.nodes.size());
+        std::vector<char> done(count, 0);
+        std::vector<int> order;
+        order.reserve(count);
+        std::vector<int> chain;
+
+        for (int start = 0; start < count; ++start)
+        {
+            if (done[start])
+                continue;
+            chain.clear();
+            int n = start;
+            while (n >= 0 && n < count && !done[n] && static_cast<int>(chain.size()) <= count)
+            {
+                chain.push_back(n);
+                n = rig.nodes[n].parent;
+            }
+            for (size_t i = chain.size(); i-- > 0;)
+            {
+                const int node = chain[i];
+                if (!done[node])
+                {
+                    done[node] = 1;
+                    order.push_back(node);
+                }
+            }
+        }
+        return order;
     }
 
     void ComputePosedGlobals(const GltfSkinRig& rig, const std::vector<JointRotation>& rotations,
@@ -127,7 +126,7 @@ namespace SasamiEngine::Application
             return false;
         }
         const GltfPrimitiveInfluences& prim = rig.primitives[primitiveIndex];
-        if (prim.vertexCount != mesh.vertices.size())
+        if (mesh.vertices.size() < prim.vertexCount)
         {
             error = "vertex count mismatch";
             return false;
