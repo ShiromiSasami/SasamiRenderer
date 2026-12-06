@@ -14,5 +14,7 @@ source: "20261017-todo065 の G6 のレビューで見つけた"
 ## やること
 - `sasami_lib.py` に他の作業の未コミット変更が無いかを確かめてから `git add -f` でコミットする。混ざっていれば、その作業が落ち着くまで待つ。
 
+- 2026-12-06 (20260917-todo083): `fresh_session` を足した。これを使う `pso-rhi-contact-shadow.py` と `fresh-session-selftest.py` はコミット済みなので、`sasami_lib.py` が入るまではクリーンなチェックアウトで動かない。
+
 ## 完了条件
 - `git ls-files .claude/scenarios/sasami_lib.py` が 1 行を返す。
