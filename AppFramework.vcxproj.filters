@@ -90,6 +90,9 @@
     <ClInclude Include="Source\Application\IAppTools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\AppModule.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\RenderTypes\Effects.h">
       <Filter>Header Files</Filter>
     </ClInclude>

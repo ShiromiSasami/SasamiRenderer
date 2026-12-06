@@ -54,6 +54,7 @@
     <ClInclude Include="Source\Application\ApplicationResourcePaths.h" />
     <ClInclude Include="Source\Application\IApplication.h" />
     <ClInclude Include="Source\Application\IAppTools.h" />
+    <ClInclude Include="Source\Application\AppModule.h" />
     <ClInclude Include="Source\Application\Tools\AppTools.h" />
     <ClInclude Include="Source\Application\RenderTypes\Effects.h" />
     <ClInclude Include="Source\Application\RenderTypes\Graphics.h" />

@@ -1,5 +1,6 @@
 #include "Application/Tools/AppTools.h"
 
+#include "Application/AppModule.h"
 #include "Application/ApplicationCore.h"
 #include "Application/Debug/DebugOverlays.h"
 #include "Application/Debug/RemoteControl/DebugRemoteControlServer.h"
@@ -35,6 +36,33 @@ import Sasami.Common;
 
 namespace SasamiEngine::Application::Tools
 {
+    namespace
+    {
+        // Registered top to bottom, in the order of the fixed calls this table replaced.
+        constexpr AppModule BUILT_IN_APP_MODULES[] = {
+            { "Scene", Debug::RegisterSceneCommands },
+            { "Capture", Debug::RegisterCaptureCommands },
+            { "Render", Debug::RegisterRenderCommands },
+            { "ReflectionProbe", Debug::RegisterReflectionProbeCommands },
+            { "Decal", Debug::RegisterDecalCommands },
+            { "Light", Debug::RegisterLightCommands },
+            { "Voxel", Debug::RegisterVoxelCommands },
+            { "VoxelWindFluid", Debug::RegisterVoxelWindFluidCommands },
+            { "Crowd", Debug::RegisterCrowdCommands },
+            { "ParticleCharacter", Debug::RegisterParticleCharacterCommands },
+            { "Anim", Debug::RegisterAnimCommands },
+            { "Toon", Debug::RegisterToonCommands },
+            { "Fluid", Debug::RegisterFluidCommands },
+            { "SmokeMesh", Debug::RegisterSmokeMeshCommands },
+            { "Culling", Debug::RegisterCullingCommands },
+            { "Lightmap", Debug::RegisterLightmapCommands },
+            { "SurfaceCache", Debug::RegisterSurfaceCacheCommands },
+            { "Editor", Debug::RegisterEditorCommands },
+            { "MeshSlice", Debug::RegisterMeshSliceCommands },
+            { "App", Debug::RegisterAppCommands },
+        };
+    }
+
     AppTools::AppTools(ApplicationCore& app)
         : m_debugOverlays(std::make_unique<Debug::DebugOverlays>()),
           m_directionalLightGizmo(std::make_unique<Editor::DirectionalLightGizmo>()),
@@ -65,26 +93,9 @@ namespace SasamiEngine::Application::Tools
         }
 
         auto server = std::make_unique<Debug::DebugRemoteControlServer>();
-        Debug::RegisterSceneCommands(server->Registry(), app);
-        Debug::RegisterCaptureCommands(server->Registry(), app);
-        Debug::RegisterRenderCommands(server->Registry(), app);
-        Debug::RegisterReflectionProbeCommands(server->Registry(), app);
-        Debug::RegisterDecalCommands(server->Registry(), app);
-        Debug::RegisterLightCommands(server->Registry(), app);
-        Debug::RegisterVoxelCommands(server->Registry(), app);
-        Debug::RegisterVoxelWindFluidCommands(server->Registry(), app);
-        Debug::RegisterCrowdCommands(server->Registry(), app);
-        Debug::RegisterParticleCharacterCommands(server->Registry(), app);
-        Debug::RegisterAnimCommands(server->Registry(), app);
-        Debug::RegisterToonCommands(server->Registry(), app);
-        Debug::RegisterFluidCommands(server->Registry(), app);
-        Debug::RegisterSmokeMeshCommands(server->Registry(), app);
-        Debug::RegisterCullingCommands(server->Registry(), app);
-        Debug::RegisterLightmapCommands(server->Registry(), app);
-        Debug::RegisterSurfaceCacheCommands(server->Registry(), app);
-        Debug::RegisterEditorCommands(server->Registry(), app);
-        Debug::RegisterMeshSliceCommands(server->Registry(), app);
-        Debug::RegisterAppCommands(server->Registry(), app);
+        for (const AppModule& module : BUILT_IN_APP_MODULES) {
+            module.registerCommands(server->Registry(), app);
+        }
         // SASAMI_DEBUG_PIPE=<name> picks another pipe (\\.\pipe\<name>), so a second app can be driven
         // while another instance holds the default one (the pipe allows a single instance).
         char pipeName[128]{};
