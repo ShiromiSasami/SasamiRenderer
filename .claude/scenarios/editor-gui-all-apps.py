@@ -27,7 +27,7 @@ import sasami_lib as lib  # noqa: E402
 
 # app -> {panel window: tab count} registered with ImGuiCoordinator::RegisterTab.
 APPS = {
-    "PBRApp": {"PBR Controls": 5},
+    "PBRApp": {"PBR Controls": 4},
     "ToonApp": {"Toon Shading": 1},
     "WaveApp": {"Wave": 1},
     "PerfLabApp": {"PerfLab": 2},
