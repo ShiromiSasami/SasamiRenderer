@@ -27,7 +27,10 @@ float4 PSMain(PSInput input) : SV_Target0
     const int stored = GI_GridProbeIndex(input.probeIdx);
     if (stored < 0)
         discard;
-    const uint probe = (uint)stored;
+    // The loads below still run for discarded pixels (DXIL's discard does not branch).
+    // With stored = -1 they read ~4 G elements past t10 (a root SRV, no bounds check), which hung the
+    // GPU (DEVICE_HUNG, Release, sparse layout, 2026-12-06). Keep the index in range.
+    const uint probe = (uint)max(stored, 0);
 
     float3 n   = normalize(input.worldN);
     float3 irr = GI_EvaluateProbeSH(probe, n);
