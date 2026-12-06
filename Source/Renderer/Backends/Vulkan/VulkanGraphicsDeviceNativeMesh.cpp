@@ -22,6 +22,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             if (m_nativeMeshTransparentPipeline != VK_NULL_HANDLE) {
                 vkDestroyPipeline(m_device, m_nativeMeshTransparentPipeline, nullptr);
             }
+            for (VkPipeline pipeline : m_nativeMeshCullPipelines) {
+                if (pipeline != VK_NULL_HANDLE) {
+                    vkDestroyPipeline(m_device, pipeline, nullptr);
+                }
+            }
             if (m_nativeMeshPipelineLayout != VK_NULL_HANDLE) {
                 vkDestroyPipelineLayout(m_device, m_nativeMeshPipelineLayout, nullptr);
             }
@@ -102,7 +107,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         m_nativeMeshPipeline         = VK_NULL_HANDLE;
         m_nativeMeshTransparentPipeline = VK_NULL_HANDLE;
-        m_nativeMeshPipelineLayout   = VK_NULL_HANDLE;
+        m_nativeMeshCullPipelines[0] = VK_NULL_HANDLE;
+        m_nativeMeshCullPipelines[1] = VK_NULL_HANDLE;
+        m_nativeMeshPipelineLayout  = VK_NULL_HANDLE;
         m_nativeMeshDescPool         = VK_NULL_HANDLE;
         m_nativeMeshDescSetLayout    = VK_NULL_HANDLE;
         m_nativeMeshSampler          = VK_NULL_HANDLE;
@@ -134,6 +141,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         }
         if (m_nativeMeshPipeline != VK_NULL_HANDLE &&
             m_nativeMeshTransparentPipeline != VK_NULL_HANDLE &&
+            m_nativeMeshCullPipelines[1] != VK_NULL_HANDLE &&
             m_nativeMeshPipelineLayout != VK_NULL_HANDLE &&
             m_nativeMeshRenderPass != VK_NULL_HANDLE &&
             m_nativeMeshFramebuffers.size() == m_swapchainImageViews.size() &&

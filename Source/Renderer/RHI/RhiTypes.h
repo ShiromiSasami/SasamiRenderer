@@ -756,6 +756,10 @@ namespace SasamiEngine::Renderer::RHI
         // `lightViewProjection` follows this renderer's row-vector convention and reverse-Z depth
         // (near = 1.0, far = 0.0), same as `viewProjection` above. Build it with
         // Math::BuildDirectionalLightViewProjection rather than by hand.
+        // Rasterizer cull of the opaque static and skinned mesh draws (`render.cull gbuffer=back|front`), so the
+        // front-face convention can be compared against D3D. Shadow, transparent static and other native draws stay
+        // None; transparent skinned draws share the skinned pipeline and are culled too.
+        RhiCullMode gbufferCull = RhiCullMode::None;
         float lightViewProjection[16] = {};
         float shadowDepthBias = 0.0f;
         // World-space offset along the surface normal, scaled by `shadowTexelWorld` in the shader.

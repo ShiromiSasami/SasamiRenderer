@@ -128,7 +128,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         m_context->HSSetShader(nullptr, nullptr, 0);
         m_context->DSSetShader(nullptr, nullptr, 0);
         m_context->CSSetShader(nullptr, nullptr, 0);
-        m_context->RSSetState(m_meshRasterizerState.Get());
+        m_context->RSSetState(SelectMeshRasterizerState(desc.gbufferCull));
         m_context->OMSetDepthStencilState(m_meshDepthStencilState.Get(), 0);
         const float blendFactor[4] = {};
         m_context->OMSetBlendState(m_meshBlendState.Get(), blendFactor, 0xffffffffu);

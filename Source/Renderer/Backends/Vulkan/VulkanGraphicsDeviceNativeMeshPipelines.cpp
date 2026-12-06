@@ -270,6 +270,19 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             DestroyNativeMeshResources();
             return false;
         }
+        const VkCullModeFlags cullModes[2] = { VK_CULL_MODE_FRONT_BIT, VK_CULL_MODE_BACK_BIT };
+        for (uint32_t i = 0; i < 2; ++i) {
+            raster.cullMode = cullModes[i];
+            if (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr,
+                                          &m_nativeMeshCullPipelines[i]) != VK_SUCCESS) {
+                DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: cull vkCreateGraphicsPipelines failed.\n");
+                vkDestroyShaderModule(m_device, psModule, nullptr);
+                vkDestroyShaderModule(m_device, vsModule, nullptr);
+                DestroyNativeMeshResources();
+                return false;
+            }
+        }
+        raster.cullMode = VK_CULL_MODE_NONE;
 
         // Transparent pipeline: keep depth testing so opaque geometry still occludes it, but
         // stop writing depth so overlapping transparent draws don't occlude one another out of

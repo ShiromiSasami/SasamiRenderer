@@ -453,6 +453,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         VkPipelineLayout      m_nativeMeshPipelineLayout   = VK_NULL_HANDLE;
         VkPipeline            m_nativeMeshPipeline         = VK_NULL_HANDLE; // opaque: depth write on, blend off
         VkPipeline            m_nativeMeshTransparentPipeline = VK_NULL_HANDLE; // alpha blend on, depth write off
+        // Opaque pipeline with front [0] / back [1] culling, picked by RhiBackendMeshFrameDesc::gbufferCull.
+        VkPipeline            m_nativeMeshCullPipelines[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
         VkDescriptorSetLayout m_nativeMeshDescSetLayout    = VK_NULL_HANDLE;
         VkDescriptorPool      m_nativeMeshDescPool         = VK_NULL_HANDLE;
         VkSampler             m_nativeMeshSampler          = VK_NULL_HANDLE;
@@ -518,6 +520,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         // extra set-1 bone descriptor, and the bone UBO are dedicated to this path.
         VkPipelineLayout      m_nativeSkinnedMeshPipelineLayout    = VK_NULL_HANDLE;
         VkPipeline            m_nativeSkinnedMeshPipeline          = VK_NULL_HANDLE;
+        // Same pipeline with front [0] / back [1] culling (RhiBackendMeshFrameDesc::gbufferCull).
+        VkPipeline            m_nativeSkinnedMeshCullPipelines[2]  = { VK_NULL_HANDLE, VK_NULL_HANDLE };
         VkDescriptorSetLayout m_nativeSkinnedMeshBoneDescSetLayout = VK_NULL_HANDLE;
         VkDescriptorPool      m_nativeSkinnedMeshBoneDescPool      = VK_NULL_HANDLE;
         VkDescriptorSet       m_nativeSkinnedMeshBoneDescSet       = VK_NULL_HANDLE;

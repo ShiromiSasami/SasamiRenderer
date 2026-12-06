@@ -347,6 +347,10 @@ namespace SasamiEngine::Renderer::Runtime
                 meshDesc.renderWidth = m_viewport.Width;
                 meshDesc.renderHeight = m_viewport.Height;
                 meshDesc.enableIbl = true;
+                // `material` would need a per-draw doubleSided flag the native draws do not carry, so it stays None.
+                const RasterCullSelection gbufferCull = m_pipelineStateCache.GetGBufferCull();
+                meshDesc.gbufferCull = gbufferCull == RasterCullSelection::Back ? RhiCullMode::Back
+                                     : gbufferCull == RasterCullSelection::Front ? RhiCullMode::Front : RhiCullMode::None;
                 // Same latch as UploadHdrSkyboxTexture on the D3D12 path: calling this every
                 // frame is free once the cubemap (or the "no HDR source" verdict) is cached.
                 meshDesc.environmentCubeSrv = m_skybox.EnsureNativeEnvironmentCubemap().IsValid()

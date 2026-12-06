@@ -185,6 +185,17 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             if (FAILED(m_device->CreateRasterizerState(&raster, m_meshRasterizerState.GetAddressOf()))) {
                 return false;
             }
+            // FrontCounterClockwise stays FALSE: clockwise on screen is front, as on D3D12.
+            const D3D11_CULL_MODE cullModes[2] = { D3D11_CULL_FRONT, D3D11_CULL_BACK };
+            for (uint32_t i = 0; i < 2; ++i) {
+                raster.CullMode = cullModes[i];
+                if (FAILED(m_device->CreateRasterizerState(&raster, m_meshCullRasterizerStates[i].ReleaseAndGetAddressOf()))) {
+                    m_meshRasterizerState.Reset();
+                    m_meshCullRasterizerStates[0].Reset();
+                    m_meshCullRasterizerStates[1].Reset();
+                    return false;
+                }
+            }
         }
 
         if (!m_meshDepthStencilState) {
@@ -745,12 +756,14 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             issueDraw(index);
         }
 
+        m_context->RSSetState(SelectMeshRasterizerState(desc.gbufferCull));
         // Pass 2: transparent draws, back-to-front, alpha blend on, depth write off (depth test
         // stays on so transparents still cull behind opaque geometry).
         m_context->OMSetBlendState(m_meshBlendState.Get(), blendFactor, 0xffffffffu);
         m_context->OMSetDepthStencilState(m_meshTransparentDepthState.Get(), 0);
         for (uint32_t index : m_meshTransparentDrawOrder) {
             issueDraw(index);
+        m_context->RSSetState(m_meshRasterizerState.Get());
         }
 
         // The transparent bucket is tiny in practice, and whether a draw belongs in it at all is

@@ -256,6 +256,13 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         // shadowParams.w when it does not, so the pixel shader samples nothing stale.
         bool m_shadowMapReadyThisFrame = false;
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_meshRasterizerState;
+        // Front [0] / back [1] culling for the opaque mesh draws (RhiBackendMeshFrameDesc::gbufferCull).
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_meshCullRasterizerStates[2];
+        ID3D11RasterizerState* SelectMeshRasterizerState(RhiCullMode cull) const
+        {
+            return cull == RhiCullMode::None ? m_meshRasterizerState.Get()
+                                             : m_meshCullRasterizerStates[static_cast<uint32_t>(cull) - 1u].Get();
+        }
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_meshDepthStencilState;
         Microsoft::WRL::ComPtr<ID3D11BlendState> m_meshBlendState;
         // Opaque draws must not blend (the source coverage was never meant to composite against

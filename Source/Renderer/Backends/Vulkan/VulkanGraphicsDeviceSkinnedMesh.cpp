@@ -24,6 +24,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             if (m_nativeSkinnedMeshPipeline != VK_NULL_HANDLE) {
                 vkDestroyPipeline(m_device, m_nativeSkinnedMeshPipeline, nullptr);
             }
+            for (VkPipeline pipeline : m_nativeSkinnedMeshCullPipelines) {
+                if (pipeline != VK_NULL_HANDLE) {
+                    vkDestroyPipeline(m_device, pipeline, nullptr);
+                }
+            }
             if (m_nativeSkinnedMeshPipelineLayout != VK_NULL_HANDLE) {
                 vkDestroyPipelineLayout(m_device, m_nativeSkinnedMeshPipelineLayout, nullptr);
             }
@@ -46,7 +51,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         }
 
         m_nativeSkinnedMeshPipeline          = VK_NULL_HANDLE;
-        m_nativeSkinnedMeshPipelineLayout    = VK_NULL_HANDLE;
+        m_nativeSkinnedMeshCullPipelines[0]  = VK_NULL_HANDLE;
+        m_nativeSkinnedMeshCullPipelines[1]  = VK_NULL_HANDLE;
+        m_nativeSkinnedMeshPipelineLayout   = VK_NULL_HANDLE;
         m_nativeSkinnedMeshBoneDescPool      = VK_NULL_HANDLE;
         m_nativeSkinnedMeshBoneDescSetLayout = VK_NULL_HANDLE;
         m_nativeSkinnedMeshBoneDescSet       = VK_NULL_HANDLE;
@@ -64,7 +71,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         if (!EnsureNativeMeshResources()) {
             return false;
         }
-        if (m_nativeSkinnedMeshPipeline != VK_NULL_HANDLE) {
+        if (m_nativeSkinnedMeshPipeline != VK_NULL_HANDLE && m_nativeSkinnedMeshCullPipelines[1] != VK_NULL_HANDLE) {
             return true;
         }
 
@@ -345,9 +352,16 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         const VkResult skinnedPipelineResult =
             vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_nativeSkinnedMeshPipeline);
+        bool cullPipelinesCreated = skinnedPipelineResult == VK_SUCCESS;
+        const VkCullModeFlags cullModes[2] = { VK_CULL_MODE_FRONT_BIT, VK_CULL_MODE_BACK_BIT };
+        for (uint32_t i = 0; i < 2 && cullPipelinesCreated; ++i) {
+            raster.cullMode = cullModes[i];
+            cullPipelinesCreated = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr,
+                                                             &m_nativeSkinnedMeshCullPipelines[i]) == VK_SUCCESS;
+        }
         vkDestroyShaderModule(m_device, psModule, nullptr);
         vkDestroyShaderModule(m_device, vsModule, nullptr);
-        if (skinnedPipelineResult != VK_SUCCESS) {
+        if (!cullPipelinesCreated) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeSkinnedMeshResources: vkCreateGraphicsPipelines failed.\n");
             DestroyNativeSkinnedMeshResources();
             return false;

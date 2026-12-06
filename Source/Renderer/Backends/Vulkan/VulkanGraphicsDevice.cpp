@@ -763,8 +763,10 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             }
         }
 
-        // Pass 1: opaque, submission order, depth write on.
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_nativeMeshPipeline);
+        // Pass 1: opaque, submission order, depth write on. RhiCullMode Front = 1 / Back = 2 index the cull variants.
+        const uint32_t cullVariant = static_cast<uint32_t>(desc.gbufferCull) - 1u;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          desc.gbufferCull == RhiCullMode::None ? m_nativeMeshPipeline : m_nativeMeshCullPipelines[cullVariant]);
         // set1 (the per-frame UBO) is frame-constant, so it is bound once here rather than inside
         // drawStaticMesh; it stays bound across the transparent pipeline switch below because both
         // pipelines share m_nativeMeshPipelineLayout, and drawStaticMesh only ever rebinds set0.
@@ -806,7 +808,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
                          "per-frame bone UBO slot budget; extra skinned draws are skipped.\n");
             }
 
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_nativeSkinnedMeshPipeline);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                              desc.gbufferCull == RhiCullMode::None ? m_nativeSkinnedMeshPipeline
+                                                                    : m_nativeSkinnedMeshCullPipelines[cullVariant]);
 
             for (uint32_t i = 0; i < skinnedDrawCount; ++i) {
                 const RhiBackendSkinnedMeshDrawDesc& draw = desc.skinnedDraws[i];

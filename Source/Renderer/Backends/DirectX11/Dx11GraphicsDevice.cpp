@@ -655,6 +655,8 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         m_meshConstantBuffer.Reset();
         m_meshSamplerState.Reset();
         m_meshRasterizerState.Reset();
+        m_meshCullRasterizerStates[0].Reset();
+        m_meshCullRasterizerStates[1].Reset();
         m_meshDepthStencilState.Reset();
         m_meshBlendState.Reset();
         m_meshOpaqueBlendState.Reset();

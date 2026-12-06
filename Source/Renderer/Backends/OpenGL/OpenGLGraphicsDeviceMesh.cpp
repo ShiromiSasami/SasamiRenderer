@@ -22,6 +22,22 @@ import Sasami.Common;
 
 namespace SasamiEngine::Renderer::Backends::OpenGL
 {
+    namespace
+    {
+        // RhiBackendMeshFrameDesc::gbufferCull for the opaque mesh draws. Clockwise is front, as in the RHI
+        // pipelines (OpenGLGraphicsDevice.cpp) once glClipControl(GL_LOWER_LEFT) keeps NDC +y up.
+        void ApplyMeshCull(RhiCullMode cull)
+        {
+            if (cull == RhiCullMode::None) {
+                glDisable(GL_CULL_FACE);
+                return;
+            }
+            glEnable(GL_CULL_FACE);
+            glCullFace(cull == RhiCullMode::Front ? GL_FRONT : GL_BACK);
+            glFrontFace(GL_CW);
+        }
+    }
+
     bool OpenGLGraphicsDevice::EnsureMeshFrameResources()
     {
         if (m_meshProgram != 0) {
@@ -465,9 +481,11 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         glDepthMask(GL_TRUE);
         for (uint32_t index : m_meshOpaqueDrawOrder) {
             drawOne(desc.draws[index]);
+        ApplyMeshCull(desc.gbufferCull);
         }
 
         // Pass 2: transparent, far-to-near with depth writes disabled so overlapping
+        glDisable(GL_CULL_FACE);
         // transparent surfaces don't occlude geometry behind them via the depth buffer, while
         // depth testing stays on so opaque geometry still occludes transparent draws correctly.
         glEnable(GL_BLEND);
@@ -538,7 +556,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
         glViewport(0, 0, static_cast<GLsizei>(desc.renderWidth), static_cast<GLsizei>(desc.renderHeight));
         glEnable(GL_DEPTH_TEST);
-        glDisable(GL_CULL_FACE); // RHI pipelines may leave culling on; the native path draws both faces
+        ApplyMeshCull(desc.gbufferCull); // RHI pipelines may leave culling on; None draws both faces
         glDepthFunc(GL_GEQUAL);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -737,5 +755,6 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         useProgram(0);
         return true;
     }
+        glDisable(GL_CULL_FACE);
 } // namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif
