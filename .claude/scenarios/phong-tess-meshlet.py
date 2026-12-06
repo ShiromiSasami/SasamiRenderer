@@ -92,7 +92,9 @@ def main():
         lib.check(pipe, rep, "render.tessellation", "tessellation=0 (off by default)", lambda r: r == "OK tessellation=0")
         for bad in ["render.tessellation 3", "render.tessellation on", "render.tessellation -1"]:
             lib.check(pipe, rep, bad, "ERR", lambda r: r.startswith("ERR"))
-        for cmd in ["render.meshshader 0", "render.clusterdebug 0"] + POSE:
+        # render.gbuffer 0: PBRApp.settings.ini can keep a G-buffer debug view from another run (2026-12-06: view 6
+        # made every shot near black).
+        for cmd in ["render.gbuffer 0", "render.meshshader 0", "render.clusterdebug 0"] + POSE:
             lib.check(pipe, rep, cmd, "OK", lambda r: r.startswith("OK"))
 
         def shot(name):
