@@ -13,15 +13,15 @@ and default intensity are read from LensFlareRenderPass.h, the diaphragm radius 
     the VS derives (RMS spot radius under 0.05 mm, i.e. well under one pixel of a 1920-wide frame = 0.019 mm x ~3),
   - an off-axis light's direct image lands on the light's own screen position (within 0.02 NDC), which is what ties
     the field angle to the sensor size,
-  - the 24 ghost paths the pass draws include at least 3 that reach the screen, and with the PS's physical exposure
-    (Fresnel product x pupil-to-sensor Jacobian x sun image / pupil area x kSunOverDisplayWhite x default intensity 2.5)
-    at least 3 ghosts have a median brightness in 0.01 .. 1 of display white (visible, not blown out). Ghosts that
-    nearly focus (small, bright) are allowed past white, as in a real lens.
+  - the frame the pass adds, rasterised as the GPU does (24 ghosts summed, Fresnel with the VS's MgF2 coating x
+    pupil-to-sensor Jacobian x sun image / pupil area x kSunOverDisplayWhite x the pass intensity 2.5 x the default
+    sun intensity 2.5), for lights at NDC (0.2, 0.3) and (-0.6, -0.4): white on at most 2% of the frame (no veil;
+    small near-focused ghosts may pass white, as in a real lens) and at least 0.02 of white on at least 1% (visible).
   - both shaders compile with the repo's dxc and -WX.
 
-  python -I .claude/scenarios/lensflare-raytraced-prescription.py
+  python .claude/scenarios/lensflare-raytraced-prescription.py   (needs numpy, so not -I: it is in the user site)
 
-Prints one OK / NG line per check and the derived numbers; exit code 0 when all pass. Takes about 2 seconds.
+Prints one OK / NG line per check and the derived numbers; exit code 0 when all pass. Takes about 1 second.
 """
 import math
 import os
@@ -30,6 +30,8 @@ import subprocess
 import sys
 import tempfile
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sasami_lib as lib  # noqa: E402
 
@@ -37,6 +39,7 @@ SHADER_DIR = os.path.join(lib.REPO, "Shaders", "Effects", "PostProcess")
 VS = os.path.join(SHADER_DIR, "LensFlareRayTraced_VS.hlsl")
 PS = os.path.join(SHADER_DIR, "LensFlareRayTraced_PS.hlsl")
 PASS_H = os.path.join(lib.REPO, "Source", "Renderer", "Passes", "PostProcess", "LensFlareRenderPass.h")
+SUN_H = os.path.join(lib.REPO, "Source", "Application", "Light", "DefaultSunLight.h")
 ASPECT = 16.0 / 9.0
 
 
@@ -119,8 +122,23 @@ def intersect(o, d, r, z):
     return p, nrm
 
 
+def normal_reflectance(n1, n2, coating_n, design_nm):
+    lo, hi = min(n1, n2), max(n1, n2)
+    if lo > 1.0001 or hi < 1.0001:
+        return ((n1 - n2) / (n1 + n2)) ** 2
+    r01, r12 = (lo - coating_n) / (lo + coating_n), (coating_n - hi) / (coating_n + hi)
+    total = 0.0
+    for nm in (450.0, 550.0, 650.0):
+        c = 2.0 * r01 * r12 * math.cos(math.pi * design_nm / nm)
+        total += (r01 * r01 + r12 * r12 + c) / (1.0 + r01 * r01 * r12 * r12 + c)
+    return total / 3.0
+
+
+COATING = (1.38, 550.0)  # overwritten from the VS in main()
+
+
 def schlick(cos_t, n1, n2):
-    r0 = ((n1 - n2) / (n1 + n2)) ** 2
+    r0 = normal_reflectance(n1, n2, *COATING)
     x = min(max(1.0 - cos_t, 0.0), 1.0)
     return r0 + (1.0 - r0) * x ** 5
 
@@ -191,6 +209,67 @@ def ghost_pairs(n, count):
     return pairs[:count]
 
 
+def sd_regular_polygon(px, py, radius, blades):
+    """SdRegularPolygon of the PS on numpy arrays. Negative inside."""
+    an = math.pi / blades
+    bn = np.fmod(np.arctan2(px, py) + 2.0 * math.pi, 2.0 * an) - an
+    length = np.hypot(px, py)
+    x = length * np.cos(bn) - radius * math.cos(an)
+    y = length * np.abs(np.sin(bn)) - radius * math.sin(an)
+    y = y + np.clip(-y, 0.0, radius * math.sin(an))
+    return np.hypot(x, y) * np.sign(x)
+
+
+def flare_frame(table, zs, stop, sensor_z, f, half, light, pairs, grid, blades, stop_shape, scale, w=192, h=108):
+    """Display brightness (1 = white) the pass adds over a w x h frame for a light at screen NDC `light`."""
+    tan_f = (-light[0] * half[0] / f, -light[1] * half[1] / f)
+    d = norm((tan_f[0], tan_f[1], 1.0))
+    px, py = np.meshgrid((np.arange(w) + 0.5) / w * 2 - 1, 1 - (np.arange(h) + 0.5) / h * 2)
+    img = np.zeros((h, w))
+    for pair in pairs:
+        v = []  # VS outputs in the C++ grid order: (ndc, Fresnel product, stop / stop radius, entry mm, sensor mm)
+        for b in range(grid):
+            for a in range(grid):
+                e = ((a / (grid - 1) * 2 - 1) * table[0][3], (b / (grid - 1) * 2 - 1) * table[0][3])
+                r = trace(table, zs, stop, sensor_z, e, d, pair)
+                v.append(None if r is None or r[1] <= 0.0 else
+                         ((-r[0][0] / half[0], -r[0][1] / half[1]), r[1],
+                          (r[2][0] / table[stop][3], r[2][1] / table[stop][3]), e, r[0]))
+        for y in range(grid - 1):
+            for x in range(grid - 1):
+                i0 = y * grid + x
+                for tri in ((i0, i0 + grid, i0 + 1), (i0 + 1, i0 + grid, i0 + grid + 1)):
+                    t = [v[k] for k in tri]
+                    if None in t:
+                        continue
+                    (x0, y0), (x1, y1), (x2, y2) = (q[0] for q in t)
+                    den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+                    if abs(den) < 1e-12:
+                        continue
+
+                    def area(k):
+                        (ax, ay), (bx, by), (cx, cy) = (q[k] for q in t)
+                        return abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+                    jacobian = area(3) / max(area(4), 1e-12)
+                    c0 = max(int((min(x0, x1, x2) + 1) / 2 * w), 0)
+                    c1 = min(int(math.ceil((max(x0, x1, x2) + 1) / 2 * w)), w)
+                    r0 = max(int((1 - max(y0, y1, y2)) / 2 * h), 0)
+                    r1 = min(int(math.ceil((1 - min(y0, y1, y2)) / 2 * h)), h)
+                    if c0 >= c1 or r0 >= r1:
+                        continue
+                    qx, qy = px[r0:r1, c0:c1], py[r0:r1, c0:c1]
+                    w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
+                    w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
+                    w2 = 1.0 - w0 - w1
+                    inside = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
+                    fresnel = w0 * t[0][1] + w1 * t[1][1] + w2 * t[2][1]
+                    sx = w0 * t[0][2][0] + w1 * t[1][2][0] + w2 * t[2][2][0]
+                    sy = w0 * t[0][2][1] + w1 * t[1][2][1] + w2 * t[2][2][1]
+                    open_stop = sd_regular_polygon(sx, sy, stop_shape, blades) <= 0.0
+                    img[r0:r1, c0:c1] += np.where(inside & open_stop, fresnel * jacobian * scale, 0.0)
+    return img
+
+
 def main():
     rep = lib.Reporter()
     vs = open(VS, encoding="utf-8").read()
@@ -202,6 +281,11 @@ def main():
     BLADES = int(re.search(r"int m_bladeCount = (\d+);", pass_h).group(1))
     INTENSITY = float(re.search(r"float m_intensity = ([0-9.]+)f;", pass_h).group(1))
     STOP_SHAPE = const_f(ps, "apertureShapeRadius")
+    # The pass multiplies its intensity by the sun's (MakeDefaultSunLight's default).
+    SUN_INTENSITY = float(re.search(r"MakeDefaultSunLight\(float intensity = ([0-9.]+)f\)",
+                                    open(SUN_H, encoding="utf-8").read()).group(1))
+    global COATING
+    COATING = (const(vs, "kCoatingIndex"), const(vs, "kCoatingDesignWavelengthNm"))
 
     stale = [n for n in ("kSensorHalfSize", "kDisplayScale", "kMaxFieldAngleRadians", "kSensorZ") if n in vs + ps]
     rep.report("screen-tuned constants removed", not stale, f"still present: {stale}")
@@ -249,41 +333,23 @@ def main():
     rep.report("off-axis direct image lands on the light (within 0.02 NDC)", pts and err < 0.02,
                f"expected {light}, got ({shown[0]:.4f}, {shown[1]:.4f})")
 
-    tan_f = (-light[0] * half[0] / f, -light[1] * half[1] / f)
-    d = norm((tan_f[0], tan_f[1], 1.0))
-    # Per-quad display brightness, as the PS computes it per pixel: R1*R2 * (entry area / sensor area)
-    # * (sun image area / open pupil area) * kSunOverDisplayWhite * the pass's default intensity 2.5.
+    # The whole frame the pass adds, rasterised as the GPU does: each ghost's grid triangles with the stop position
+    # and Fresnel product interpolated per pixel, the diaphragm polygon clipped per pixel, the Jacobian per triangle,
+    # and all ghosts summed (ONE/ONE). Per-ghost medians missed the white veil: ten frame-wide ghosts at ~0.05 each
+    # summed past white on half the screen (2026-12-06, uncoated glass). Triangles with a vignetted or failed vertex
+    # are dropped (the GPU fades them out instead; the white fraction differed by 0.5% in a port that kept them).
     sun_over_pupil = (f * math.tan(const(vs, "kSunAngularRadius")) / ep) ** 2
     open_frac = 0.5 * BLADES * STOP_SHAPE ** 2 * math.sin(2 * math.pi / BLADES) / math.pi
-    scale = sun_over_pupil / open_frac * const_f(ps, "kSunOverDisplayWhite") * INTENSITY
-    step = 2.0 * table[0][3] / (GRID - 1)
-    lit = []
-    for pair in ghost_pairs(len(table), GHOST_PATHS):
-        grid = {}
-        for a in range(GRID):
-            for b in range(GRID):
-                e = ((a / (GRID - 1) * 2 - 1) * table[0][3], (b / (GRID - 1) * 2 - 1) * table[0][3])
-                r = trace(table, zs, stop, sensor_z, e, d, pair)
-                if r and r[1] > 1e-7 and math.hypot(*r[2]) <= STOP_SHAPE * table[stop][3]:
-                    grid[(a, b)] = r
-        quads = []
-        for (a, b), r in grid.items():
-            c = [grid.get(k) for k in ((a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1))]
-            if None in c:
-                continue
-            area = 0.5 * abs(sum(c[k][0][0] * c[(k + 1) % 4][0][1] - c[(k + 1) % 4][0][0] * c[k][0][1] for k in range(4)))
-            centre = (-sum(q[0][0] for q in c) / 4 / half[0], -sum(q[0][1] for q in c) / 4 / half[1])
-            if abs(centre[0]) <= 1 and abs(centre[1]) <= 1:
-                quads.append(sum(q[1] for q in c) / 4 * step * step / max(area, 1e-12) * scale)
-        if quads:
-            quads.sort()
-            lit.append((pair, len(quads), quads[len(quads) // 2], quads[-1]))
-    for pair, n, med, peak in lit:
-        print(f"  ghost {pair}: {n} quads on screen, brightness median {med:.3g} peak {peak:.3g}")
-    rep.report("at least 3 of the 24 ghosts reach the screen", len(lit) >= 3, f"got {len(lit)}")
-    shown = [m for _, _, m, _ in lit if 0.01 <= m <= 1.0]
-    rep.report("physical exposure: at least 3 ghosts visible but not white (median 0.01 .. 1)", len(shown) >= 3,
-               f"got {len(shown)}")
+    scale = sun_over_pupil / open_frac * const_f(ps, "kSunOverDisplayWhite") * INTENSITY * SUN_INTENSITY
+    for frame_light in ((0.2, 0.3), (-0.6, -0.4)):
+        img = flare_frame(table, zs, stop, sensor_z, f, half, frame_light, ghost_pairs(len(table), GHOST_PATHS),
+                          GRID, BLADES, STOP_SHAPE, scale)
+        white, seen = float(np.mean(img >= 1.0)), float(np.mean(img >= 0.02))
+        print(f"  light {frame_light}: flare >= white on {white:.1%} of the frame, >= 0.02 on {seen:.1%}, "
+              f"peak {img.max():.3g}")
+        rep.report(f"light {frame_light}: flare is white on <= 2% of the frame", white <= 0.02, f"got {white:.1%}")
+        rep.report(f"light {frame_light}: flare shows (>= 0.02 of white) on >= 1% of the frame", seen >= 0.01,
+                   f"got {seen:.1%}")
 
     dxc = lib.find_dxc()
     if not rep.report("dxc found", dxc is not None, "no dxc.exe"):

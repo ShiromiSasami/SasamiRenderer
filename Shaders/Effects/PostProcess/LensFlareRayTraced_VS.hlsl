@@ -20,8 +20,9 @@
 // Simplifications versus a real optical design, called out here rather than left implicit:
 //  - One refractive index per glass (n_d), i.e. no chromatic dispersion; a real lens flare shows
 //    coloured fringing on ghosts from wavelength-dependent index, which this does not reproduce.
-//  - AR coatings are reduced to Schlick's unpolarised-light reflectance approximation per
-//    surface, not a spectral thin-film model.
+//  - AR coatings are one quarter-wave MgF2 layer whose normal reflectance is averaged over three
+//    wavelengths, with Schlick's angular rise on top (see NormalReflectance), not a per-wavelength
+//    angle-dependent thin-film model.
 //  - The entry grid is a plain square over the front element's clear aperture, not pupil-weighted
 //    or mapped through a disc parameterisation; points outside the physical aperture just vignette
 //    to zero intensity instead of being excluded from the mesh.
@@ -217,13 +218,45 @@ bool IntersectSurface(float3 rayOrigin, float3 rayDir, float curvatureRadius, fl
     return true;
 }
 
-// Schlick's approximation for unpolarised light, not the full Fresnel equations -- a real AR
-// coating's reflectance also depends on wavelength and coating thickness, neither of which this
-// traces; every ghost surface here uses one achromatic reflectance number.
+// Every air-glass surface carries a single quarter-wave MgF2 anti-reflection layer tuned to 550 nm,
+// the coating Hullin et al. 2011 ("Physically-Based Real-Time Lens Flare Rendering") start from.
+// Uncoated glass reflects ~6% per surface, and with that the ten or so ghosts that are wider than
+// the frame add up to a white veil over the whole screen (an uncoated lens really does that).
+static const float kCoatingIndex = 1.38f;
+static const float kCoatingDesignWavelengthNm = 550.0f;
+
+// Normal-incidence reflectance of the interface between n1 and n2. Air-glass: the two-beam thin-film
+// formula for the quarter-wave layer (Hecht, Optics, 9.9), averaged over 450 / 550 / 650 nm so the
+// ghosts stay achromatic -- the coating's colour cast is not reproduced. Cemented glass-glass
+// interfaces are uncoated, and the stop (air on both sides) reflects nothing.
+float NormalReflectance(float n1, float n2)
+{
+    const float nLow = min(n1, n2);
+    const float nHigh = max(n1, n2);
+    if (nLow > 1.0001f || nHigh < 1.0001f)
+    {
+        const float r = (n1 - n2) / (n1 + n2);
+        return r * r;
+    }
+    const float r01 = (nLow - kCoatingIndex) / (nLow + kCoatingIndex);
+    const float r12 = (kCoatingIndex - nHigh) / (kCoatingIndex + nHigh);
+    const float wavelengthsNm[3] = { 450.0f, 550.0f, 650.0f };
+    float sum = 0.0f;
+    [unroll]
+    for (uint k = 0u; k < 3u; ++k)
+    {
+        // Round-trip phase through a layer of optical thickness design / 4.
+        const float c = 2.0f * r01 * r12 * cos(3.141592653589793f * kCoatingDesignWavelengthNm / wavelengthsNm[k]);
+        sum += (r01 * r01 + r12 * r12 + c) / (1.0f + r01 * r01 * r12 * r12 + c);
+    }
+    return sum / 3.0f;
+}
+
+// Schlick's angular rise on top of the coated normal reflectance, for unpolarised light -- not the
+// full angle-dependent thin-film Fresnel equations, which matter little at flare field angles.
 float FresnelSchlick(float cosTheta, float n1, float n2)
 {
-    float r0 = (n1 - n2) / (n1 + n2);
-    r0 *= r0;
+    const float r0 = NormalReflectance(n1, n2);
     const float x = saturate(1.0f - cosTheta);
     const float x5 = x * x * x * x * x;
     return r0 + (1.0f - r0) * x5;

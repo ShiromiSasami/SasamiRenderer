@@ -28,11 +28,16 @@
   old x mirroring (light right of centre traced as if left). Brightness: kDisplayScale 2.2e5 replaced by Fresnel
   product x pupil-to-sensor Jacobian (mm^2/mm^2, ddx/ddy of entry and sensor mm) x sun image area / open pupil area
   (diaphragm polygon 0.72 of the stop) x kSunOverDisplayWhite 5e4 (sun 1.6e9 cd/m^2 over a white diffuse surface in
-  1e5 lx). Schlick r0 is uncoated glass (~6% per surface), so ghosts are as bright as an uncoated lens's; coatings
-  would make them ~100x dimmer. CPU replica `.claude/scenarios/lensflare-raytraced-prescription.py` (0.5 s): RMS spot
-  7 um on axis, light at NDC (0.5, 0.3) imaged at (0.499, 0.299), most ghost medians 0.02-0.5 of white at the
-  default intensity 2.5; the near-focused (1,9) and (2,6) go past white. Several ghosts are larger than the frame
-  (defocused, dim). Not looked at on screen; no chromatic dispersion.
+  1e5 lx). Coating (2026-12-06): with uncoated Schlick r0 (~6% per surface) PBRApp showed a white blob over 50-64%
+  of the frame, because about ten ghosts wider than the frame (0.03-0.2 of white each at pass intensity 2.5 x sun
+  2.5) add up. Every air-glass surface now has a quarter-wave MgF2 layer (n 1.38, 550 nm; Hullin et al. 2011), r0
+  from the thin-film formula averaged over 450/550/650 nm (0.4-1.2% per surface), Schlick's angular rise kept;
+  cemented interfaces stay uncoated. Achromatic, so no coating colour cast. CPU replica
+  `.claude/scenarios/lensflare-raytraced-prescription.py` (1 s, numpy, so run without -I) rasterises the summed frame
+  like the GPU: white on 0.1% (uncoated: 48-54%), >= 0.02 of white on ~40%; RMS spot 7 um on axis, light at NDC
+  (0.5, 0.3) imaged at (0.499, 0.299). On screen (`lensflare-raytraced-launch.py`, both poses, Build/tmp/
+  lensflare_todo084_coat*): a glow on the sun and one bright round ghost point-mirrored through the centre, moving
+  opposite to the sun; the frame-wide ghosts are too faint to see. No chromatic dispersion.
 - Watercolor W1 (2026-11-08, ToonApp Release run, Debug built, DX12-only, off by default): `render.watercolor [0|1] [density=
   edge= edgewidth= gran= bleed= bleedradius= bleeddepth= paper= shade= paperrgb=r,g,b]` (`RenderSettings::watercolor`,
   `WatercolorRenderPass`, Watercolor_PS, last pass of the PostProcess phase so FXAA does not smooth the grain). One fullscreen
