@@ -94,12 +94,20 @@
   Prepare loads the model once (drawn one frame, then deleted), so no timed run pays the GPU texture upload. Clear empties
   the process-wide cache, and a run that times out leaves its job's data behind; a failed run fails Check (its cpuMs 0
   still enters the median). Meshes come from StaticMeshCache in both. extras: maxFrameMs (longest gap between StepVariant
-  calls = worst main-thread stall), frames, proxies. Check = same proxy count.
-  One run each (`.claude/scenarios/perflab-modelload.py [--bistro]`): sponza repeat=3 sync cold 787 / med 897 ms vs async
-  cold 958 / med 945 ms, stall 803 vs 155 ms (81 frames); bistro repeat=2 sync cold 4227 / med 4438 ms vs async cold
-  4584 / med 4487 ms, stall 4371 vs 2126 ms (243 frames, 1591 proxies). So async does not shorten the time to the first
-  frame (1-8% longer) but turns one multi-second frozen frame into running frames; the adoption frame still stalls
-  ~2 s on Bistro (cause unmeasured; mesh/proxy upload on the main thread is the candidate).
+  calls = worst main-thread stall), maxFrameAt / readyAt (which gap that was: gap k ends at the k-th StepVariant;
+  PumpCompletions runs before Game::OnUpdate, so gap readyAt holds the adoption and gap readyAt + 1 the render that
+  first drew the model plus the next frame's update), frames, proxies. Check = same proxy count.
+  2026-12-07, three runs (`.claude/scenarios/perflab-modelload.py --bistro`, one sponza-only): sponza repeat=3 sync cold
+  625-656 / med 635-657 ms vs async cold 691-703 / med 694-724 ms, stall 636-667 vs 114-120 ms (60-62 frames);
+  bistro repeat=2 sync cold 2917-3030 / med 3397-3427 ms vs async cold 3576-3601 / med 3660-3870 ms, stall 3041-3121 vs
+  1820-1840 ms (176-180 frames, 1591 proxies). In every async run the longest gap was readyAt + 1 (the render that first
+  drew the adopted model plus the next update), not a gap during the load or the adoption. So async does not shorten the
+  time to the first frame (about 7-13% longer) but turns one frozen frame of the whole load into running frames plus one
+  shorter stall right after the model became Ready (~0.12 s sponza, ~1.8 s Bistro; which part of that gap costs it is
+  unmeasured, the first draw's mesh upload / proxy build is the candidate). The 2026-12-06 first measurement (sponza sync 787-897 / async 945-958 ms, stall 803 vs 155) was slower on
+  both sides; a check run the same day saw sponza async take 1350 ms in 5 frames with one 628 ms frame (barely below
+  the 641 ms sync one), which three later runs did not reproduce (cause unknown; the frame position was not recorded
+  then). The scenario now requires the async stall below 0.75 of the sync one.
   Stage 5a (2026-10-25, Release, CPU): `BrickGridCase` (brickgrid_sponza_s512 surface, brickgrid_sponza_v512 surface|solid parity,
   brickgrid_bistro_s512) voxelizes at longest axis 512 (1 voxel padding), builds `BrickOccupancyGrid` (8^3 bricks) and checks that its
   Decode equals the dense words. Baseline = 4M dense lookups, Optimized = the same lookups through the bricks (half uniform, half

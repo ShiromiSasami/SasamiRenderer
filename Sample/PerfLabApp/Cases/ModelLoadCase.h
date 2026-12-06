@@ -25,7 +25,11 @@ namespace SasamiEngine::Sample::PerfLab
     // Ready is CPU-side adoption; whether the model is in view is not checked.
     // loadSec = the load call to that point, cpuMs = the same in ms; extras maxFrameMs (longest gap between
     // two StepVariant calls = the worst main-thread hitch, which includes a blocking LoadModel) and
-    // frames (frames until drawn).
+    // frames (frames until drawn). maxFrameAt / readyAt say where that gap was: gap k ends at the k-th
+    // StepVariant, and the model is first seen Ready at step readyAt. Gap readyAt holds the adoption
+    // (PumpCompletions runs before Game::OnUpdate); gap readyAt + 1 holds that frame's render, the
+    // first one with the model, plus the next frame's update up to StepVariant; gaps below readyAt
+    // ran while the worker was still loading.
     // Check: both variants load and produce the same number of render proxies.
     class ModelLoadCase : public IPerfCase
     {
@@ -61,6 +65,7 @@ namespace SasamiEngine::Sample::PerfLab
         Timestamp m_lastStep{};
         double m_maxFrameMs = 0.0;
         uint32_t m_frames = 0;
+        uint32_t m_maxFrameAt = 0;
         int64_t m_readyFrame = -1;
 
         uint64_t m_proxyCount[2] = {};

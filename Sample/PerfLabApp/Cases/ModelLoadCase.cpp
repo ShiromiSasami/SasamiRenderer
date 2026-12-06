@@ -75,6 +75,7 @@ namespace SasamiEngine::Sample::PerfLab
             m_lastStep = now;
             m_maxFrameMs = 0.0;
             m_frames = 0;
+            m_maxFrameAt = 0;
             m_readyFrame = -1;
             // The load time starts at the request; the frame gap above also counts the Clear.
             m_start = ScopedPerfTimer::Now();
@@ -94,7 +95,11 @@ namespace SasamiEngine::Sample::PerfLab
         }
 
         ++m_frames;
-        m_maxFrameMs = (std::max)(m_maxFrameMs, ScopedPerfTimer::ElapsedMilliseconds(m_lastStep, now));
+        const double frameMs = ScopedPerfTimer::ElapsedMilliseconds(m_lastStep, now);
+        if (frameMs > m_maxFrameMs) {
+            m_maxFrameMs = frameMs;
+            m_maxFrameAt = m_frames;
+        }
         m_lastStep = now;
         if (m_readyFrame >= 0 && m_frames > m_readyFrame) {
             out = FinishRun(variant, true);
@@ -122,6 +127,8 @@ namespace SasamiEngine::Sample::PerfLab
             metrics.loadSec = ms / 1000.0;
             m_proxyCount[v] = m_model->BuildRenderProxies().size();
             metrics.extras.push_back({ "maxFrameMs", m_maxFrameMs });
+            metrics.extras.push_back({ "maxFrameAt", static_cast<double>(m_maxFrameAt) });
+            metrics.extras.push_back({ "readyAt", static_cast<double>(m_readyFrame) });
             metrics.extras.push_back({ "frames", static_cast<double>(m_frames) });
             metrics.extras.push_back({ "proxies", static_cast<double>(m_proxyCount[v]) });
         } else {

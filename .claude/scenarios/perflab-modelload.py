@@ -6,7 +6,9 @@ their textures every run; the case loads the model once in Prepare so no run pay
   1. `perf.case list` has modelload_sponza and modelload_bistro.
   2. the run finishes (status idle) within --run-timeout and its result line has check=ok (both variants loaded, same
      render proxy count) with a base and an opt median > 0 ms.
-  3. the async load does not stall a frame like the blocking one: opt maxFrameMs < base maxFrameMs (cold-run extras).
+  3. the async load does not stall a frame like the blocking one: opt maxFrameMs < base maxFrameMs * 0.75 (cold-run
+     extras; the NG detail shows maxFrameAt / readyAt, i.e. whether the long gap ended before, at or after the step
+     that first saw the model Ready).
   4. modelload_sponza.csv was written to the temp folder.
 With --bistro it also runs modelload_bistro (repeat=2; about a minute or more). The app this script started is closed
 at the end; the temp folder is removed. Prints the result lines so the timings can be copied into the task.
@@ -59,9 +61,12 @@ def run_case(pipe, rep, csv_dir, case, repeat, timeout):
     m = re.search(r"extras\(base (.*?) \| opt (.*?)\)", line)
     base_hitch = extra(m.group(1), "maxFrameMs") if m else None
     opt_hitch = extra(m.group(2), "maxFrameMs") if m else None
-    rep.report(f"{case}: async maxFrameMs < sync maxFrameMs (cold)",
-               base_hitch is not None and opt_hitch is not None and opt_hitch < base_hitch,
-               f"base={base_hitch} opt={opt_hitch}")
+    # 0.75, not just "less": on 2026-12-06 an async sponza run stalled one frame for 628 ms vs 641 ms sync and still
+    # passed. Not half either: Bistro's async stall after Ready is 0.59-0.61 of the sync one (2026-12-07).
+    rep.report(f"{case}: async maxFrameMs < sync maxFrameMs * 0.75 (cold)",
+               base_hitch is not None and opt_hitch is not None and opt_hitch < base_hitch * 0.75,
+               f"base={base_hitch} opt={opt_hitch} optAt={extra(m.group(2), 'maxFrameAt') if m else None}"
+               f" optReadyAt={extra(m.group(2), 'readyAt') if m else None}")
     rep.report(f"{case}: CSV written", os.path.exists(os.path.join(csv_dir, case + ".csv")), csv_dir)
 
 
