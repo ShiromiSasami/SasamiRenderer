@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- C# side of ScriptApp. ScriptApp.vcxproj builds it with `dotnet build` into <exe dir>\ScriptApp.Managed\;
+       EnableDynamicLoading writes the runtimeconfig.json that hostfxr needs to start the runtime. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>SasamiScript</RootNamespace>
+  </PropertyGroup>
+
+</Project>
