@@ -45,6 +45,11 @@ namespace SasamiEngine::Renderer::Crowd
         m_asset.Release();
         m_culler.Shutdown();
         m_occlusionHzb.Release();
+        if (m_device != nullptr && m_heightField.buffer.IsValid())
+        {
+            m_device->DestroyRhiResource(m_heightField.buffer);
+        }
+        m_heightField = {};
         m_updater.Shutdown();
         m_pendingDeltaTime = 0.0f;
         m_store.Resize(0);
@@ -185,6 +190,11 @@ namespace SasamiEngine::Renderer::Crowd
             inputs.cameraPos = cameraPos;
             inputs.modelScale = ModelScale();
             inputs.modelYOffset = ModelYOffset();
+            if (m_heightField.address != 0)
+            {
+                inputs.groundMinY = m_heightField.minHeight;
+                inputs.groundMaxY = m_heightField.maxHeight;
+            }
             inputs.agentCount = agentCount;
             inputs.agentBuffer = m_updater.GetAgentBuffer();
             inputs.asset = &m_asset;
@@ -238,6 +248,61 @@ namespace SasamiEngine::Renderer::Crowd
             return 1.0f;
         }
         return m_targetHeight / height;
+    }
+
+    bool CrowdSystem::SetHeightField(const float* heights, uint32_t resolution, float minX, float minZ, float cellSize,
+                                     std::string& outError)
+    {
+        if (m_device == nullptr)
+        {
+            outError = "CrowdSystem: not initialized";
+            return false;
+        }
+        if (heights != nullptr && (resolution < 2 || !(cellSize > 0.0f)))
+        {
+            outError = "CrowdSystem: height field needs resolution >= 2 and cellSize > 0";
+            return false;
+        }
+        m_device->WaitForRhiIdle();
+        if (m_heightField.buffer.IsValid())
+        {
+            m_device->DestroyRhiResource(m_heightField.buffer);
+        }
+        m_heightField = {};
+        if (heights == nullptr)
+        {
+            return true;
+        }
+
+        const size_t count = static_cast<size_t>(resolution) * resolution;
+        RhiBufferDesc desc{};
+        desc.sizeInBytes = count * sizeof(float);
+        desc.strideInBytes = sizeof(float);
+        desc.usage = RhiBufferUsageFlags::ShaderResource | RhiBufferUsageFlags::Structured;
+        desc.memoryUsage = RhiMemoryUsage::GpuOnly;
+        desc.initialState = RhiResourceState::ShaderResource;
+        const RhiBufferHandle buffer = m_device->CreateRhiBuffer(desc, heights);
+        const RhiGpuAddress address = buffer.IsValid() ? m_device->GetRhiBufferGpuAddress(buffer) : 0;
+        if (address == 0)
+        {
+            if (buffer.IsValid())
+            {
+                m_device->DestroyRhiResource(buffer);
+            }
+            outError = "CrowdSystem: height field buffer creation failed";
+            return false;
+        }
+
+        const auto [lo, hi] = std::minmax_element(heights, heights + count);
+        m_heightField.buffer = buffer;
+        m_heightField.address = address;
+        m_heightField.resolution = resolution;
+        m_heightField.minX = minX;
+        m_heightField.minZ = minZ;
+        m_heightField.cellSize = cellSize;
+        m_heightField.minHeight = *lo;
+        m_heightField.maxHeight = *hi;
+        return true;
     }
 
     float CrowdSystem::ModelYOffset() const

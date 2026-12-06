@@ -15,6 +15,7 @@ namespace SasamiEngine::Sample::Crowd
 {
     using SasamiEngine::Application::ApplicationCore;
     using SasamiEngine::Application::StaticModel;
+    class CrowdTerrain;
 
     // "Instances" tab: many copies of one static model on a single StaticModel through
     // MeshComponent::SetInstanceTransforms, placed by the same functions as scene.scatter
@@ -23,6 +24,8 @@ namespace SasamiEngine::Sample::Crowd
     class InstancePlacementPanel
     {
     public:
+        // Placed instances are lifted onto `terrain` (must outlive the panel); null keeps y = 0.
+        void SetTerrain(const CrowdTerrain* terrain) { m_terrain = terrain; }
         void Draw(ApplicationCore& app);
 
     private:
@@ -33,6 +36,7 @@ namespace SasamiEngine::Sample::Crowd
         // Pointers of models we created that are still in the app's lists (scene.load clears them).
         void DropStaleModels(ApplicationCore& app);
 
+        const CrowdTerrain* m_terrain = nullptr;
         int m_modelIndex = 0;
         int m_count = 20000;
         float m_halfExtent = 40.0f;

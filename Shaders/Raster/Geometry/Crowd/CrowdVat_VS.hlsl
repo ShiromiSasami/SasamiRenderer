@@ -16,11 +16,15 @@
 //   [3] t2 : g_agents — CrowdAgentGpu per instance
 //   [4] t3 : g_clips  — CrowdClipGpu per clip
 //   [5] t4 : g_visible — per-LOD compacted agent indices written by CrowdCull_CS; bound at the LOD's list start
+//   [6] t5 : g_groundHeights — CrowdHeightField samples (row-major, row 0 at minZ); read only when
+//            g_drawParams[0].y (asuint resolution) is non-zero, g_drawParams[1].xyz = (minX, minZ, cellSize).
+//            The agent's simulated posY is kept; the ground height under (posX, posZ) is added here.
 
 cbuffer CrowdCB : register(b0)
 {
     row_major float4x4 g_viewProj;      // Camera view * projection
     row_major float4x4 g_drawParams;    // [0].x = asuint 1 -> instance index goes through g_visible (GPU culling, TODO 8d)
+                                        // [0].y = asuint ground resolution (0 = no ground), [1].xyz = (minX, minZ, cellSize)
     float4             g_extra0;        // .x = modelScale, .y = vertexCount, .z = mode, .w = boneCount (uint bits)
     float4             g_extra1;        // .xyz = cameraPos, .w = modelYOffset
     float4             g_extra2;        // .rgb = albedo, .w = roughness
@@ -52,6 +56,32 @@ struct CrowdClipGpu
 StructuredBuffer<CrowdAgentGpu> g_agents : register(t2);
 StructuredBuffer<CrowdClipGpu>  g_clips  : register(t3);
 StructuredBuffer<uint>          g_visible : register(t4);
+StructuredBuffer<float>         g_groundHeights : register(t5);
+
+// Mirrors CrowdTerrain::HeightAt (Sample/CrowdApp/CrowdTerrain.cpp): clamp to the grid, then
+// interpolate on the cell's triangle split along the (x+1, z)-(x, z+1) diagonal, so the agent's
+// feet sit on the drawn ground mesh.
+float GroundHeight(float x, float z, uint resolution)
+{
+    float  cellSize = g_drawParams[1].z;
+    float  last     = (float)(resolution - 1u);
+    float  gx       = clamp((x - g_drawParams[1].x) / cellSize, 0.0f, last);
+    float  gz       = clamp((z - g_drawParams[1].y) / cellSize, 0.0f, last);
+    uint   cx       = min((uint)gx, resolution - 2u);
+    uint   cz       = min((uint)gz, resolution - 2u);
+    float  fx       = gx - (float)cx;
+    float  fz       = gz - (float)cz;
+    uint   i00      = cz * resolution + cx;
+    float  h00      = g_groundHeights[i00];
+    float  h10      = g_groundHeights[i00 + 1u];
+    float  h01      = g_groundHeights[i00 + resolution];
+    float  h11      = g_groundHeights[i00 + resolution + 1u];
+    if (fx + fz <= 1.0f)
+    {
+        return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+    }
+    return h11 + (h01 - h11) * (1.0f - fx) + (h10 - h11) * (1.0f - fz);
+}
 
 struct VSOutput
 {
@@ -172,8 +202,15 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
     float s = sin(heading);
     float c = cos(heading);
 
+    float groundY = 0.0f;
+    uint  groundResolution = asuint(g_drawParams[0].y);
+    if (groundResolution >= 2u)
+    {
+        groundY = GroundHeight(agent.posX, agent.posZ, groundResolution);
+    }
+
     float3 worldPos = float3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c)
-                    + float3(agent.posX, agent.posY, agent.posZ);
+                    + float3(agent.posX, agent.posY + groundY, agent.posZ);
     float3 worldN   = float3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
 
     VSOutput o;

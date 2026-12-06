@@ -32,6 +32,21 @@ namespace SasamiEngine::Renderer::Crowd
         Immediate,
     };
 
+    // Ground the crowd stands on, sampled by CrowdVat_VS only: the agents' simulated posY is left
+    // alone and the VS adds the height under (posX, posZ). Row-major samples, row 0 at minZ, each
+    // cell split along the (x+1, z)-(x, z+1) diagonal (the same triangles as the ground mesh).
+    struct CrowdHeightField
+    {
+        RhiBufferHandle buffer{};   // float per sample, ShaderResource
+        RhiGpuAddress address = 0;  // 0 = no height field
+        uint32_t resolution = 0;    // samples per side
+        float minX = 0.0f;
+        float minZ = 0.0f;
+        float cellSize = 1.0f;
+        float minHeight = 0.0f;
+        float maxHeight = 0.0f;
+    };
+
     // Owns the crowd's state between frames: the VAT asset on the GPU, the agents (CPU mirror +
     // GPU copy), the update mode and the GPU culler. CrowdRenderPass calls RecordFrameWork.
     // Known debt: the Cpu mode still waits for idle before re-uploading (Upload recreates the
@@ -98,6 +113,13 @@ namespace SasamiEngine::Renderer::Crowd
         float ModelScale() const;
         float ModelYOffset() const;
 
+        // Waits for the GPU, then uploads `resolution`^2 heights (see CrowdHeightField). The GPU
+        // cull widens each agent's sphere by the height range, since it does not sample the field.
+        // heights null clears the field (agents stand at their simulated posY again).
+        bool SetHeightField(const float* heights, uint32_t resolution, float minX, float minZ, float cellSize,
+                            std::string& outError);
+        const CrowdHeightField& HeightField() const { return m_heightField; }
+
         // Resident agent buffer for the pass (UnorderedAccess at rest); invalid when empty.
         RhiBufferHandle AgentBuffer() const { return m_updater.GetAgentBuffer(); }
         const CrowdSimParams& SimParams() const { return m_params; }
@@ -108,6 +130,7 @@ namespace SasamiEngine::Renderer::Crowd
         GpuCrowdUpdater m_updater;
         CrowdGpuCuller m_culler;
         ClusterHzb m_occlusionHzb;
+        CrowdHeightField m_heightField{};
         CrowdCullSettings m_cullSettings{};
         CrowdGpuStepMode m_gpuStepMode = CrowdGpuStepMode::Recorded;
         float m_pendingDeltaTime = 0.0f;

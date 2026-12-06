@@ -1,4 +1,5 @@
 #include "InstancePlacementPanel.h"
+#include "CrowdTerrain.h"
 
 #include "ApplicationCore.h"
 #include "Application/Placement/InstanceScatter.h"
@@ -124,6 +125,11 @@ namespace SasamiEngine::Sample::Crowd
             desc.yawJitter = 0.3f;
             Application::SplinePlacementResult result = Application::PlaceAlongSpline(desc);
             transforms.assign(result.transforms.begin(), result.transforms.end());
+        }
+        if (m_terrain) {
+            for (StaticModel::InstanceTransform& t : transforms) {
+                t[13] += m_terrain->HeightAt(t[12], t[14]); // row 3 is the translation
+            }
         }
         const double placeMs = Common::Performance::MillisecondsSince(placeStart);
         if (transforms.empty()) {

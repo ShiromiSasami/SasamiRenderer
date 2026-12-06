@@ -24,6 +24,25 @@ namespace SasamiEngine::Renderer
             std::memcpy(&f, &value, sizeof(f));
             return f;
         }
+
+        // CrowdVat_VS reads the ground height field from t5 when g_drawParams[0].y (asuint
+        // resolution) is non-zero, with g_drawParams[1].xyz = (minX, minZ, cellSize). Without one,
+        // t5 gets `fallback` (any valid buffer; the VS does not read it).
+        void SetHeightFieldParams(const Crowd::CrowdHeightField& field, float drawParams[16])
+        {
+            if (field.address == 0) {
+                return;
+            }
+            drawParams[1] = UintBitsAsFloat(field.resolution);
+            drawParams[4] = field.minX;
+            drawParams[5] = field.minZ;
+            drawParams[6] = field.cellSize;
+        }
+
+        RhiGpuAddress HeightFieldAddress(const Crowd::CrowdHeightField& field, RhiGpuAddress fallback)
+        {
+            return field.address != 0 ? field.address : fallback;
+        }
     }
 
     void CrowdRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
@@ -66,16 +85,16 @@ namespace SasamiEngine::Renderer
 
     bool CrowdRenderPass::CreatePipeline(IRHIDevice& device)
     {
-        RhiBindingRangeDesc bindings[6]{};
+        RhiBindingRangeDesc bindings[7]{};
         bindings[0].type = RhiBindingType::ConstantBuffer;
         bindings[0].visibility = RhiShaderStageFlags::All;
         bindings[0].baseRegister = 0; // b0
         bindings[0].inlineRootDescriptor = true;
 
-        for (uint32_t i = 1; i < 6; ++i) {
+        for (uint32_t i = 1; i < 7; ++i) {
             bindings[i].type = RhiBindingType::ShaderResource;
             bindings[i].visibility = RhiShaderStageFlags::Vertex;
-            bindings[i].baseRegister = i - 1; // t0..t4 (t4 = per-LOD visible list)
+            bindings[i].baseRegister = i - 1; // t0..t5 (t4 = per-LOD visible list, t5 = ground heights)
             bindings[i].inlineRootDescriptor = true;
         }
 
@@ -225,6 +244,7 @@ namespace SasamiEngine::Renderer
 
         float drawParams[16] = {};
         drawParams[0] = UintBitsAsFloat(culled ? 1u : 0u);
+        SetHeightFieldParams(m_system->HeightField(), drawParams);
         const uint32_t modeBits = (asset.Mode() == Crowd::VatMode::Bone) ? 1u : 0u;
         const float extra0[4] = {
             m_system->ModelScale(),
@@ -259,6 +279,7 @@ namespace SasamiEngine::Renderer
         enc->SetGraphicsShaderResourceView(2, asset.TableBAddress());
         enc->SetGraphicsShaderResourceView(3, agentAddress);
         enc->SetGraphicsShaderResourceView(4, asset.ClipTableAddress());
+        enc->SetGraphicsShaderResourceView(6, HeightFieldAddress(m_system->HeightField(), agentAddress));
 
         enc->SetIndexBufferBinding(asset.IndexBinding());
         if (culled) {
@@ -367,6 +388,7 @@ namespace SasamiEngine::Renderer
         }
 
         float drawParams[16] = {}; // [0].x = 0: no g_visible indirection, every agent is drawn
+        SetHeightFieldParams(m_system->HeightField(), drawParams);
         const uint32_t modeBits = (asset.Mode() == Crowd::VatMode::Bone) ? 1u : 0u;
         const float extra0[4] = {
             m_system->ModelScale(),
@@ -398,6 +420,7 @@ namespace SasamiEngine::Renderer
         enc.SetGraphicsShaderResourceView(3, agentAddress);
         enc.SetGraphicsShaderResourceView(4, asset.ClipTableAddress());
         enc.SetGraphicsShaderResourceView(5, agentAddress); // unused when the cull flag is 0
+        enc.SetGraphicsShaderResourceView(6, HeightFieldAddress(m_system->HeightField(), agentAddress));
         enc.SetIndexBufferBinding(asset.IndexBinding());
         enc.DrawIndexed({ asset.IndexCount(), m_system->AgentCount(), 0u, 0, 0u });
 

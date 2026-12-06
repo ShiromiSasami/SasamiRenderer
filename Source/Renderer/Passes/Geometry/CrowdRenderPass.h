@@ -16,7 +16,8 @@ namespace SasamiEngine::Renderer
     // AnimToTexture; SideFX VAT), places it with the agent's position + heading, and CrowdVat_PS
     // writes the five GBuffer targets with a constant material.
     // Root layout: b0 camera CB (PushCameraCB), t0 VAT table A, t1 VAT table B, t2 agents,
-    // t3 clip table, t4 visible agent list (all inline root SRVs). Disabled by default; DX12 only.
+    // t3 clip table, t4 visible agent list, t5 ground heights (CrowdSystem::HeightField, read by
+    // the VS only when set) (all inline root SRVs). Disabled by default; DX12 only.
     // TODO 8d: with culling on, the pass first lets CrowdSystem::RecordFrameWork record the GPU
     // step and CrowdGpuCuller, then issues one DrawIndexedIndirect per LOD, binding t4 at that
     // LOD's list (DX12 SV_InstanceID does not include StartInstanceLocation, so the offset goes

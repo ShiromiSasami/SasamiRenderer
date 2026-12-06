@@ -15,6 +15,32 @@
   the 1x1 debug cube (no environment set) until 2026-12-06; OnInit now loads `Assets/HDR/citrus_orchard_road_puresky_4k.hdr`
   with `LoadSkyboxAsync` (same call as PBRApp; IBL stays off). Its look is not yet checked on screen.
 
+- CrowdApp terrain and foliage (2026-12-06, todo234 CA-2 / CA-3): the 420 m box ground above is replaced by `CrowdTerrain`
+  (`Sample/CrowdApp/CrowdTerrain.h`), a 257x257 height field of 4-octave value noise over 420 m (amplitude 6, seed 7, centre
+  shifted to 0) drawn as one grid-mesh StaticModel. Each cell is split along the (x+1,z)-(x,z+1) diagonal like WaveApp's
+  FlipHeightFieldMesh, and `HeightAt` interpolates on that triangle, so anything placed with it lies on the drawn surface.
+  - Crowd on the terrain (DX12 only): `CrowdSystem::SetHeightField` uploads the heights as a structured float buffer;
+    `CrowdRenderPass` binds it at t5 (root slot 6) in both the GBuffer and the shadow draw and passes resolution / minX / minZ /
+    cell in `drawParams` rows 0-1. `CrowdVat_VS` `GroundHeight` mirrors `HeightAt` and adds it to world y. The simulation is
+    untouched (posY stays 0, `crowd.sim both` still applies). The GPU cull sphere is moved to the height midpoint and widened
+    by half the range (`CrowdCullInputs::groundMinY/MaxY`), so LOD distance uses the midpoint, not each agent's real y.
+    `crowdapp.terrain [crowd=0|1]` reports resolution / cell / minY / maxY and turns the crowd's ground on or off.
+  - Instances tab scatter / spline transforms add `HeightAt`. `scene.place` snapping does not see the terrain (it snaps to a
+    BVH, which the StaticModel terrain does not provide there); not tested.
+  - Foliage tab (`FoliagePanel`, `crowdapp.foliage selftest | place [seed=N] [extent=E] | clear`): one `PoissonDiskPoints` run
+    at the smallest species distance, then `AssignFoliageSpecies` (`FoliagePlacement.h`; weighted pick, species in descending
+    min distance, a hash grid keeps max(d_a, d_b) between any two kept points), then `ApplyPlacementRules` per species with the
+    terrain as the surface. tree = cone, 6 m, slope <= 25, lower 80 % of the height range; rock = box, 2.5 m, aligned to
+    the normal; bush = sphere, 1.2 m, weight 4, slope <= 35, upper 90 %. Spacing is decided before the slope / height
+    masks, so a dropped tree still keeps bushes 6 m away (bare patches round steep spots). Per-species spacing lives only
+    in CrowdApp (the generic `scene.place` has none).
+  - The terrain height is drawn twice: `CrowdTerrain::HeightAt` (CPU, checked by `crowdapp.foliage selftest`) and
+    `CrowdVat_VS` `GroundHeight` (GPU, only checked indirectly by the scenario's crowd on/off image diff). Change both.
+    `CrowdSystem::Shutdown` drops the height field; CrowdPanel re-uploads it only on the first spawn and on
+    `crowdapp.terrain`.
+  - Check: `python -I .claude/scenarios/crowdapp-terrain-foliage.py [--build] [--keep <dir>]` (selftest 7 checks, terrain
+    reply, crowd on/off image diff, foliage counts and determinism). Release passed in about 20 s; Debug not built.
+
 - Crowd VAT (`Source/Renderer/Crowd/`): `BakeVat` bakes skinned clips into Vertex mode (float4 pos+normal per frame x vertex)
   or Bone mode (3x4 rows per frame x bone). Use a fresh `AnimationController` per clip, because a shared one leaks the previous
   clip's pose into channels the clip does not drive. Re-check with `crowd.bake selftest` and `crowd.bake vertex|bone`.

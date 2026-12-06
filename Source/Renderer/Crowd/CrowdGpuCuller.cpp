@@ -360,6 +360,15 @@ namespace SasamiEngine::Renderer::Crowd
         params.sphereRadius = inputs.asset->SphereRadius();
         params.modelScale = inputs.modelScale;
         params.modelYOffset = inputs.modelYOffset;
+        // The VS lifts each agent by the ground height under it, somewhere in [groundMinY,
+        // groundMaxY]: centre the sphere on that range and grow it by half of it (CSCull scales
+        // the radius by modelScale, so the extra is stored unscaled).
+        params.modelYOffset += 0.5f * (inputs.groundMinY + inputs.groundMaxY);
+        const float groundHalfRange = 0.5f * (inputs.groundMaxY - inputs.groundMinY);
+        if (groundHalfRange > 0.0f && inputs.modelScale > 0.0f)
+        {
+            params.sphereRadius += groundHalfRange / inputs.modelScale;
+        }
         params.lodDistance1 = settings.lodDistance[0];
         params.lodDistance2 = settings.lodDistance[1];
         params.lodCount = lodCount;

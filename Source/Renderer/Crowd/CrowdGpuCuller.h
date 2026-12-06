@@ -39,6 +39,10 @@ namespace SasamiEngine::Renderer::Crowd
         const float* cameraPos = nullptr;  // 3 floats
         float modelScale = 1.0f;
         float modelYOffset = 0.0f;
+        // Height range the VS may add under an agent (CrowdHeightField); the sphere is widened to
+        // cover it. Both 0 without a height field.
+        float groundMinY = 0.0f;
+        float groundMaxY = 0.0f;
         uint32_t agentCount = 0;
         RhiBufferHandle agentBuffer{};     // in UnorderedAccess; read as root UAV, not written
         const CrowdVatGpuAsset* asset = nullptr;

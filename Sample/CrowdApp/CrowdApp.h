@@ -3,6 +3,8 @@
 #include "IApplication.h"
 #include "Object/Camera.h"
 #include "CrowdPanel.h"
+#include "CrowdTerrain.h"
+#include "FoliagePanel.h"
 #include "InstancePlacementPanel.h"
 #include "ParticleCharacterPanel.h"
 
@@ -13,8 +15,8 @@
 namespace SasamiEngine::Sample::Crowd
 {
     // Home of the crowd / mass-instancing work (Discord 2026-11-03): the VAT Fox crowd, scattered and
-    // spline-placed static instances, and the particle-character Fox. A large flat ground, a sun and an HDR sky;
-    // the tabs live in the "Crowd" window.
+    // spline-placed static instances, foliage on the terrain, and the particle-character Fox. A value-noise
+    // height-field ground (the crowd is drawn on it), a sun and an HDR sky; the tabs live in the "Crowd" window.
     class CrowdApp : public IApplication
     {
     public:
@@ -31,7 +33,9 @@ namespace SasamiEngine::Sample::Crowd
         std::vector<boost::signals2::scoped_connection> m_inputConnections;
         Camera* m_camera = nullptr;
         uint64_t m_sceneGeneration = 0;
+        CrowdTerrain m_terrain;
         CrowdPanel m_crowdPanel;
+        FoliagePanel m_foliagePanel;
         InstancePlacementPanel m_instancePanel;
         ParticleCharacterPanel m_particlePanel;
     };

@@ -27,6 +27,9 @@ namespace SasamiEngine::Application::Crowd
         bool IsInitialized() const;
         uint32_t AgentCount() const;
         bool SpawnFoxes(uint32_t count, float halfExtent, uint32_t seed, float height, std::string& error);
+        // Ground the agents stand on in the draw (Renderer::Crowd::CrowdHeightField); null heights clears it.
+        bool SetGroundHeightField(const float* heights, uint32_t resolution, float minX, float minZ, float cellSize,
+                                  std::string& error);
         UpdateMode GetUpdateMode() const;
         bool SetUpdateMode(UpdateMode mode, std::string& error);
         CullSettings GetCullSettings() const;

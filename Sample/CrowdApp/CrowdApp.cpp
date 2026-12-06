@@ -5,6 +5,8 @@
 #include "Light/DefaultSunLight.h"
 #include "Object/StaticModel.h"
 #include "Application/RenderTypes/Materials.h"
+#include "Application/Tools/AppTools.h"
+#include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "UI/ImGuiCoordinator.h"
 #include "UI/UIVolume.h"
 import Sasami.Common;
@@ -20,8 +22,12 @@ namespace SasamiEngine::Sample::Crowd
     {
         constexpr uint32_t kInitialAgents = 5000;
         constexpr float kInitialHalfExtent = 30.0f;
-        // The ground covers the largest placement extent the tabs offer (200 m).
+        // The ground covers the largest placement extent the tabs offer (200 m). 257 samples give
+        // 1.64 m cells; the hills rise about 6 m and the centre sample is at y = 0.
         constexpr float kGroundSize = 420.0f;
+        constexpr uint32_t kGroundResolution = 257;
+        constexpr float kGroundAmplitude = 6.0f;
+        constexpr uint32_t kGroundSeed = 7;
         // Without an environment the skybox falls back to a 1x1 solid-colour cube.
         constexpr const char* kSkyboxPanoramaPath = "Assets/HDR/citrus_orchard_road_puresky_4k.hdr";
 
@@ -60,19 +66,24 @@ namespace SasamiEngine::Sample::Crowd
             app.RequestQuit();
             return;
         }
-        StaticModel::BoxDesc groundDesc{};
-        groundDesc.width = kGroundSize;
-        groundDesc.height = 0.2f;
-        groundDesc.depth = kGroundSize;
-        groundDesc.material = MakeGroundMaterial();
-        ground->AddBox(groundDesc);
-        ground->SetTranslation(0.0f, -0.1f, 0.0f);
+        m_terrain.Generate(kGroundResolution, kGroundSize, kGroundAmplitude, kGroundSeed);
+        ground->AddStaticMesh(m_terrain.BuildMesh(), MakeGroundMaterial());
 
         app.SetDirectionalLight(MakeDefaultSunLight());
         if (!app.LoadSkyboxAsync(kSkyboxPanoramaPath, ApplicationCore::SkyboxLoadFormat::HdrEquirect)) {
             DebugLog("CrowdApp: skybox load failed: invalid path for selected format.\n");
         }
-        m_crowdPanel.Configure(kInitialAgents, kInitialHalfExtent);
+        m_crowdPanel.Configure(kInitialAgents, kInitialHalfExtent, &m_terrain);
+        m_instancePanel.SetTerrain(&m_terrain);
+        m_foliagePanel.SetTerrain(&m_terrain);
+        if (Debug::DebugCommandRegistry* registry = Tools::GetDebugCommandRegistry(app)) {
+            registry->Register("crowdapp.foliage",
+                               "selftest | place [seed=N] [extent=E] | clear - trees, rocks and bushes on CrowdApp's terrain",
+                               [this](const std::vector<std::string>& args) { return m_foliagePanel.Command(*m_app, args); });
+            registry->Register("crowdapp.terrain",
+                               "[crowd=0|1] - CrowdApp's height field; crowd=0 draws the crowd on y = 0 for comparison",
+                               [this](const std::vector<std::string>& args) { return m_crowdPanel.TerrainCommand(*m_app, args); });
+        }
 
         m_inputConnections = ConnectCameraInput([this]() { return m_camera; });
 
@@ -89,6 +100,7 @@ namespace SasamiEngine::Sample::Crowd
             m_crowdPanel.Draw(*m_app);
         });
         ui.RegisterTab("Crowd", "Crowd", "Instances", [this]() { m_instancePanel.Draw(*m_app); });
+        ui.RegisterTab("Crowd", "Crowd", "Foliage", [this]() { m_foliagePanel.Draw(*m_app); });
         ui.RegisterTab("Crowd", "Crowd", "Particle Fox", [this]() { m_particlePanel.Draw(*m_app); });
     }
 

@@ -49,12 +49,18 @@
   <ItemGroup>
     <ClInclude Include="Sample\CrowdApp\CrowdApp.h" />
     <ClInclude Include="Sample\CrowdApp\CrowdPanel.h" />
+    <ClInclude Include="Sample\CrowdApp\CrowdTerrain.h" />
+    <ClInclude Include="Sample\CrowdApp\FoliagePanel.h" />
+    <ClInclude Include="Sample\CrowdApp\FoliagePlacement.h" />
     <ClInclude Include="Sample\CrowdApp\InstancePlacementPanel.h" />
     <ClInclude Include="Sample\CrowdApp\ParticleCharacterPanel.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Sample\CrowdApp\CrowdApp.cpp" />
     <ClCompile Include="Sample\CrowdApp\CrowdPanel.cpp" />
+    <ClCompile Include="Sample\CrowdApp\CrowdTerrain.cpp" />
+    <ClCompile Include="Sample\CrowdApp\FoliagePanel.cpp" />
+    <ClCompile Include="Sample\CrowdApp\FoliagePlacement.cpp" />
     <ClCompile Include="Sample\CrowdApp\InstancePlacementPanel.cpp" />
     <ClCompile Include="Sample\CrowdApp\ParticleCharacterPanel.cpp" />
   </ItemGroup>

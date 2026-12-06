@@ -35,6 +35,13 @@ namespace SasamiEngine::Application::Crowd
         return true;
     }
 
+    bool CrowdControls::SetGroundHeightField(const float* heights, uint32_t resolution, float minX, float minZ,
+                                             float cellSize, std::string& error)
+    {
+        return Internal::RendererAccess::Get(m_app).GetCrowdSystem().SetHeightField(heights, resolution, minX, minZ,
+                                                                                     cellSize, error);
+    }
+
     UpdateMode CrowdControls::GetUpdateMode() const
     {
         switch (Internal::RendererAccess::Get(m_app).GetCrowdSystem().GetUpdateMode()) {

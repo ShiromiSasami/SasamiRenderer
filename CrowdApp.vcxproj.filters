@@ -17,6 +17,15 @@
     <ClInclude Include="Sample\CrowdApp\CrowdPanel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Sample\CrowdApp\CrowdTerrain.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Sample\CrowdApp\FoliagePanel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Sample\CrowdApp\FoliagePlacement.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Sample\CrowdApp\InstancePlacementPanel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -29,6 +38,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Sample\CrowdApp\CrowdPanel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Sample\CrowdApp\CrowdTerrain.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Sample\CrowdApp\FoliagePanel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Sample\CrowdApp\FoliagePlacement.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Sample\CrowdApp\InstancePlacementPanel.cpp">

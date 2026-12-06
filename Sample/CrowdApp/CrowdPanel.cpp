@@ -1,4 +1,5 @@
 #include "CrowdPanel.h"
+#include "CrowdTerrain.h"
 
 #include "ApplicationCore.h"
 #include "Application/Crowd/CrowdControls.h"
@@ -14,8 +15,9 @@
 namespace SasamiEngine::Sample::Crowd
 {
 
-    void CrowdPanel::Configure(uint32_t initialCount, float halfExtent)
+    void CrowdPanel::Configure(uint32_t initialCount, float halfExtent, const CrowdTerrain* terrain)
     {
+        m_terrain = terrain;
         m_count = static_cast<int>(initialCount);
         m_halfExtent = halfExtent;
         m_spawnPending = initialCount > 0;
@@ -32,7 +34,49 @@ namespace SasamiEngine::Sample::Crowd
             return;
         }
         m_spawnPending = false;
+        std::string error;
+        if (m_terrain && !UploadGround(app, true, error)) {
+            m_lastResult = "ERR ground: " + error;
+        }
         Respawn(app);
+    }
+
+    bool CrowdPanel::UploadGround(ApplicationCore& app, bool onTerrain, std::string& error)
+    {
+        const bool use = onTerrain && m_terrain && m_terrain->Resolution() >= 2;
+        if (!Application::Crowd::CrowdControls(app).SetGroundHeightField(
+                use ? m_terrain->Heights().data() : nullptr, use ? m_terrain->Resolution() : 0,
+                use ? m_terrain->MinX() : 0.0f, use ? m_terrain->MinZ() : 0.0f, use ? m_terrain->CellSize() : 1.0f,
+                error)) {
+            return false;
+        }
+        m_onTerrain = use;
+        return true;
+    }
+
+    std::string CrowdPanel::TerrainCommand(ApplicationCore& app, const std::vector<std::string>& args)
+    {
+        constexpr const char* USAGE = "ERR usage: crowdapp.terrain [crowd=0|1]";
+        if (!m_terrain) {
+            return "ERR no terrain";
+        }
+        if (args.size() > 1 || (args.size() == 1 && args[0] != "crowd=0" && args[0] != "crowd=1")) {
+            return USAGE;
+        }
+        if (args.size() == 1) {
+            if (!Application::Crowd::CrowdControls(app).IsInitialized()) {
+                return "ERR crowd system not initialized";
+            }
+            std::string error;
+            if (!UploadGround(app, args[0] == "crowd=1", error)) {
+                return "ERR " + error;
+            }
+        }
+        std::ostringstream out;
+        out << "OK resolution=" << m_terrain->Resolution() << " cell=" << m_terrain->CellSize()
+            << " minY=" << m_terrain->MinHeight() << " maxY=" << m_terrain->MaxHeight()
+            << " crowd=" << (m_onTerrain ? 1 : 0);
+        return out.str();
     }
 
     bool CrowdPanel::Respawn(ApplicationCore& app)
