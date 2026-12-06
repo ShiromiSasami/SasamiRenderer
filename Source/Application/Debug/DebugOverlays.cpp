@@ -2,6 +2,7 @@
 
 #include "Application/Debug/FrameRecorder.h"
 #include "Application/Debug/ParticleCharacterOverlay.h"
+#include "Application/Debug/SmokeSolidLink.h"
 #include "Application/Debug/SmokeSurfaceOverlay.h"
 #include "Application/Debug/VoxelOccupancyViewer.h"
 #include "Application/Debug/VoxelStreamOverlay.h"
@@ -21,6 +22,7 @@ namespace SasamiEngine::Application::Debug
         , m_particleCharacterOverlay(std::make_unique<ParticleCharacterOverlay>())
         , m_smokeSurfaceOverlay(std::make_unique<SmokeSurfaceOverlay>())
         , m_voxelWindFluidLink(std::make_unique<VoxelWindFluidLink>())
+        , m_smokeSolidLink(std::make_unique<SmokeSolidLink>())
     {
     }
 
@@ -46,6 +48,7 @@ namespace SasamiEngine::Application::Debug
         m_particleCharacterOverlay->PushSceneMesh(app);
         m_smokeSurfaceOverlay->Tick(app);
         m_voxelWindFluidLink->Tick(app);
+        m_smokeSolidLink->Tick(app);
     }
 
     void DebugOverlays::Stop(ApplicationCore& app)

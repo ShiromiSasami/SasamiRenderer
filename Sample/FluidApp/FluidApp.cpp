@@ -208,7 +208,7 @@ namespace SasamiEngine::Sample::Fluid
                  app.GetSmokeOriginX(),
                  app.GetSmokeOriginY(),
                  app.GetSmokeOriginZ());
-        UI::Text("Solid obstacles: %s (smoke.solid 1, needs voxel.scene)",
+        UI::Text("Solid obstacles: %s (smoke.solid 1 local, or voxel.scene + smoke.solid 1; follows the scene)",
                  app.IsSmokeSolidActive() ? "on" : "off");
     }
 

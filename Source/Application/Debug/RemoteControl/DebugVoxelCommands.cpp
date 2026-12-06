@@ -4,6 +4,7 @@
 #include "Application/Internal/RendererAccess.h"
 
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
+#include "Application/Debug/SmokeSolidLink.h"
 #include "Application/Debug/VoxelOccupancyViewer.h"
 #include "Application/Debug/VoxelStreamOverlay.h"
 #include "Application/Debug/WindEffectsOverlay.h"
@@ -1405,45 +1406,53 @@ namespace SasamiEngine::Application::Debug
                 return std::string(ok ? "OK " : "ERR ") + report;
             });
 
-        registry.Register("smoke.solid", "<0|1> [keep] - 1 resamples the latest voxel.scene grid onto the smoke grid and uses it as static obstacles (GPU Gems 3 ch.30); 0 removes them. Both clear the smoke field unless 'keep' is given with 1 (blocks until GPU idle)",
+        registry.Register("smoke.solid", "[0 | 1 [local [solid]] [keep]] - 1 turns on scene obstacles for the smoke grid (GPU Gems 3 ch.30) and keeps them in step: the mask is rebuilt when the smoke grid's size, origin or cell size changes, and pushed again whenever the sim dropped it. Default source = the latest voxel.scene grid resampled onto the smoke cells (rebuilt after voxel.scene / voxel.update); local = voxelize only the smoke grid's box at one voxel per smoke cell (surface, or + crossing-parity interiors with solid; rebuilt when draw items reaching the box move). 0 removes them. The first push clears the smoke field unless 'keep'. No argument prints the status (blocks until GPU idle while building)",
             [&app](const std::vector<std::string>& args) -> std::string {
-                if (args.empty() || args.size() > 2 || (args[0] != "0" && args[0] != "1")
-                    || (args.size() == 2 && (args[0] != "1" || args[1] != "keep"))) {
-                    return "ERR usage: smoke.solid <0|1> [keep]";
+                constexpr const char* USAGE = "ERR usage: smoke.solid [0 | 1 [local [solid]] [keep]]";
+                SmokeSolidLink& link = Tools::GetDebugOverlays(app).GetSmokeSolidLink();
+                if (args.empty()) {
+                    return link.Status(app);
                 }
-                const bool keepField = args.size() == 2;
-                Renderer::RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 if (args[0] == "0") {
-                    renderer.ClearSmokeSolidMask();
+                    if (args.size() != 1) {
+                        return USAGE;
+                    }
+                    link.Disable(app);
                     return "OK solid=0";
                 }
-                const Renderer::Voxel::SceneVoxelization& vox = Internal::RendererAccess::GetSceneVoxelization(app);
-                if (!vox.HasResult()) {
+                if (args[0] != "1") {
+                    return USAGE;
+                }
+                bool local = false;
+                bool solidFill = false;
+                bool keepField = false;
+                for (size_t i = 1; i < args.size(); ++i) {
+                    if (args[i] == "local" && !local) {
+                        local = true;
+                    } else if (args[i] == "solid" && local && !solidFill) {
+                        solidFill = true;
+                    } else if (args[i] == "keep" && !keepField) {
+                        keepField = true;
+                    } else {
+                        return USAGE;
+                    }
+                }
+                // Checked before Enable so a failed switch leaves the current mask and settings alone.
+                if (!local && !Internal::RendererAccess::GetSceneVoxelization(app).HasResult()) {
                     return "ERR no voxel.scene result (run voxel.scene first)";
                 }
-
-                Renderer::Voxel::SimGridDesc sim;
-                sim.origin[0] = renderer.GetSmokeOriginX();
-                sim.origin[1] = renderer.GetSmokeOriginY();
-                sim.origin[2] = renderer.GetSmokeOriginZ();
-                sim.cellSize = renderer.GetSmokeCellSize();
-                sim.countX = renderer.GetSmokeCountX();
-                sim.countY = renderer.GetSmokeCountY();
-                sim.countZ = renderer.GetSmokeCountZ();
-
-                std::vector<uint32_t> words;
-                const uint64_t solidCells = Renderer::Voxel::BuildSimGridSolidMask(vox.Desc(), vox.Grid(), sim, words);
-                if (!renderer.SetSmokeSolidMask(words.data(), words.size(), !keepField)) {
-                    return "ERR smoke sim not ready (enable smoke and let a frame run after resizing)";
+                link.Enable(local ? SmokeSolidLink::Source::Local : SmokeSolidLink::Source::Scene,
+                            solidFill ? Renderer::Voxel::VoxelFillMode::Solid : Renderer::Voxel::VoxelFillMode::Surface,
+                            !keepField);
+                // Build and push now so the reply shows the result; later changes are picked up per frame.
+                link.Tick(app);
+                if (!link.HasMask()) {
+                    const std::string error = link.LastError();
+                    link.Disable(app);
+                    return "ERR " + error;
                 }
-                const uint64_t totalCells = static_cast<uint64_t>(sim.countX) * sim.countY * sim.countZ;
-                std::ostringstream out;
-                out << std::fixed << "OK solid=1 cells=" << solidCells << "/" << totalCells
-                    << " grid=" << sim.countX << "x" << sim.countY << "x" << sim.countZ
-                    << " cell=" << std::setprecision(4) << sim.cellSize
-                    << " voxel=" << vox.Desc().voxelSize
-                    << " fill=" << (vox.Stats().fillMode == Renderer::Voxel::VoxelFillMode::Solid ? "solid" : "surface");
-                return out.str();
+                // active=0 pending=1: the sim is not ready (smoke off, or a frame after a resize); retried each frame.
+                return link.Status(app);
             });
 
         registry.Register("smoke.solidtest", "run the voxel-grid to smoke-grid solid mask resampler self-test (CPU only)",

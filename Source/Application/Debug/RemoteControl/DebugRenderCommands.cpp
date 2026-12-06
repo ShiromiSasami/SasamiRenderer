@@ -405,12 +405,12 @@ namespace SasamiEngine::Application::Debug
                 if (args.size() < 4u) {
                     return "ERR usage: smoke.volume <originX> <originY> <originZ> <cellSize>";
                 }
-                const auto x = ParseFloat(args[0]);
-                const auto y = ParseFloat(args[1]);
-                const auto z = ParseFloat(args[2]);
-                const auto cell = ParseFloat(args[3]);
-                if (!x || !y || !z || !cell || *cell <= 0.0f) {
-                    return "ERR usage: smoke.volume <originX> <originY> <originZ> <cellSize > 0>";
+                const auto x = ParseFiniteFloat(args[0]);
+                const auto y = ParseFiniteFloat(args[1]);
+                const auto z = ParseFiniteFloat(args[2]);
+                const auto cell = ParsePositiveFloat(args[3]);
+                if (!x || !y || !z || !cell) {
+                    return "ERR usage: smoke.volume <originX> <originY> <originZ> <cellSize > 0> (finite)";
                 }
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 renderer.SetSmokeVolumeOrigin(*x, *y, *z);

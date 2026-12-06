@@ -170,6 +170,7 @@
     <ClInclude Include="Source\Application\Debug\ParticleCharacterModel.h" />
     <ClInclude Include="Source\Application\Debug\ParticleCharacterOverlay.h" />
     <ClInclude Include="Source\Application\Debug\VoxelWindFluidLink.h" />
+    <ClInclude Include="Source\Application\Debug\SmokeSolidLink.h" />
     <ClInclude Include="Source\Application\Debug\DebugOverlays.h" />
     <ClInclude Include="Source\Application\Debug\ParticleCharacterSceneMesh.h" />
     <ClInclude Include="Source\Application\Debug\ParticleSampleColors.h" />
@@ -363,6 +364,7 @@
     <ClCompile Include="Source\Application\Debug\ParticleCharacterModel.cpp" />
     <ClCompile Include="Source\Application\Debug\ParticleCharacterOverlay.cpp" />
     <ClCompile Include="Source\Application\Debug\VoxelWindFluidLink.cpp" />
+    <ClCompile Include="Source\Application\Debug\SmokeSolidLink.cpp" />
     <ClCompile Include="Source\Application\Debug\DebugOverlays.cpp" />
     <ClCompile Include="Source\Application\Tools\AppTools.cpp" />
     <ClCompile Include="Source\Application\Debug\ParticleCharacterSceneMesh.cpp" />

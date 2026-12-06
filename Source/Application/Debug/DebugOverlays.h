@@ -17,6 +17,7 @@ namespace SasamiEngine::Application
         class ParticleCharacterOverlay;
         class SmokeSurfaceOverlay;
         class VoxelWindFluidLink;
+        class SmokeSolidLink;
 
         // Owns the debug overlays ApplicationCore hosts (voxel viewer, wind, stream, particle
         // character, smoke surface, voxel wind -> fluid link, frame recorder) and runs their
@@ -50,6 +51,8 @@ namespace SasamiEngine::Application
             SmokeSurfaceOverlay& GetSmokeSurfaceOverlay() { return *m_smokeSurfaceOverlay; }
             // Projected voxel wind -> smoke / water fog (Renderer::SetVoxelWindField).
             VoxelWindFluidLink& GetVoxelWindFluidLink() { return *m_voxelWindFluidLink; }
+            // Scene obstacles -> smoke solid mask, following grid and scene changes (smoke.solid).
+            SmokeSolidLink& GetSmokeSolidLink() { return *m_smokeSolidLink; }
 
         private:
             std::unique_ptr<VoxelOccupancyViewer> m_voxelViewer;
@@ -60,6 +63,7 @@ namespace SasamiEngine::Application
             std::unique_ptr<ParticleCharacterOverlay> m_particleCharacterOverlay;
             std::unique_ptr<SmokeSurfaceOverlay> m_smokeSurfaceOverlay;
             std::unique_ptr<VoxelWindFluidLink> m_voxelWindFluidLink;
+            std::unique_ptr<SmokeSolidLink> m_smokeSolidLink;
         };
     }
 }
