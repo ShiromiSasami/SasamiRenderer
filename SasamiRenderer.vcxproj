@@ -416,6 +416,7 @@
     <ClInclude Include="Source\Renderer\Animation\AnimPose.h" />
     <ClInclude Include="Source\Renderer\Animation\ClipSampler.h" />
     <ClInclude Include="Source\Renderer\Animation\BvhLoader.h" />
+    <ClInclude Include="Source\Renderer\Animation\MotionMatching.h" />
     <ClInclude Include="Source\Renderer\Animation\PoseModelSpace.h" />
     <ClInclude Include="Source\Renderer\Animation\PoseBlend.h" />
     <ClInclude Include="Source\Renderer\Animation\BoneMask.h" />
@@ -742,6 +743,8 @@
     <ClCompile Include="Source\Renderer\Crowd\CrowdSelfTest.cpp" />
     <ClCompile Include="Source\Renderer\Animation\ClipSampler.cpp" />
     <ClCompile Include="Source\Renderer\Animation\BvhLoader.cpp" />
+    <ClCompile Include="Source\Renderer\Animation\MotionMatching.cpp" />
+    <ClCompile Include="Source\Renderer\Animation\MotionMatchingSelfTest.cpp" />
     <ClCompile Include="Source\Renderer\Animation\PoseModelSpace.cpp" />
     <ClCompile Include="Source\Renderer\Animation\PoseBlend.cpp" />
     <ClCompile Include="Source\Renderer\Animation\BoneMask.cpp" />

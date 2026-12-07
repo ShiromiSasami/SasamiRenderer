@@ -2001,6 +2001,12 @@
     <ClCompile Include="Source\Renderer\Animation\BvhLoader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Animation\MotionMatching.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Animation\MotionMatchingSelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Animation\PoseModelSpace.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2460,6 +2466,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Animation\BvhLoader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Animation\MotionMatching.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Animation\PoseModelSpace.h">

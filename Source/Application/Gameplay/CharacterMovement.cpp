@@ -19,6 +19,7 @@ namespace SasamiEngine::Application::Gameplay
         m_acceleration = {};
         m_desiredVelocity = {};
         m_angularVelocity = {};
+        m_targetYaw = yaw;
         m_grounded = true;
         m_justJumped = false;
         m_justLanded = false;
@@ -74,6 +75,7 @@ namespace SasamiEngine::Application::Gameplay
             } else if (std::sqrt(m_desiredVelocity.x * m_desiredVelocity.x + m_desiredVelocity.z * m_desiredVelocity.z) > 0.05f) {
                 targetYaw = std::atan2(m_desiredVelocity.x, m_desiredVelocity.z);
             }
+            m_targetYaw = targetYaw;
             SimpleSpringDamperQuat(m_rotation, m_angularVelocity, QuatFromYaw(targetYaw), m_settings.rotationHalflife, dt);
         }
 
@@ -141,5 +143,14 @@ namespace SasamiEngine::Application::Gameplay
         for (int i = 0; i < count; ++i) {
             outPositions[i].y = m_position.y;
         }
+    }
+
+    void CharacterMovement::PredictFacings(Quat* outRotations, int count, float stepDt) const
+    {
+        if (outRotations == nullptr || count <= 0) {
+            return;
+        }
+        PredictRotations(m_rotation, m_angularVelocity, QuatFromYaw(m_targetYaw), m_settings.rotationHalflife, stepDt,
+                         outRotations, count);
     }
 }

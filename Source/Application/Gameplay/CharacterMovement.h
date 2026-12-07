@@ -60,6 +60,9 @@ namespace SasamiEngine::Application::Gameplay
 
         // Future horizontal positions under the current desired velocity; out[i] at (i + 1) * step.
         void PredictTrajectory(Vec3* outPositions, int count, float stepDt) const;
+        // Future facings of the rotation spring towards the last target yaw; out[i] at (i + 1) * step.
+        // With PredictTrajectory this is the trajectory part of a motion matching query (Anim::MotionTrajectory).
+        void PredictFacings(Quat* outRotations, int count, float stepDt) const;
 
     private:
         Vec3 DesiredVelocityFromInput(const MovementInput& input) const;
@@ -72,6 +75,7 @@ namespace SasamiEngine::Application::Gameplay
         Vec3 m_desiredVelocity{};
         Quat m_rotation{};
         Vec3 m_angularVelocity{};
+        float m_targetYaw = 0.0f;
         bool m_grounded = true;
         bool m_justJumped = false;
         bool m_justLanded = false;

@@ -13,6 +13,7 @@
 #include "Renderer/Animation/BoneMask.h"
 #include "Renderer/Animation/CharacterAnimator.h"
 #include "Renderer/Animation/ClipSampler.h"
+#include "Renderer/Animation/MotionMatching.h"
 #include "Renderer/Animation/PoseModelSpace.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 #include "Application/Debug/KimodoMotionGenerator.h"
@@ -1069,6 +1070,16 @@ namespace SasamiEngine::Application::Debug
                                             "drive a skinned model with Anim::CharacterAnimator (one looping state)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 return RunCharacterCommand(app, args);
+            });
+
+        registry.Register("anim.mm", "anim.mm selftest | bvh <path...>  motion matching: synthetic-clip self-test, or a "
+                                     "database report (self-query, AABB vs brute force, search time, matcher run) on BVH files",
+            [](const std::vector<std::string>& args) -> std::string {
+                if (args.size() == 1 && ToLower(args[0]) == "selftest") { return Renderer::Anim::RunMotionMatchingSelfTest(); }
+                if (args.size() < 2 || ToLower(args[0]) != "bvh") { return "ERR usage: anim.mm selftest | bvh <path...>"; }
+                std::vector<std::string> paths;
+                for (size_t i = 1; i < args.size(); ++i) { paths.push_back(ResolveRepoPath(args[i])); }
+                return Renderer::Anim::RunMotionMatchingBvhReport(paths);
             });
 
         registry.Register("anim.selftest", "CPU animation runtime self-test (math, sampling, blend, springs, IK, state machine)",

@@ -151,6 +151,19 @@ namespace SasamiEngine::Application::Gameplay
                 maxErr = std::max(maxErr, Length(d));
             }
             r.Check("trajectory.matches_stepping", maxErr < 1e-2f, Fmt("maxErr", maxErr));
+
+            // Facings while turning from +Z towards the input direction (+X).
+            MovementInput right;
+            right.moveX = 1.0f;
+            m.Update(dt, right);
+            Quat facings[COUNT];
+            m.PredictFacings(facings, COUNT, dt);
+            float maxYawErr = 0.0f;
+            for (int i = 0; i < COUNT; ++i) {
+                m.Update(dt, right);
+                maxYawErr = std::max(maxYawErr, std::fabs(WrapAngle(m.Yaw() - QuatYaw(facings[i]))));
+            }
+            r.Check("trajectory.facings_match_stepping", maxYawErr < 1e-2f, Fmt("maxYawErr", maxYawErr));
         }
 
         void TestCamera(Report& r)
