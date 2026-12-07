@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
+#include "Renderer/Voxel/DrawItemSnapshot.h"
 #include "Renderer/Voxel/OccupancyBitGrid.h"
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 #include "Renderer/Voxel/VoxelRegion.h"
@@ -85,7 +86,16 @@ namespace SasamiEngine::Renderer::Voxel
         double sumJobMs = 0.0;
         uint64_t sumJobTriangles = 0;    // triangles handed to the jobs (a triangle counts once per job)
         uint64_t sumRegionVoxels = 0;    // voxels of the voxelized regions (chunk plus apron)
-        uint64_t triangles = 0;          // in the shared soup
+        uint64_t triangles = 0;          // in the shared soup (scene mode: of the opaque items at Start)
+        // Scene mode (Start from draw items) only.
+        uint32_t sceneItems = 0;         // opaque items with bounds at Start
+        double sumKickGatherMs = 0.0;    // main-thread item gathers at kick time (counted when kicked)
+        uint64_t sumKickItems = 0;       // items gathered at kick time
+        uint32_t lastMovedItems = 0;     // items whose model or bounds changed at the last Tick that saw a change
+        uint64_t movedTicks = 0;         // Ticks that saw moved items
+        uint64_t structuralChanges = 0;  // Ticks whose item list could not be matched (every chunk reloaded)
+        uint64_t invalidatedChunks = 0;  // chunks marked for reload by moved items or structural changes
+        uint32_t reloading = 0;          // Loaded chunks whose grid is outdated (reload queued or in flight)
         int32_t cameraChunk[3] = { 0, 0, 0 };
     };
 
@@ -101,6 +111,14 @@ namespace SasamiEngine::Renderer::Voxel
     // the whole anchor grid bit for bit.
     // selection = Pair keeps 8 chunks instead of 27 (radius 1): see VoxelChunkSelection and the pair*
     // settings. The window box (Stats().windowLo/Hi) is what AssembleStreamedVoxelWindowBox copies.
+    // Scene mode (Start from draw items, S3): no soup is kept. The anchor grid comes from the opaque
+    // items' world AABBs, and each load gathers on the main thread only the items whose AABB comes
+    // within two voxels of the chunk plus apron (the same per-item transform as a full gather, so the
+    // result stays bit-identical). Tick with the draw items compares them with the list seen last
+    // (DrawItemSnapshot): chunks whose region (with apron) touches a moved item's old or new AABB
+    // are reloaded, an unmatched list reloads every chunk. A reloaded chunk keeps its old grid and
+    // stays Loaded until the new result lands. The anchor grid is not refitted: geometry moved past
+    // it is clipped. Vertex-animated (dynamicVertices) items are not tracked.
     // Main thread only; workers write only into their own job record.
     class VoxelChunkStreamer
     {
@@ -110,7 +128,8 @@ namespace SasamiEngine::Renderer::Voxel
         VoxelChunkStreamer(const VoxelChunkStreamer&) = delete;
         VoxelChunkStreamer& operator=(const VoxelChunkStreamer&) = delete;
 
-        // Gathers the scene and builds the anchor grid; drops any previous state (waits for its jobs).
+        // Scene mode: builds the anchor grid from the opaque items' bounds and remembers the item list;
+        // triangles are gathered per chunk load. Drops any previous state (waits for its jobs).
         bool Start(const std::vector<SceneSubmitter::DrawItem>& drawItems, const std::vector<Mesh>& meshes,
                    const VoxelChunkStreamerSettings& settings, std::string& outError);
         // Same as Start, from an already gathered soup (selftest / perf cases).
@@ -120,8 +139,14 @@ namespace SasamiEngine::Renderer::Voxel
         void Stop();
         bool IsRunning() const { return m_running; }
 
-        // Collects finished jobs, unloads far chunks, kicks loads for near ones.
+        // Collects finished jobs, unloads far chunks, kicks loads for near ones. Soup mode only; in
+        // scene mode it kicks no load (use the overload below).
         void Tick(const float cameraPosition[3]);
+        // Scene mode: also reloads chunks touched by items moved since the last Tick, and gathers
+        // the triangles of each new load from these lists (the ones Start saw, as they are now).
+        void Tick(const float cameraPosition[3], const std::vector<SceneSubmitter::DrawItem>& drawItems,
+                  const std::vector<Mesh>& meshes);
+        bool IsSceneMode() const { return m_sceneMode; }
         // Blocks until no job is in flight and collects them (selftest / shutdown).
         void WaitIdle();
 
@@ -152,6 +177,21 @@ namespace SasamiEngine::Renderer::Voxel
         struct Chunk;
         struct Job;
 
+        // Pass 6 of SelfTest (VoxelChunkStreamerSceneTest.cpp): scene mode against full grids, before and
+        // after moving an item and after adding one. Appends " scene...=" fields; false on a mismatch.
+        static bool SceneSelfTest(std::string& outFields);
+
+        void TickImpl(const float cameraPosition[3], const std::vector<SceneSubmitter::DrawItem>* drawItems,
+                      const std::vector<Mesh>* meshes);
+        // Scene mode: opaque items (with bounds and a valid mesh) whose AABB comes within two voxels of region.
+        void CollectRegionItems(const VoxelRegion& region, const std::vector<SceneSubmitter::DrawItem>& drawItems,
+                                const std::vector<Mesh>& meshes, std::vector<uint32_t>& outItems) const;
+        // Scene mode: marks the chunks whose expanded region touches the moved items for reload.
+        void ApplySceneChanges(const std::vector<SceneSubmitter::DrawItem>& drawItems, const std::vector<Mesh>& meshes);
+        void MarkStale(Chunk& chunk);
+        // Loaded with no triangles, without a job (the empty grid, and the +limit SDF when sdf is on).
+        void SetEmpty(Chunk& chunk);
+
         uint32_t ChunkKey(uint32_t cx, uint32_t cy, uint32_t cz) const;
         // Chunk region widened by sdfApronVoxels and clamped to the grid.
         VoxelRegion ExpandedChunkRegion(uint32_t cx, uint32_t cy, uint32_t cz) const;
@@ -161,7 +201,9 @@ namespace SasamiEngine::Renderer::Voxel
         bool RegionHasTriangles(const VoxelRegion& region) const;
         void RefreshResidentStats();
         void CollectFinished();
-        void KickLoad(uint32_t cx, uint32_t cy, uint32_t cz);
+        // jobSoup: scene mode, the triangles gathered for this load (the job filters them itself);
+        // null in soup mode (the job gathers from the buckets of m_soup).
+        void KickLoad(uint32_t cx, uint32_t cy, uint32_t cz, std::shared_ptr<const WorldTriangleSoup> jobSoup);
         // Chunks overlapping region, inclusive.
         void ChunkRange(const VoxelRegion& region, uint32_t outLo[3], uint32_t outHi[3]) const;
         // Window box and keep box (window plus prefetch) of this Tick, in chunks, inclusive.
@@ -180,6 +222,9 @@ namespace SasamiEngine::Renderer::Voxel
         std::vector<std::unique_ptr<Job>> m_jobs;              // in flight
         VoxelChunkStreamerStats m_stats{};
         bool m_running = false;
+        bool m_sceneMode = false;
+        DrawItemSnapshot m_sceneSnapshot;   // scene mode: the item list at Start / the last Tick that saw a change
+        uint64_t m_nextLoadSerial = 0;      // a job's result lands only on a chunk whose grid is older
         // Pair selection state (reset by Start/Stop).
         bool m_pairValid = false;
         int32_t m_pairLo[3] = { 0, 0, 0 };

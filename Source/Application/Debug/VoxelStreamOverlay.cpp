@@ -57,7 +57,8 @@ namespace SasamiEngine::Application::Debug
         out << "OK stream=1 chunks=" << stats.chunkCountX << "," << stats.chunkCountY << "," << stats.chunkCountZ
             << " dims=" << desc.dimX << "," << desc.dimY << "," << desc.dimZ
             << " voxel=" << desc.voxelSize << " chunk=" << settings.chunkVoxels
-            << " radius=" << settings.loadRadius << " sdf=" << settings.sdfApronVoxels << " triangles=" << stats.triangles;
+            << " radius=" << settings.loadRadius << " sdf=" << settings.sdfApronVoxels << " triangles=" << stats.triangles
+            << " items=" << stats.sceneItems;
         if (settings.selection == Renderer::Voxel::VoxelChunkSelection::Pair) {
             out << " select=pair hysteresis=" << settings.pairHysteresis << " prefetch=" << (settings.pairPrefetch ? 1 : 0);
         }
@@ -95,7 +96,10 @@ namespace SasamiEngine::Application::Debug
             << " loads=" << s.loadsCompleted << " unloads=" << s.unloadsCompleted
             << " discarded=" << s.discardedResults << " residentKB=" << (s.residentBytes / 1024)
             << " sdfKB=" << (s.residentSdfBytes / 1024)
-            << " lastJobMs=" << s.lastJobMs << " maxJobMs=" << s.maxJobMs << " tickMs=" << m_lastTickMs;
+            << " lastJobMs=" << s.lastJobMs << " maxJobMs=" << s.maxJobMs << " tickMs=" << m_lastTickMs
+            << " kickGatherMs=" << s.sumKickGatherMs << " kickItems=" << s.sumKickItems
+            << " movedTicks=" << s.movedTicks << " lastMoved=" << s.lastMovedItems << " structural=" << s.structuralChanges
+            << " invalidated=" << s.invalidatedChunks << " reloading=" << s.reloading;
         return out.str();
     }
 
@@ -165,8 +169,9 @@ namespace SasamiEngine::Application::Debug
             return;
         }
         // The proxy is rebuilt after Tick, so the position lags one frame.
+        const auto& submitter = Internal::RendererAccess::Get(app).GetSceneSubmitter();
         const auto begin = std::chrono::steady_clock::now();
-        m_streamer->Tick(app.GetViewCameraProxy().cameraPosition);
+        m_streamer->Tick(app.GetViewCameraProxy().cameraPosition, submitter.GetDrawItems(), submitter.GetMeshes());
         const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
         m_lastTickMs = elapsed.count();
     }

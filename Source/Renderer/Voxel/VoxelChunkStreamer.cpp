@@ -20,11 +20,19 @@ namespace SasamiEngine::Renderer::Voxel
         VoxelChunkState state = VoxelChunkState::Loading;
         OccupancyBitGrid grid;
         SignedDistanceGrid sdf;   // empty unless sdfApronVoxels > 0
+        // Load serials: a result lands only when newer than the grid (appliedSerial), so the result of a
+        // job kicked for an earlier chunk under this key, or before SetEmpty, is dropped.
+        uint64_t appliedSerial = 0;
+        uint64_t newestSerial = 0;    // the last job kicked; > appliedSerial while it runs
+        bool stale = false;           // scene mode: geometry changed, reload when wanted (old grid kept meanwhile)
+
+        bool InFlight() const { return newestSerial > appliedSerial; }
     };
 
     struct VoxelChunkStreamer::Job
     {
         uint32_t key = 0;
+        uint64_t serial = 0;
         uint32_t coord[3] = { 0, 0, 0 };
         VoxelGridDesc desc{};
         VoxelRegion region{};              // voxelized region: the chunk plus its apron
@@ -32,6 +40,7 @@ namespace SasamiEngine::Renderer::Voxel
         uint32_t coreSize[3] = { 0, 0, 0 };
         uint32_t apronVoxels = 0;
         std::shared_ptr<const WorldTriangleSoup> soup;
+        bool ownSoup = false;              // scene mode: soup holds only this load's items, filtered in the job
         const VoxelChunkStreamer* owner = nullptr;
         std::vector<uint32_t> triangles;   // triangles of every chunk overlapping region
         OccupancyBitGrid result;           // the chunk only
@@ -67,7 +76,7 @@ namespace SasamiEngine::Renderer::Voxel
 
         // Anchor grid: scene bounds (plus settings' extra box) floored to voxelSize and padded; dims stay
         // tight (edge chunks are clamped).
-        bool BuildAnchor(const WorldTriangleSoup& soup, const VoxelChunkStreamerSettings& settings,
+        bool BuildAnchor(bool hasBounds, const float sceneMin[3], const float sceneMax[3], const VoxelChunkStreamerSettings& settings,
                          VoxelGridDesc& outDesc, uint32_t outChunkCount[3], std::string& outError)
         {
             const double vs = static_cast<double>(settings.voxelSize);
@@ -77,8 +86,8 @@ namespace SasamiEngine::Renderer::Voxel
             outDesc.voxelSize = settings.voxelSize;
             for (int i = 0; i < 3; ++i)
             {
-                double boundsMin = soup.hasBounds ? static_cast<double>(soup.boundsMin[i]) : static_cast<double>(settings.extraBoundsMin[i]);
-                double boundsMax = soup.hasBounds ? static_cast<double>(soup.boundsMax[i]) : static_cast<double>(settings.extraBoundsMax[i]);
+                double boundsMin = hasBounds ? static_cast<double>(sceneMin[i]) : static_cast<double>(settings.extraBoundsMin[i]);
+                double boundsMax = hasBounds ? static_cast<double>(sceneMax[i]) : static_cast<double>(settings.extraBoundsMax[i]);
                 if (settings.hasExtraBounds)
                 {
                     boundsMin = (std::min)(boundsMin, static_cast<double>(settings.extraBoundsMin[i]));
@@ -208,6 +217,18 @@ namespace SasamiEngine::Renderer::Voxel
             VoxelizeSurfaceRegion(desc, region, input, outGrid);
         }
 
+        // Scene mode: the items a gather can take triangles from (GatherOpaqueWorldTriangles skips the
+        // others too) and that have bounds to index by. Returns the item's triangle count, 0 if not one.
+        size_t SceneItemTriangles(const SceneSubmitter::DrawItem& item, const std::vector<Mesh>& meshes)
+        {
+            if (item.transparent || !item.hasWorldBounds || item.meshIndex >= meshes.size())
+            {
+                return 0;
+            }
+            const Mesh& mesh = meshes[item.meshIndex];
+            return mesh.HasIndices() ? mesh.indices.size() / 3 : mesh.vertices.size() / 3;
+        }
+
         void AddTriangle(WorldTriangleSoup& soup, const float a[3], const float b[3], const float c[3])
         {
             const uint32_t base = static_cast<uint32_t>(soup.positions.size() / 3);
@@ -252,8 +273,53 @@ namespace SasamiEngine::Renderer::Voxel
         {
             return false;
         }
-        auto soup = std::make_shared<WorldTriangleSoup>(GatherOpaqueWorldTriangles(drawItems, meshes));
-        return StartFromSoup(std::move(soup), settings, outError);
+        bool hasBounds = false;
+        float sceneMin[3] = { 0.0f, 0.0f, 0.0f };
+        float sceneMax[3] = { 0.0f, 0.0f, 0.0f };
+        uint32_t items = 0;
+        uint64_t triangles = 0;
+        for (const SceneSubmitter::DrawItem& item : drawItems)
+        {
+            const size_t itemTriangles = SceneItemTriangles(item, meshes);
+            if (itemTriangles == 0)
+            {
+                continue;
+            }
+            for (int a = 0; a < 3; ++a)
+            {
+                sceneMin[a] = hasBounds ? (std::min)(sceneMin[a], item.worldBoundsMin[a]) : item.worldBoundsMin[a];
+                sceneMax[a] = hasBounds ? (std::max)(sceneMax[a], item.worldBoundsMax[a]) : item.worldBoundsMax[a];
+            }
+            hasBounds = true;
+            ++items;
+            triangles += itemTriangles;
+        }
+        if (!hasBounds && !settings.hasExtraBounds)
+        {
+            outError = "no opaque triangles";
+            return false;
+        }
+        VoxelGridDesc desc;
+        uint32_t chunkCount[3] = { 0, 0, 0 };
+        if (!BuildAnchor(hasBounds, sceneMin, sceneMax, settings, desc, chunkCount, outError))
+        {
+            return false;
+        }
+
+        m_settings = settings;
+        m_desc = desc;
+        std::memcpy(m_chunkCount, chunkCount, sizeof(m_chunkCount));
+        m_sceneMode = true;
+        m_sceneSnapshot.Capture(drawItems, meshes);
+        m_stats = VoxelChunkStreamerStats{};
+        m_stats.chunkCountX = m_chunkCount[0];
+        m_stats.chunkCountY = m_chunkCount[1];
+        m_stats.chunkCountZ = m_chunkCount[2];
+        m_stats.triangles = triangles;
+        m_stats.sceneItems = items;
+        m_pairValid = false;
+        m_running = true;
+        return true;
     }
 
     bool VoxelChunkStreamer::StartFromSoup(std::shared_ptr<const WorldTriangleSoup> soup,
@@ -271,7 +337,7 @@ namespace SasamiEngine::Renderer::Voxel
         }
         VoxelGridDesc desc;
         uint32_t chunkCount[3] = { 0, 0, 0 };
-        if (!BuildAnchor(*soup, settings, desc, chunkCount, outError))
+        if (!BuildAnchor(soup->hasBounds, soup->boundsMin, soup->boundsMax, settings, desc, chunkCount, outError))
         {
             return false;
         }
@@ -299,6 +365,8 @@ namespace SasamiEngine::Renderer::Voxel
         m_chunkTriangles.clear();
         m_triangleBoxes.clear();
         m_soup.reset();
+        m_sceneMode = false;
+        m_sceneSnapshot.Clear();
         m_stats = VoxelChunkStreamerStats{};
         m_pairValid = false;
         m_running = false;
@@ -439,6 +507,120 @@ namespace SasamiEngine::Renderer::Voxel
         std::sort(outTriangles.begin(), outTriangles.end());
     }
 
+    void VoxelChunkStreamer::CollectRegionItems(const VoxelRegion& region, const std::vector<SceneSubmitter::DrawItem>& drawItems,
+                                                const std::vector<Mesh>& meshes, std::vector<uint32_t>& outItems) const
+    {
+        outItems.clear();
+        if (region.IsEmpty())
+        {
+            return;
+        }
+        // A triangle writes up to one voxel past its AABB, so an item within one voxel of the region
+        // can touch it. The second voxel covers the item AABB (corners transformed) rounding slightly
+        // inside a vertex transformed by the gather.
+        float boxMin[3];
+        float boxMax[3];
+        VoxelRegionWorldBounds(m_desc, region, boxMin, boxMax);
+        for (int a = 0; a < 3; ++a)
+        {
+            boxMin[a] -= 2.0f * m_desc.voxelSize;
+            boxMax[a] += 2.0f * m_desc.voxelSize;
+        }
+        for (size_t i = 0; i < drawItems.size(); ++i)
+        {
+            const SceneSubmitter::DrawItem& item = drawItems[i];
+            if (SceneItemTriangles(item, meshes) == 0)
+            {
+                continue;
+            }
+            bool overlaps = true;
+            for (int a = 0; a < 3 && overlaps; ++a)
+            {
+                overlaps = !(item.worldBoundsMax[a] < boxMin[a] || item.worldBoundsMin[a] > boxMax[a]);
+            }
+            if (overlaps)
+            {
+                outItems.push_back(static_cast<uint32_t>(i));
+            }
+        }
+    }
+
+    void VoxelChunkStreamer::MarkStale(Chunk& chunk)
+    {
+        // A result already in flight still lands (it is no older than the grid); the reload follows it.
+        chunk.stale = true;
+        ++m_stats.invalidatedChunks;
+    }
+
+    void VoxelChunkStreamer::SetEmpty(Chunk& chunk)
+    {
+        const VoxelRegion region = ChunkRegion(chunk.coord[0], chunk.coord[1], chunk.coord[2]);
+        chunk.grid.Reset(region.size[0], region.size[1], region.size[2]);
+        chunk.sdf = SignedDistanceGrid{};
+        if (m_settings.sdfApronVoxels > 0)
+        {
+            FillEmptyChunkSignedDistance(region.size, m_settings.sdfApronVoxels, chunk.sdf);
+        }
+        chunk.state = VoxelChunkState::Loaded;
+        chunk.stale = false;
+        chunk.appliedSerial = chunk.newestSerial = ++m_nextLoadSerial;
+    }
+
+    void VoxelChunkStreamer::ApplySceneChanges(const std::vector<SceneSubmitter::DrawItem>& drawItems,
+                                               const std::vector<Mesh>& meshes)
+    {
+        const DrawItemDiff diff = m_sceneSnapshot.Compare(drawItems, meshes);
+        if (!diff.structural && diff.changedItems.empty())
+        {
+            return;
+        }
+        m_sceneSnapshot.Capture(drawItems, meshes);
+        ++m_stats.movedTicks;
+        m_stats.lastMovedItems = static_cast<uint32_t>(diff.changedItems.size());
+        if (diff.structural)
+        {
+            ++m_stats.structuralChanges;
+            for (auto& entry : m_chunks)
+            {
+                if (!entry.second->stale)
+                {
+                    MarkStale(*entry.second);
+                }
+            }
+            return;
+        }
+        // A chunk job voxelizes its chunk plus the apron, and triangles reach one voxel past their
+        // AABB (two with the rounding margin of CollectRegionItems).
+        const uint32_t pad = 2 + m_settings.sdfApronVoxels;
+        for (size_t i = 0; i < diff.changedItems.size(); ++i)
+        {
+            VoxelRegion dirty;
+            if (!VoxelRegionFromWorldBounds(m_desc, &diff.dirtyBounds[i * 6], &diff.dirtyBounds[i * 6 + 3], pad, dirty)
+                || dirty.IsEmpty())
+            {
+                continue;
+            }
+            uint32_t lo[3];
+            uint32_t hi[3];
+            ChunkRange(dirty, lo, hi);
+            // Walk the resident chunks rather than the range: a large item's range can hold far more
+            // chunks than are loaded.
+            for (auto& entry : m_chunks)
+            {
+                Chunk& chunk = *entry.second;
+                bool inside = !chunk.stale;
+                for (int a = 0; a < 3 && inside; ++a)
+                {
+                    inside = chunk.coord[a] >= lo[a] && chunk.coord[a] <= hi[a];
+                }
+                if (inside)
+                {
+                    MarkStale(chunk);
+                }
+            }
+        }
+    }
+
     void VoxelChunkStreamer::WorldToChunk(const float position[3], int32_t outChunk[3]) const
     {
         const double vs = static_cast<double>(m_desc.voxelSize);
@@ -529,11 +711,28 @@ namespace SasamiEngine::Renderer::Voxel
 
     void VoxelChunkStreamer::Tick(const float cameraPosition[3])
     {
+        TickImpl(cameraPosition, nullptr, nullptr);
+    }
+
+    void VoxelChunkStreamer::Tick(const float cameraPosition[3], const std::vector<SceneSubmitter::DrawItem>& drawItems,
+                                  const std::vector<Mesh>& meshes)
+    {
+        TickImpl(cameraPosition, &drawItems, &meshes);
+    }
+
+    void VoxelChunkStreamer::TickImpl(const float cameraPosition[3], const std::vector<SceneSubmitter::DrawItem>* drawItems,
+                                      const std::vector<Mesh>* meshes)
+    {
         if (!m_running)
         {
             return;
         }
         CollectFinished();
+        const bool sceneLists = m_sceneMode && drawItems != nullptr && meshes != nullptr;
+        if (sceneLists)
+        {
+            ApplySceneChanges(*drawItems, *meshes);
+        }
 
         int32_t cam[3];
         WorldToChunk(cameraPosition, cam);
@@ -644,49 +843,95 @@ namespace SasamiEngine::Renderer::Voxel
             m_stats.windowHi[a] = static_cast<uint32_t>(hi[a]);
         }
 
+        std::vector<uint32_t> items;
         for (const Wanted& w : wanted)
         {
             const uint32_t key = ChunkKey(w.coord[0], w.coord[1], w.coord[2]);
-            if (m_chunks.find(key) != m_chunks.end())
+            const auto existing = m_chunks.find(key);
+            // A stale chunk with a job still running waits for that result, then reloads.
+            if (existing != m_chunks.end() && (!existing->second->stale || existing->second->InFlight()))
             {
                 continue;
             }
-            if (!RegionHasTriangles(ExpandedChunkRegion(w.coord[0], w.coord[1], w.coord[2])))
+            if (m_sceneMode && !sceneLists)
             {
-                auto chunk = std::make_unique<Chunk>();
-                std::memcpy(chunk->coord, w.coord, sizeof(chunk->coord));
-                chunk->state = VoxelChunkState::Loaded;
-                const VoxelRegion region = ChunkRegion(w.coord[0], w.coord[1], w.coord[2]);
-                chunk->grid.Reset(region.size[0], region.size[1], region.size[2]);
-                if (m_settings.sdfApronVoxels > 0)
+                continue;   // no lists to gather from this Tick
+            }
+            if (m_sceneMode && m_jobs.size() >= m_settings.maxJobsInFlight)
+            {
+                break;   // the emptiness test walks every item, so leave the rest for a later Tick
+            }
+            const VoxelRegion expanded = ExpandedChunkRegion(w.coord[0], w.coord[1], w.coord[2]);
+            bool empty = false;
+            if (m_sceneMode)
+            {
+                CollectRegionItems(expanded, *drawItems, *meshes, items);
+                empty = items.empty();
+            }
+            else
+            {
+                empty = !RegionHasTriangles(expanded);
+            }
+            if (empty)
+            {
+                Chunk* chunk = existing != m_chunks.end() ? existing->second.get() : nullptr;
+                if (chunk == nullptr)
                 {
-                    FillEmptyChunkSignedDistance(region.size, m_settings.sdfApronVoxels, chunk->sdf);
+                    auto created = std::make_unique<Chunk>();
+                    std::memcpy(created->coord, w.coord, sizeof(created->coord));
+                    chunk = created.get();
+                    m_chunks.emplace(key, std::move(created));
                 }
-                m_chunks.emplace(key, std::move(chunk));
+                SetEmpty(*chunk);
                 continue;
             }
-            if (m_jobs.size() < m_settings.maxJobsInFlight)
+            if (m_jobs.size() >= m_settings.maxJobsInFlight)
             {
-                KickLoad(w.coord[0], w.coord[1], w.coord[2]);
+                continue;
             }
+            std::shared_ptr<const WorldTriangleSoup> jobSoup;
+            if (m_sceneMode)
+            {
+                // The draw lists belong to the main thread and change between frames, so the job
+                // gets its own copy of the triangles it may need.
+                const auto gatherStart = std::chrono::steady_clock::now();
+                jobSoup = std::make_shared<WorldTriangleSoup>(GatherOpaqueWorldTriangles(*drawItems, *meshes, items));
+                m_stats.sumKickGatherMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gatherStart).count();
+                m_stats.sumKickItems += items.size();
+            }
+            KickLoad(w.coord[0], w.coord[1], w.coord[2], std::move(jobSoup));
         }
 
         RefreshResidentStats();
     }
 
-    void VoxelChunkStreamer::KickLoad(uint32_t cx, uint32_t cy, uint32_t cz)
+    void VoxelChunkStreamer::KickLoad(uint32_t cx, uint32_t cy, uint32_t cz, std::shared_ptr<const WorldTriangleSoup> jobSoup)
     {
         const uint32_t key = ChunkKey(cx, cy, cz);
+        const uint64_t serial = ++m_nextLoadSerial;
 
-        auto chunk = std::make_unique<Chunk>();
-        chunk->coord[0] = cx;
-        chunk->coord[1] = cy;
-        chunk->coord[2] = cz;
-        chunk->state = VoxelChunkState::Loading;
-        m_chunks[key] = std::move(chunk);
+        auto existing = m_chunks.find(key);
+        if (existing != m_chunks.end())
+        {
+            // A stale chunk: it keeps its old grid (and state) until this result lands.
+            existing->second->stale = false;
+            existing->second->newestSerial = serial;
+        }
+        else
+        {
+            auto chunk = std::make_unique<Chunk>();
+            chunk->coord[0] = cx;
+            chunk->coord[1] = cy;
+            chunk->coord[2] = cz;
+            chunk->state = VoxelChunkState::Loading;
+            chunk->appliedSerial = serial - 1;   // jobs kicked before this chunk existed never land
+            chunk->newestSerial = serial;
+            m_chunks[key] = std::move(chunk);
+        }
 
         auto job = std::make_unique<Job>();
         job->key = key;
+        job->serial = serial;
         job->coord[0] = cx;
         job->coord[1] = cy;
         job->coord[2] = cz;
@@ -699,7 +944,8 @@ namespace SasamiEngine::Renderer::Voxel
             job->coreSize[a] = core.size[a];
         }
         job->apronVoxels = m_settings.sdfApronVoxels;
-        job->soup = m_soup;
+        job->ownSoup = jobSoup != nullptr;
+        job->soup = job->ownSoup ? std::move(jobSoup) : m_soup;
         // The job gathers its own triangles: the buckets, desc and settings only change in Start/Stop,
         // and Stop waits for every job first.
         job->owner = this;
@@ -712,7 +958,23 @@ namespace SasamiEngine::Renderer::Voxel
     {
         Job* job = static_cast<Job*>(userdata);
         const auto gatherStart = std::chrono::steady_clock::now();
-        job->owner->GatherRegionTriangles(job->region, job->triangles);
+        if (job->ownSoup)
+        {
+            // The soup holds the items near the region; keep the triangles that can write into it.
+            const size_t triangleCount = job->soup->indices.size() / 3;
+            for (size_t t = 0; t < triangleCount; ++t)
+            {
+                VoxelRegion triangleRegion;
+                if (TriangleVoxelRegion(*job->soup, job->desc, t, triangleRegion) && VoxelRegionsOverlap(triangleRegion, job->region))
+                {
+                    job->triangles.push_back(static_cast<uint32_t>(t));
+                }
+            }
+        }
+        else
+        {
+            job->owner->GatherRegionTriangles(job->region, job->triangles);
+        }
         const auto start = std::chrono::steady_clock::now();
         job->gatherMs = std::chrono::duration<double, std::milli>(start - gatherStart).count();
         if (job->apronVoxels == 0)
@@ -747,11 +1009,13 @@ namespace SasamiEngine::Renderer::Voxel
                 continue;
             }
             auto it = m_chunks.find(job.key);
-            if (it != m_chunks.end() && it->second->state == VoxelChunkState::Loading)
+            // A chunk dropped and wanted again, or emptied since the kick, already holds a newer grid.
+            if (it != m_chunks.end() && job.serial > it->second->appliedSerial)
             {
                 it->second->grid = std::move(job.result);
                 it->second->sdf = std::move(job.sdf);
                 it->second->state = VoxelChunkState::Loaded;
+                it->second->appliedSerial = job.serial;
                 ++m_stats.loadsCompleted;
                 m_stats.lastJobMs = job.ms;
                 m_stats.maxJobMs = (std::max)(m_stats.maxJobMs, job.ms);
@@ -776,6 +1040,7 @@ namespace SasamiEngine::Renderer::Voxel
     {
         m_stats.loaded = 0;
         m_stats.wantedLoaded = 0;
+        m_stats.reloading = 0;
         m_stats.residentBytes = 0;
         m_stats.residentSdfBytes = 0;
         for (const auto& entry : m_chunks)
@@ -783,6 +1048,10 @@ namespace SasamiEngine::Renderer::Voxel
             if (entry.second->state == VoxelChunkState::Loaded)
             {
                 ++m_stats.loaded;
+                if (entry.second->stale || entry.second->InFlight())
+                {
+                    ++m_stats.reloading;
+                }
                 bool inWindow = m_stats.wanted > 0;
                 for (int a = 0; a < 3 && inWindow; ++a)
                 {
@@ -1144,13 +1413,16 @@ namespace SasamiEngine::Renderer::Voxel
             + " set=" + std::to_string(setCount) + " sdfChunks=" + std::to_string(sdfChunks)
             + " sdfMismatch=" + std::to_string(sdfMismatch) + " windowMismatch=" + std::to_string(windowMismatch)
             + sweepText("cube", cubeSweep) + sweepText("pair", pairSweep);
+        // Pass 6 (S3): scene mode, per-load item gathers and reloads after moved / added items.
+        std::string sceneFields;
+        const bool sceneOk = SceneSelfTest(sceneFields);
         if (mismatch != 0 || streamMismatch != 0 || setCount == 0 || unloads == 0 || sdfMismatch != 0
-            || windowMismatch != 0 || cubeSweep.mismatch != 0 || pairSweep.mismatch != 0)
+            || windowMismatch != 0 || cubeSweep.mismatch != 0 || pairSweep.mismatch != 0 || !sceneOk)
         {
-            outReport = "ERR voxel.stream selftest" + tail;
+            outReport = "ERR voxel.stream selftest" + tail + sceneFields;
             return false;
         }
-        outReport = "OK voxel.stream selftest" + tail;
+        outReport = "OK voxel.stream selftest" + tail + sceneFields;
         return true;
     }
 }

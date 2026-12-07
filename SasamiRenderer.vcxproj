@@ -681,6 +681,7 @@
     <ClCompile Include="Source\Renderer\Voxel\VoxelGridFit.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\WorldTriangleGather.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\VoxelChunkStreamer.cpp" />
+    <ClCompile Include="Source\Renderer\Voxel\VoxelChunkStreamerSceneTest.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\OccupancyImage.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\SceneVoxelization.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\VoxelRegion.cpp" />

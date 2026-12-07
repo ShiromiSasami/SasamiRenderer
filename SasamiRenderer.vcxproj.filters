@@ -1822,6 +1822,9 @@
     <ClCompile Include="Source\Renderer\Voxel\VoxelChunkStreamer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Voxel\VoxelChunkStreamerSceneTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\OccupancyImage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
