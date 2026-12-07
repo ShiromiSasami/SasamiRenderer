@@ -8,7 +8,8 @@
 
 namespace SasamiEngine::Renderer::Clouds
 {
-    // CPU ray marcher for VoxelCloudFields (reference for a later GPU pass).
+    // CPU ray marcher for VoxelCloudFields, the reference of the GPU twin
+    // (Shaders/Effects/Volumetric/Cloud/VoxelCloud_March.hlsli; VoxelCloudRenderPass, GpuVoxelCloudMarcher).
     //
     // Samples sit on a fixed lattice per ray, t_k = tNear + (jitter + k) * step (jitter = interleaved
     // gradient noise per pixel). Space skipping: where the SDF says the profile is 0 (sdf >= outset),
@@ -66,6 +67,13 @@ namespace SasamiEngine::Renderer::Clouds
                                const VoxelCloudRenderSettings& settings, const Voxel::SdfTraceCamera& camera,
                                uint32_t width, uint32_t height, std::vector<uint8_t>& outBgra,
                                VoxelCloudImageStats& outStats, std::vector<float>* outTransmittance = nullptr);
+
+    // The second half of RenderVoxelCloudImage: puts the fixed sky behind each pixel's march result
+    // (radiance rgb, transmittance; top row first), applies the exposure and writes BGRA8. The GPU
+    // comparison (GpuVoxelCloudMarcher) goes through it too, so both images share this step.
+    void ComposeVoxelCloudImage(const VoxelCloudRenderSettings& settings, const Voxel::SdfTraceCamera& camera,
+                                uint32_t width, uint32_t height, const std::vector<float>& radianceTransmittance,
+                                std::vector<uint8_t>& outBgra);
 
     // A camera looking at the grid centre from the -z side, slightly above, at a distance that
     // frames the whole grid (60 deg vertical fov).

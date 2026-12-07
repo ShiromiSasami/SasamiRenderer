@@ -78,6 +78,20 @@ namespace SasamiEngine::Renderer::Clouds
             return static_cast<uint8_t>(s * 255.0f + 0.5f);
         }
 
+        // Normalized camera ray through the centre of pixel (column, row), top row first.
+        void PixelRay(const Voxel::SdfTraceCamera& camera, uint32_t column, uint32_t row, uint32_t width,
+                      uint32_t height, float outDir[3])
+        {
+            const float ndcY = 1.0f - 2.0f * (static_cast<float>(row) + 0.5f) / static_cast<float>(height);
+            const float ndcX = 2.0f * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1.0f;
+            const float sx = ndcX * camera.tanHalfFovX;
+            const float sy = ndcY * camera.tanHalfFovY;
+            for (int i = 0; i < 3; ++i) {
+                outDir[i] = camera.forward[i] + camera.right[i] * sx + camera.up[i] * sy;
+            }
+            Normalize3(outDir);
+        }
+
         struct RayResult
         {
             float radiance[3] = { 0.0f, 0.0f, 0.0f };
@@ -175,8 +189,10 @@ namespace SasamiEngine::Renderer::Clouds
                                            (settings.ambientTop[c] - settings.ambientBottom[c]) * height) *
                                           settings.ambientIntensity;
                     const float inScatter = sigmaS * (sun[c] * sunScatter + ambient / (4.0f * PI));
-                    // Frostbite: integral of S e^-sigma_t x over the step.
-                    result.radiance[c] += result.transmittance * inScatter * (1.0f - stepTransmittance) / sigmaT;
+                    // Frostbite: integral of S e^-sigma_t x over the step. The max() keeps extinction=0 from
+                    // giving 0/0 = NaN (the GPU twin does the same).
+                    result.radiance[c] += result.transmittance * inScatter * (1.0f - stepTransmittance) /
+                                          std::max(sigmaT, 1.0e-12f);
                 }
                 result.transmittance *= stepTransmittance;
                 if (result.transmittance < 0.005f) {
@@ -209,19 +225,13 @@ namespace SasamiEngine::Renderer::Clouds
                                        (camera.position[1] - fields.desc.origin[1]) * inv,
                                        (camera.position[2] - fields.desc.origin[2]) * inv };
 
+        std::vector<float> radianceTransmittance(static_cast<size_t>(width) * height * 4);
         std::vector<VoxelCloudImageStats> rowStats(height);
         Common::JobSystem::ParallelFor(height, [&](uint32_t row) {
             VoxelCloudImageStats& stats = rowStats[row];
-            const float ndcY = 1.0f - 2.0f * (static_cast<float>(row) + 0.5f) / static_cast<float>(height);
             for (uint32_t column = 0; column < width; ++column) {
-                const float ndcX = 2.0f * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1.0f;
-                const float sx = ndcX * camera.tanHalfFovX;
-                const float sy = ndcY * camera.tanHalfFovY;
-                float dir[3] = { camera.forward[0] + camera.right[0] * sx + camera.up[0] * sy,
-                                 camera.forward[1] + camera.right[1] * sx + camera.up[1] * sy,
-                                 camera.forward[2] + camera.right[2] * sx + camera.up[2] * sy };
-                Normalize3(dir);
-
+                float dir[3];
+                PixelRay(camera, column, row, width, height, dir);
                 RayResult ray;
                 if (!fields.Empty()) {
                     ray = MarchRay(fields, noise, settings, sunDir, originVoxel, dir,
@@ -230,9 +240,44 @@ namespace SasamiEngine::Renderer::Clouds
                 if (ray.transmittance < 0.99f) {
                     ++stats.coveredPixels;
                 }
+                const size_t index = static_cast<size_t>(row) * width + column;
                 if (outTransmittance) {
-                    (*outTransmittance)[static_cast<size_t>(row) * width + column] = ray.transmittance;
+                    (*outTransmittance)[index] = ray.transmittance;
                 }
+                float* out = radianceTransmittance.data() + index * 4;
+                out[0] = ray.radiance[0];
+                out[1] = ray.radiance[1];
+                out[2] = ray.radiance[2];
+                out[3] = ray.transmittance;
+            }
+        });
+        ComposeVoxelCloudImage(settings, camera, width, height, radianceTransmittance, outBgra);
+        for (const VoxelCloudImageStats& stats : rowStats) {
+            outStats.raysInBox += stats.raysInBox;
+            outStats.latticePoints += stats.latticePoints;
+            outStats.skippedPoints += stats.skippedPoints;
+            outStats.densitySamples += stats.densitySamples;
+            outStats.lightSamples += stats.lightSamples;
+            outStats.coveredPixels += stats.coveredPixels;
+        }
+    }
+
+    void ComposeVoxelCloudImage(const VoxelCloudRenderSettings& settings, const Voxel::SdfTraceCamera& camera,
+                                uint32_t width, uint32_t height, const std::vector<float>& radianceTransmittance,
+                                std::vector<uint8_t>& outBgra)
+    {
+        outBgra.assign(static_cast<size_t>(width) * height * 4, 0);
+        if (width == 0 || height == 0 || radianceTransmittance.size() < static_cast<size_t>(width) * height * 4) {
+            return;
+        }
+        float sunDir[3] = { settings.sunDirection[0], settings.sunDirection[1], settings.sunDirection[2] };
+        Normalize3(sunDir);
+        Common::JobSystem::ParallelFor(height, [&](uint32_t row) {
+            for (uint32_t column = 0; column < width; ++column) {
+                float dir[3];
+                PixelRay(camera, column, row, width, height, dir);
+                const size_t index = static_cast<size_t>(row) * width + column;
+                const float* ray = radianceTransmittance.data() + index * 4;
 
                 // Background: zenith / horizon gradient plus a soft sun glow (look values).
                 const float up = Saturate(dir[1] * 0.5f + 0.5f);
@@ -243,24 +288,16 @@ namespace SasamiEngine::Renderer::Clouds
                 float colour[3];
                 for (int c = 0; c < 3; ++c) {
                     const float sky = horizon[c] + (zenith[c] - horizon[c]) * up + glow * settings.sunColor[c];
-                    const float linear = sky * ray.transmittance + ray.radiance[c];
+                    const float linear = sky * ray[3] + ray[c];
                     colour[c] = 1.0f - std::exp(-linear * settings.exposure);
                 }
-                uint8_t* pixel = outBgra.data() + (static_cast<size_t>(row) * width + column) * 4;
+                uint8_t* pixel = outBgra.data() + index * 4;
                 pixel[0] = EncodeSrgb(colour[2]);
                 pixel[1] = EncodeSrgb(colour[1]);
                 pixel[2] = EncodeSrgb(colour[0]);
                 pixel[3] = 255;
             }
         });
-        for (const VoxelCloudImageStats& stats : rowStats) {
-            outStats.raysInBox += stats.raysInBox;
-            outStats.latticePoints += stats.latticePoints;
-            outStats.skippedPoints += stats.skippedPoints;
-            outStats.densitySamples += stats.densitySamples;
-            outStats.lightSamples += stats.lightSamples;
-            outStats.coveredPixels += stats.coveredPixels;
-        }
     }
 
     Voxel::SdfTraceCamera FrameVoxelCloudCamera(const Voxel::VoxelGridDesc& desc, float aspectRatio)

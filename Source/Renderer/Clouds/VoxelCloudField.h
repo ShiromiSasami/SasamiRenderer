@@ -17,7 +17,7 @@ namespace SasamiEngine::Renderer::Clouds
     //   billowy  = lerp(0.3 n.b, 0.3 n.a, profile^0.25)
     //   noise    = lerp(wispy, billowy, type)
     //   density  = saturate(remap(profile, noise, 1, 0, 1)) * voxel density * densityScale
-    // CPU reference; nothing draws it in the frame yet.
+    // CPU reference; VoxelCloudRenderPass draws the GPU twin in the frame (cloud.voxel gpu on).
 
     // Tiling RGBA noise volume, size^3 texels, x fastest, channels interleaved.
     //   r, g : wispy Perlin fbm (base period 4 / 8)

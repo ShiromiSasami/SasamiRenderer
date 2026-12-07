@@ -972,6 +972,7 @@ namespace SasamiEngine::Renderer::Runtime
         const FluidHeightfieldSim::SubstepStats& GetFluidSubstepStats() const { return m_fluidSim.GetSubstepStats(); }
         // Shader-visible SRV heap shared by the frame passes (bump allocator, never freed).
         const SrvDescriptorAllocator& GetSrvAllocator() const { return m_srvAllocator; }
+        SrvDescriptorAllocator& GetSrvAllocator() { return m_srvAllocator; }
         bool  GetFluidSimEnabled()    const { return m_fluidSim.GetEnabled(); }
         void  SetFluidSimEnabled(bool e)     { m_fluidSim.SetEnabled(e); }
         void  InjectFluidSplash(float worldX, float worldZ, float radius = 0.5f, float strength = 1.0f)

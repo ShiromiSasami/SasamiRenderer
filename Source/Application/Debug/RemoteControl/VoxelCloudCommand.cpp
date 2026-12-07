@@ -7,9 +7,12 @@
 #include "Application/Object/Camera.h"
 import Sasami.Common;
 #include "Renderer/Capture/PngWriter.h"
+#include "Renderer/Clouds/GpuVoxelCloudMarcher.h"
 #include "Renderer/Clouds/VoxelCloudField.h"
 #include "Renderer/Clouds/VoxelCloudMarcher.h"
 #include "Renderer/Clouds/VoxelCloudSelfTest.h"
+#include "Renderer/Passes/Sky/VoxelCloudRenderPass.h"
+#include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Voxel/SceneVoxelization.h"
 
 #include <algorithm>
@@ -17,6 +20,7 @@ import Sasami.Common;
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -45,6 +49,12 @@ namespace SasamiEngine::Application::Debug
             uint32_t noiseSeed = 1;
             float typeBottom = 0.3f;
             float typeTop = 1.0f;
+            // Bumped whenever fields or noise change; the GPU pass re-uploads on a new value.
+            uint64_t dataVersion = 0;
+            // GPU twin (created by `gpu on` or compare). The renderer holds the pass too once it is in the graph.
+            std::shared_ptr<Renderer::VoxelCloudRenderPass> pass;
+            Renderer::Clouds::GpuVoxelCloudMarcher marcher;
+            bool marcherReady = false;
         };
 
         VoxelCloudState& State()
@@ -74,7 +84,9 @@ namespace SasamiEngine::Application::Debug
                 << FormatFloat(r.sunDirection[1]) << "," << FormatFloat(r.sunDirection[2])
                 << " intensity=" << FormatFloat(r.sunIntensity) << " ambient=" << FormatFloat(r.ambientIntensity)
                 << " powder=" << FormatFloat(r.powder) << " exposure=" << FormatFloat(r.exposure)
-                << " lightsteps=" << r.lightSteps << " octaves=" << r.scatterOctaves << " noise=" << s.noiseSize << " noiseseed=" << s.noiseSeed;
+                << " lightsteps=" << r.lightSteps << " octaves=" << r.scatterOctaves << " noise=" << s.noiseSize << " noiseseed=" << s.noiseSeed
+                << " gpu=" << (s.pass && s.pass->IsEnabled() ? "on" : "off")
+                << " gpuUploaded=" << (s.pass && s.pass->Volume().HasData() ? 1 : 0);
             return out.str();
         }
 
@@ -165,6 +177,7 @@ namespace SasamiEngine::Application::Debug
                 s.noiseSize = noiseSize;
                 s.noiseSeed = noiseSeed;
                 s.noise = Renderer::Clouds::VoxelCloudNoise{};   // rebaked by the next render
+                ++s.dataVersion;
             }
             return std::nullopt;
         }
@@ -230,6 +243,7 @@ namespace SasamiEngine::Application::Debug
             const double shapeMs = MsSince(start);
             const Clock::time_point fieldStart = Clock::now();
             Renderer::Clouds::BuildVoxelCloudFields(occupancy, desc, typeBottom, typeTop, s.fields);
+            ++s.dataVersion;
             s.typeBottom = typeBottom;
             s.typeTop = typeTop;
             s.source = "synth";
@@ -259,33 +273,43 @@ namespace SasamiEngine::Application::Debug
             }
             const Clock::time_point start = Clock::now();
             Renderer::Clouds::BuildVoxelCloudFields(vox.Grid(), vox.Desc(), typeBottom, typeTop, s.fields);
+            ++s.dataVersion;
             s.typeBottom = typeBottom;
             s.typeTop = typeTop;
             s.source = "scene";
             return Status(s) + " fieldMs=" + FormatFloat(static_cast<float>(MsSince(start)));
         }
 
-        std::string RenderPng(Application::ApplicationCore& app, VoxelCloudState& s, const std::vector<std::string>& args)
+        // Size, camera and key=value settings shared by render and compare.
+        struct ImageRequest
         {
-            constexpr const char* USAGE =
-                "ERR usage: cloud.voxel render <path.png> [width height] [view=frame|camera] [key=value...]";
-            if (args.empty()) {
-                return USAGE;
-            }
-            if (s.fields.Empty()) {
-                return "ERR no cloud (run cloud.voxel synth or cloud.voxel scene first)";
-            }
-            size_t next = 1;
             uint32_t width = 480;
             uint32_t height = 270;
+            bool useCamera = false;
+            Renderer::Voxel::SdfTraceCamera camera;
+            double noiseMs = 0.0;
+        };
+
+        // args = <path> [width height] [view=frame|camera] [key=value...]. Returns an error, or nullopt.
+        std::optional<std::string> PrepareImage(Application::ApplicationCore& app, VoxelCloudState& s,
+                                                const std::vector<std::string>& args, const char* usage,
+                                                ImageRequest& out)
+        {
+            if (args.empty()) {
+                return std::string(usage);
+            }
+            if (s.fields.Empty()) {
+                return std::string("ERR no cloud (run cloud.voxel synth or cloud.voxel scene first)");
+            }
+            size_t next = 1;
             if (args.size() >= 3 && args[1].find('=') == std::string::npos) {
                 const auto w = Application::Debug::ParseUintInRange(args[1], 16, 1920);
                 const auto h = Application::Debug::ParseUintInRange(args[2], 16, 1080);
                 if (!w || !h) {
-                    return USAGE;
+                    return std::string(usage);
                 }
-                width = *w;
-                height = *h;
+                out.width = *w;
+                out.height = *h;
                 next = 3;
             }
             std::vector<std::string> rest(args.begin() + static_cast<std::ptrdiff_t>(next), args.end());
@@ -293,62 +317,242 @@ namespace SasamiEngine::Application::Debug
             allowed.push_back("view");
             std::map<std::string, std::string> keys;
             if (!Application::Debug::ParseKeyValues(rest, allowed, keys)) {
-                return USAGE;
+                return std::string(usage);
             }
-            bool useCamera = false;
             if (auto it = keys.find("view"); it != keys.end()) {
                 if (it->second != "frame" && it->second != "camera") {
-                    return USAGE;
+                    return std::string(usage);
                 }
-                useCamera = it->second == "camera";
+                out.useCamera = it->second == "camera";
                 keys.erase(it);
             }
             if (const std::optional<std::string> error = ApplySettings(s, keys)) {
-                return *error;
+                return error;
             }
 
-            double noiseMs = 0.0;
             if (s.noise.size != s.noiseSize) {
                 s.noise = Renderer::Clouds::BakeVoxelCloudNoise(s.noiseSize, s.noiseSeed);
-                noiseMs = s.noise.bakeMs;
+                out.noiseMs = s.noise.bakeMs;
+                ++s.dataVersion;
             }
 
-            Renderer::Voxel::SdfTraceCamera camera =
-                Renderer::Clouds::FrameVoxelCloudCamera(
-                    Renderer::Clouds::OccupiedBoundsDesc(
-                        s.fields, static_cast<uint32_t>(std::ceil((std::max)(s.render.shape.outset, 0.0f))) + 1u),
-                    float(width) / float(height));
-            if (useCamera) {
+            out.camera = Renderer::Clouds::FrameVoxelCloudCamera(
+                Renderer::Clouds::OccupiedBoundsDesc(
+                    s.fields, static_cast<uint32_t>(std::ceil((std::max)(s.render.shape.outset, 0.0f))) + 1u),
+                float(out.width) / float(out.height));
+            if (out.useCamera) {
                 Camera* view = app.GetViewCamera();
                 if (!view) {
-                    return "ERR no active camera";
+                    return std::string("ERR no active camera");
                 }
                 const Renderer::Graphics::RenderCameraProxy proxy =
-                    view->BuildRenderCameraProxy(static_cast<float>(width), static_cast<float>(height));
+                    view->BuildRenderCameraProxy(static_cast<float>(out.width), static_cast<float>(out.height));
                 for (int i = 0; i < 3; ++i) {
-                    camera.position[i] = proxy.cameraPosition[i];
-                    camera.right[i] = proxy.cameraRight[i];
-                    camera.up[i] = proxy.cameraUp[i];
-                    camera.forward[i] = proxy.cameraForward[i];
+                    out.camera.position[i] = proxy.cameraPosition[i];
+                    out.camera.right[i] = proxy.cameraRight[i];
+                    out.camera.up[i] = proxy.cameraUp[i];
+                    out.camera.forward[i] = proxy.cameraForward[i];
                 }
-                Common::Math::PerspectiveTanHalfFov(proxy.projection, camera.tanHalfFovX, camera.tanHalfFovY);
+                Common::Math::PerspectiveTanHalfFov(proxy.projection, out.camera.tanHalfFovX, out.camera.tanHalfFovY);
             }
+            return std::nullopt;
+        }
 
+        std::string RenderPng(Application::ApplicationCore& app, VoxelCloudState& s, const std::vector<std::string>& args)
+        {
+            ImageRequest request;
+            if (const std::optional<std::string> error = PrepareImage(
+                    app, s, args,
+                    "ERR usage: cloud.voxel render <path.png> [width height] [view=frame|camera] [key=value...]",
+                    request)) {
+                return *error;
+            }
             const Clock::time_point start = Clock::now();
             std::vector<uint8_t> pixels;
             Renderer::Clouds::VoxelCloudImageStats stats;
-            Renderer::Clouds::RenderVoxelCloudImage(s.fields, s.noise, s.render, camera, width, height, pixels, stats);
+            Renderer::Clouds::RenderVoxelCloudImage(s.fields, s.noise, s.render, request.camera, request.width,
+                                                    request.height, pixels, stats);
             const double marchMs = MsSince(start);
-            if (!Renderer::SavePngBgra8(std::filesystem::path(args[0]).wstring(), pixels.data(), width, height)) {
+            if (!Renderer::SavePngBgra8(std::filesystem::path(args[0]).wstring(), pixels.data(), request.width,
+                                        request.height)) {
                 return "ERR could not write " + args[0];
             }
             std::ostringstream out;
-            out << "OK " << width << "x" << height << " view=" << (useCamera ? "camera" : "frame")
+            out << "OK " << request.width << "x" << request.height
+                << " view=" << (request.useCamera ? "camera" : "frame")
                 << " covered=" << stats.coveredPixels << " raysInBox=" << stats.raysInBox
                 << " lattice=" << stats.latticePoints << " skipped=" << stats.skippedPoints
                 << " densitySamples=" << stats.densitySamples << " lightSamples=" << stats.lightSamples
                 << " marchMs=" << FormatFloat(static_cast<float>(marchMs))
-                << " noiseMs=" << FormatFloat(static_cast<float>(noiseMs));
+                << " noiseMs=" << FormatFloat(static_cast<float>(request.noiseMs));
+            return out.str();
+        }
+
+        // Creates the GPU pass on first use and brings its textures and settings up to date.
+        std::optional<std::string> EnsurePass(Application::ApplicationCore& app, VoxelCloudState& s)
+        {
+            std::string error;
+            if (!s.pass) {
+                Renderer::Runtime::RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                Renderer::IRHIDevice* device = renderer.GetRhiDevice();
+                if (!device) {
+                    return std::string("ERR no RHI device");
+                }
+                auto pass = std::make_shared<Renderer::VoxelCloudRenderPass>();
+                if (!pass->Initialize(*device, renderer.GetSrvAllocator(), error)) {
+                    return "ERR " + error;
+                }
+                s.pass = pass;
+            }
+            if (s.noise.size != s.noiseSize) {
+                s.noise = Renderer::Clouds::BakeVoxelCloudNoise(s.noiseSize, s.noiseSeed);
+                ++s.dataVersion;
+            }
+            s.pass->SetSettings(s.render);
+            if (!s.pass->SetCloud(s.fields, s.noise, s.dataVersion, error)) {
+                return "ERR " + error;
+            }
+            return std::nullopt;
+        }
+
+        // After set / synth / scene / render: keeps an existing GPU pass in step. Runs even when the command
+        // failed, because render applies its k=v settings before it can fail. Appends a warning on failure.
+        std::string SyncGpu(Application::ApplicationCore& app, VoxelCloudState& s, std::string reply)
+        {
+            if (s.pass && !s.fields.Empty()) {
+                if (const std::optional<std::string> error = EnsurePass(app, s)) {
+                    reply += " gpuSync=" + *error;
+                }
+            }
+            return reply;
+        }
+
+        std::string GpuOnOff(Application::ApplicationCore& app, VoxelCloudState& s, const std::vector<std::string>& args)
+        {
+            if (args.size() != 1 || (args[0] != "on" && args[0] != "off")) {
+                return "ERR usage: cloud.voxel gpu on|off";
+            }
+            if (args[0] == "off") {
+                if (s.pass) {
+                    s.pass->SetEnabled(false);
+                }
+                return Status(s);
+            }
+            if (s.fields.Empty()) {
+                return "ERR no cloud (run cloud.voxel synth or cloud.voxel scene first)";
+            }
+            if (const std::optional<std::string> error = EnsurePass(app, s)) {
+                return *error;
+            }
+            const std::vector<std::string> tags = app.GetRenderPassTags();
+            bool inGraph = std::find(tags.begin(), tags.end(), "VoxelCloud") != tags.end();
+            if (!inGraph) {
+                // After the other volumes that blend over SceneColor; the earlier tags are fallbacks for apps
+                // without them.
+                for (const char* after : { "ParticleVolume", "SmokeVolume", "FluidSurface", "Skybox", "Lighting" }) {
+                    if (std::find(tags.begin(), tags.end(), after) != tags.end() && app.AddRenderPassAfter(after, s.pass)) {
+                        inGraph = true;
+                        break;
+                    }
+                }
+                if (!inGraph) {
+                    inGraph = app.AddRenderPass(s.pass);
+                }
+            }
+            if (!inGraph) {
+                return "ERR could not add the VoxelCloud pass to the render graph";
+            }
+            s.pass->SetEnabled(true);
+            return Status(s) + " inGraph=1";
+        }
+
+        std::string Compare(Application::ApplicationCore& app, VoxelCloudState& s, const std::vector<std::string>& args)
+        {
+            ImageRequest request;
+            request.width = 320;   // CPU + GPU + three PNGs stay well under the 5 s command timeout
+            request.height = 180;
+            if (const std::optional<std::string> error = PrepareImage(
+                    app, s, args,
+                    "ERR usage: cloud.voxel compare <prefix> [width height] [view=frame|camera] [key=value...]",
+                    request)) {
+                return *error;
+            }
+            if (const std::optional<std::string> error = EnsurePass(app, s)) {
+                return *error;
+            }
+            std::string error;
+            if (!s.marcherReady) {
+                Renderer::IRHIDevice* device = Internal::RendererAccess::Get(app).GetRhiDevice();
+                if (!device || !s.marcher.Initialize(*device, error)) {
+                    return "ERR " + (device ? error : std::string("no RHI device"));
+                }
+                s.marcherReady = true;
+            }
+            const uint32_t w = request.width;
+            const uint32_t h = request.height;
+            const size_t count = size_t(w) * h;
+
+            Clock::time_point start = Clock::now();
+            std::vector<uint8_t> cpuPixels;
+            std::vector<float> cpuT;
+            Renderer::Clouds::VoxelCloudImageStats stats;
+            Renderer::Clouds::RenderVoxelCloudImage(s.fields, s.noise, s.render, request.camera, w, h, cpuPixels, stats,
+                                                    &cpuT);
+            const double cpuMs = MsSince(start);
+
+            start = Clock::now();
+            std::vector<float> gpuRgbT;
+            if (!s.marcher.March(s.pass->Volume(), s.render, request.camera, w, h, gpuRgbT, error)) {
+                return "ERR " + error;
+            }
+            const double gpuMs = MsSince(start);
+            std::vector<uint8_t> gpuPixels;
+            Renderer::Clouds::ComposeVoxelCloudImage(s.render, request.camera, w, h, gpuRgbT, gpuPixels);
+
+            // Per-channel |cpu - gpu| on the 8-bit images (alpha ignored), and the transmittance difference.
+            std::vector<uint8_t> diffPixels(count * 4, 255);
+            uint64_t sumAbs = 0;
+            int maxAbs = 0;
+            uint64_t pixelsOver8 = 0;
+            double sumT = 0.0;
+            float maxT = 0.0f;
+            uint64_t gpuCovered = 0;
+            for (size_t i = 0; i < count; ++i) {
+                int pixelMax = 0;
+                for (int c = 0; c < 3; ++c) {
+                    const int d = std::abs(int(cpuPixels[i * 4 + c]) - int(gpuPixels[i * 4 + c]));
+                    sumAbs += uint64_t(d);
+                    pixelMax = (std::max)(pixelMax, d);
+                    diffPixels[i * 4 + c] = static_cast<uint8_t>((std::min)(d * 4, 255));
+                }
+                maxAbs = (std::max)(maxAbs, pixelMax);
+                pixelsOver8 += pixelMax > 8 ? 1 : 0;
+                const float gpuT = gpuRgbT[i * 4 + 3];
+                const float dt = std::fabs(cpuT[i] - gpuT);
+                sumT += dt;
+                maxT = (std::max)(maxT, dt);
+                gpuCovered += gpuT < 0.99f ? 1 : 0;   // same threshold as VoxelCloudImageStats::coveredPixels
+            }
+
+            const std::string& prefix = args[0];
+            const std::pair<const char*, const std::vector<uint8_t>*> outputs[] = {
+                { "_cpu.png", &cpuPixels }, { "_gpu.png", &gpuPixels }, { "_diff.png", &diffPixels } };
+            for (const auto& [suffix, pixels] : outputs) {
+                const std::string path = prefix + suffix;
+                if (!Renderer::SavePngBgra8(std::filesystem::path(path).wstring(), pixels->data(), w, h)) {
+                    return "ERR could not write " + path;
+                }
+            }
+            std::ostringstream out;
+            out << "OK " << w << "x" << h << " view=" << (request.useCamera ? "camera" : "frame")
+                << " meanAbs=" << FormatFloat(static_cast<float>(double(sumAbs) / double(count * 3)))
+                << " maxAbs=" << maxAbs << " pixelsOver8=" << pixelsOver8
+                << " tMeanDiff=" << FormatFloat(static_cast<float>(sumT / double(count)))
+                << " tMaxDiff=" << FormatFloat(maxT)
+                << " cpuCovered=" << stats.coveredPixels << " gpuCovered=" << gpuCovered
+                << " cpuMs=" << FormatFloat(static_cast<float>(cpuMs))
+                << " gpuMs=" << FormatFloat(static_cast<float>(gpuMs))
+                << " noiseMs=" << FormatFloat(static_cast<float>(request.noiseMs));
             return out.str();
         }
     }
@@ -361,9 +565,10 @@ namespace SasamiEngine::Application::Debug
         }
         registry->Register("cloud.voxel",
             "selftest | synth [res= puffs= seed= voxel= at=x,y,z typebottom= typetop=] | scene [typebottom= typetop=] | "
-            "set key=value... | render <png> [w h] [view=frame|camera] [key=value...] | status - Nubis^3-style voxel "
-            "cloud CPU reference (keys: outset depth tile type density extinction albedo step skip sun intensity "
-            "ambient powder exposure lightsteps noise noiseseed)",
+            "set key=value... | render <png> [w h] [view=frame|camera] [key=value...] | gpu on|off | "
+            "compare <prefix> [w h] [view=frame|camera] [key=value...] | status - Nubis^3-style voxel cloud: CPU "
+            "reference, GPU pass in the frame (D3D12) and CPU/GPU difference (keys: outset depth tile type density "
+            "extinction albedo step skip sun intensity ambient powder exposure lightsteps octaves noise noiseseed)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 VoxelCloudState& s = State();
                 if (args.empty() || args[0] == "status") {
@@ -376,10 +581,10 @@ namespace SasamiEngine::Application::Debug
                     return report;
                 }
                 if (args[0] == "synth") {
-                    return BuildSynthetic(s, rest);
+                    return SyncGpu(app, s, BuildSynthetic(s, rest));
                 }
                 if (args[0] == "scene") {
-                    return BuildFromScene(app, s, rest);
+                    return SyncGpu(app, s, BuildFromScene(app, s, rest));
                 }
                 if (args[0] == "set") {
                     std::map<std::string, std::string> keys;
@@ -389,12 +594,27 @@ namespace SasamiEngine::Application::Debug
                     if (const std::optional<std::string> error = ApplySettings(s, keys)) {
                         return *error;
                     }
-                    return Status(s);
+                    return SyncGpu(app, s, Status(s));
                 }
                 if (args[0] == "render") {
-                    return RenderPng(app, s, rest);
+                    return SyncGpu(app, s, RenderPng(app, s, rest));
                 }
-                return "ERR usage: cloud.voxel selftest | synth | scene | set | render <png> | status";
+                if (args[0] == "gpu") {
+                    return GpuOnOff(app, s, rest);
+                }
+                if (args[0] == "compare") {
+                    return Compare(app, s, rest);
+                }
+                return "ERR usage: cloud.voxel selftest | synth | scene | set | render <png> | gpu on|off | "
+                       "compare <prefix> | status";
             });
+    }
+
+    void ShutdownVoxelCloudCommand()
+    {
+        VoxelCloudState& s = State();
+        if (s.pass) {
+            s.pass->Shutdown();
+        }
     }
 }

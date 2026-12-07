@@ -368,6 +368,7 @@ namespace SasamiEngine::Sample::Fluid
     {
         m_inputConnections.clear();
         m_windTap.SetArmed(false);
+        Application::Debug::ShutdownVoxelCloudCommand();
         Tools::GetEditorWindows(app).SetPickingSuppressed(false);
         app.GetDynamicWind().Clear();
         Tools::GetDebugOverlays(app).GetWindFlowOverlay().SetDynamicWind(nullptr);

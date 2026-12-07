@@ -298,6 +298,12 @@
     <ClInclude Include="Source\Renderer\Clouds\VoxelCloudMarcher.h">
       <Filter>Header Files\Clouds</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\VoxelCloudGpuVolume.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Clouds\GpuVoxelCloudMarcher.h">
+      <Filter>Header Files\Clouds</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Clouds\VoxelCloudSelfTest.h">
       <Filter>Header Files\Clouds</Filter>
     </ClInclude>
@@ -554,6 +560,9 @@
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Sky\SkyboxRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Sky\VoxelCloudRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Lighting\SSAORenderPass.h">
@@ -915,6 +924,12 @@
     <ClCompile Include="Source\Renderer\Clouds\VoxelCloudMarcher.cpp">
       <Filter>Source Files\Clouds</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\VoxelCloudGpuVolume.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Clouds\GpuVoxelCloudMarcher.cpp">
+      <Filter>Source Files\Clouds</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Clouds\VoxelCloudSelfTest.cpp">
       <Filter>Source Files\Clouds</Filter>
     </ClCompile>
@@ -973,6 +988,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Sky\SkyboxRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Sky\VoxelCloudRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Geometry\ShadowRenderPass.cpp">
@@ -2821,6 +2839,15 @@
       <Filter>Shader Files\Particles</Filter>
     </None>
     <None Include="Shaders\Particles\FireworkSprite_PS.hlsl">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloud_March.hlsli">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloud_PS.hlsl">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloudImage_CS.hlsl">
       <Filter>Shader Files\Particles</Filter>
     </None>
     <None Include="Shaders\Fluid\SmokeVolume_VS.hlsl">
