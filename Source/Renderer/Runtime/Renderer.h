@@ -92,6 +92,7 @@ namespace SasamiEngine::Renderer
     using Renderer::Graphics::AerialPerspectiveSettings;
     class FroxelFogVolume;
     struct VolumetricFogSettings;
+    struct GaussianSplatData;
 }
 
 namespace SasamiEngine::Renderer::Runtime
@@ -835,6 +836,15 @@ namespace SasamiEngine::Renderer::Runtime
         bool SetFireworkSpriteCapacity(uint32_t starCapacity);
         uint32_t GetFireworkSpriteCapacity() const;
         bool UpdateFireworkSprites(const Vertex* vertices, size_t vertexCount, uint32_t liveStars);
+        // --- 3D Gaussian splats (GaussianSplatRenderPass, data from LoadGaussianSplatPly) ---
+        // SetGaussianSplats waits for the GPU, uploads the cloud (replacing the previous one) and inserts the pass;
+        // DX12 only. The back-to-front order is re-sorted on the CPU each frame the camera moved.
+        bool SetGaussianSplats(const GaussianSplatData& data, std::string& error);
+        void ClearGaussianSplats();
+        // count 0 when nothing is loaded.
+        void GetGaussianSplatStats(uint32_t& count, uint32_t& shDegree, double& uploadMs, double& lastSortMs,
+                                   uint64_t& sorts) const;
+        bool IsGaussianSplatsInGraph() const { return HasRenderPass("GaussianSplats"); }
         // Akinci 2013 thickness composite for foam grains (FoamThicknessRenderPass + FoamSprite_PS). Off by default.
         void SetFoamThicknessComposite(const FoamThicknessSettings& settings);
         FoamThicknessSettings GetFoamThicknessComposite() const;
@@ -1360,6 +1370,7 @@ namespace SasamiEngine::Renderer::Runtime
         void EnsureOceanSurfacePassInserted();
         void EnsureFoamSpritePassInserted();
         void EnsureFireworkSpritePassInserted();
+        void EnsureGaussianSplatPassInserted();
         bool EnsureUnderwaterPasses();
         void EnsureUnderwaterPassesInserted();
 

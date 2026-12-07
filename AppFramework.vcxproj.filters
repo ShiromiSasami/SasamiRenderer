@@ -317,6 +317,9 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -725,6 +728,9 @@
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.cpp">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.cpp">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\CharacterMovement.cpp">

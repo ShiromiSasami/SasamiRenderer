@@ -589,6 +589,7 @@ namespace SasamiEngine::Renderer::Runtime
         if (m_passes.oceanSurfaceRenderPass && m_device) m_passes.oceanSurfaceRenderPass->ReleaseMesh(*m_device);
         if (m_passes.foamSpriteRenderPass && m_device) m_passes.foamSpriteRenderPass->Release(*m_device);
         if (m_passes.fireworkSpriteRenderPass && m_device) m_passes.fireworkSpriteRenderPass->Release(*m_device);
+        if (m_passes.gaussianSplatRenderPass && m_device) m_passes.gaussianSplatRenderPass->Release(*m_device);
         if (m_passes.particleVolumeRenderPass) m_passes.particleVolumeRenderPass->Shutdown();
 
         m_frameCoordinator.Shutdown(m_lightSystem);
@@ -1160,6 +1161,53 @@ namespace SasamiEngine::Renderer::Runtime
             return false;
         }
         return m_passes.fireworkSpriteRenderPass->Update(*m_device, vertices, vertexCount, liveStars, m_renderCallCounter);
+    }
+
+    bool RenderEngine::SetGaussianSplats(const GaussianSplatData& data, std::string& error)
+    {
+        if (!m_device) {
+            error = "no device";
+            return false;
+        }
+        if (!m_passes.gaussianSplatRenderPass) {
+            m_passes.gaussianSplatRenderPass = std::make_shared<GaussianSplatRenderPass>();
+        }
+        if (!m_passes.gaussianSplatRenderPass->Initialize(*m_device)) {
+            error = "pipeline creation failed";
+            return false;
+        }
+        WaitForGPU();
+        if (!m_passes.gaussianSplatRenderPass->SetSplats(*m_device, data, error)) {
+            return false;
+        }
+        EnsureGaussianSplatPassInserted();
+        if (!HasRenderPass("GaussianSplats")) {
+            // Kept uploaded: a later pass-sequence change that brings Particles / Skybox / Lighting back inserts it.
+            error = "uploaded, but the pass graph has no Particles / Skybox / Lighting pass to draw after";
+            return false;
+        }
+        return true;
+    }
+
+    void RenderEngine::ClearGaussianSplats()
+    {
+        if (!m_device || !m_passes.gaussianSplatRenderPass || !m_passes.gaussianSplatRenderPass->HasSplats()) {
+            return;
+        }
+        WaitForGPU();
+        m_passes.gaussianSplatRenderPass->Release(*m_device);
+    }
+
+    void RenderEngine::GetGaussianSplatStats(uint32_t& count, uint32_t& shDegree, double& uploadMs, double& lastSortMs,
+                                             uint64_t& sorts) const
+    {
+        const GaussianSplatRenderPass::Stats stats =
+            m_passes.gaussianSplatRenderPass ? m_passes.gaussianSplatRenderPass->GetStats() : GaussianSplatRenderPass::Stats{};
+        count = stats.count;
+        shDegree = stats.shDegree;
+        uploadMs = stats.uploadMs;
+        lastSortMs = stats.lastSortMs;
+        sorts = stats.sorts;
     }
 
     void RenderEngine::ClearFoamSprites()

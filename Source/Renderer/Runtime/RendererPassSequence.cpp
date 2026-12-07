@@ -58,6 +58,7 @@ namespace SasamiEngine::Renderer::Runtime
         EnsureParticleVolumePassInserted();
         EnsureParticlePassInserted();
         EnsureFireworkSpritePassInserted();
+        EnsureGaussianSplatPassInserted();
         EnsureVolumetricCloudPassInserted();
         EnsureMeshShaderPassInserted();
         EnsureCrowdPassInserted();
@@ -552,6 +553,20 @@ namespace SasamiEngine::Renderer::Runtime
         if (AddPassAfter("Skybox", m_passes.fireworkSpriteRenderPass).IsValid()) return;
         if (AddPassAfter("Lighting", m_passes.fireworkSpriteRenderPass).IsValid()) return;
         DebugLog("Renderer::EnsureFireworkSpritePassInserted: no Particles / Skybox / Lighting pass; the fireworks are not drawn.\n");
+    }
+
+    void RenderEngine::EnsureGaussianSplatPassInserted()
+    {
+        if (!m_passes.gaussianSplatRenderPass ||
+            !m_passes.gaussianSplatRenderPass->HasSplats() ||
+            HasRenderPass("GaussianSplats")) {
+            return;
+        }
+        // Translucent over the opaque scene and the sky, before PostProcess; same slot as the firework sprites.
+        if (AddPassAfter("Particles", m_passes.gaussianSplatRenderPass).IsValid()) return;
+        if (AddPassAfter("Skybox", m_passes.gaussianSplatRenderPass).IsValid()) return;
+        if (AddPassAfter("Lighting", m_passes.gaussianSplatRenderPass).IsValid()) return;
+        DebugLog("Renderer::EnsureGaussianSplatPassInserted: no Particles / Skybox / Lighting pass; the splats are not drawn.\n");
     }
 
     void RenderEngine::ReinsertParticles()

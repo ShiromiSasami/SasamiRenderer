@@ -745,6 +745,10 @@ namespace SasamiEngine::Renderer::Runtime
         }
         if (m_readyState.IsFeatureReady(m_readyState.smokeReady) && m_smokeSim.IsInitialized()) m_smokeSim.PrepareFrame(*m_device);
         if (m_readyState.IsFeatureReady(m_readyState.particlesReady) && m_particleSystem.IsInitialized()) m_particleSystem.PrepareFrame(*m_device);
+        // Sorted with the unjittered PV so TAA jitter alone does not re-sort every frame.
+        if (m_passes.gaussianSplatRenderPass) {
+            m_passes.gaussianSplatRenderPass->PrepareFrame(*m_device, m_cameraState.GetUnjitteredPV(), m_renderCallCounter);
+        }
 
         // Per-Node graphics command list rotation. Only engaged by RenderGraph::Execute()
         // at a genuine cross-queue join (a level with both a compute-preferred pass and an

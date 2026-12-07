@@ -156,6 +156,7 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSurfaceCacheCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugReflectionProbeCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.h" />
     <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h" />
     <ClInclude Include="Source\Application\Gameplay\FollowCamera.h" />
     <ClInclude Include="Source\Application\Gameplay\MotionRetarget.h" />
@@ -350,6 +351,7 @@
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSurfaceCacheCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugReflectionProbeCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CharacterMovement.cpp" />
     <ClCompile Include="Source\Application\Gameplay\FollowCamera.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CameraShake.cpp" />

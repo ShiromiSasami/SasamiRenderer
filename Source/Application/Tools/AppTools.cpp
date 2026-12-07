@@ -11,6 +11,7 @@
 #include "Application/Debug/RemoteControl/DebugRenderCommands.h"
 #include "Application/Debug/RemoteControl/DebugReflectionProbeCommands.h"
 #include "Application/Debug/RemoteControl/DebugDecalCommands.h"
+#include "Application/Debug/RemoteControl/DebugSplatCommands.h"
 #include "Application/Debug/RemoteControl/DebugLightCommands.h"
 #include "Application/Debug/RemoteControl/DebugVoxelCommands.h"
 #include "Application/Debug/RemoteControl/DebugVoxelWindFluidCommands.h"
@@ -45,6 +46,7 @@ namespace SasamiEngine::Application::Tools
             { "Render", Debug::RegisterRenderCommands },
             { "ReflectionProbe", Debug::RegisterReflectionProbeCommands },
             { "Decal", Debug::RegisterDecalCommands },
+            { "Splat", Debug::RegisterSplatCommands },
             { "Light", Debug::RegisterLightCommands },
             { "Voxel", Debug::RegisterVoxelCommands },
             { "VoxelWindFluid", Debug::RegisterVoxelWindFluidCommands },

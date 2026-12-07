@@ -137,3 +137,4 @@ Figures in the notes are from when they were written; re-measure before relying 
 - `scripting-csharp.md`: C# スクリプティング (ScriptApp、hostfxr で .NET 11 を埋め込む)
 - `procedural-placement.md`: プロシージャル配置 (密度マップ・スプライン・ポアソンディスクとルール、[instance] への焼き込み)
 - `swingapp.md`: SwingApp (ワイヤーの振り子移動、手続きの舞台、VRoid の傾きと視線)
+- `gaussian-splatting.md`: 3D ガウシアンスプラッティング (INRIA .ply の読み込み、EWA 描画、CPU ソート、splat コマンド)

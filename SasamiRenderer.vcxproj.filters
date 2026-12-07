@@ -631,6 +631,9 @@
     <ClInclude Include="Source\Renderer\Passes\Particles\FireworkSpriteRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Renderer\Passes\Particles\GaussianSplatRenderPass.h">
+      <Filter>Header Files\RenderPass</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Renderer\Passes\Particles\ParticleRenderPass.h">
       <Filter>Header Files\RenderPass</Filter>
     </ClInclude>
@@ -686,6 +689,9 @@
       <Filter>Source Files\Fluid</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Particles\FireworkSystem.h">
+      <Filter>Source Files\Particles</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Renderer\Particles\GaussianSplatCloud.h">
       <Filter>Source Files\Particles</Filter>
     </ClInclude>
     <ClInclude Include="Source\Renderer\Particles\ParticleSystem.h">
@@ -1128,6 +1134,9 @@
     <ClCompile Include="Source\Renderer\Passes\Particles\FireworkSpriteRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Renderer\Passes\Particles\GaussianSplatRenderPass.cpp">
+      <Filter>Source Files\RenderPass</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Passes\Particles\ParticleRenderPass.cpp">
       <Filter>Source Files\RenderPass</Filter>
     </ClCompile>
@@ -1171,6 +1180,9 @@
       <Filter>Source Files\Fluid</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Particles\FireworkSystem.cpp">
+      <Filter>Source Files\Particles</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Renderer\Particles\GaussianSplatCloud.cpp">
       <Filter>Source Files\Particles</Filter>
     </ClCompile>
     <ClCompile Include="Source\Renderer\Particles\ParticleSystem.cpp">
@@ -2848,6 +2860,12 @@
       <Filter>Shader Files\Particles</Filter>
     </None>
     <None Include="Shaders\Particles\FireworkSprite_PS.hlsl">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Particles\GaussianSplat_PS.hlsl">
+      <Filter>Shader Files\Particles</Filter>
+    </None>
+    <None Include="Shaders\Particles\GaussianSplat_VS.hlsl">
       <Filter>Shader Files\Particles</Filter>
     </None>
     <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloud_March.hlsli">

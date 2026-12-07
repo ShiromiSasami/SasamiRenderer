@@ -14,6 +14,7 @@ namespace SasamiEngine::Renderer
     class FluidSurfaceRenderPass;
     class FireworkSpriteRenderPass;
     class FoamSpriteRenderPass;
+    class GaussianSplatRenderPass;
     class FoamThicknessRenderPass;
     class GBufferRenderPass;
     class MeshShaderRenderPass;
@@ -92,6 +93,7 @@ namespace SasamiEngine::Renderer::Runtime
         std::shared_ptr<ParticleVolumeRenderPass> particleVolumeRenderPass;
         std::shared_ptr<ParticleRenderPass> particleRenderPass;
         std::shared_ptr<FireworkSpriteRenderPass> fireworkSpriteRenderPass;
+        std::shared_ptr<GaussianSplatRenderPass> gaussianSplatRenderPass;
         std::shared_ptr<CrowdRenderPass> crowdRenderPass;
         std::shared_ptr<WireframeOverlayRenderPass> wireframeOverlayRenderPass;
         std::shared_ptr<DeferredDecalRenderPass> deferredDecalRenderPass;
