@@ -11,8 +11,39 @@
 
 namespace SasamiEngine::Application::Debug
 {
+    namespace
+    {
+        volatile bool g_keepRecursing = true;
+
+        // Never returns while g_keepRecursing holds; the page-sized local keeps each frame on the stack.
+        int OverflowStack(int depth)
+        {
+            if (!g_keepRecursing) {
+                return depth;
+            }
+            volatile char pad[4096];
+            pad[0] = static_cast<char>(depth);
+            return OverflowStack(depth + 1) + pad[0];
+        }
+    }
+
     void RegisterAppCommands(DebugCommandRegistry& registry, ApplicationCore& app)
     {
+        // Checks the crash handler (Application/CrashHandler.h): the app dies without replying and leaves
+        // <exe>.dmp and a [Crash] line in <exe>.log.
+        registry.Register("app.crash", "<av|stack> - crash on purpose (access violation / stack overflow) to test the crash dump",
+            [](const std::vector<std::string>& args) -> std::string {
+                if (args.size() != 1 || (args[0] != "av" && args[0] != "stack")) {
+                    return "ERR usage: app.crash <av|stack>";
+                }
+                if (args[0] == "av") {
+                    *static_cast<volatile int*>(nullptr) = 0;
+                } else {
+                    OverflowStack(0);
+                }
+                return "ERR still running";
+            });
+
         registry.Register("app.fixeddt", "[seconds|off] - get/set a fixed frame delta (0/off = wall clock)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!args.empty()) {

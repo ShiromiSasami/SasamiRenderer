@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <windows.h>
 #include "ApplicationCore.h"
+#include "CrashHandler.h"
 #include "Application/Tools/AppTools.h"
 import Sasami.Common;
 #include "backends/imgui_impl_win32.h"
@@ -95,6 +96,7 @@ namespace SasamiEngine::Application::Runtime
     {
         static_assert(std::is_base_of_v<IApplication, TApplication>, "TApplication must inherit from IApplication.");
 
+        CrashHandler::Install();
         try {
             ImGui_ImplWin32_EnableDpiAwareness();
             TApplication appImpl;
