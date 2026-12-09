@@ -32,7 +32,7 @@ source: "2026-12-05 棚卸しで 20261021-todo056 から分割"
 - CrashHandler.h は AppFramework.vcxproj に載せていない (vcxproj に他の作業の未コミット変更があるため。ヘッダーなのでビルドには不要)。
 
 ## スタックの確認 (2026-12-10)
-- この環境の WinDbg (Store 版) に `amd64\cdb.exe` が入っていた。シナリオが各ダンプを cdb で開き (`-y <exeDir> -c ".ecxr;kn 40"`)、例外時のスタックに `RegisterAppCommands` (av) と `OverflowStack` (stack) が出ることを判定するようにした。PBRApp Release で 16 項目すべて OK。
+- この環境の WinDbg (Store 版) に `amd64\cdb.exe` が入っていた。シナリオが各ダンプを cdb で開き (`-y <exeDir> -c ".ecxr;kn 40"`)、例外時のスタックに `RegisterAppCommands` (av) と `OverflowStack` (stack) が出ることを判定するようにした。PBRApp Release で 18 項目すべて OK (.ecxr が例外コンテキストを取れたかも判定)。
 - VS 自体では開いていない (同じ PDB で cdb が関数名まで解決したので、VS でも読めるとみなす)。
 - CrashHandler.h の vcxproj 登録は見送ったまま (AppFramework.vcxproj に他の作業の未コミット変更がある)。
 

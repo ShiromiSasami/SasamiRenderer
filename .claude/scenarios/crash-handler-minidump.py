@@ -16,6 +16,7 @@ Prints one OK / NG line per check; exit code 0 when all pass. The app writes <ex
 not committed); the scenario deletes its own dumps and puts back a dump that was there before.
 """
 import argparse
+import functools
 import os
 import subprocess
 import sys
@@ -118,13 +119,17 @@ def run_crash(rep, app, config, kind, ready_timeout, dump):
         check_stack(rep, kind, dump, os.path.dirname(exe))
 
 
+@functools.lru_cache(maxsize=1)
 def find_cdb():
     """cdb.exe from the Windows SDK debuggers, else the one inside the WinDbg (Store) package; None if neither."""
     sdk = r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
     if os.path.isfile(sdk):
         return sdk
-    proc = subprocess.run(["powershell.exe", "-NoProfile", "-Command", "(Get-AppxPackage Microsoft.WinDbg).InstallLocation"],
-                          capture_output=True, text=True, timeout=30)
+    try:
+        proc = subprocess.run(["powershell.exe", "-NoProfile", "-Command", "(Get-AppxPackage Microsoft.WinDbg).InstallLocation"],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     path = os.path.join(proc.stdout.strip(), "amd64", "cdb.exe") if proc.stdout.strip() else ""
     return path if os.path.isfile(path) else None
 
@@ -135,9 +140,16 @@ def check_stack(rep, kind, dump, symbol_dir):
     if not cdb:
         rep.report(f"[{kind}] cdb found to read the dump's stack", False, "install WinDbg or the SDK debuggers")
         return
-    proc = subprocess.run([cdb, "-z", dump, "-y", symbol_dir, "-c", ".ecxr;kn 40;q"],
-                          capture_output=True, text=True, errors="replace", timeout=120)
-    frames = [l for l in proc.stdout.splitlines() if l[:3].strip().isalnum() and "`" in l]
+    try:
+        out = subprocess.run([cdb, "-z", dump, "-y", symbol_dir, "-c", ".ecxr;kn 40;q"],
+                             capture_output=True, text=True, errors="replace", timeout=120).stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        rep.report(f"[{kind}] cdb read the dump", False, f"{type(e).__name__}: {e}")
+        return
+    # .ecxr prints "... exception context" when the dump has none; kn would then show the writer's stack instead.
+    rep.report(f"[{kind}] cdb .ecxr found the exception context", "exception context" not in out.lower(),
+               next((l for l in out.splitlines() if "exception context" in l.lower()), ""))
+    frames = [l for l in out.splitlines() if l[:3].strip().isalnum() and "`" in l]
     rep.report(f"[{kind}] cdb stack of the exception names {STACK_SYMBOLS[kind]}",
                any(STACK_SYMBOLS[kind] in l for l in frames), "frames: " + " | ".join(frames[:6]))
 
