@@ -6,7 +6,7 @@ model:
 auto: false
 priority: 2
 created: 2026-12-05
-updated: 2026-12-08
+updated: 2026-12-10
 source: "2026-12-05 棚卸しで 20261021-todo056 から分割"
 ---
 
@@ -30,3 +30,23 @@ source: "2026-12-05 棚卸しで 20261021-todo056 から分割"
 - 拾わないもの: デバッガー下、abort / std::terminate / CRT の invalid parameter・purecall、後からフィルターを差し替えるもの (ScriptApp の .NET は未確認)。
 - 未確認: VS でダンプを開いてスタックが読めるか (この環境に cdb が無い)。
 - CrashHandler.h は AppFramework.vcxproj に載せていない (vcxproj に他の作業の未コミット変更があるため。ヘッダーなのでビルドには不要)。
+
+## スタックの確認 (2026-12-10)
+- この環境の WinDbg (Store 版) に `amd64\cdb.exe` が入っていた。シナリオが各ダンプを cdb で開き (`-y <exeDir> -c ".ecxr;kn 40"`)、例外時のスタックに `RegisterAppCommands` (av) と `OverflowStack` (stack) が出ることを判定するようにした。PBRApp Release で 16 項目すべて OK。
+- VS 自体では開いていない (同じ PDB で cdb が関数名まで解決したので、VS でも読めるとみなす)。
+- CrashHandler.h の vcxproj 登録は見送ったまま (AppFramework.vcxproj に他の作業の未コミット変更がある)。
+
+## 動作確認
+```verify
+python -I .claude/scenarios/crash-handler-minidump.py --launch
+```
+PBRApp Release が実行中でないこと (実行中だと NG を出す)。全行 OK と `PASS` で終了コード 0。
+目視: なし
+
+## 自動実行メモ (2026-12-08 21:28)
+
+Work Hub の自動実行 (セッション fb3e468bb0a7、完了) が終わりましたが、status が doing のままだったので waiting に戻しました。結果は Work Hub の https://hirasawa-yugo.tail7ee032.ts.net:10005/#/s/fb3e468bb0a7 で確かめてください。
+
+## 回答 (2026-12-09 00:13、Work Hub から)
+
+一覧の「承認」で、書かれている内容のまま承認しました

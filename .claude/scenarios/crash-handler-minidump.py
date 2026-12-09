@@ -6,15 +6,18 @@ Checks:
   - --launch: for each kind (av, stack) <app> starts headless on a private pipe, waits for app.ready ready=1, gets
     app.crash <kind>, and is gone within 30 s; this run's exe.log has
     "[Crash] code=0xC0000005 ... written=1" (av) / "code=0xC00000FD ... written=1" (stack), the line names
-    <exe>.dmp, and that .dmp was written by this run, starts with "MDMP" and is larger than 4 KB.
+    <exe>.dmp, and that .dmp was written by this run, starts with "MDMP" and is larger than 4 KB; cdb (Windows SDK
+    debuggers or the WinDbg package) opens it with the exe's PDB and the exception stack (.ecxr; kn) names
+    RegisterAppCommands (av) / OverflowStack (stack).
 
   python -I .claude/scenarios/crash-handler-minidump.py [--build] [--launch] [--app PBRApp] [--config Release|Debug]
 
 Prints one OK / NG line per check; exit code 0 when all pass. The app writes <exe>.dmp next to its exe (Build/bin,
-not committed); the scenario deletes its own dumps and puts back a dump that was there before. Opening the dump in Visual Studio is a manual step.
+not committed); the scenario deletes its own dumps and puts back a dump that was there before.
 """
 import argparse
 import os
+import subprocess
 import sys
 import time
 
@@ -22,6 +25,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sasami_lib as lib  # noqa: E402
 
 CODES = {"av": "0xC0000005", "stack": "0xC00000FD"}
+# A function from DebugAppCommands.cpp that cdb must show on the exception stack (needs the exe's PDB).
+STACK_SYMBOLS = {"av": "RegisterAppCommands", "stack": "OverflowStack"}
 
 
 def check_source(rep):
@@ -109,6 +114,32 @@ def run_crash(rep, app, config, kind, ready_timeout, dump):
             head = f.read(4)
     rep.report(f"[{kind}] {os.path.basename(dump)} written by this run (MDMP, > 4 KB)",
                fresh and head == b"MDMP" and size > 4096, f"fresh={fresh} head={head!r} size={size}")
+    if fresh:
+        check_stack(rep, kind, dump, os.path.dirname(exe))
+
+
+def find_cdb():
+    """cdb.exe from the Windows SDK debuggers, else the one inside the WinDbg (Store) package; None if neither."""
+    sdk = r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+    if os.path.isfile(sdk):
+        return sdk
+    proc = subprocess.run(["powershell.exe", "-NoProfile", "-Command", "(Get-AppxPackage Microsoft.WinDbg).InstallLocation"],
+                          capture_output=True, text=True, timeout=30)
+    path = os.path.join(proc.stdout.strip(), "amd64", "cdb.exe") if proc.stdout.strip() else ""
+    return path if os.path.isfile(path) else None
+
+
+def check_stack(rep, kind, dump, symbol_dir):
+    """Open the dump in cdb with the exe's PDB and look for the crashing function on the exception stack."""
+    cdb = find_cdb()
+    if not cdb:
+        rep.report(f"[{kind}] cdb found to read the dump's stack", False, "install WinDbg or the SDK debuggers")
+        return
+    proc = subprocess.run([cdb, "-z", dump, "-y", symbol_dir, "-c", ".ecxr;kn 40;q"],
+                          capture_output=True, text=True, errors="replace", timeout=120)
+    frames = [l for l in proc.stdout.splitlines() if l[:3].strip().isalnum() and "`" in l]
+    rep.report(f"[{kind}] cdb stack of the exception names {STACK_SYMBOLS[kind]}",
+               any(STACK_SYMBOLS[kind] in l for l in frames), "frames: " + " | ".join(frames[:6]))
 
 
 def main():
