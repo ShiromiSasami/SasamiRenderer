@@ -1,6 +1,6 @@
 ---
 title: "ボクセル雲 (Nubis³ 方式) を GPU パスにしてフレームに描く"
-status: verify
+status: done
 agent: any
 model: 
 auto: false
@@ -62,3 +62,19 @@ LNK2001 (RegisterSplatCommands) で止まる。その作業が登録を済ませ
    (デバッグレイヤーの行が既知の id だけ)。
 3. 目視: `--keep Build/tmp/voxel-cloud-keep` を付けて流し、`frame_gpu_on.png` に白い雲が空の上に出ていること、
    `frame_cpu.png` と `frame_gpu.png` が同じに見えることを見る。
+
+## 動作確認の結果
+
+2026-12-07 に確認した。スプラット作業の `DebugSplatCommands.cpp` はまだ AppFramework.vcxproj に登録されていない (`git status` で未追跡)。
+そのため build-app.ps1 は使わず、VS 18 の MSBuild で `FluidApp.vcxproj` に `/p:ForceImportAfterCppTargets=<add-splat.props>` を渡してビルドした
+(Release 9 秒・Debug 18 秒、ともに exit 0、ログは `Build/tmp/voxelcloud-build/verify_<cfg>.log`)。シナリオは `--build` を外し、`--launch` で流した。
+
+1. `python -I .claude/scenarios/20261117-voxel-cloud-gpu.py --launch --keep Build/tmp/voxel-cloud-keep-Release` → exit 0、PASS (10 秒)。
+   frame meanAbs=0.001221 maxAbs=1 pixelsOver8=0 tMeanDiff=0.00001 cpuCovered=gpuCovered=12816、cpuMs=28.3 gpuMs=2.9。
+   view=camera meanAbs=0.000365 cpuCovered=2947 gpuCovered=2948。gpu on/off の changedPx=20465。実装時の実測と同じ値だった。
+2. `... --launch --config Debug --keep Build/tmp/voxel-cloud-keep-Debug` → exit 0、PASS (13 秒)。統計は Release と同じ。
+   `Build/bin/x64/Debug/FluidApp.exe.log` の `[D3D12]` 行は id=1328/745/820/821 (sev=2) だけで、既知以外は無かった。
+3. 目視: `frame_gpu_on.png` では空の中央に白い雲が描かれていた。`frame_cpu.png` と `frame_gpu.png` は見分けがつかなかった。
+
+完了条件 (Release で GPU の雲が描ける、CPU 参照との差を数値で示す、Debug のデバッグレイヤーに新しいエラーが無い) はすべて満たした。
+実装メモの未確認 2 件 (雲の手前に物体があるときの深度遮蔽、DX12 以外のバックエンド) は今回も確かめていない。完了条件には含まれない。

@@ -1,6 +1,6 @@
 ---
 title: クラッシュハンドラ (SetUnhandledExceptionFilter + MiniDumpWriteDump) を入れる
-status: doing
+status: done
 agent: any
 model: 
 auto: false
@@ -50,3 +50,33 @@ Work Hub の自動実行 (セッション fb3e468bb0a7、完了) が終わりま
 ## 回答 (2026-12-09 00:13、Work Hub から)
 
 一覧の「承認」で、書かれている内容のまま承認しました
+
+## 自動実行メモ (2026-12-10 03:54)
+
+## 動作確認の結果
+
+Work Hub が `## 動作確認` のコマンドを流し、すべて終了コード 0 でした (目視の確認なし。AI のセッションは使っていません)。
+
+- `python -I .claude/scenarios/crash-handler-minidump.py --launch` → 終了コード 0 (20.7 秒)
+
+```
+OK RunApplication installs the crash handler
+OK app.crash is registered
+OK [av] app reached Running (app.ready -> ready=1)
+OK [av] app.crash av got no OK reply
+OK [av] PBRApp exited after the crash
+OK [av] exe.log has a [Crash] line with code=0xC0000005 written=1
+OK [av] the [Crash] line names PBRApp.exe.dmp
+OK [av] PBRApp.exe.dmp written by this run (MDMP, > 4 KB)
+OK [av] cdb .ecxr found the exception context
+OK [av] cdb stack of the exception names RegisterAppCommands
+OK [stack] app reached Running (app.ready -> ready=1)
+OK [stack] app.crash stack got no OK reply
+OK [stack] PBRApp exited after the crash
+OK [stack] exe.log has a [Crash] line with code=0xC00000FD written=1
+OK [stack] the [Crash] line names PBRApp.exe.dmp
+OK [stack] PBRApp.exe.dmp written by this run (MDMP, > 4 KB)
+OK [stack] cdb .ecxr found the exception context
+OK [stack] cdb stack of the exception names OverflowStack
+PASS
+```

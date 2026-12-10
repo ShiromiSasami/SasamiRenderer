@@ -1,6 +1,6 @@
 ---
 title: "シナリオが PBRApp.settings.ini を書き換えたまま終わる"
-status: doing
+status: todo
 agent: any
 model: 
 auto: true
@@ -109,3 +109,26 @@ python -I .claude/scenarios/session-files-unchanged.py --require-pass pso-rhi-ef
   PBRApp が起動中だと最初の行で NG になるので、閉じてから流す。
 
 目視: なし
+
+## 判断してほしいこと
+
+12-10 のコミット `e060e8f` (Restore PBRApp session files after scenarios through sasami_lib) に、このタスクと関係ない変更が入った。
+別の作業がインデックスに載せていた (staged) 変更を、`git add` のあとの `git commit` がまとめて拾ったため。入ったのは次の 2 種類。
+
+- タスク 27 件の書き換え (`.claude/tasks/20261203-*` 〜 `20261207-*`)。
+- ソースの移動と削除 15 件。`Source/Renderer/Graphics/*Settings.h` などを `Source/Renderer/Settings/` へ、`ShaderBlobCache.*` を
+  `Source/NativeTools/Compile/Shader/` へ移し、`ShaderCompilationServiceDxc.cpp` と `AdHocShaderCompileUtility.*` を消している。
+  これらのヘッダーを include するファイルの修正はまだ staged になっていないので、`e060e8f` 単体ではビルドが通らない可能性が高い (未確認)。
+
+作業ツリーの中身は変わっていない。決まりで履歴の書き換えはしないため、そのままにしてある。
+
+### e060e8f に混ざった別作業の変更をどうしますか
+- [ ] `git reset --soft HEAD~1` で取り消し、このタスクの 8 ファイルだけをコミットし直す (別作業の変更は staged のまま元に戻る)
+- [x] このままにする (別作業のコミットで include の修正が後から入る前提)
+- [ ] 今は進めない
+
+## 回答 (2026-12-10 16:48、Work Hub から)
+
+- e060e8f に混ざった別作業の変更をどうしますか: このままにする (別作業のコミットで include の修正が後から入る前提)
+
+jjでのbookmar管理のため分離できるはず

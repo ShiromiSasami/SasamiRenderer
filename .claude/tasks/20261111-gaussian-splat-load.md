@@ -95,3 +95,21 @@ source: Work Hub 2026-11-11
 - INRIA 配布の学習済みシーンの `point_cloud.ply` を外部フォルダに置き、`python -I .claude/scenarios/gaussian-splat-load.py --ply <パス>` を流す。
   `-- real count=... loadMs=... uploadMs=... sortMs=... gpuMs=...` の数値をこのタスクと `Docs/Notes/gaussian-splatting.md` に書き、
   `-- screenshots` の on / off 2 枚の PNG を元のビューアの画像と見比べて、形と色の配置が大きく崩れていないかを見る (完了条件の残り 2 つ)。
+
+## 自動実行メモ (2026-12-07 19:57)
+
+本体で実装したまま done になっていたので、動作確認のために verify に戻しました。
+
+## 動作確認の結果 (2 回目)
+
+2026-12-07 (確認のセッション、2 回目)。
+
+1. `python -u .claude/scenarios/gaussian-splat-load.py --build` → 終了コード 0、`PASS`、ビルド込み 24 秒。
+   - 流す前に PBRApp が動いていないことを確かめた (CrowdApp が 1 つ動いていたが別アプリ)。
+   - ビルド、exe がソースより新しいこと、`splat selftest` の `OK checks=14`、引数エラー 3 種、存在しないファイル、合成 .ply (SH 3、y 反転した bounds y 0..2)、ソート、`render.gputime` の GaussianSplats、`sh=0` の読み直し、`splat off` がすべて OK。
+   - 計測: `count=4096 loadMs=1.12 uploadMs=8.31 sortMs=0.05 gpuMs=0.009216` (1 回目とほぼ同じ)。
+   - WM_CLOSE で終了し、プロセスは残らず、exe.log に `[Exit]` がある。
+2. 実シーンは今回も手元に無い (`Build/keep` に .ply 無し) ため流していない。
+
+### ユーザーに確かめてほしいこと
+- 1 回目と同じ。INRIA 配布の学習済みシーンの `point_cloud.ply` で `python -I .claude/scenarios/gaussian-splat-load.py --ply <パス>` を流し、`-- real ...` の数値をこのタスクと `Docs/Notes/gaussian-splatting.md` に書き、`-- screenshots` の on / off 2 枚を元のビューアの画像と見比べる。

@@ -1,6 +1,6 @@
 ---
 title: [レビュー] インプットシステムに、現在のWindTap構造をもっと汎用的な
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: true
@@ -58,3 +58,16 @@ Web の pointerdown / pointermove / pointerup の扱いと同じく、押した�
 - `python -I .claude/scenarios/tap-gesture.py --build` を流し、全行 OK、末尾 PASS、終了コード 0 になること (TapGesture 単体の判定を cl /W4 /WX でコンパイルして実行、include と vcxproj 登録の検査、FluidApp の Release / Debug ビルド。ビルド込みで約 1〜2 分)。
 - 手で見ること: FluidApp を起動し、Fluid ウィンドウの Wind タブで「Tap to blow」を有効にする。ビューで左クリックすると押した点に風源の円が出て視線方向へ吹く。左ドラッグすると橙の矢印がドラッグに付いてきて、離すとその向きに吹く。ImGui のウィンドウ上で押しても風源が出ないこと。ドラッグ中にカーソルが ImGui ウィンドウの上へ出ても矢印が付いてくること。
 - Work Hub のレビュー地図で「構造を読む」をやり直し、WindTapGesture から ImGui への線が消え、InputSystem / TapGesture への線が出ていること。
+
+## 動作確認の結果
+
+2026-12-04 確認。完了条件はすべて満たした。手で見る操作だけはユーザーに確かめてほしい。
+
+- `python -I .claude/scenarios/tap-gesture.py --build`: 終了コード 0、全 10 行 OK、末尾 PASS (約 21 秒、ビルドは差分なし)。TapGesture 単体の判定 (/W4 /WX でコンパイル、タップ・ドラッグ・戻り・同フレームの押離し・Cancel・離す→押すの 6 ケース failures=0)、WindTapGesture.cpp に imgui.h が無く GetLeftTap を読むこと、InputSystem の `TapGesture m_leftTap;`、ApplicationCore の WM_LBUTTONDOWN / UP、vcxproj / filters の登録、FluidApp Release / Debug のビルドが通った。
+- レビュー地図: Work Hub の保存済み graph.json (2026-12-04 01:29 に出し直し済み、TapGesture のノードを含む) で、WindTapGesture から出る線は InputSystem への call / include が増え、ImGui への線は無い。該当の線は意図どおりに変わっている。
+- 付随して見つかったこと: TapGesture / TapGesture::State に pin が無く heuristic で seg.application に入るため、`InputSystem → TapGesture` が新しいセグメント違反 (seg.app-framework → seg.application) として出ている (`review-map-segment-pins.py` の NG 2 / NG 4)。これは `20261201-framecontext.md` の「直すこと」に pin の追加として既に記録されているので、新しいタスクは作らなかった。
+
+ユーザーに確かめてほしいこと:
+- FluidApp の Fluid ウィンドウ → Wind タブで「Tap to blow」を有効にし、ビューで左クリックすると押した点に風源の円が出て視線方向へ吹くか。
+- 左ドラッグで橙の矢印が付いてきて、離すとその向きに吹くか。
+- ImGui のウィンドウ上で押したときに風源が出ないか。ドラッグ中にカーソルが ImGui ウィンドウの上へ出ても矢印が付いてくるか。

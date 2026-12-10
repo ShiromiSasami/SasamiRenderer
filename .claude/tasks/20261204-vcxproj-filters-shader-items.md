@@ -1,6 +1,6 @@
 ---
 title: "SasamiRenderer.vcxproj.filters に Shaders の 39 項目が無い"
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: false
@@ -9,6 +9,8 @@ created: 2026-12-04
 updated: 2026-12-05
 source: 20261201-nativetools-compile-move の作業中に見つけた
 ---
+
+> 2026-12-05 棚卸し: 実装済みのため完了。根拠: コミット 8458e90、`.claude/scenarios/nativetools-compile-layout.py` が PASS。
 
 ## 背景
 2026-12-04、`.claude/scenarios/nativetools-compile-layout.py` で vcxproj と .filters の項目を比べたところ、

@@ -1,6 +1,6 @@
 ---
 title: "Content Browser でテクスチャ・マテリアルも扱い、検索を付ける"
-status: blocked
+status: todo
 agent: any
 model: 
 auto: false
@@ -23,3 +23,5 @@ Content Browser はモデルの配置専用で、テクスチャやマテリア�
 - Content Browser でモデル・テクスチャ・マテリアルが種類別に見え、検索で絞り込める。
 - 既存のモデル配置の操作が今までどおり使える。
 - Debug / Release がビルドできる。
+
+2026-12-10 blocked → todo: 待っていた 20261203-asset-guid-meta.md が done (20261208-blocked-to-hold)。

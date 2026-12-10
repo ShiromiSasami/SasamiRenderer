@@ -1,6 +1,6 @@
 ---
 title: "GI プローブ球表示中の DEVICE_HUNG (1 回だけ発生) を調べる"
-status: verify
+status: done
 agent: any
 model: 
 auto: false
@@ -72,3 +72,13 @@ GPU-based validation (`SASAMI_GPU_VALIDATION=1`) では流していない。
    `screenshot spheres_0.png: ERR record copy failed` と `Present failed` 379 行で FAIL した (`Build/tmp/gi_spheres_orig.txt`)。
 2. 通しの確認は todo111 のシナリオ `gi-probe-sparse.py --keep Build/tmp/gi_sparse_keep --bake-timeout 600` (約 15 分)。2026-12-06 に PASS した。
 3. 未確認: Debug + D3D12 debug layer で修正後の PS を流すこと (修正前も Debug では起きていなかった)。
+
+## 動作確認の結果
+
+2026-12-06、確認のセッションで実施。PBRApp が起動していないことを確かめてから流した。
+`DebugProbeGrid_PS.hlsl:33` が `(uint)max(stored, 0)` になっていることと、Release / Debug の exe が最後の Source / Sample のコミットより新しいことを確かめた。
+
+- `python -u .claude/scenarios/gi-probe-spheres-sparse.py` (Release): 終了コード 0、23 秒で `PASS`。sparse (0 < probes < gridProbes) で球の表示・撮影・`render.gputime` の DebugProbeGrid > 0 ms を 3 回とも通った。exe.log に `Present failed` は無く、`[Exit]` があり、WM_CLOSE で閉じた。出力は `Build/tmp/verify_gi_spheres.txt`。
+- `--config Debug` (手順 3 の未確認だった分): 終了コード 0、39 秒で `PASS`。`Build/bin/x64/Debug/PBRApp.exe.log` の D3D12 メッセージは既知の id=1328/745/820/821 (sev=2) だけだった。出力は `Build/tmp/verify_gi_spheres_dbg.txt`。GPU-based validation では流していない。
+- 手順 2 の通しの `gi-probe-sparse.py` (約 15 分) は、実装のセッションで 2026-12-06 に PASS した記録があり、今回は流していない。
+- 撮った PNG はシナリオの一時フォルダごと消えるため、目では見ていない (撮影が成功したことだけを確かめた)。

@@ -1,6 +1,6 @@
 ---
 title: [レビュー] Dx12 / Vulkan のデバイスとエンコーダの相互依存 (2 件)
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: true
@@ -139,3 +139,24 @@ VulkanRhiCommandEncoder は friend でデバイスの private メンバーを 51
 ## 回答 (2026-12-04 09:26、Work Hub から)
 
 - Vulkan のデバイスとエンコーダの循環をどう扱いますか: 2 つの呼び出しだけをデバイスの外に出す (RecordTraceRays を関数ポインタを受け取る自由関数に、ディスクリプタプールの確保をエンコーダ作成時に済ませる)。地図の線は消えるが、friend で private を読む結合は残る
+
+## 動作確認の結果 (2026-12-04)
+
+1 本のバックグラウンドで順に流した (出力は `Build/tmp/verify_device_encoder.txt`)。すべて終了コード 0。
+
+| 手順 | コマンド | 結果 |
+|------|----------|------|
+| 1 | `python .claude/scenarios/review-map-device-encoder-cycle.py` | PASS (1〜4 OK、1 秒) |
+| 2 | `build-app.ps1 -App PBRApp -Configuration Debug / Release / Release_Vulkan` | 3 構成とも exit=0 (19 / 37 / 9 秒) |
+| 3 | `python .claude/scenarios/20260823-todo196.py` (DX12 Release) | PASS。スクリーンショットにレンガの壁が描かれ、BC アップロード n=385 |
+| 3 | `python .claude/scenarios/pso-rhi-ssao.py --config Debug` (DX12 Debug) | PASS。SSAO の on/off・temporal の画像差あり、`D3D12 debug layer enabled.`、既知以外のデバッグレイヤー id なし |
+| 4 | `python .claude/scenarios/20260823-todo196.py --config Release_Vulkan` | PASS。テクスチャ付きの壁が描かれる (BindDescriptors が働いている) |
+| 4 | `python .claude/scenarios/vulkan-rt-smoke-validation.py` (新規、PBRApp Release_Vulkan + `-VulkanValidation` + SASAMI_VK_RT_SMOKETEST=1) | PASS (25 秒)。exe.log に `Vulkan RT smoke test: PASS (hit=red, miss=blue)`、FAIL なし、検証レイヤー読み込み済み、VUID 0 件 |
+| 5 | 手順 1 のシナリオが今のソースから地図をメモリ上で組み直して判定 | Dx12 / Vulkan とも循環なし |
+
+- 検証ログに Warning が 1 件出た: `Undefined-Value-StorageImage-FormatMismatch-ImageView` (RT スモークテストの vkCmdTraceRaysKHR で、シェーダーの出力 Rgba32f と R8G8B8A8_UNORM のイメージビューが合わない)。fd1dd84 の RayTracing.cpp の差分は RecordTraceRays の呼び方だけで、イメージとシェーダーは変わっていないので、この変更で増えたものではない (以前はスモークテストを検証レイヤー付きで流すシナリオが無かった)。
+- スクリーンショットの平均輝度は DX12 4.98 / Vulkan 21.14 で、LEARNINGS の 12-01 の値 (19.70 / 50.16) より両方とも暗い。Dx12 の変更は参照の型を IRHIDevice に変えただけで呼ぶ関数は同じ (確認済み) なので、この変更が原因とは考えにくいが、変更前のビルドとは比べていない (未確認)。作業ツリーには別作業の未コミットの Source 変更 (Passes/Fluid ほか) があり、ビルドにはそれも入っている。
+
+### ユーザーに確かめてほしいこと
+- Work Hub のレビュー地図で「構造を読む」をやり直し、Dx12 と Vulkan のデバイスとエンコーダの循環の指摘が消えていること。
+- PBRApp の画面が 12-01 頃より暗くなっていないか (上の輝度の差。原因は別の変更と見ている)。

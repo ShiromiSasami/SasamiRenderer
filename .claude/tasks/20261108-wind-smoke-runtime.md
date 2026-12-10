@@ -1,6 +1,6 @@
 ---
 title: スモークと風のランタイム連携 (S2)
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: false
@@ -43,3 +43,15 @@ W-5 の後半「GPU 粒子ステッパーにも風源を渡す」。
   - カメラを動かして窓が切り替わっても、煙が途切れずに流れ続け、窓の外へ出た煙が一様風の向きに流れること。
   - `voxel.wind.fx gpu 1` のまま、画面をタップ (または `fluid.wind add`) すると、煙が風源の向きに押されること。
   - 何も設定せずに煙がボリューム表示 (スプライトの丸でなく、もやの見た目) になること。
+
+## 動作確認の結果
+2026-12-05、HEAD 6855baa で確認した。
+- `python -u -I .claude/scenarios/wind-smoke-runtime.py --build --launch` は終了コード 0 (PASS) で、約 20 秒かかった。
+  全 20 項目が OK だった。selftest に outsideVel= が出た。ボリューム命令なしで volume=1 になった。`fluid.wind add` の後、gpu=1 の煙ストリームが keepOutside=1 sources=1 readAlive>0 になり、gpuErr は出なかった。
+  clear の後は sources=0 になった。nan の速度と r=inf の半径はどちらも ERR になった。surface 1 ではボリュームが off になった。WM_CLOSE で閉じ、[Exit] 行も出た。
+- 同じシナリオを `--config Debug` で流すと、ビルド込み約 112 秒で終了コード 0 (PASS) になり、同じ 20 項目が OK だった。
+  Debug の `FluidApp.exe.log` に sev=0/1 の行は無かった。sev=2 は既知の id=1328/745/821 だけだった (シナリオは判定しないので Grep で確かめた)。
+- ユーザーに確かめてほしいこと (目で見る項目で、シナリオでは判定できない)
+  - FluidApp で Bistro を開き、`voxel.wind.overlay on mode=project` と `voxel.wind.fx smoke on` を入れる。カメラを動かして窓が切り替わっても、煙が途切れずに流れ続け、窓の外では一様風の向きに流れるか。
+  - `voxel.wind.fx gpu 1` のまま画面をタップする (または `fluid.wind add` を入れる) と、煙が風源の向きに押されるか。GPU 粒子の動きを数値で比べる確認は `20261205-wind-gpucheck-outside-sources.md` に残っている。
+  - 何も設定しなくても、煙がもやのようなボリューム表示になるか。

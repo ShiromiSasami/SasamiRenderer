@@ -1,6 +1,6 @@
 ---
 title: [レビュー] レンダラーランタイム から Renderer への依存は、決まりで許可されていない (3 本)
-status: verify
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: true
@@ -104,3 +104,15 @@ review_finding: f.segv.seg.render-runtime|seg.renderer
 - `Application::Input::TapGesture` / `TapGesture::State` → seg.app-framework (`:192`〜`:193`)。WindTapGesture と同じ。
 
 シナリオを流した結果は項目 1〜7 がすべて OK、`PASS`、終了コード 0。残りのセグメント違反は `f.segv.seg.render-graph|seg.render-runtime` と `f.segv.seg.render-sim|seg.app-framework` の 2 件で、seg.renderer を含む id は無い。
+
+## 動作確認の結果 (2 回目、2026-12-04)
+
+結果は OK のため done にする。
+
+- `PYTHONIOENCODING=utf-8 python .claude/scenarios/review-map-segment-pins.py` → 終了コード 0、`PASS` (0.4 秒)。項目 1〜7 がすべて OK。残りのセグメント違反は `f.segv.seg.render-graph|seg.render-runtime` と `f.segv.seg.render-sim|seg.app-framework` の 2 件で、seg.renderer を含む id は無い。
+- `.claude/review-map.json` に前回の指摘の 6 件 (`:136`、`:192`〜`:193`、`:525`、`:539`〜`:540`) が入っていることを確かめた。
+- 保存済み graph.json は 2026-12-04 01:29 のままで出し直されていないので、今のソースからグラフを組み直す `.claude/scenarios/review-map-rebuilt-edges.py` に項目 8 (`f.segv.seg.render-runtime|seg.renderer` が無いこと) を足して流した。2 回とも項目 0〜8 が OK、`PASS`、終了コード 0。
+- 組み直したグラフでは、bedb002 (花火) で入った `FireworkSystem` 系 5 クラスと `FireworkSpriteRenderPass` に pin が無く heuristic の seg.renderer に残る。そのため `f.segv.seg.app-framework|seg.renderer` (ApplicationCore → FireworkSystem) と `f.segv.seg.renderer|seg.render-core` (FireworkSpriteRenderPass → DynamicVertexRing) が出る。このタスクの id とは別の組なので、`20261204-review-map-firework-pins.md` に起票した。
+- ビルド: ソースは変えていないので流していない。
+
+ユーザーに確かめてほしいこと: Work Hub のレビュー地図で「構造を読む」をやり直し、`f.segv.seg.render-runtime|seg.renderer` が出ないこと (花火の pin を足す前なら、上の 2 件の seg.renderer の指摘は出る)。

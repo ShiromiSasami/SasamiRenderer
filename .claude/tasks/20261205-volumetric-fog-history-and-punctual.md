@@ -1,6 +1,6 @@
 ---
 title: ボリューメトリックフォグ: 履歴の棄却と点・スポットの影、多数ライトのクラスタリング
-status: doing
+status: done
 agent: any
 model: 
 auto: false

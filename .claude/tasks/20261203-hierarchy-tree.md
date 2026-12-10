@@ -1,6 +1,6 @@
 ---
 title: "エディタのヒエラルキーを親子ツリーにし、リネームとドラッグでの親付け替えを入れる"
-status: blocked
+status: todo
 agent: any
 model: 
 auto: false
@@ -23,3 +23,5 @@ source: "20260817-todo220.md (ゲームエンジン移行) の子タスク (a-1)
 - 親子を持つシーンを開くとツリーで表示され、ドラッグで付け替えた結果が保存・再読み込み後も残る。
 - 付け替えとリネームが Undo/Redo できる。
 - Debug / Release がビルドできる。
+
+2026-12-10 blocked → todo: 待っていた 20261203-scene-format-v2-hierarchy.md が done (20261208-blocked-to-hold)。

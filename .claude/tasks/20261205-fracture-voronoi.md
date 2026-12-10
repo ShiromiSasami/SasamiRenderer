@@ -1,6 +1,6 @@
 ---
 title: "破壊表現 C1〜C4 (Voronoi 事前破砕・破片の剛体・インスタンス描画・粉塵)"
-status: blocked
+status: todo
 agent: any
 model: 
 auto: false
@@ -22,3 +22,5 @@ Jolt Physics (`20261205-jolt-physics.md`)、PhysX 5 (`20261205-physx5.md`) の 3
 
 ## 前提
 blocked: 少なくとも 1 つの剛体で凸包の破片を積めるようになるまで待つ (`20261205-xpbd-convex-remaining.md` の一般凸包の慣性、または Jolt の導入)。
+
+2026-12-10 blocked → todo: 20261205-xpbd-convex-remaining.md・jolt-physics・physx5 がすべて done (20261208-blocked-to-hold)。

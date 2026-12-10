@@ -1,6 +1,6 @@
 ---
 title: "Renderer の直下ディレクトリ間の逆向き include を切る (G6 の分割案)"
-status: waiting
+status: todo
 agent: any
 model: 
 auto: false
@@ -35,7 +35,11 @@ source: "20261017-todo065 の G6 (循環 include の再計測) から切り出�
 
 ## 判断してほしいこと
 ### どの案を進めますか (複数可)
-- [ ] 案 A (RenderSettings.h の未使用の RayTracingScene.h include を外す)
-- [ ] 案 B (SceneSubmitter::DrawItem を独立したヘッダに出す)
-- [ ] 案 C (EnvironmentManager.h を前方宣言にし、SceneSynchronizer を Runtime/ へ移す)
+- [x] 案 A (RenderSettings.h の未使用の RayTracingScene.h include を外す)
+- [x] 案 B (SceneSubmitter::DrawItem を独立したヘッダに出す)
+- [x] 案 C (EnvironmentManager.h を前方宣言にし、SceneSynchronizer を Runtime/ へ移す)
 - [ ] 今は進めない (計測だけ残しておく)
+
+## 回答 (2026-12-06 10:03、Work Hub から)
+
+- どの案を進めますか (複数可): 案 A (RenderSettings.h の未使用の RayTracingScene.h include を外す)、案 B (SceneSubmitter::DrawItem を独立したヘッダに出す)、案 C (EnvironmentManager.h を前方宣言にし、SceneSynchronizer を Runtime/ へ移す)

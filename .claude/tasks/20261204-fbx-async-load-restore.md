@@ -6,19 +6,19 @@ model:
 auto: false
 priority: 3
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 source: "20260823-todo194 の調査結果 (2026-12-04)"
 ---
 ## 背景
 2026-08 に、FBX をワーカーで読むとプロセスが約 19 秒後に終了する問題が出て、FBX だけ同期ロードにしていた。
 20260823-todo194 で原因が分かった。ワーカーや ufbx ではなく、GI の復元でプローブバッファを GPU の使用中に解放していたことが原因で、
-今のコードは `IrradianceProbeGrid.cpp:316-320` の `WaitForGPU()` で直っている。回避策は残っていて、ロード中に約 8.5 秒 (Debug) メインスレッドが止まる。
+今のコードは `IrradianceProbeGrid.cpp` の 318 行付近の `WaitForGPU()` で直っている。回避策は残っていて、ロード中に約 8.5 秒 (Debug) メインスレッドが止まる。
 
 ## やること
 - 同期ロードにしている 3 か所を非同期 (`LoadModelAsync`) に戻し、コメントを消す。
-  - `Sample/PBRApp/RenderingAppScene.cpp:120-124`
-  - `Sample/FluidApp/FluidApp.cpp:388`
-  - `Source/Application/Editor/EditorModelSpawner.cpp:18` (FBX だけ同期になっているかを先に確かめる)
+  - `Sample/PBRApp/RenderingAppScene.cpp:124`
+  - `Sample/FluidApp/FluidApp.cpp:390`
+  - `Source/Application/Editor/EditorModelSpawner.cpp:18` (3 か所とも同期の `LoadModel`)
 - FluidApp と EditorModelSpawner は、非同期にしたときに読み終わりを待つ側 (呼び出し元が戻り値やメッシュをすぐ使っていないか) を確かめる。
 
 ## 完了条件
