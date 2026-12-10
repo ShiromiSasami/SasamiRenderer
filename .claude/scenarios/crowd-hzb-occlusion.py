@@ -5,11 +5,13 @@ Launches CrowdApp (default Release, headless, private debug pipe) with sasami_li
 `crowd.status` visibleTotal (GPU cull result of the last frame):
   1. occlusion off: frustum-only count A > 0, occlusionRecorded=0.
   2. occlusion on with the ground at y = 0: occlusionRecorded=1 and nothing visible is dropped (>= 95% of A).
-  3. the ground box (static model 0) is raised 5 m so it covers every agent: occlusion on drops the count below
+  3. the crowd is put back on y = 0 (`crowdapp.terrain crowd=0`) and the height-field ground (static model 0) is
+     raised until its lowest point is 5 m up, so it covers every agent: occlusion on drops the count below
      10% of A, occlusion off brings it back (>= 95% of A).
   4. oblique camera (0,40,-60 pitch 0.6) over the raised ground: occlusion on still drops agents (fewer than off).
-     It does not drop them all: the 2x2 HZB lookup over a grazing ground keeps far agents (about half on
-     2026-12-05), the same conservative test the cluster path uses.
+     It does not drop them all: the 2x2 HZB lookup over a grazing ground keeps far agents (about half with the box
+     ground on 2026-12-05, about 830 of 5000 with the height field on 2026-12-06), the same conservative test the
+     cluster path uses.
 It also checks the bad-argument reply, that the log has no "ClusterHzb initialization failed" and, with
 --config Debug, that the D3D12 debug layer logged only the known harmless ids (e.g. no depth state mismatch).
 Step 2 also compares on/off screenshots (debug.screenshot into a temp folder, imgdiff.ps1).
@@ -110,8 +112,15 @@ def main():
             print(f"-- imgdiff on/off changed>8={changed}% changedPx={px}")
         check("crowd.cull occlusion on", "occlusion=on", lambda r: r.startswith("OK") and field(r, "occlusion") == "on")
 
-        check("scene.models", "ground is model 0 (top face at y=0)", lambda r: r.startswith("OK") and " 0:0,-0.1,0" in r)
-        check("scene.move 0 0 5 0", "ground raised to y=5", lambda r: r.startswith("OK model=0 pos=0,4.9,0"))
+        # Since 36c849a the ground is a height field (model 0 at the origin, hills of about +-6 m) and the crowd
+        # stands on it with a cull sphere widened by the height range. Put the crowd back on y = 0 (no widening)
+        # and raise the terrain so its lowest point is 5 m up.
+        check("scene.models", "ground is model 0 at the origin", lambda r: r.startswith("OK") and " 0:0,0,0" in r)
+        t_reply = check("crowdapp.terrain crowd=0", "crowd on y=0", lambda r: r.startswith("OK") and field(r, "crowd") == "0")
+        min_y = num(t_reply, "minY") or 0.0
+        lift = 5.0 - min(min_y, 0.0)
+        check(f"scene.move 0 0 {lift:.3f} 0", f"ground raised by {lift:.2f} (lowest point at 5 m)",
+              lambda r: r.startswith("OK model=0 pos=") and abs(lib.vec(r, "pos")[1] - lift) < 0.01)
         d_reply = status_until(lambda r: visible(r) < 0.1 * a, 15.0)
         d = visible(d_reply)
         rep.report("occlusion on, ground at 5 m covers the crowd: visibleTotal < 10% of A",

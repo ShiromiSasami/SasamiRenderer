@@ -2,7 +2,8 @@
 
 Launches PBRApp Release (headless, private debug pipe) through Source/NativeTools/Debug/run-wsl.ps1, hides the UI and checks:
   - `render.localshadowslots` reports importance by default, rejects an unknown mode, switches to order and back,
-  - with four intensity-0 point lights at index 0-3 and the test light at index 4 (Sponza corridor, same camera and
+  - with the atlas off (`render.localshadowatlas off`: the old caps of 4 point shadows, task 20261204) and
+    four intensity-0 point lights at index 0-3 and the test light at index 4 (Sponza corridor, same camera and
     light as 20260917-todo083.py), importance mode gives the cube shadow to the test light (list: 0-3 shadow=0,
     4 shadow=1) while order mode gives it to the dummies (0-3 shadow=1, 4 shadow=0),
   - the image follows: importance vs order differ (changed>8) by more than SHADOW_FACTOR x the noise floor (two shots
@@ -65,7 +66,7 @@ def main():
         def shadow_flags():
             # shadow= is the slot of the last rendered frame, so give the renderer a frame first.
             time.sleep(SETTLE_SECONDS)
-            return [s for _, s in re.findall(r"\[(\d+) [^\]]*shadow=(\d)\]", send("light.point list"))]
+            return [s for _, s in re.findall(r"\[(\d+) [^\]]*shadow=(\d)[^\]]*\]", send("light.point list"))]
 
         def diff_pct(a, b):
             pct, _, out = lib.imgdiff(a, b)
@@ -85,7 +86,8 @@ def main():
         report("importance -> OK localShadowSlots=importance", r == "OK localShadowSlots=importance", r)
 
         # --- four dark lights ahead of the test light in the list ---
-        for cmd in ["camera.setTarget -9 2 0", "camera.setYawPitch 1.5708 0.05", "light.point clear"]:
+        # The atlas holds 16 point shadows, so order mode would shadow all five; the old cap of 4 needs it off.
+        for cmd in ["render.localshadowatlas off", "camera.setTarget -9 2 0", "camera.setYawPitch 1.5708 0.05", "light.point clear"]:
             r = send(cmd)
             report(cmd, r.startswith("OK"), f"got: {r}")
         x, y, z = LIGHT_POS.split(",")
@@ -109,6 +111,7 @@ def main():
 
         send("render.localshadowslots importance")
         send("light.point clear")
+        send("render.localshadowatlas on")
 
         noise, line = diff_pct(importance_a, importance_b)
         print(f"-- noise floor (importance vs importance): {line}")

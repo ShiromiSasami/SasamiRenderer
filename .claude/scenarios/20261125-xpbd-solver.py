@@ -2,7 +2,8 @@
 
 Launches CrowdApp (default Release, headless, private debug pipe) with the shared helpers
 (sasami_lib.py: launch, Pipe, field/vec/num), waits until the pipe answers OK
-three times in a row, runs the XPBD self-test, then hangs particle chains and rigid capsule limbs (joint cone /
+three times in a row, runs the XPBD self-test (all N/N, and the convex hull checks hull_* listed as ok;
+task 20260913-todo091), then hangs particle chains and rigid capsule limbs (joint cone /
 twist limits, task 20261128-xpbd-rigid-joint-limits) over CrowdApp's ground (top face y = 0) and checks each reply. Every run starts a fresh process, so the command state is the same each time. The app
 this script started is closed at the end (Source/NativeTools/Debug/close-app.ps1). Nothing is written to disk.
 
@@ -50,6 +51,12 @@ def main():
         st = check("gameplay.xpbd selftest", "all checks pass",
                    lambda r: re.match(r"OK xpbd selftest: (\d+)/\1 passed", r))
         print(f"-- {st.split(' | ')[0]}")
+        # Convex hull bodies (task 20260913-todo091): each check must be listed and pass.
+        # Edge-edge, hull vs BVH, capsule vs hull and sleep: task 20261205-xpbd-convex-remaining.
+        for name in ("hull_ground", "hull_stack", "hull_on_static", "hull_broadphase", "hull_edge_edge",
+                     "hull_bvh", "capsule_hull", "capsule_across_hull", "sleep_rest", "sleep_wake",
+                     "sleep_joint_wake"):
+            rep.report(f"selftest lists '{name}' as ok", f" | ok {name} " in st + " ", st)
 
         check("gameplay.xpbd step", "ERR chain or limb first (fresh process)", lambda r: r == "ERR chain or limb first")
         check("gameplay.xpbd chain at=0,1,0 count=1", "ERR count range", lambda r: r == "ERR count must be in [2, 1000]")

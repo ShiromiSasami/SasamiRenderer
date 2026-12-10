@@ -13,8 +13,19 @@ RendererDrawCallbacks.cpp shadow draw loop, DebugRenderCommands.cpp render.cull 
     shadow=none (2026-12-05), so they do not prove which cull variant was bound.
   - exe.log has no "CreateRhiGraphicsPipeline failed" / "CreateRhiPipelineLayout failed" /
     "RenderPipelineStateCache::Initialize failed" line
-  - --config Debug: the D3D12 debug layer is on and logs only known ids at sev=2 (lib.KNOWN_D3D12_IDS)
+  - --config Debug: the D3D12 debug layer is on and logs only known ids at sev=2 (lib.KNOWN_D3D12_IDS); the open
+    SWRT reflection id=527 sev=1 (task 20261202-swrt-reflection-barrier-527) is printed, not failed
 ShadowD16 (spot / point maps) is drawn by .claude/scenarios/20260917-todo083.py (point-light cube shadow).
+ShadowAlphaMask / ShadowAlphaMaskD16 (also IRhiDevice since 2026-12-07) draw Sponza's alphaMode MASK primitives
+(materials 0 / 3 / 20; material 0 spans the whole building). A failed creation of either stops the app at start.
+ShadowAlphaMask is drawn in the CSM4 shots here, so --config Debug checks its layout / format against the debug layer.
+ShadowAlphaMaskD16 is drawn only by 20260917-todo083.py, which runs Release, so no Debug run binds it.
+No shot isolates the clipped MASK shadow itself.
+The skinned shadow group (SkinnedShadow / D16 / their cull variants / SkinnedShadowAlphaMask(D16), IRhiDevice since
+2026-12-07, RenderPipelineStateCacheSkinned.cpp) draws PBRApp's running Fox in every CSM4 shot here: a failed
+base creation stops the app at start (a failed cull variant only logs and falls back to the cull-none base, caught
+by the exe.log check), and --config Debug checks the 68-byte skinned layout (JOINTS_ R8G8B8A8_UINT) against
+the debug layer. No shot isolates the Fox's own shadow, and the Fox has no MASK material.
 Run:      python -I .claude/scenarios/pso-rhi-shadow.py [--build] [--config Release|Debug] [--keep <dir>]
 Expected: one OK / NG line per check, last line PASS, exit code 0 (the app is started and closed by the script).
           --keep copies the PNGs to <dir> to look at them (the temp folder is removed otherwise).
@@ -149,6 +160,8 @@ def main():
         if args.config == "Debug":
             rep.report("Debug exe.log has 'D3D12 debug layer enabled.'", "D3D12 debug layer enabled." in log, log_path)
             _, ids, unknown = lib.d3d12_lines(log)
+            # The scenario keeps PBRApp's saved settings, which can have SWRT reflections on.
+            unknown = lib.drop_swrt_527(unknown)
             rep.report("Debug no unknown [D3D12] debug-layer ids", not unknown,
                        f"ids={ids} " + (unknown[0][:300] if unknown else ""))
         if args.keep:

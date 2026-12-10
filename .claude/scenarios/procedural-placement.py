@@ -9,10 +9,12 @@ Checks:
   4. density=<missing file> answers ERR, and snap=1 slopeMax=30 (snapping onto the static models already in the
      scene, i.e. the bunnies of step 3 and whatever CrowdApp loads) reports counts with placed + rejected == candidates
      (an "ERR no placement kept" reply counts as placed=0).
+  5. bake round trip: scene.save A -> scene.load A -> scene.save B gives the same [instance] sections, and A holds
+     a Bunny section whose count equals the placed= of step 3. Files go to Build/tmp/procedural-placement/.
 The app is closed through close-app.ps1 at the end.
 
 Run:  python -I .claude/scenarios/procedural-placement.py [--config Release] [--build]
-Expect: every line OK, PASS, exit code 0 (about 30 s on Release).
+Expect: every line OK, PASS, exit code 0 (about 10 s on Release without --build).
 """
 import argparse
 import os
@@ -32,6 +34,43 @@ def counts_add_up(reply):
     placed = int(lib.field(reply, "placed") or 0)
     rejected = sum(int(lib.field(reply, k)) for k in ("density", "nosurface", "height", "slope"))
     return placed + rejected == int(lib.field(reply, "candidates"))
+
+
+def instance_sections(path):
+    """The [instance] sections of a saved scene, as a list of line lists."""
+    sections, current = [], None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f.read().splitlines():
+            if line.startswith("["):
+                current = [] if line == "[instance]" else None
+                if current is not None:
+                    sections.append(current)
+            elif current is not None and line.strip():
+                current.append(line)
+    return sections
+
+
+def check_round_trip(pipe, rep, placed):
+    out_dir = os.path.join(lib.REPO, "Build", "tmp", "procedural-placement")
+    os.makedirs(out_dir, exist_ok=True)
+    a, b = os.path.join(out_dir, "a.scene"), os.path.join(out_dir, "b.scene")
+    for p in (a, b):
+        if os.path.exists(p):
+            os.remove(p)
+    ok = True
+    for cmd, name in (("scene.save " + a, "save A"), ("scene.load " + a, "load A"),
+                      ("scene.save " + b, "save B after reload")):
+        ok = ok and lib.check(pipe, rep, cmd, name, lambda r: r.startswith("OK")).startswith("OK")
+    if not (ok and os.path.exists(a) and os.path.exists(b)):
+        rep.report("round trip files written", False, out_dir)
+        return
+    sa, sb = instance_sections(a), instance_sections(b)
+    bunny = [s for s in sa if "path = Models/Bunny.obj" in s]
+    want = f"count = {placed}"
+    rep.report(f"A has a Bunny [instance] section with {want} (step 3)", any(want in s for s in bunny),
+               ", ".join(line for s in bunny for line in s if line.startswith("count = ")))
+    rep.report("[instance] sections identical after save -> load -> save", sa == sb and len(sa) > 0,
+               f"A={len(sa)} sections B={len(sb)} sections")
 
 
 def main():
@@ -71,6 +110,7 @@ def main():
                       lambda r: r.startswith("OK placed="))
             lib.check(pipe, rep, PLACE.replace("seed=3", "seed=-1"), "negative seed rejected",
                       lambda r: r.startswith("ERR seed must be"))
+            check_round_trip(pipe, rep, lib.field(first, "placed"))
         pipe.close()
     finally:
         lib.close_exe_checked(rep, APP, exe)

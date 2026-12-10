@@ -14,6 +14,9 @@ graph.build と annotate.apply を通す (「構造を読む」の静的な段�
    出ない (20261202-crowdapp。ID ではなくクラスの組で見る)
 7. その 4 クラスが今もあり、最初の基底が IApplication で、どれも seg.samples にある (同じセグメントの組は
    graph.py が重複判定から外すので無視設定は要らない。セグメントが分かれたら 6 を見直す)
+8. render-runtime から heuristic の seg.renderer への依存違反が出ない (20261201-framecontext)
+9. D3 から Frame / StrokeCutContext への線と、その 3 型を含む循環が無い (20261201-d3。Work Hub の graph.py が
+   型の 2 つ以上あるファイルの名前空間直下の関数を最初の型に付けていた)
 """
 import hashlib
 import importlib.util
@@ -63,6 +66,7 @@ check(f"0 {len(files)} ファイル中 {reparsed} を解析し直して失敗が
 
 g = cgraph.build(lib.REPO, kind, facts, cfg)
 g.pop("funcs", None)
+static_cycles = [f for f in g["findings"] if f.get("type") == "cycle"]   # 保存済みノートを重ねる前の、今の線からの循環
 g = annotate.apply(g, json.loads((DATA / "notes.json").read_text(encoding="utf-8")), cfg)
 
 WFS = "cpp:SasamiEngine::Renderer::WaterFogSheet"
@@ -71,7 +75,7 @@ TAP = "cpp:SasamiEngine::Application::Input::WindTapGesture::Settings"
 bad = [f"{e['kind']} {e['src']}" for e in g["edges"] if e["dst"] == TAP and e["src"] in (WFS, ENGINE)]
 check("1 WaterFogSheet / RenderEngine から WindTapGesture::Settings への線が無い", not bad, bad)
 own = [e for e in g["edges"] if e["src"] == WFS and e["kind"] == "own"
-       and e["dst"] == "cpp:SasamiEngine::Common::Graphics::WaterFogSettings"]
+       and e["dst"] == "cpp:SasamiEngine::Renderer::Settings::WaterFogSettings"]
 check("2 WaterFogSheet -> WaterFogSettings (own) がある", bool(own), "線が無い")
 segv = [f["id"] for f in g["findings"] if f["id"] == "f.segv.seg.render-sim|seg.app-framework"]
 check("3 render-sim -> app-framework の依存違反が無い", not segv, segv)
@@ -102,5 +106,20 @@ stale = [f"{n}: {(nodes[n]['bases'][:1], nodes[n]['segment']) if n in nodes else
          if n not in nodes or nodes[n]["bases"][:1] != ["IApplication"] or nodes[n]["segment"] != "seg.samples"]
 check("7 その 4 クラスがどれも残っていて、最初の基底が IApplication、セグメントが seg.samples", not stale, stale[:3])
 
+# 8: レンダラーランタイムから heuristic の seg.renderer への違反 (20261201-framecontext)。保存済み graph.json に頼らず、
+# 今のソースで pin の無い新しいクラスが render-runtime から使われていないかを見る。apply() は起点ノードだけで指摘を
+# まとめ、ignore_findings でも外すので、それを通さない segment_violations() の結果で見る
+segv = [f"{f['id']} {f.get('edges', [])[:2]}" for f in annotate.segment_violations(g, cfg)
+        if f["id"] == "f.segv.seg.render-runtime|seg.renderer"]
+check("8 render-runtime -> seg.renderer の依存違反が無い", not segv, segv)
+
+# 9: MeshStrokeCutter.cpp の名前空間直下の公開関数の呼び出しが、最初の型 D3 からの線にならない (20261201-d3)
+GEO = "cpp:SasamiEngine::Renderer::Geometry::"
+STROKE = {GEO + c for c in ("D3", "Frame", "StrokeCutContext")}
+bad = [f"{n} が無い" for n in sorted(STROKE) if n not in nodes]
+bad += [e["id"] for e in g["edges"] if e["src"] == GEO + "D3" and e["dst"] in STROKE]
+bad += [f["id"] for f in static_cycles if set(f.get("nodes") or []) & STROKE]
+check("9 D3 / Frame / StrokeCutContext があり、D3 からほかの 2 型への線と、3 型を含む循環が無い", not bad, bad[:3])
+print("seg.renderer (pin 無し) のクラス:", sorted(n["id"] for n in g["nodes"] if n.get("segment") == "seg.renderer"))
 print("残りのセグメント違反:", sorted(f["id"] for f in g["findings"] if f["id"].startswith("f.segv.")))
 sys.exit(rep.finish())

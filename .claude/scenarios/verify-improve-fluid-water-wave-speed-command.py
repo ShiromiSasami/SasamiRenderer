@@ -43,7 +43,7 @@ def read(rel):
 def static_checks(report):
     cmd = read("Source/Application/Debug/RemoteControl/FluidWindCommands.cpp")
     report("fluid.water is registered", 'Register("fluid.water"' in cmd)
-    report("fluid.water parses speed and damping", '{"speed", "damping"}' in cmd)
+    report("fluid.water parses speed and damping", '{"speed", "damping"' in cmd)
     report("fluid.water validates speed > 0 and damping in [0, 1]",
            "ERR speed must be > 0" in cmd and "ERR damping must be in [0, 1]" in cmd)
     report("fluid.water status prints substeps / courant / capHits / totalTruncated",
@@ -101,8 +101,15 @@ def run_app(config, ready_timeout, report):
         time.sleep(1.0)   # let a few frames plan with the new speed
         log_size = lib.log_size(log_path)
 
-        r = send("fluid.water status")
-        st = parse_status(r)
+        # The status describes the last update only, and an update with dt=0 plans 1 substep (seen 2 of 3 runs on
+        # 2026-12-10), so read it again until the last update had a frame time.
+        deadline = time.time() + 5
+        while True:
+            r = send("fluid.water status")
+            st = parse_status(r)
+            if float(st.get("dt", "0")) > 0.0 or time.time() > deadline:
+                break
+            time.sleep(0.1)
         print(f"-- status at speed 20: {r}")
         report("status: sim=on", st.get("sim") == "on", f"got: {r}")
         report("status: substeps > 1 at speed 20", int(st.get("substeps", "0")) > 1, f"got: {r}")

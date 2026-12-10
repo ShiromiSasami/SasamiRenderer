@@ -9,12 +9,12 @@ visibility block -> GI_GridProbeIndex in GI_SampleProbeGrid / GI_ProbeBounce / G
   - each layout bakes to the end (render.gibake probes N/N)
   - IndirectIrradiance at two cameras (Bistro roofs from above, the default start view):
     sparse vs dense mean luma within 3 %, and changedPx printed next to dense vs dense (rebake noise).
-    The bake jitters its rays by bake frame, and a probe is baked on a different frame in each layout, so sparse vs
-    dense differs per probe (2026-12-05: roof 419400 px, changed>8 16.5 %). With that frame term set to 0 in
-    GI_ProbeUpdate_CS the two layouts differed by 747 px against 7699 px between two dense bakes.
+    Until 2026-12-06 the bake jittered its rays by dispatch frame, which differs per layout, so sparse vs dense
+    differed per probe (roof 419400 px; start view mean luma 12 % apart in one Debug run). The jitter now advances per
+    bake pass, so both layouts trace the same rays (with the frame term at 0 they differed by 747 px).
   - probe spheres (render.gi probes 1, lit view from above the roofs) differ between sparse and dense by > 1000 px; whether the
     sparse spheres sit only near geometry has to be seen in the kept PNGs (sparse_spheres / dense_spheres)
-  - exe.log has "[GI] probe mask: kept" and an [Exit] line
+  - exe.log has "[GI] probe mask: kept" and an [Exit] line, and no "Present failed" (device removed / hung)
 PBRApp saves its scene / settings / probe cache on exit; the script copies them before launch and puts them back.
 Run:      python -I .claude/scenarios/gi-probe-sparse.py [--build] [--config Release|Debug] [--keep <dir>]
 Expected: one OK / NG line per check, last line PASS, exit code 0.
@@ -35,6 +35,9 @@ VIEWS = {
     "roof": ["camera.setTarget 60 40 -40", "camera.setYawPitch 0 0.7"],
     "start": None,  # camera as loaded
 }
+# changedPx between two shots 1 s apart below which a view counts as settled. The start view keeps moving in every
+# layout (2026-12-06 Debug: sparse 1340, dense 1303, dense2 1041 px; the curtain hem in front of the camera, by eye).
+SETTLE_PX = {"roof": 100, "start": 3000}
 
 
 def wait_bake(pipe, seconds):
@@ -52,7 +55,7 @@ def wait_bake(pipe, seconds):
     return False, reply
 
 
-def settled_shot(pipe, path, work):
+def settled_shot(pipe, path, work, limit=100):
     a = lib.capture(pipe, path)
     px = None
     for _ in range(10):
@@ -60,7 +63,7 @@ def settled_shot(pipe, path, work):
         b = lib.capture(pipe, os.path.join(work, "settle.png"))
         _, px, _ = lib.imgdiff(a, b)
         shutil.copy2(b, a)
-        if px is not None and px < 100:
+        if px is not None and px < limit:
             break
     return a, px
 
@@ -146,8 +149,10 @@ def main():
                     if pos and yaw is not None and pitch is not None:
                         lib.send_retry(pipe, "camera.setTarget " + " ".join(f"{v:g}" for v in pos))
                         lib.send_retry(pipe, f"camera.setYawPitch {yaw:g} {pitch:g}")
-                path, px = settled_shot(pipe, os.path.join(work, f"{tag}_{view}.png"), work)
-                rep.report(f"{tag} {view}: frame settles (< 100 px)", px is not None and px < 100, f"changedPx={px}")
+                limit = SETTLE_PX[view]
+                path, px = settled_shot(pipe, os.path.join(work, f"{tag}_{view}.png"), work, limit)
+                rep.report(f"{tag} {view}: frame settles (< {limit} px)", px is not None and px < limit,
+                           f"changedPx={px}")
                 shots[(tag, view)] = path
             if tag in ("sparse", "dense"):
                 # Probe spheres (DebugProbeGrid) over the lit frame from above the roofs (the start view faces a
@@ -201,6 +206,9 @@ def main():
     log = lib.log_since(log_path, 0)
     rep.report("exe.log has the probe mask line", "[GI] probe mask: kept" in log)
     rep.report("exe.log has an [Exit] line", "[Exit]" in log)
+    bad = [line for line in log.splitlines() if "Present failed" in line]
+    rep.report("exe.log has no Present failed (device removed)", not bad,
+               f"{len(bad)} lines, first: {bad[0]}" if bad else "")
     return rep.finish()
 
 

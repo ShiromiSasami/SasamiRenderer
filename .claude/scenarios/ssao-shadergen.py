@@ -1,11 +1,11 @@
 """Checks the SSAO shaders generated from .sir sources for all four backends (task 20261005-todo076).
 
-Shaders/Effects/AmbientOcclusion/SSAO/{SSAO,SSAO_Blur}.sir -> Source/NativeTools/Compile/ShaderGen/ssao_shadergen.py
+Shaders/Effects/AmbientOcclusion/SSAO/{SSAO,SSAO_Blur,SSAO_DepthMips}.sir -> Source/NativeTools/Compile/ShaderGen/ssao_shadergen.py
 -> SSAO_PS.hlsl / SSAO_Blur_PS.hlsl (DX12, DX11, Vulkan) and Source/Renderer/Backends/OpenGL/Generated/*.glsl.inl.
   - the generator's GLSL spelling rules on a few fixed lines (MulVM, frac / lerp, static const, multi-line table),
   - a fresh generation into a temp folder matches the committed files byte for byte (nobody edited the outputs),
   - both HLSL files compile with dxc ps_6_0 -WX and fxc ps_5_0 -WX, both GLSL bodies pass glslangValidator,
-  - OpenGLShaderSources.cpp takes kOpenGLSsaoFS / kOpenGLSsaoBlurFS from the generated .inl (no hand copy left).
+  - OpenGLShaderSources.cpp takes kOpenGLSsaoFS / kOpenGLSsaoBlurFS / kOpenGLSsaoDepthMipsFS from the generated .inl (no hand copy left).
 With --launch (add --build to build PBRApp Release_OpenGL first) it also runs 20261005-todo075.py (GL SSAO on/off
 image diff, about 1 minute) and checks that PBRApp's Release_OpenGL exe.log has no "BuildGlProgram: SSAO" failure.
 
@@ -28,7 +28,8 @@ import sasami_lib as lib  # noqa: E402
 GEN = os.path.join(lib.REPO, "Source", "NativeTools", "Compile", "ShaderGen", "ssao_shadergen.py")
 SSAO_DIR = os.path.join(lib.REPO, "Shaders", "Effects", "AmbientOcclusion", "SSAO")
 GL_DIR = os.path.join(lib.REPO, "Source", "Renderer", "Backends", "OpenGL")
-SIRS = {"SSAO.sir": ("SSAO_PS.hlsl", "SsaoFS.glsl.inl"), "SSAO_Blur.sir": ("SSAO_Blur_PS.hlsl", "SsaoBlurFS.glsl.inl")}
+SIRS = {"SSAO.sir": ("SSAO_PS.hlsl", "SsaoFS.glsl.inl"), "SSAO_Blur.sir": ("SSAO_Blur_PS.hlsl", "SsaoBlurFS.glsl.inl"),
+        "SSAO_DepthMips.sir": ("SSAO_DepthMips_PS.hlsl", "SsaoDepthMipsFS.glsl.inl")}
 
 
 def read_bytes(path):
@@ -112,7 +113,7 @@ def main():
 
     with open(os.path.join(GL_DIR, "OpenGLShaderSources.cpp"), encoding="utf-8") as f:
         sources = f.read()
-    for var, (_, inl) in zip(("kOpenGLSsaoFS", "kOpenGLSsaoBlurFS"), SIRS.values()):
+    for var, (_, inl) in zip(("kOpenGLSsaoFS", "kOpenGLSsaoBlurFS", "kOpenGLSsaoDepthMipsFS"), SIRS.values()):
         included = re.search(var + r' =\s*\n#include "Renderer/Backends/OpenGL/Generated/' + re.escape(inl) + '"', sources)
         rep.report(f"{var} comes from Generated/{inl}", included is not None)
         rep.report(f"no hand-written {var} left", (var + ' = R"GLSL(') not in sources)

@@ -39,13 +39,7 @@ def runtime_checks(rep, config, max_call_ms):
         # The saved settings may have the cluster path off (clusterMeshShaderPath = 0); the build starts once it is on.
         lib.check(pipe, rep, "render.meshshader 1", "meshShader=1", lambda r: lib.field(r, "meshShader") == "1")
 
-        match = None
-        deadline = time.time() + 120
-        while time.time() < deadline:
-            match = READY_RE.search(lib.log_since(log_path, 0))
-            if match:
-                break
-            time.sleep(1.0)
+        match = lib.wait_log(log_path, READY_RE, 120)
         log = lib.log_since(log_path, 0)
         start = log.find("[ClusterBuild] start:")
         rep.report("exe.log has [ClusterBuild] start:", start >= 0)

@@ -12,6 +12,7 @@ What it checks on PBRApp:
   - GI: render.gibake continuous on; with fireworks firing in the Sponza corridor the IndirectIrradiance view gets
     brighter than without them (by more than the frame noise), and drops back after they stop
   - exe.log of this run has an [Exit] line and no "[Fireworks] sprite capacity" error
+  - --config Debug: the D3D12 debug layer is enabled and logs only known harmless ids (sasami_lib.KNOWN_D3D12_IDS)
 Run:      python -I .claude/scenarios/fireworks-gi-lights.py [--build] [--config Release|Debug] [--keep <dir>]
 Expected: one OK / NG line per check, last line PASS, exit code 0 (PBRApp is started and closed by the script).
 """
@@ -68,6 +69,7 @@ def main():
     ok = lambda r: r.startswith("OK")
     err = lambda r: r.startswith("ERR")
     try:
+        launched_at = time.time()
         pids = lib.launch(APP, args.config, pipe_name)
         pipe = lib.Pipe(pipe_name, 60)
         ready, reply = lib.wait_ready(pipe, "render.gibake", 90)
@@ -180,9 +182,20 @@ def main():
                 shutil.copy2(os.path.join(work, name), args.keep)
         shutil.rmtree(work, ignore_errors=True)
 
-    log = lib.log_since(lib.exe_log_path(APP, args.config), 0)
+    # Debug writes more than the 10 MB rotation limit in this run (LogSinks.inl): the head, with the debug-layer
+    # line, moves to <app>.exe.<N>.log. Read the generations written since the launch, oldest first.
+    log_path = lib.exe_log_path(APP, args.config)
+    stem, ext = os.path.splitext(log_path)
+    rotated = [p for p in (f"{stem}.{n}{ext}" for n in range(9, 0, -1))
+               if os.path.exists(p) and os.path.getmtime(p) >= launched_at]
+    log = "".join(lib.log_since(p, 0) for p in rotated + [log_path])
     rep.report("exe.log has an [Exit] line", "[Exit]" in log)
     rep.report("exe.log has no [Fireworks] sprite capacity error", "[Fireworks] sprite capacity" not in log)
+    if args.config == "Debug":
+        lines, ids, unknown = lib.d3d12_lines(log)
+        rep.report("Debug: D3D12 debug layer enabled", "D3D12 debug layer enabled" in log)
+        rep.report("Debug: only known harmless debug-layer ids", not unknown,
+                   f"lines={len(lines)} ids={ids} unknown={unknown[:3]}")
     return rep.finish()
 
 

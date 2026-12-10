@@ -4,7 +4,7 @@ Each phase-1 group of todo083 changes RenderPipelineStateCache, so the verificat
   - build PBRApp in Release_DX11 / Release_Vulkan / Release_OpenGL (Release and Debug are built by --build below)
   - pso-rhi-<name>.py --build [--config Debug] --keep Build/tmp/pso_rhi_all/<name>_<cfg> for every scenario in
     SCENARIOS, Release and Debug ("--build" also builds the other apps a scenario starts: ToonApp / CinemaApp /
-    RayMarchApp, so a stale exe cannot fail with "RenderPipelineStateCache::Initialize failed")
+    RayMarchApp / FluidApp, so a stale exe cannot fail with "RenderPipelineStateCache::Initialize failed")
   - pso-rhi-contact-shadow-backends.py (DX11 / Vulkan / OpenGL start without an RHI pipeline failure)
 Run:      python -u -I .claude/scenarios/pso-rhi-all.py [--only deferred-lighting,ssao] [--configs Release,Debug]
 Expected: one OK / NG line per step (with seconds), last line PASS, exit code 0. Takes about 10-15 minutes;
@@ -21,7 +21,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sasami_lib as lib
 
-SCENARIOS = ["ssao", "contact-shadow", "effects-fog", "vsm-blur", "deferred-lighting", "postprocess", "shadow"]
+SCENARIOS = ["ssao", "contact-shadow", "effects-fog", "vsm-blur", "deferred-lighting", "postprocess", "shadow", "sky",
+             "wire-toon", "transparent", "tessellation", "swrt-ao-denoise", "smoke-sim",
+             "particles", "fluid-water", "reflection-probe", "water-fog", "atmosphere-sky",
+             "cluster-gpu-cull", "gi-probe-bake", "swrt-pipelines"]
 CONFIGS = ["Release", "Debug"]
 OTHER_BACKENDS = ["Release_DX11", "Release_Vulkan", "Release_OpenGL"]
 STEP_TIMEOUT_S = 1500  # one child scenario including its builds; a hung pipe read must not stall the rest

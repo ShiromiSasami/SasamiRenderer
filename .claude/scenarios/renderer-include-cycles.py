@@ -169,11 +169,11 @@ def main():
           f"Application と Sample を含めて {len(all_users)}")
 
     # G6 の提案が前提にしている事実
-    settings_h = os.path.normpath(os.path.join(RENDERER, "Config", "RenderSettings.h"))
+    settings_h = os.path.normpath(os.path.join(RENDERER, "Settings", "RenderSettings.h"))
     with open(settings_h, encoding="utf-8-sig", errors="replace") as fh:
         settings_text = fh.read()
     rts_uses = [ln for ln in settings_text.splitlines() if "RayTracingScene" in ln and "#include" not in ln]
-    rep.report("Config/RenderSettings.h は RayTracingScene の名前を使っていない (include は外せる候補)", not rts_uses,
+    rep.report("Settings/RenderSettings.h は RayTracingScene の名前を使っていない (include は外せる候補)", not rts_uses,
                "; ".join(rts_uses[:3]))
     prof = os.path.join(SRC, "Common", "Profiling", "Profiler.cpp")
     with open(prof, encoding="utf-8-sig", errors="replace") as fh:

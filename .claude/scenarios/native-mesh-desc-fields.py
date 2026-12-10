@@ -5,8 +5,9 @@ What it checks (todo069, 2026-12-06):
     (Vulkan 2, OpenGL 2, DX11 static 1, DX11 skinned 1)
   - enablePostProcess is read by Vulkan (frame UBO postParams), OpenGL (u_enablePostProcess, static + skinned)
     and DX11 (featureFlags2, static + skinned)
-  - NativeMesh.hlsl / NativeMeshSkinned.hlsl FrameConstants list the same members, in the same order and with
+  - NativeMeshCommon.hlsli (shared by NativeMesh.hlsl / NativeMeshSkinned.hlsl) FrameConstants list the same members, in the same order and with
     the same float counts, as VulkanNativeMeshFrameConstants, and gate tonemap + gamma on postParams.x
+    (passed to NativeShadePixel, which does the gated tonemap in NativeLighting.hlsli since todo065 G2-2)
   - the OpenGL mesh fragment shader declares u_enablePostProcess and gates tonemap + gamma on it
   - the two Vulkan mesh shaders compile to SPIR-V with DXC (VSMain vs_6_0, PSMain ps_6_0)
   - with --build: SasamiRenderer.vcxproj builds in Debug with each of the Vulkan / DX11 / OpenGL backends
@@ -84,16 +85,24 @@ def main():
     cpp_members = struct_members(read(BACKENDS, "Vulkan", "VulkanGraphicsDeviceUtils.h"), "VulkanNativeMeshFrameConstants")
     rep.report("VulkanNativeMeshFrameConstants ends with postParams",
                bool(cpp_members) and cpp_members[-1] == ("postParams", 4), str(cpp_members))
-    for name in ("NativeMesh.hlsl", "NativeMeshSkinned.hlsl"):
+    # Since 2026-12-09 (todo065) NativeMesh.hlsl and NativeMeshSkinned.hlsl both take FrameConstants and PSMain
+    # from NativeMeshCommon.hlsli, so there is one copy to check.
+    for name in ("NativeMeshCommon.hlsli",):
         hlsl = read(SHADERS, "Backend", "Native", name)
         members = struct_members(hlsl, "FrameConstants")
         rep.report(f"{name}: FrameConstants matches the C++ struct", members == cpp_members,
                    f"expected {cpp_members}, got {members}")
-        gated = re.search(r"if \(g_frame\.postParams\.x > 0\.5f\) \{\s*lit = NativeTonemap\([^;]*;\s*"
-                          r"lit = pow\([^;]*;\s*\}", hlsl) is not None
-        rep.report(f"{name}: tonemap + gamma gated on postParams.x", gated)
-        rep.report(f"{name}: no tonemap / gamma outside the gate",
-                   hlsl.count("NativeTonemap(lit") == 1 and hlsl.count("lit = pow(") == 1)
+        # Since 20261017-todo065 (G2-2) the gate lives in NativeLighting.hlsli's NativeShadePixel, whose
+        # postProcess argument the shader fills from postParams.x (checked once for the header below).
+        passed = re.search(r"NativeShadePixel\([^;]*g_frame\.postParams\.x > 0\.5f, g_frame\.aoParams\.w\);", hlsl)
+        rep.report(f"{name}: passes postParams.x to NativeShadePixel's postProcess", passed is not None)
+        rep.report(f"{name}: no tonemap / gamma of its own",
+                   "NativeTonemap(" not in hlsl and "lit = pow(" not in hlsl)
+
+    lighting = read(SHADERS, "Native", "NativeLighting.hlsli")
+    gated = re.search(r"bool postProcess, float exposure\)\s*\{.*?if \(postProcess\) \{\s*lit = NativeTonemap\([^;]*;\s*"
+                      r"lit = pow\([^;]*;\s*\}", lighting, re.S) is not None
+    rep.report("NativeLighting.hlsli: NativeShadePixel gates tonemap + gamma on postProcess", gated)
 
     glsl = read(BACKENDS, "OpenGL", "OpenGLShaderSources.cpp")
     rep.report("OpenGL mesh shader declares u_enablePostProcess", "uniform float u_enablePostProcess;" in glsl)

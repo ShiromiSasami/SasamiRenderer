@@ -12,7 +12,13 @@ What it checks:
   - exe.log has no "CreateRhiPipelineLayout failed" / "CreateRhiGraphicsPipeline failed" /
     "RenderPipelineStateCache::Initialize failed" / "CreateGraphicsPipelineState(" failure line
   - --config Debug: the D3D12 debug layer is on and logs only known ids (lib.KNOWN_D3D12_IDS); an unbound
-    root parameter or a PSO / root signature mismatch shows up here
+    root parameter or a PSO / root signature mismatch shows up here. The open SWRT reflection id=527 sev=1
+    (task 20261202-swrt-reflection-barrier-527) is printed, not failed (lib.drop_swrt_527)
+  - since 2026-12-07 (todo083) the vertex GBuffer / prepass / EQUAL PSOs and their cull variants are built
+    through IRhiDevice; a failed base GBuffer PSO stops the app at start, a failed optional one logs
+    "CreateRhiGraphicsPipeline failed"
+  - since 2026-12-07 (todo083) the main command list is created / reset with no initial PSO (the old
+    CookTorranceGGX PSO is gone); a pass that draws without binding its own PSO shows up in the Debug run
   - not checked: the size of the root signature or any timing difference
 Run:      python -I .claude/scenarios/gbuffer-fill-layout.py [--build] [--config Release|Debug] [--keep <dir>]
 Expected: one OK / NG line per check, last line PASS, exit code 0 (PBRApp is started and closed by the script).
@@ -126,6 +132,8 @@ def main():
     if args.config == "Debug":
         rep.report("Debug exe.log has 'D3D12 debug layer enabled.'", "D3D12 debug layer enabled." in log, log_path)
         _, ids, unknown = lib.d3d12_lines(log)
+        # The scenario keeps PBRApp's saved settings, which can have SWRT reflections on.
+        unknown = lib.drop_swrt_527(unknown)
         rep.report("Debug no unknown [D3D12] debug-layer ids", not unknown,
                    f"ids={ids} " + (unknown[0][:300] if unknown else ""))
     return rep.finish()

@@ -19,7 +19,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sasami_lib as lib  # noqa: E402
@@ -80,15 +79,6 @@ def close_enough(a, b):
     return a is not None and len(a) == len(b) and all(abs(x - y) < 1e-4 for x, y in zip(a, b))
 
 
-def wait_file(path, seconds=20):
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if os.path.exists(path) and os.path.getsize(path) > 0:
-            return True
-        time.sleep(0.5)
-    return False
-
-
 def run(rep, config, work):
     started, pipe = set(), None
     try:
@@ -136,7 +126,7 @@ def run(rep, config, work):
         rep.report("pipe answers after scene.load", ready, f"last reply: {reply}")
         r = pipe.send("scene.save " + dst)
         rep.report("scene.save out.scene -> OK or ERR timeout", r in ("OK", "ERR timeout"), r)
-        if not rep.report("out.scene written", wait_file(dst), dst):
+        if not rep.report("out.scene written", lib.wait_file(dst), dst):
             return
         saved = static_models(dst)
         rep.report("three [static_model] sections saved", len(saved) == 3, f"saved={saved}")

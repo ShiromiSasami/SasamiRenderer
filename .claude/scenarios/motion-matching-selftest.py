@@ -9,11 +9,12 @@ Checks:
     searchable frame with itself, AABB and brute force agree on all 200 queries, and the matcher run makes
     at least one transition with a smaller output jump than the raw frame jump.
   - with --build: PBRApp Release builds (build-app.ps1).
+  - with --debug-build: PBRApp Debug builds (build-app.ps1).
   - with --launch: PBRApp Release answers `anim.mm selftest` with every check ok, `anim.mm bvh` (when the BVH
     exists) and `gameplay.selftest` with every check ok, including trajectory.facings_match_stepping.
 
 Usage:
-  python -I .claude/scenarios/motion-matching-selftest.py [--build] [--launch]
+  python -I .claude/scenarios/motion-matching-selftest.py [--build] [--debug-build] [--launch]
 Expected: every line OK, then PASS and exit code 0 (about 20 s; --build / --launch add the build and a launch).
 Temporary files go to a folder under Build/tmp/ that is removed afterwards.
 """
@@ -109,10 +110,11 @@ def app_checks(pipe, rep):
 def main():
     rep = lib.Reporter()
     standalone(rep)
-    if "--build" in sys.argv:
-        r, errors, exists = lib.build_app("PBRApp", "Release")
-        rep.report("build PBRApp Release", r.returncode == 0 and not errors,
-                   f"exit={r.returncode} errors={errors[:5]} log={exists}")
+    for flag, config in (("--build", "Release"), ("--debug-build", "Debug")):
+        if flag in sys.argv:
+            r, errors, exists = lib.build_app("PBRApp", config)
+            rep.report(f"build PBRApp {config}", r.returncode == 0 and not errors and exists,
+                       f"exit={r.returncode} errors={errors[:5]} log={exists} stderr={(r.stderr or '')[-500:]}")
     if "--launch" in sys.argv and lib.check_exe_fresh(rep, "PBRApp", "Release"):
         lib.launch_checked(rep, "PBRApp", "Release", "anim.character status", app_checks, 180, "MotionMatching")
     return rep.finish()
