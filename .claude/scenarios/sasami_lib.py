@@ -8,7 +8,8 @@ What is here (import it, do not copy it into a scenario):
   - close(pids)                       close each PID with Source/NativeTools/Debug/close-app.ps1 and print its line
   - close_exe(exe, timeout)           close-app.ps1 -ExePath (every process of that exe), return the CompletedProcess
   - fresh_session(app)                with-block: move PBRApp.scene / .settings.ini / .gi_probe_cache.bin aside so the
-                                      app starts from its defaults, put them back afterwards
+                                      app starts from its defaults, put them back afterwards (one per work tree at a
+                                      time: Build/keep/session_lock_<app>, a second one raises RuntimeError)
   - keep_session(app) / restore_session(app)   run_wsl / launch copy PBRApp's session files once per process and
                                       put them back at exit; restore_session puts them back now (before each run)
   - build_app(app, config)            build-app.ps1, return (CompletedProcess, error lines of its log, log exists)
@@ -393,40 +394,84 @@ def restore_session(app, final=False):
         del _kept_sessions[app]
 
 
+def _fresh_lock(app):
+    """Open Build/keep/session_lock_<app> and lock its first byte (msvcrt, held until _fresh_unlock or until the
+    process dies), so a second fresh_session in this work tree stops before it looks at the files: it would see
+    them already moved away and later remove the ones the first run put back. The file holds the backup folder
+    while the files are moved away; when a run died or could not put them back, the next one finds that folder and
+    raises until it is sorted out by hand. Returns (fd, lock path)."""
+    import msvcrt
+    keep = os.path.join(REPO, "Build", "keep")
+    os.makedirs(keep, exist_ok=True)
+    lock = os.path.join(keep, f"session_lock_{app}")
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT)
+    try:
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    except OSError:
+        os.close(fd)
+        raise RuntimeError(f"{app}: another fresh_session is running in this work tree; wait for it (lock {lock})")
+    left = os.read(fd, 4096).decode(errors="replace").strip()
+    if left and os.path.isdir(left):
+        _fresh_unlock(fd)
+        raise RuntimeError(f"{app}: an earlier fresh_session left the session files in {left}; put them back at "
+                           f"the repo root by hand, then delete {lock}")
+    return fd, lock
+
+
+def _fresh_lock_write(fd, text):
+    os.lseek(fd, 0, os.SEEK_SET)
+    os.ftruncate(fd, 0)
+    os.write(fd, text.encode())
+
+
+def _fresh_unlock(fd):
+    import msvcrt
+    os.lseek(fd, 0, os.SEEK_SET)
+    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    os.close(fd)
+
+
 @contextlib.contextmanager
 def fresh_session(app="PBRApp", files=PBRAPP_SESSION_FILES):
     """Move the session files <app> saves on close (repo root) aside so it starts from its defaults, and put them
     back afterwards (what the app wrote in between is dropped). Raises RuntimeError when <app> already runs, since
     that instance would write its own files on close, and keeps the backup when <app> is still running at the end.
-    The backup is in a new folder under Build/keep/ so a killed run loses nothing."""
+    The backup is in a new folder under Build/keep/ so a killed run loses nothing.
+    Only one fresh_session per app runs in a work tree at a time (_fresh_lock): a second one raises RuntimeError
+    before it touches the files, and so does every later one while a backup is left over."""
     import tempfile
-    if app_pids(app):
-        raise RuntimeError(f"{app} is running; close it first (it saves {', '.join(files)} on close)")
-    keep = os.path.join(REPO, "Build", "keep")
-    os.makedirs(keep, exist_ok=True)
-    backup = tempfile.mkdtemp(prefix=f"session_backup_{app}_", dir=keep)
-    existed = {name for name in files if os.path.isfile(os.path.join(REPO, name))}
-    moved = []
-    _fresh_apps.add(app)
+    fd, lock = _fresh_lock(app)
     try:
-        for name in sorted(existed):
-            os.replace(os.path.join(REPO, name), os.path.join(backup, name))
-            moved.append(name)
-        yield
-    finally:
-        _fresh_apps.discard(app)
-        deadline = time.time() + 30
-        while app_pids(app) and time.time() < deadline:
-            time.sleep(1.0)
         if app_pids(app):
-            raise RuntimeError(f"{app} still runs; session files left in {backup}, put them back by hand after it exits")
-        for name in files:
-            path = os.path.join(REPO, name)
-            if name in moved:
-                os.replace(os.path.join(backup, name), path)
-            elif name not in existed and os.path.isfile(path):
-                os.remove(path)  # written by the app during the run
-        os.rmdir(backup)
+            raise RuntimeError(f"{app} is running; close it first (it saves {', '.join(files)} on close)")
+        backup = tempfile.mkdtemp(prefix=f"session_backup_{app}_", dir=os.path.dirname(lock))
+        _fresh_lock_write(fd, backup)
+        existed = {name for name in files if os.path.isfile(os.path.join(REPO, name))}
+        moved = []
+        _fresh_apps.add(app)
+        try:
+            for name in sorted(existed):
+                os.replace(os.path.join(REPO, name), os.path.join(backup, name))
+                moved.append(name)
+            yield
+        finally:
+            _fresh_apps.discard(app)
+            deadline = time.time() + 30
+            while app_pids(app) and time.time() < deadline:
+                time.sleep(1.0)
+            if app_pids(app):
+                raise RuntimeError(f"{app} still runs; session files left in {backup}, put them back by hand after "
+                                   f"it exits, then delete {lock}")
+            for name in files:
+                path = os.path.join(REPO, name)
+                if name in moved:
+                    os.replace(os.path.join(backup, name), path)
+                elif name not in existed and os.path.isfile(path):
+                    os.remove(path)  # written by the app during the run
+            os.rmdir(backup)
+            _fresh_lock_write(fd, "")
+    finally:
+        _fresh_unlock(fd)
 
 
 def send_retry(pipe, cmd, retries=TIMEOUT_RETRIES):
