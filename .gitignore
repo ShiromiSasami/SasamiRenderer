@@ -378,6 +378,7 @@ FodyWeavers.xsd
 
 # Local workflow docs
 AGENTS.md
+.mcp.json
 ARCHITECTURE.md
 
 # IDE settings (JetBrains / Rider)

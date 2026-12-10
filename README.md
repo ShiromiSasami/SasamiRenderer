@@ -105,7 +105,7 @@ vendoring したファイルを書き換えるかわりにファイル単位で 
 例外として `imgui_impl_vulkan.cpp` の ImGui_ImplVulkan_UpdateTexture は、vkMapMemory と flush の size を `VK_WHOLE_SIZE` に書き換えている
 （`// SASAMI:` の 2 行、2026-11-24）。元の upload_size は nonCoherentAtomSize の倍数にならず VUID-VkMappedMemoryRange-size-01390 が出て、
 flush だけを変えると map の範囲がメモリ末尾で終わらず 01389 が出るため。ImGui を更新したら書き直し、
-`.claude/scenarios/20261124-vulkan-validation-flush-vertex-input.py` で確かめる。
+Vulkan の validation layer を有効にして起動し、上の 2 つの VUID が出ないことを確かめる。
 
 **未対応**: 起動中のブート進捗 UI（`RenderBootFrame` が非 D3D12 では no-op のため、進捗はタイトルバー表示のまま）。
 
@@ -1472,10 +1472,6 @@ powershell -ExecutionPolicy Bypass -File Source\NativeTools\Debug\screenshot.ps1
 # CLI スモークテスト（必要ならヘッドレス PBRApp も自動起動）
 powershell -ExecutionPolicy Bypass -File Source\NativeTools\Debug\test-cli.ps1
 ```
-
-Codex から実行時描画を検証する場合は、プロジェクト固有スキル
-`.codex/skills/sasami-renderer-cli-test/SKILL.md` がこの CLI、PNG の目視、GPU 時間、今回起動分のログを
-組み合わせた確認手順を定義します。
 
 | 要素 | 責務 |
 | --- | --- |
