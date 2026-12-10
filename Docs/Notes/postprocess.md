@@ -83,3 +83,22 @@
   dry 1). dry 0.5 shows white specks along the cube/sphere outlines (crop_compare.png, 3x); dry 1 keeps the dark
   outline with more specks. dry 0.6: 0 changed pixels in the sky (y < 220) and the floor band (y 470-640).
   wobble=0 dry=0 still identical (0%).
+- Watercolor W3 Kuwahara wash (2026-12-06, ToonApp Release built and run headless, dxc ps_6_0 -WX compiled, Debug
+  built but not run, DX12-only like W1): `render.watercolor kuwahara=px kuwaharaq=q` (`WatercolorSettings::kuwaharaRadiusPx` /
+  `kuwaharaSharpness`, CB u_wc4.w / u_wc3.w; ToonApp "Toon Shading > Watercolor" sliders, the bleed sliders hide while the
+  radius is > 0). A radius > 0 replaces the depth-aware disc bleed with a generalized Kuwahara filter (Papari et al.
+  2007, 8 sectors, sector means weighted by 1 / (1 + s^q) relative to the smoothest sector, s the deviation in 8-bit
+  units capped at 200; the first run used (1 + s^2)^(-q/2), changed after review and re-run with the same result) with the
+  polynomial sector weights of Kyprianidis et al. 2010; edges, paper, granulation, wobble and dry brush stay as they were
+  (the edge term still reads the unfiltered image). The Kuwahara taps ignore depth, so unlike the bleed a background of
+  a similar colour can merge into the foreground. A UI radius between 0 and 2 runs as 2. Isotropic only: no structure tensor, so no anisotropic (stroke
+  direction) variant; that needs a second pass. Radius clamps to 2..12 (command clamps, shader clamps too), q to 1..16
+  (default 8, Papari's). Look values: sector zero crossing pi/4, centre overlap zeta = 2 / radius (2 px), gaussian
+  sigma 0.4 radius. Cost: the first version looped the full (2r+1)^2 grid and Watercolor took 29.4 ms at radius 12;
+  now the grid is at most 9 x 9 with taps radius / 4 px apart above radius 4. Measured in one run (GPU timings that
+  run were inflated across the board: Fxaa 2.7-4.3 ms): Watercolor 1.89 ms bleed, 5.49 ms kuwahara=4, 5.50 ms
+  kuwahara=12. Debug built (2026-12-06), not run. Image (Build/tmp/watercolor_kuwahara/Release/, crop_compare.png): r 4 splits the sphere shading into
+  flat washes with sharp borders and no bleed halo; r 12 smears thin parts (arms show horizontal streaks, the face
+  flattens); q 2 is softer. ToonApp's scene animates now (two shots of one setting differ ~2%), so kuwahara=0 could
+  not be shown bit-identical to the bleed image; the bleed code itself only moved into an else branch. Check:
+  `python -I .claude/scenarios/watercolor-kuwahara.py` (Windows Python). The ToonApp UI was not looked at.

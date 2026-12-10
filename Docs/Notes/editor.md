@@ -113,6 +113,15 @@
   entries point at a heap placeholder the history owns (a freed address got reused by the next add and mixed entries up).
   A scene reload clears the history. `editor add point|spot|camera | delete | adddeletecheck` (add 3, edit, delete, undo all,
   redo all -> OK steps=9 undone=9). Build/keep/editor_ed0_add_ui.png. The add menu was not clicked with the mouse (pipe only).
+  ED-2 stats overlay (2026-12-06, task 20261105-todo042, PBRApp Release run): `EditorStatsOverlay` (Editor/) draws
+  "<fps> FPS  <ms> ms  GPU <ms> ms" in the top-right corner of the active view on the ImGui background list, drawn by
+  EditorWindows::Draw before the visibility check, so it also shows with the editor hidden or playing; app.ui hide hides it.
+  FPS / ms come from ImGui's averaged io.Framerate, GPU ms is the sum of GetGpuPassTimings (= `render.gputime` total, a few
+  frames old, "--" while empty or on backends without timestamps). View > Show FPS, `editor stats [on|off]`; saved as
+  "ShowStats=" under [SasamiEditor][State] in the shared imgui.ini (EditorStartupSettings), so it applies to every app.
+  The FPS lines of ToonApp / FluidApp / CrowdApp / RayMarchApp / NeuralShaderApp / WaveApp and PBRApp's "Common" tab (FPS
+  only) are removed; WaveApp keeps its update / push ms and the FLIP tank its step / push ms. Check: `.claude/scenarios/editor-stats-overlay.py` (toggle, ini
+  write, relaunch reads it back). The overlay's look was not checked in a screenshot when it was added.
   Stage E1 (2026-10-29, idle-task, Release run on CinemaApp, Debug built; FluidApp Release built): `EditorMode` Game / Edit / Play
   (`EditorModeController`, ticked by ApplicationCore before the app's OnUpdate; `app.GetEditorMode()`). Game = editor hidden, as
   before. Edit = editor shown, not playing: the main camera shows the editor pose. Play: the game pose saved at Game -> Edit is put
@@ -184,3 +193,98 @@
   `LightSystem::FrameResources::MAX_VIEWS` (2) 256-byte slots; write through `GetLightCBMapped()` and bind through
   `GetLightCBGpuAddress()` only (never `GetLightCBResource()->GetGPUVirtualAddress()`), `viewSlot` is set by RecordFrameView from
   `m_frameViewIndex`. The camera CB budget is multiplied by `m_frameViewCount`. Both are still 1/0, so nothing changes yet.
+
+## Object Visible / Update flags (2026-12-07)
+- `SObject` has two independent switches, both on by default and neither deleting the object: `IsVisible` / `SetVisible`
+  (drawn, lights the scene, has a light icon, hit by `editor pick` / a click in the view; WorldObjects still lists
+  and selects it) and
+  `IsUpdateEnabled` / `SetUpdateEnabled` (advanced each frame). A hidden object keeps updating, and one with updates off stays
+  drawn in its last state. Applied in `ApplicationObjectManagement.cpp` (`SyncModelsToRenderer`, `SyncSkinnedModelsToRenderer`,
+  `SyncLightObjectsToRenderer`) and `EditorPicking.cpp`. A static model needs `InvalidateRenderObjects()` after `SetVisible`.
+- The only per-frame update an SObject has today is the skinned model's animation, so Update changes nothing on static models
+  and lights yet. Cameras show neither checkbox.
+- Details shows Visible / Update checkboxes for models and point / spot lights; WorldObjects appends "(hidden)" / "(paused)".
+  `EditorSceneSnapshot` carries both flags, so a checkbox click is undoable and Play / Stop restores them.
+  `editor visible|update on|off` sets them on the selection; `editor status` prints `objVisible= objUpdate=`.
+- Check: `python -I .claude/scenarios/sobject-visible-update.py` (PBRApp Release, 2026-12-07 PASS on every flag check).
+- Not done: scene save / load does not store the flags (a reloaded scene shows everything). Code that walks
+  `GetStaticModels()` itself (lightmap / surface-cache bakes, voxelization, mesh slicing) does not look at Visible.
+  App-side per-frame code does not look at Update either (e.g. CinemaMotionActor::Update keeps moving its StaticModel).
+
+## GI probe selection and SH view (task 20261031-todo227 V5, 2026-12-07)
+- While the probe spheres are on (`render.gi probes 1 [radius=r]`, PBRApp "Show Probe Spheres"), a click in the view
+  picks the nearest probe sphere the ray meets (`EditorPicking.cpp` PickEditorObject, after the light / camera icons
+  and before models, regardless of occlusion). The selection kind is `GIProbe` with the grid index in
+  `EditorSelection::index` (object stays null); a layout change that drops the grid point clears it
+  (`SceneHierarchyPanel::ValidateSelection`).
+- Details (`ObjectInspectorPanel::DrawGIProbe`) shows the grid / stored index and position, the back-face share and
+  relocation offset (.w), a 64x32 equirect of the irradiance (+Y up, +Z in the middle, gamma 1/2.2 like
+  DebugProbeGrid_PS) and the 9 coefficients. The SH is read back once per selection, when a bake ends and on
+  "Read again" (`IrradianceProbeGrid::ReadProbeSh`, a GPU wait each time). `EvaluateIrradianceSh` is the CPU twin of
+  `GI_EvaluateProbeSH`; `editor selftest` checks its band 0 / L1 terms.
+- Commands: `editor select probe <grid index>`, `editor pick` prints `hit=probe index=<grid>`, `editor probe` prints the
+  readback (`grid= stored= baked= pos= backface= offset= sh0..sh8= up= down=`).
+- Check: `python -I .claude/scenarios/editor-gi-probe-sh.py` (PBRApp Release, about 3 minutes with the bake; 2026-12-07 PASS).
+- Debt: the readback is D3D12 only (`GetD3D12CompatibilityResource`); DX11 / Vulkan / OpenGL show "Readback failed".
+  Not done: no sphere preview (equirect only), probes are not listed in WorldObjects, the pick ignores occlusion.
+
+## シーン形式 v2: 安定 ID と親子関係 (task 20261203-scene-format-v2-hierarchy, 2026-12-09)
+- `SObject::GetId()` はオブジェクトごとの ID で、`ApplicationCore::CreateObject` が 1 から振る。ClearObjects でも
+  カウンタは戻さないので、1 回の実行の中で ID は使い回さない。`GetParentId()` は親の ID (0 は親なし) で、
+  変えられるのは `ApplicationCore::SetObjectParent` だけ。自分を祖先にするつなぎ方は断る。親を消すと子は親なしになる。
+- ワールド変換は `ApplicationCore::ComputeWorldMatrix` (子の local × 親の world、行ベクトル)。local はモデルなら
+  MeshComponent の行列、ライトとカメラは TransformComponent の位置だけ (回転は継がない)。描画では
+  SyncModelsToRenderer が静的モデル ([instance] の配置ごとにも) に、SyncLightObjectsToRenderer がポイント / スポット
+  ライトの位置に親の world を掛ける。親だけが動いたとき (Details でライトを動かすなど) は objectsDirty が立たないので、
+  SyncModelsToRenderer が親を持つ表示中のモデルについて前回の親 world と毎フレーム比べ、違えば作り直す。
+  親をたどるのはループで、深さの上限は無い。FindObjectById は線形探索なので、深い鎖や親付きモデルが多いと遅い (未計測)。
+- シーンのヘッダは `# SasamiRenderer Scene v2`。[camera] / [static_model] / [instance] / [point_light] / [spot_light] に
+  `id =` と、親があれば `parent =` を書く。保存されない親 (スキンモデル、パスの無いモデル、使っていないカメラ) は書かず、
+  子は親なしで保存される。読み込みはヘッダを見ないので v1 はそのまま読め、ID は新しく振られ、すべて親なしになる。
+  ID の無い節、重複した ID、壊れた ID (`12abc`、2^62 超) の節は、読み終えてからファイル中の最大 ID より大きい ID を
+  振る (重複はログに出す)。ファイルに無い親はログを出して親なしにする。
+- コマンド: `scene.objects` (`id:kind:parent:worldX,worldY,worldZ`)、`scene.parent <childId> <parentId|0>`。
+- 確認: `python -I .claude/scenarios/scene-hierarchy-v2.py` (PBRApp Release、2026-12-09 PASS)。
+- 未対応: エディタの WorldObjects は親子を木で出さず、Details のトランスフォームと Gizmo、ピッキング (EditorPicking) は
+  ローカルの行列のままなので、親のある子は表示と違う場所で選ばれる。Play / Stop のスナップショット
+  (EditorSceneSnapshot) と Undo は親子を記録しない。スキンモデルとカメラは親を無視し、スポットライトの向きも親に
+  従わない。ID と親は ApplyCameraAndLights では読まない。
+
+## アセットの GUID と .meta (task 20261203-asset-guid-meta, 2026-12-09)
+- モデル (obj / fbx / gltf / glb) を読み込むと、`MeshComponent::AdoptLoadedMeshes` が `AssetMeta::EnsureModelMeta` を呼び、
+  隣に `<file>.meta` が無ければ書く (`Source/Application/Loader/AssetMeta.cpp`)。中身は ini で、`[asset] guid` (CoCreateGuid、
+  小文字 16 進 32 桁) と `[model] format` / `uniform_scale` (最初に読み込んだときの値)。既存の .meta は書き換えない。
+  書き込みは `<meta>.<pid>.tmp` に書いてから上書きしない MoveFileExW で置くので、途中で切れた .meta は残らず、
+  先に置かれていればその GUID を使う。インポート設定は記録するだけで、読み込みにはまだ使わない (シーン側の値を使う)。
+- .meta は Unity と同じく Git に含める (GUID がクローンごとに変わると保存シーンの guid が引けない)。`.gitignore` の
+  `*.meta` に例外 `!/Assets/**/*.meta` を足した。分割 FBX (Bistro) の .meta は `BistroExterior.fbx.meta` 1 つ。
+- シーン保存は [static_model] / [instance] に `path` と並べて `guid =` を書く (版は上げない)。読み込みは
+  `AssetMeta::FindPathByGuid(guid, path)` で、path の .meta が同じ GUID で本体もあればそのまま、無ければ Assets/ を
+  再帰走査した索引から引き、引けなければ path に戻す。走査は最初に引くときと、GUID が見つからない / 索引の場所の
+  .meta が別の GUID か本体が無いときに行う。本体の無い .meta は索引に入れない。同じ GUID が 2 つあれば先に見つけた方を
+  使い、ログに出す。guid の無いシーンは走査しない。ログ: `[AssetMeta] index: N guids from M .meta files`、
+  `[Scene] guid G resolved to P (scene path Q)`、`[Scene] guid G not found under Assets/, using path Q`。
+- 確認: `python -I .claude/scenarios/asset-guid-meta.py --build [--config Debug]` (PBRApp、Release / Debug とも
+  2026-12-09 PASS)。Fox を `Assets/_scenario_asset_guid/a` にコピーし、.meta の作成、2 回目の同一 GUID、保存、
+  b/ へ移したあとの読み込みを確かめ、最後にフォルダを消す。別の PBRApp が動いていると NG になる。
+- 未対応: テクスチャなどモデル以外のアセット、エディタからの GUID 発行や .meta の編集、アセットを移したときの
+  シーン側 path の書き換え (次の保存で新しい path になる)。走査は Assets/ だけで、外の絶対パスは path に頼る。
+
+## エディタの風源・煙源 (task 20261205-editor-emitter-source-handling, 2026-12-10)
+- 対象: `DynamicWindSources` の風源 (`fluid.wind add`、FluidApp の Tap to blow) と、煙グリッドのエミッタ 1 つ
+  (`smoke.emitter`)。EditorObjectKind に `WindSource` (object は null、`index` が風源の id) と `SmokeSource` (object は null)
+  を足した。
+- WorldObjects に「Sources」の木を出し、`Wind #<id>` と、煙が有効なら `Smoke emitter` を並べる。風源が消える (寿命切れ、
+  remove) か煙を切ると、ValidateSelection が選択を外す。
+- Details: 風源は Position / Radius / Velocity / Lifetime を編集でき、Age は表示だけ。煙源は Position / Radius / Emitting。
+- ギズモは両方とも移動だけ (ワールド軸)。ビューに四角いマーカーと `W<id>` / `Smoke` のラベルを描き、選ぶと半径の円を出す。
+  クリックはライトやカメラと同じく 12 px 以内で拾う (EditorPicking)。FluidApp の WindSourceOverlay の矢印は別に残る。
+- Undo と Play/Stop: EditorSceneSnapshot が風源を id で、煙源を 1 つの値として記録する。`CaptureObject` に `index`
+  (風源の id) を足し、EditorEditRecorder が選択の index を渡す。age は戻さず、間に消えた風源は missing と数える。
+  Play 中に足した風源は Stop で消えない (added と数える、ほかのオブジェクトと同じ)。
+  Details で Lifetime を Age 以下にすると次のフレームで消え、Undo では戻らない (ツールチップに書いた)。
+- コマンド: `editor select wind <id>` / `editor select smoke 0`、`editor status` に `id= pos= radius=`、`editor pick` は
+  風源の id を index に出す。`editor undocheck` / `editor play check` は風源と煙源も動かして比べる。
+- 確認: `python -I .claude/scenarios/editor-wind-smoke-sources.py [--build]` (FluidApp Release、2026-12-10 PASS、約 4 秒)。
+- 未対応: WindEmitterSet の源 (`voxel.wind.fx <fx> add at=`、煙・花びら・火)、粒子エミッタ、風源と煙源の追加・削除・複製を
+  エディタから行うこと (Undo 対象外)、シーン保存。ギズモの手動ドラッグとマーカーのクリックは目視でしか確かめていない。

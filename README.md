@@ -1190,6 +1190,7 @@ FBX/DDS 対応は Amazon Lumberyard Bistro（`Assets/Models/Bistro/`）を読み
 | `RayMarchApp` | `CameraMode::RayMarch` を使った専用レイマーチパスのサンプル。 |
 | `FluidApp` | Fluid Surface (V1) 専用の最小サンプル。フロアに合わせて `FitFluidToSceneBounds` でグリッドを配置し、既定で表示を有効化。ImGui パネルから Wave Speed / Damping の調整と Splash 注入ができます。 |
 | `NeuralShaderApp` | 将来の Neural Shader 機能向けの最小スキャフォールドアプリ。既定の PBR パイプライン + カメラ + 単一プリミティブのみで、機能トグルはまだありません。 |
+| `StylizedApp` | `ShadingModel::StylizedPbr` のサンプル。球・箱・床をすべて StylizedPbr で置き、HDR パノラマの空を読みます。Stylized タブで質感（明暗境界・影色・リム）、輪郭線、カラーグレーディング（ASC CDL）、空のグラデーションを切り替えられます。コマンドは `stylized` / `stylized.grade` / `stylized.sky`（`Docs/Notes/stylized-pbr.md`）。 |
 | `ToonApp` | トゥーン（セル）シェーディングのサンプル。全マテリアルが `ShadingModel::Toon` を選択し、量子化した N·L バンド・段階的スペキュラ・リムライトと inverted-hull 輪郭線で描画します。各パラメータは ImGui パネルから調整できます。 |
 | `WaveApp` | 波の表現用のサンプル（段1）。海と岸のシーンに、4つの Gerstner 波を重ねた CPU 格子の水面を描きます。波頭が折り返す所（水平ヤコビアン）と岸に白い泡を頂点カラーで載せ、毎フレーム頂点バッファへ直接書き込みます（メッシュシェーダ経路はオフ）。`wave.status` / `wave.set key=value` / `wave.selftest`。 `wave.flip on` で FLIP の水槽（造波板つき、`tall 1` で Tall Cell 圧力、CPU のみ）に切り替えます。 風（`wave.wind`、Wave タブの Wind 欄）は1つの突風つき風場で、風速・風向・吹送距離から JONSWAP のうねりを作り、突風でさざ波の強さを変え、砂浜の草を同じ風で曲げます（CPU のみ）。 |
 | `PerfLabApp` | 最適化の効果を測るサンプル（段2a まで）。各ケースを Baseline と Optimized の2通りで N 回走らせ（1フレーム1回）、cold（1回目）と warm の中央値・最小・最大、両者の出力一致を表と CSV（既定 `Build/PerfLab/<case>.csv`）に出します。ケースは memcpy（バイトループ対 `std::memcpy`）と meshcodec_bunny / meshcodec_sponza（meshoptimizer の頂点・インデックス圧縮。生バイトの memcpy 対 デコード、サイズは表の Disk 列）、vcache_bunny / vcache_sponza（頂点キャッシュ・オーバードロー・フェッチ順の並べ替え。ACMR などの指標は表の Extras 列と CSV の extras 列）です。`perf.case list` / `perf.case run <case> [repeat=N]` / `perf.case all` / `perf.case status` / `perf.case csv [dir]`。 |
@@ -1362,7 +1363,7 @@ Vulkan RT インフラについて: GPU が RT 拡張機能をサポートして
 | `smoke.buoyancymode` | 煙の浮力モデル: `<0|1>`。0=密度駆動（旧来）、1=温度場（Fedkiw et al. 2001 式8、Boussinesq） |
 | `smoke.temperature` | 温度浮力のパラメータ: `<β> <α> <emitterT> <cooling>`（すべて ≥0）。引数なしで現在値を返す |
 | `smoke.volume` | シミュレーション箱の位置とセルサイズ: `<originX> <originY> <originZ> <cellSize>` |
-| `smoke.look` | 煙の大きさと濃さ: `[status|reset] [opacity= density= speed= radius= dissipation= buoyancy= size= cells=]`。opacity は描画の濃さの倍率（1 = 従来）、size/cells は立方体の箱（中心と床を保つ、変更で煙はリセット）。FluidApp の Smoke タブ「Size / density」でも同じ操作ができる |
+| `smoke.look` | 煙の大きさと濃さ: `[status|reset|fog|profile] [opacity= density= speed= radius= dissipation= buoyancy= size= cells= fog=]`。opacity は描画の濃さの倍率（1 = 従来）、size/cells は立方体の箱（中心と床を保つ、変更で煙はリセット）。`fog` は床を這う霧のプリセット、`fog=` は白い霧の見た目の度合い (0..1)、`profile` は密度の平均高さ (meanY) と下 1/4 の割合 (low)。FluidApp の Smoke タブ「Size / density」でも同じ操作ができる |
 | `fluid.refraction` | 水面の画面空間屈折の強さ: `<strength>`。0 で歪みなし（A/B 用） |
 | `fluid.splash` | 高さ場シムに水しぶきを注入: `<x> <z> [radius] [strength]`。サンプルの注入 UI は ImGui ボタンでデバッグパイプから押せないため、foam の検証用に追加 |
 | `render.lensflare.mode` | レンズフレアの方式: `<0|1|2>`。0 = 手書きスプライト表、1 = シリコンスタジオ手続き（CEDEC 2019）、2 = ray-traced ghost 配置（Capcom RE:2023 方式、実装済み） |
