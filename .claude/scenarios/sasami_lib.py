@@ -13,6 +13,8 @@ What is here (import it, do not copy it into a scenario):
   - keep_session(app) / restore_session(app)   run_wsl / launch copy PBRApp's session files once per process and
                                       put them back at exit; restore_session puts them back now (before each run)
   - build_app(app, config)            build-app.ps1, return (CompletedProcess, error lines of its log, log exists)
+  - build_cmake(preset, target)       build-cmake.ps1, return (CompletedProcess, error lines, log text); launch and
+                                      exe_path take config "cmake-<preset>" for that build tree
   - build_log_text(app, config) / build_warnings(text)   the UTF-16 build log as text / its "warning C" lines and compiled count
   - newest_source(app) / check_exe_fresh(rep, app, config)   newest C++ source of an app / NG before launch when the exe is older
   - find_dxc()                        dxc.exe path (DXC_EXECUTABLE, bundled, Windows Kits, VulkanSDK) or None
@@ -57,6 +59,8 @@ CLOSE_APP = os.path.join(REPO, "Source", "NativeTools", "Debug", "close-app.ps1"
 IMGDIFF = os.path.join(REPO, "Source", "NativeTools", "Debug", "imgdiff.ps1")
 VVL_SUMMARY = os.path.join(REPO, "Source", "NativeTools", "Debug", "vvl-summary.ps1")
 BUILD_APP = os.path.join(REPO, "Source", "NativeTools", "Compile", "Build", "build-app.ps1")
+BUILD_CMAKE = os.path.join(REPO, "Source", "NativeTools", "Compile", "Build", "build-cmake.ps1")
+CMAKE_CONFIG_PREFIX = "cmake-"   # config "cmake-release" = Build/cmake/release (exe_dir, run_wsl, build_cmake)
 READY_STREAK = 3
 TIMEOUT_RETRIES = 5
 POWERSHELL = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
@@ -73,7 +77,10 @@ def find_dxc():
 
 
 def exe_dir(config):
-    """Folder of the exes: Release_Vulkan / Release_OpenGL live under Release/<backend>/."""
+    """Folder of the exes: Release_Vulkan / Release_OpenGL live under Release/<backend>/. A config
+    "cmake-<preset>" is the CMake build tree of build-cmake.ps1 -Preset <preset> (Build/cmake/<preset>/bin)."""
+    if config.startswith(CMAKE_CONFIG_PREFIX):
+        return os.path.join(REPO, "Build", "cmake", config[len(CMAKE_CONFIG_PREFIX):], "bin")
     base = os.path.join(REPO, "Build", "bin", "x64")
     if config == "Release_Vulkan":
         return os.path.join(base, "Release", "Vulkan")
@@ -141,7 +148,10 @@ def run_wsl(app, config, pipe_name=None, extra_args=(), headless=True, timeout=N
     """Run run-wsl.ps1 once and return the CompletedProcess (no waiting for the app). The first call for an app
     in SESSION_FILES backs up its session files and puts them back at exit (keep_session)."""
     keep_session(app)
-    cmd = POWERSHELL + [RUN_WSL, "-App", app, "-Configuration", config]
+    if config.startswith(CMAKE_CONFIG_PREFIX):
+        cmd = POWERSHELL + [RUN_WSL, "-App", app, "-CMakePreset", config[len(CMAKE_CONFIG_PREFIX):]]
+    else:
+        cmd = POWERSHELL + [RUN_WSL, "-App", app, "-Configuration", config]
     if headless:
         cmd.append("-Headless")
     if pipe_name:
@@ -207,6 +217,20 @@ def build_app(app, config):
     text = build_log_text(app, config)
     errors = [l.strip() for l in text.splitlines() if re.search(r"\berror [A-Z]+\d+", l)]
     return r, errors, exists
+
+
+def build_cmake(preset, target):
+    """build-cmake.ps1 -Preset preset -Target target; returns (CompletedProcess, error lines of
+    Build/tmp/cmake_<preset>_<target>.log, the log text)."""
+    r = subprocess.run(POWERSHELL + [BUILD_CMAKE, "-Preset", preset, "-Target", target],
+                       cwd=REPO, capture_output=True, text=True, errors="replace")
+    log = os.path.join(REPO, "Build", "tmp", f"cmake_{preset}_{target}.log")
+    text = ""
+    if os.path.exists(log):
+        with open(log, "rb") as f:
+            text = f.read().decode("utf-8", "replace")
+    errors = [l.strip() for l in text.splitlines() if re.search(r"\berror [A-Z]+\d+|^FAILED:|CMake Error", l)]
+    return r, errors, text
 
 
 SOURCE_EXTS = (".cpp", ".h", ".ixx", ".inl")

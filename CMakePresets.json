@@ -1,0 +1,27 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/Build/cmake/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SASAMI_RHI": "DX12" } },
+    { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SASAMI_RHI": "DX12" } },
+    { "name": "release-dx11", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SASAMI_RHI": "DX11" } },
+    { "name": "release-vulkan", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SASAMI_RHI": "VULKAN" } },
+    { "name": "release-opengl", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SASAMI_RHI": "OPENGL" } }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "release-dx11", "configurePreset": "release-dx11" },
+    { "name": "release-vulkan", "configurePreset": "release-vulkan" },
+    { "name": "release-opengl", "configurePreset": "release-opengl" }
+  ]
+}

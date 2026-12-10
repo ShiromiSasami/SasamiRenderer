@@ -24,7 +24,11 @@ param(
     # VRAM pressure). -1 leaves it unset.
     [int]$TextureMaxSize = -1,
     # Prints the cmd.exe command line and does not start anything.
-    [switch]$PrintCommand
+    [switch]$PrintCommand,
+    # Launches the CMake build in Build\cmake\<preset>\bin (build-cmake.ps1) instead of the MSBuild one;
+    # -Configuration is then ignored.
+    [ValidateSet("", "debug", "release", "release-dx11", "release-vulkan", "release-opengl")]
+    [string]$CMakePreset = ""
 )
 
 Set-StrictMode -Version Latest
@@ -46,6 +50,14 @@ $binDir = switch ($Configuration) {
     default { $Configuration }
 }
 $exePath = Join-Path $repoRoot ("Build\bin\x64\{0}\{1}.exe" -f $binDir, $App)
+# Build name shown in the messages below ("cmake-<preset>" for a CMake build) and whether it is the Vulkan backend.
+$buildName = $Configuration
+$isVulkanBuild = $Configuration -eq "Release_Vulkan"
+if ($CMakePreset) {
+    $exePath = Join-Path $repoRoot ("Build\cmake\{0}\bin\{1}.exe" -f $CMakePreset, $App)
+    $buildName = "cmake-$CMakePreset"
+    $isVulkanBuild = $CMakePreset -eq "release-vulkan"
+}
 if (-not $PrintCommand -and -not (Test-Path -LiteralPath $exePath)) {
     throw "Executable not found (build it first): $exePath"
 }
@@ -64,8 +76,8 @@ if ($RenderDoc) {
 }
 $validationLogPath = ""
 if ($VulkanValidation) {
-    if ($Configuration -ne "Release_Vulkan") {
-        Write-Warning "-VulkanValidation only has an effect on a Vulkan build (Configuration is $Configuration)."
+    if (-not $isVulkanBuild) {
+        Write-Warning "-VulkanValidation only has an effect on a Vulkan build (build is $buildName)."
     }
     if ($ValidationLog) {
         $validationLogPath = if ([System.IO.Path]::IsPathRooted($ValidationLog)) { $ValidationLog } else { Join-Path $repoRoot $ValidationLog }
@@ -102,5 +114,5 @@ if ($null -eq $result -or $result.ReturnValue -ne 0) {
 }
 
 $headlessValue = if ($Headless) { 1 } else { 0 }
-Write-Output "OK launch requested ($App, $Configuration, headless=$headlessValue)"
+Write-Output "OK launch requested ($App, $buildName, headless=$headlessValue)"
 if ($VulkanValidation) { Write-Output "validation log: $validationLogPath" }
