@@ -14,8 +14,9 @@ namespace SasamiEngine::Renderer
     // energy-conserving step integration). Froxel mode (default) first draws VolumetricFogInject_PS
     // over a 160x90 viewport into FroxelFogVolume (64 exponential slices, Wronski 2014), then the
     // full-screen VolumetricFog_PS samples it once per pixel; march mode ray-marches per pixel.
-    // Either way the result is composited over SceneColor as final = scene * T + S. No temporal
-    // reprojection or local lights yet (VF-2). DX12 only, like ContactShadow.
+    // Either way the result is composited over SceneColor as final = scene * T + S. Froxel mode adds
+    // temporal reprojection with a history clamp (VF-1c, VF-1c-2); point / spot lights scatter with
+    // their shadow maps (VF-2, VF-2b), culled per froxel column (VF-2c). DX12 only, like ContactShadow.
     struct VolumetricFogSettings
     {
         bool  enabled = false;
@@ -35,8 +36,14 @@ namespace SasamiEngine::Renderer
         // previous frame. temporalBlend is the weight of the new sample (Hillaire 2015 uses ~5%).
         bool  temporal = true;
         float temporalBlend = 0.05f;
-        // VF-2: scale of the point/spot light in-scatter (0 = off, unshadowed).
+        // VF-1c-2: clamp the reprojected history to this frame's samples of the neighbouring slices.
+        bool  historyReject = true;
+        // VF-2: scale of the point/spot light in-scatter (0 = off).
         float localLights = 1.0f;
+        // VF-2b: shadow that in-scatter with the lights' spot / point shadow maps (local shadow atlas).
+        bool  localShadows = true;
+        // VF-2c (froxel mode): evaluate per slice only the lights whose range the column's ray crosses there.
+        bool  lightCulling = true;
     };
 
     class VolumetricFogRenderPass : public IRenderPass

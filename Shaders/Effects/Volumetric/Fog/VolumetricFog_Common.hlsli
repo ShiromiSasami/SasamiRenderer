@@ -16,11 +16,14 @@ cbuffer FogCB : register(b0)
     float4 g_fogView;     // x target width, y height (froxel grid in the inject pass, screen in the apply pass),
                           // z mode (0 per-pixel march, 1 froxel), w noise amount
     float4 g_fogExtra;    // x scene time (s), y point/spot light scale (VF-2, 0 = off),
-                          // z water fog sheet on (FG-1, 1/0; b2, t6, t7 are bound only then), w reserved
+                          // z water fog sheet on (FG-1, 1/0; b2, t6, t7 are bound only then),
+                          // w point/spot shadows on (VF-2b, 1/0; t8 is bound only then)
     // VF-1c temporal reprojection (inject pass only):
     row_major float4x4 g_fogPrevPV;  // previous frame's camera view-projection
     float4 g_fogPrevCamera;          // xyz previous camera position, w history weight of the new sample (0 = temporal off)
-    float4 g_fogTemporal;            // x depth jitter of this frame in [0,1), y history valid (1/0), zw reserved
+    float4 g_fogTemporal;            // x depth jitter of this frame in [0,1), y history valid (1/0),
+                                     // z history rejection (VF-1c-2, 1/0),
+                                     // w per-column light culling (VF-2c, 1/0; set with or without temporal)
 };
 
 Texture2D<float>         g_sceneDepth : register(t0);
@@ -29,6 +32,9 @@ SamplerComparisonState   g_shadowCmp  : register(s1);
 // VF-2: the frame's point / spot lights (same buffers as DeferredLighting t6/t7), counts in u_lightCounts.xy.
 StructuredBuffer<PointLight> g_fogPointLights : register(t4);
 StructuredBuffer<SpotLight>  g_fogSpotLights  : register(t5);
+// VF-2b: the local shadow atlas (spot tiles and point face blocks, ShadowMapManager), placed by
+// u_spotShadowAtlasRect / u_pointShadowAtlasRect like DeferredLighting's t12 / t16.
+Texture2DArray<float>    g_localShadowAtlas : register(t8);
 
 // FG-1 water fog sheet (WaterFogSheet): 2D density on a grid over the water heightfield, and the
 // heightfield itself (FluidHeightfieldSim, (height above the rest surface, velocity) per node).
@@ -194,49 +200,101 @@ float FogShadow(float3 p)
     return g_shadowMap.SampleCmpLevelZero(g_shadowCmp, ShadowCascadeTexCoord(suv, cascade), sc.z + u_shadowCascadeTexelSize[cascade].z);
 }
 
+// VF-2b: one comparison tap of a local shadow atlas tile, the same projection and depth bias as
+// SampleSpotShadow / SamplePointShadow (PBR_Shadow.hlsli) without the normal offset (a medium
+// sample has no surface) and without the 3x3 PCF (the temporal jitter averages the edge instead).
+float FogLocalShadowTap(float3 p, float4x4 lightVP, float4 rect, int face, float depthBias)
+{
+    if (rect.w <= 0.0f) return 1.0f;
+    float4 sc = mul(float4(p, 1.0f), lightVP);
+    if (sc.w <= 0.0f) return 1.0f;
+    sc.xyz /= sc.w;
+    const float2 uv = float2(sc.x * 0.5f + 0.5f, 0.5f - sc.y * 0.5f);
+    if (any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
+    // Reverse-Z compare (GREATER_EQUAL, s1): lit when at or in front of the caster.
+    return g_localShadowAtlas.SampleCmpLevelZero(g_shadowCmp, LocalShadowAtlasTexCoord(uv, rect, face), sc.z + depthBias);
+}
+
+float FogSpotShadow(float3 p, int shadowIndex)
+{
+    if (g_fogExtra.w < 0.5f || shadowIndex < 0 || u_spotShadowParams.z <= 0.5f) return 1.0f;
+    const int i = min(shadowIndex, MAX_SPOT_SHADOWS - 1);
+    return FogLocalShadowTap(p, u_spotLightVP[i], u_spotShadowAtlasRect[i], 0, u_spotShadowParams.x);
+}
+
+float FogPointShadow(float3 p, float3 lightPos, int shadowIndex)
+{
+    if (g_fogExtra.w < 0.5f || shadowIndex < 0 || u_pointShadowParams.z <= 0.5f) return 1.0f;
+    const int i = min(shadowIndex, MAX_POINT_SHADOWS - 1);
+    // Cube face of p seen from the light, 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z (as SamplePointShadow).
+    const float3 d = p - lightPos;
+    const float3 ad = abs(d);
+    int face;
+    if (ad.x >= ad.y && ad.x >= ad.z)      face = (d.x >= 0.0f) ? 0 : 1;
+    else if (ad.y >= ad.z)                 face = (d.y >= 0.0f) ? 2 : 3;
+    else                                   face = (d.z >= 0.0f) ? 4 : 5;
+    return FogLocalShadowTap(p, u_pointLightVP[i * 6 + face], u_pointShadowAtlasRect[i], face, u_pointShadowParams.x);
+}
+
 // VF-2: in-scatter from point and spot lights, the same falloff and cone as the surface lighting
 // (PBR_DirectLighting.hlsli) times the HG phase (UE / Frostbite volumetric fog light injection,
-// Hillaire 2015). Unshadowed: the point/spot shadow maps are not bound to this pass.
+// Hillaire 2015). VF-2b: shadowed through the local shadow atlas while g_fogExtra.w = 1.
+// Both return the light's term before the g_fogExtra.y scale.
+float3 FogPointInScatter(uint i, float3 p, float3 dir)
+{
+    const PointLight pl = g_fogPointLights[i];
+    const float3 toL = pl.posRange.xyz - p;
+    const float dist = length(toL);
+    if (dist >= pl.posRange.w || dist <= 1e-4f || pl.colorIntensity.w <= 0.0f) return 0.0f;
+    const float atten = PunctualLightFalloff(dist, pl.posRange.w, (uint)u_debugParams.z);
+    const float shadow = FogPointShadow(p, pl.posRange.xyz, (int)pl.params.x);
+    return pl.colorIntensity.rgb * (pl.colorIntensity.w * atten * shadow * FogPhaseHG(dot(dir, toL / dist), g_fogShape.x));
+}
+
+float3 FogSpotInScatter(uint i, float3 p, float3 dir)
+{
+    const SpotLight sl = g_fogSpotLights[i];
+    const float3 toL = sl.posRange.xyz - p;
+    const float dist = length(toL);
+    if (dist >= sl.posRange.w || dist <= 1e-4f || sl.colorIntensity.w <= 0.0f) return 0.0f;
+    const float3 L = toL / dist;
+    const float cosTheta = dot(-L, normalize(sl.dirCosInner.xyz));
+    const float spot = smoothstep(sl.params.x, sl.dirCosInner.w, cosTheta);
+    if (spot <= 0.0f) return 0.0f;
+    const float atten = PunctualLightFalloff(dist, sl.posRange.w, (uint)u_debugParams.z);
+    const float shadow = FogSpotShadow(p, (int)sl.params.y);
+    return sl.colorIntensity.rgb * (sl.colorIntensity.w * atten * spot * shadow * FogPhaseHG(dot(dir, L), g_fogShape.x));
+}
+
+// Every point and spot light (the march path, and the froxel inject when its column list overflows).
 float3 FogPunctualInScatter(float3 p, float3 dir)
 {
     float3 sum = 0.0f;
-    const uint falloffMode = (uint)u_debugParams.z;
-    const int pointCount = (int)u_lightCounts.x;
-    for (int i = 0; i < pointCount; ++i)
+    const uint pointCount = (uint)u_lightCounts.x;
+    for (uint i = 0; i < pointCount; ++i)
     {
-        const PointLight pl = g_fogPointLights[i];
-        const float3 toL = pl.posRange.xyz - p;
-        const float dist = length(toL);
-        if (dist < pl.posRange.w && dist > 1e-4f && pl.colorIntensity.w > 0.0f)
-        {
-            const float atten = PunctualLightFalloff(dist, pl.posRange.w, falloffMode);
-            sum += pl.colorIntensity.rgb * (pl.colorIntensity.w * atten * FogPhaseHG(dot(dir, toL / dist), g_fogShape.x));
-        }
+        sum += FogPointInScatter(i, p, dir);
     }
-    const int spotCount = (int)u_lightCounts.y;
-    for (int j = 0; j < spotCount; ++j)
+    const uint spotCount = (uint)u_lightCounts.y;
+    for (uint j = 0; j < spotCount; ++j)
     {
-        const SpotLight sl = g_fogSpotLights[j];
-        const float3 toL = sl.posRange.xyz - p;
-        const float dist = length(toL);
-        if (dist < sl.posRange.w && dist > 1e-4f && sl.colorIntensity.w > 0.0f)
-        {
-            const float3 L = toL / dist;
-            const float cosTheta = dot(-L, normalize(sl.dirCosInner.xyz));
-            const float spot = smoothstep(sl.params.x, sl.dirCosInner.w, cosTheta);
-            const float atten = PunctualLightFalloff(dist, sl.posRange.w, falloffMode);
-            sum += sl.colorIntensity.rgb * (sl.colorIntensity.w * atten * spot * FogPhaseHG(dot(dir, L), g_fogShape.x));
-        }
+        sum += FogSpotInScatter(j, p, dir);
     }
     return sum * g_fogExtra.y;
+}
+
+// Sun (through the CSM) and ambient in-scatter per unit sigma_s at p for a view ray `dir`.
+float3 FogSunAmbientInScatter(float3 p, float3 dir)
+{
+    float3 toSun = -normalize(u_dirDir.xyz);
+    float3 sunRadiance = u_dirColor.rgb * u_dirDir.w * g_fogShape.w;
+    return sunRadiance * (FogShadow(p) * FogPhaseHG(dot(dir, toSun), g_fogShape.x)) + g_fogAmbient.rgb;
 }
 
 // In-scattered radiance per unit sigma_s at p for a view ray `dir`.
 float3 FogInScatter(float3 p, float3 dir)
 {
-    float3 toSun = -normalize(u_dirDir.xyz);
-    float3 sunRadiance = u_dirColor.rgb * u_dirDir.w * g_fogShape.w;
-    float3 inScatter = sunRadiance * (FogShadow(p) * FogPhaseHG(dot(dir, toSun), g_fogShape.x)) + g_fogAmbient.rgb;
+    float3 inScatter = FogSunAmbientInScatter(p, dir);
     if (g_fogExtra.y > 0.0f)
     {
         inScatter += FogPunctualInScatter(p, dir);

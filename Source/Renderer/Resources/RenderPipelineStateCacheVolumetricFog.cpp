@@ -83,8 +83,9 @@ namespace SasamiEngine::Renderer::Resources
         // [8] t4 / [9] t5 - VF-2 point / spot light buffers (root SRVs)
         // [10] b2 - FG-1 WaterFogShadeCB, [11] t6 sheet state, [12] t7 water heights (root descriptors,
         //           bound only while the sheet is on; the shader reads them only when g_fogExtra.z = 1)
+        // [13] t8 - VF-2b local shadow atlas (spot / point shadow maps), read only when g_fogExtra.w = 1
         // Static samplers: s1 the shadow comparison sampler, s0 trilinear clamp for the froxel volume.
-        RhiBindingRangeDesc bindings[13]{};
+        RhiBindingRangeDesc bindings[14]{};
         for (RhiBindingRangeDesc& binding : bindings) {
             binding.visibility = RhiShaderStageFlags::Pixel;
         }
@@ -101,6 +102,7 @@ namespace SasamiEngine::Renderer::Resources
         setTable(5, RhiBindingType::UnorderedAccess, 1);
         setTable(6, RhiBindingType::ShaderResource, 3);
         setTable(7, RhiBindingType::UnorderedAccess, 2);
+        setTable(13, RhiBindingType::ShaderResource, 8);
         auto setRoot = [&](uint32_t index, RhiBindingType type, uint32_t reg) {
             bindings[index].type = type;
             bindings[index].baseRegister = reg;
@@ -126,7 +128,7 @@ namespace SasamiEngine::Renderer::Resources
 
         RhiPipelineLayoutDesc layoutDesc{};
         layoutDesc.bindings = bindings;
-        layoutDesc.bindingCount = 13;
+        layoutDesc.bindingCount = 14;
         layoutDesc.staticSamplers = samplers;
         layoutDesc.staticSamplerCount = 2;
         layoutDesc.allowInputAssembler = false;

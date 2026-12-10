@@ -1347,8 +1347,9 @@ namespace SasamiEngine::Application::Debug
 
         registry.Register("render.fog",
             "[on|off] [froxel|march] [density= falloff= base= albedo= g= dist= steps= sun= ambient=r,g,b shadows=0|1 "
-            "noise=0..1 temporal=0|1 blend= local=] | status - height fog lit by the sun through the CSM; froxel = 160x90x64 "
-            "volume (VF-1b, temporal reprojection VF-1c), march = per-pixel ray march (VF-1a)",
+            "noise=0..1 temporal=0|1 blend= reject=0|1 local= localshadows=0|1 cull=0|1] | status - height fog lit by the sun through "
+            "the CSM; froxel = 160x90x64 volume (VF-1b, temporal reprojection VF-1c, history clamp reject VF-1c-2), march = "
+            "per-pixel ray march (VF-1a); local = point/spot scatter (VF-2), localshadows = their shadow maps (VF-2b), cull = per froxel column light list (VF-2c)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!app.IsRendererReady()) {
                     return "ERR renderer not ready";
@@ -1370,7 +1371,8 @@ namespace SasamiEngine::Application::Debug
                 }
                 std::map<std::string, std::string> kv;
                 if (!ParseKeyValues(keyValues, { "density", "falloff", "base", "albedo", "g", "dist", "steps", "sun",
-                                                 "ambient", "shadows", "noise", "temporal", "blend", "local" }, kv)) {
+                                                 "ambient", "shadows", "noise", "temporal", "blend", "reject", "local",
+                                                 "localshadows", "cull" }, kv)) {
                     return "ERR unknown argument";
                 }
                 for (const auto& [key, text] : kv) {
@@ -1396,12 +1398,17 @@ namespace SasamiEngine::Application::Debug
                     else if (key == "noise") fog.noise = std::clamp(*value, 0.0f, 1.0f);
                     else if (key == "temporal") fog.temporal = *value != 0.0f;
                     else if (key == "blend") fog.temporalBlend = std::clamp(*value, 0.001f, 1.0f);
+                    else if (key == "reject") fog.historyReject = *value != 0.0f;
                     else if (key == "local") fog.localLights = std::max(*value, 0.0f);
+                    else if (key == "localshadows") fog.localShadows = *value != 0.0f;
+                    else if (key == "cull") fog.lightCulling = *value != 0.0f;
                 }
                 renderer.SetVolumetricFogSettings(fog);
                 return std::string("OK enabled=") + (fog.enabled ? "1" : "0")
                      + " mode=" + (fog.froxel ? "froxel" : "march") + " temporal=" + (fog.temporal ? "1" : "0")
-                     + " blend=" + FormatFloat(fog.temporalBlend) + " local=" + FormatFloat(fog.localLights)
+                     + " blend=" + FormatFloat(fog.temporalBlend) + " reject=" + (fog.historyReject ? "1" : "0")
+                     + " local=" + FormatFloat(fog.localLights) + " localshadows=" + (fog.localShadows ? "1" : "0")
+                     + " cull=" + (fog.lightCulling ? "1" : "0")
                      + " noise=" + FormatFloat(fog.noise)
                      + " density=" + FormatFloat(fog.density) + " falloff=" + FormatFloat(fog.heightFalloff)
                      + " base=" + FormatFloat(fog.baseHeight) + " albedo=" + FormatFloat(fog.albedo)

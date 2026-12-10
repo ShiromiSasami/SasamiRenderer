@@ -77,6 +77,11 @@ namespace SasamiEngine::Renderer
             }
         }
         const float localLights = (pointLightsGpu != 0 && spotLightsGpu != 0) ? (std::max)(m_settings.localLights, 0.0f) : 0.0f;
+        // VF-2b: the spot and point SRVs view the same local shadow atlas (ShadowMapManager); it is not a
+        // render graph resource and stays readable by pixel shaders after the shadow pass, as for
+        // DeferredLighting.
+        const GpuDescriptorHandle localShadowSrv = inputs.shadow.spotShadowSrv;
+        const bool localShadows = localLights > 0.0f && m_settings.localShadows && localShadowSrv.ptr != 0;
 
         // FG-1: water fog sheet. Without the heightfield buffer t7 gets the sheet buffer (any valid
         // address); the shade CB then says "no heights" and the shader uses the rest surface.
@@ -100,7 +105,7 @@ namespace SasamiEngine::Renderer
             s.anisotropy, s.maxDistance, s.steps, s.sunScale,
             s.ambient[0], s.ambient[1], s.ambient[2], s.shadows ? 1.0f : 0.0f,
             viewport.Width, viewport.Height, froxel ? 1.0f : 0.0f, s.noise,
-            inputs.sceneTimeSec, localLights, waterFog ? 1.0f : 0.0f, 0.0f,
+            inputs.sceneTimeSec, localLights, waterFog ? 1.0f : 0.0f, localShadows ? 1.0f : 0.0f,
         };
         if (temporal) {
             std::copy(m_prevPV, m_prevPV + 16, constants + 20);
@@ -110,7 +115,9 @@ namespace SasamiEngine::Renderer
             constants[39] = std::clamp(s.temporalBlend, 0.001f, 1.0f);
             constants[40] = jitter;
             constants[41] = m_historyValid ? 1.0f : 0.0f;
+            constants[42] = s.historyReject ? 1.0f : 0.0f;
         }
+        constants[43] = s.lightCulling ? 1.0f : 0.0f;
         cmdList->SetGraphicsRootSignature(cache.GetVolumetricFogRootSignature());
         DescriptorHeap* heaps[] = { inputs.execution.srvHeap };
         cmdList->SetDescriptorHeaps(1, heaps);
@@ -124,6 +131,7 @@ namespace SasamiEngine::Renderer
             cmdList->SetGraphicsRootShaderResourceView(11, sheetStateGpu);
             cmdList->SetGraphicsRootShaderResourceView(12, waterHeightGpu);
         }
+        cmdList->SetGraphicsRootDescriptorTable(13, localShadows ? localShadowSrv : inputs.shadow.shadowSrv);
         cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         cmdList->IASetVertexBuffers(0, 0, nullptr);
         cmdList->IASetIndexBuffer(nullptr);
