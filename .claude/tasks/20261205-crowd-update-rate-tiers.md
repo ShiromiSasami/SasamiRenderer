@@ -1,12 +1,12 @@
 ---
 title: "群衆: 距離で更新間隔を変える (更新レートの段階化)"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-09
 source: "20260904-todo106.md (群衆) の子タスク。2026-09-28 Discord 裁定 #21 の部分的最適化の 1 つ"
 ---
 ## 背景
@@ -21,3 +21,6 @@ source: "20260904-todo106.md (群衆) の子タスク。2026-09-28 Discord 裁�
 ## 完了条件
 - 段階化のオン/オフで、10 万体の更新時間を比べた数値を `Docs/Notes/crowd.md` に書いている。
 - 遠方の個体の動きが目に見えてカクつかないことを CrowdApp で確かめている。
+
+## 統合
+2026-12-09 に `20261209-merge-crowd-rest.md` の段 3 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

@@ -1,12 +1,12 @@
 ---
 title: "PerfLab 段1c: 20 B 量子化頂点の GPU 入力レイアウトと描画 GPU ms"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 2
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-09
 source: "20261024-todo052 (PerfLabApp) の残りを分けた (2026-12-06)"
 ---
 ## やること
@@ -22,3 +22,6 @@ source: "20261024-todo052 (PerfLabApp) の残りを分けた (2026-12-06)"
 ## メモ
 - 描画の変更なので、AGENTS.md の Evidence-Based Implementation に従い、先に既存手法 (meshoptimizer の量子化ガイド等) からの短い計画を書く。
 - DX12 以外のバックエンドで入力レイアウトとタイムスタンプが使えるかは未確認。DX12 だけなら負債として明記する。
+
+## 統合
+2026-12-09 に `20261209-merge-perflab-rest.md` の段 2 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

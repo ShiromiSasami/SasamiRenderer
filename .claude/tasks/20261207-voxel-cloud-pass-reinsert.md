@@ -1,12 +1,12 @@
 ---
 title: "ボクセル雲の GPU パスをプリセットの組み直し後もグラフに戻す"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-09
 source: "20261117-voxel-cloud-gpu の実装レビュー (設計)"
 ---
 
@@ -25,3 +25,6 @@ source: "20261117-voxel-cloud-gpu の実装レビュー (設計)"
 ## 完了条件
 
 - FluidApp で `cloud.voxel gpu on` のあとプリセットを切り替えても、`render.passes list` に VoxelCloud が残る (または status が外れたことを示す)。
+
+## 統合
+2026-12-09 に `20261209-merge-voxel-rest.md` の段 5 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

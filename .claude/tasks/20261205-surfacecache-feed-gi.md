@@ -1,12 +1,12 @@
 ---
 title: サーフェスキャッシュの照度を GI プローブの焼き込みに使う
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-09
 source: "20260902-todo114 の残り 4 (2026-11-08 ユーザー回答「低減案 4 つすべてを使う」) から分けた"
 ---
 
@@ -32,3 +32,6 @@ GI プローブの焼き込み (`Shaders/RayTracing/GI/GI_ProbeUpdate_CS.hlsl`) 
 
 - todo114 の 2026-12-05 の計測では、屋根の黒い四角はプローブ分類が原因だった。この作業で縞が消えるとは限らない。
 - SWRT は DX12 のみ (負債)。
+
+## 統合
+2026-12-09 に `20261209-merge-surface-cache-rest.md` の段 2 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

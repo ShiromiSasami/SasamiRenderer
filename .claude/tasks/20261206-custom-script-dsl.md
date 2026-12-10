@@ -1,12 +1,12 @@
 ---
 title: 独自スクリプト言語 (DSL) の導入
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-09
 source: 20260922-todo221 のユーザー回答 (2026-11-08「C#の後独自言語やりたい」、2026-12-06 C# を先、その後に独自 DSL)
 ---
 
@@ -20,3 +20,6 @@ C# スクリプティング (20260922-todo221、`Docs/Notes/scripting-csharp.md`
 ## 完了条件
 
 - ユーザーとの確認で決める。
+
+## 統合
+2026-12-09 に `20261209-merge-scripting.md` の段 2 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

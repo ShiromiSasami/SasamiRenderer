@@ -1,12 +1,12 @@
 ---
 title: gpucheck で窓の外の風と実行時風源を CPU と GPU で比べる
-status: todo
+status: done
 agent: claude
 model: claude-opus-5-5
 auto: false
 priority: 3
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-09
 source: 20261108-wind-smoke-runtime の実装レビュー (2026-12-05)
 ---
 
@@ -17,3 +17,6 @@ source: 20261108-wind-smoke-runtime の実装レビュー (2026-12-05)
 
 ## 完了条件
 - gpucheck に外の風と風源を入れる指定があり、aliveMismatch=0 で位置の誤差が既存のケースと同じ程度に収まる。
+
+## 統合
+2026-12-09 に `20261209-merge-wind-rest.md` の段 1 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

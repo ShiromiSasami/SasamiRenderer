@@ -1,12 +1,12 @@
 ---
 title: "クラスタ構築の DAG 読み込み段 (ClusterDagStore::Build、約 104ms) もフレームに分ける"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-09
 source: 20260906-todo103
 ---
 ## 背景
@@ -20,3 +20,6 @@ source: 20260906-todo103
 ## 完了条件
 - cluster-build-spread.py の longest が DAG 読み込み以外の段階 (pages 約 33ms) 程度まで下がる。
 - `render.pagestats` / `render.pagestore verify` の結果が分割前と同じになる。
+
+## 統合
+2026-12-09 に `20261209-merge-cluster-rest.md` の段 2 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

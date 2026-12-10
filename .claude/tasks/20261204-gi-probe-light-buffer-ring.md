@@ -1,14 +1,15 @@
 ---
 title: "GI プローブ更新のライトバッファが 1 つしかなく、前のディスパッチが読む前に上書きされうる"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 source: "20260825-todo188 の実装レビュー (critic) で見つかった"
 ---
+着手時にファイルの実パスと行番号を確かめ直す (2026-12-05 の照合で一致を確認できなかった)。
 
 `IrradianceProbeGrid::UpdateProbes` は毎回 `FillLightDataBuffer` で、常時マップしたアップロードバッファ 1 つに point / spot ライトを書き込む
 (`Source/Renderer/GI/IrradianceProbeGrid.cpp:745-749`、確保は `:247-252`、バインドは `:780-784` で GPU アドレス固定)。
@@ -21,3 +22,6 @@ source: "20260825-todo188 の実装レビュー (critic) で見つかった"
 
 ## 完了条件
 - ライトバッファの書き込みが、GPU が読み終えていない領域に重ならないことをコードで示せる
+
+## 統合
+2026-12-09 に `20261209-merge-gi-probe-bugs.md` の段 2 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

@@ -1,12 +1,12 @@
 ---
 title: "テンポラルアップスケール用 mip bias を OpaqueGBuffer 以外の経路にも効かせる"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 3
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-09
 source: "20260823-todo198 の残り (Docs/Notes/temporal-upscaling-prereqs.md の「制限」)"
 ---
 ## やること
@@ -17,3 +17,6 @@ source: "20260823-todo198 の残り (Docs/Notes/temporal-upscaling-prereqs.md �
 ## 完了条件
 - `render.upscale 0.5` のとき、対象の経路のテクスチャが scale 1 と同じ細かさの mip を選ぶ (画像差か RenderDoc で確かめる)。
 - scale 1 のときは画像が変わらない。
+
+## 統合
+2026-12-09 に `20261209-merge-temporal-upscale-rest.md` の段 3 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。

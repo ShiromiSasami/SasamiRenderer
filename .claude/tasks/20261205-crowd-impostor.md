@@ -1,12 +1,12 @@
 ---
 title: "群衆の遠距離 LOD をインポスター (カメラ向きの板) にする"
-status: todo
+status: done
 agent: any
 model: 
 auto: false
 priority: 2
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-09
 source: "20260904-todo106.md (群衆) の子タスク。2026-12-05 Work Hub の回答で、残り 4 項目のうち最初に進めると決まった"
 ---
 ## 背景
@@ -40,3 +40,6 @@ LOD ごとに `DrawIndexedIndirect` で VAT メッシュを描く (`Docs/Notes/c
 
 ## メモ
 - 方向の格子をオクタヘドラルにするか水平方向だけにするかは、CrowdApp のカメラの高さで決める (高所から見下ろすなら半オクタヘドラル)。
+
+## 統合
+2026-12-09 に `20261209-merge-crowd-rest.md` の段 2 に本文ごと移した。作業は未着手のまま移したもので、完了ではない。続きはまとめ先で進める。
