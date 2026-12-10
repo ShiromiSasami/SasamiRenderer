@@ -7,7 +7,7 @@
 #include "Renderer/Structures/Skeleton.h"
 #include "Renderer/Structures/SkeletonAnimation.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
 	// Minimal OBJ loader: supports v / vt / f (triangulated or polygons -> fan)
 	// Ignores materials and normals. Generates a vertex per index (non-indexed).
@@ -61,6 +61,20 @@ namespace SasamiEngine::Application::Loader
         float thicknessFactor = 0.0f;
         float attenuationColor[3] = { 1.0f, 1.0f, 1.0f };
         float attenuationDistance = 1.0f;
+        // KHR_materials_clearcoat factors (the clearcoat textures are not read).
+        float clearcoatFactor = 0.0f;
+        float clearcoatRoughnessFactor = 0.0f;
+        // KHR_materials_sheen factors (the sheen textures are not read).
+        float sheenColorFactor[3] = { 0.0f, 0.0f, 0.0f };
+        float sheenRoughnessFactor = 0.0f;
+        // KHR_materials_anisotropy factors (anisotropyTexture is not read).
+        float anisotropyStrength = 0.0f;
+        float anisotropyRotation = 0.0f;
+        // KHR_materials_iridescence factors (the iridescence textures are not read, so the film is
+        // iridescenceThicknessMaximum thick everywhere, as the spec says when there is no thickness texture).
+        float iridescenceFactor = 0.0f;
+        float iridescenceIor = 1.3f;
+        float iridescenceThicknessMaximum = 400.0f;
         bool doubleSided = false; // glTF "doubleSided" material property
     };
 
@@ -116,6 +130,5 @@ namespace SasamiEngine::Application::Loader
     // glTF 2.0 loader for skinned meshes with skeleton and animations.
     bool LoadGLTFSkinned(const std::string& path, SkinnedModelData& outData);
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

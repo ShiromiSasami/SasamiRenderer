@@ -13,6 +13,7 @@
 #include "Renderer/Voxel/WindowPressureShift.h"
 import Sasami.Common;
 #include "Renderer/Voxel/VoxelDistanceTransform.h"
+#include "Application/UI/UIParts.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -20,7 +21,7 @@ import Sasami.Common;
 #include <cmath>
 #include <sstream>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -278,6 +279,39 @@ namespace SasamiEngine::Application::Debug
         m_particles.Reset(ActiveField(), m_settings.count, 1u, 40.0f * m_maxStep, 120.0f * m_maxStep, m_desc.voxelSize);
         // Per-frame steps are tiny; one trail entry per voxel of travel keeps streaks ~TRAIL_LENGTH voxels long.
         m_particles.SetTrailSpacing(m_desc.voxelSize);
+    }
+
+    void WindFlowOverlay::SetTracerCount(uint32_t count)
+    {
+        m_settings.count = count;
+        if (HasField()) {
+            ResetParticles();
+        }
+    }
+
+    void WindFlowOverlay::DrawTracerControls()
+    {
+        static const char* const STYLES[] = { "Lines", "Dashed (heavier)" };
+        int style = m_settings.dashed ? 1 : 0;
+        ImGui::SetNextItemWidth(140.0f);
+        if (UI::Combo("Tracer style", &style, STYLES, 2)) {
+            SetDashed(style == 1);
+        }
+        ImGui::SameLine();
+        static const char* const COUNTS[] = { "250", "500", "1000", "2000", "4000" };
+        static const uint32_t COUNT_VALUES[] = { 250, 500, 1000, 2000, 4000 };
+        int countIndex = -1;   // a CLI count= outside the list shows an empty preview
+        for (int i = 0; i < 5; ++i) {
+            if (COUNT_VALUES[i] == m_settings.count) {
+                countIndex = i;
+            }
+        }
+        ImGui::SetNextItemWidth(80.0f);
+        if (UI::Combo("Tracers", &countIndex, COUNTS, 5) && countIndex >= 0) {
+            SetTracerCount(COUNT_VALUES[countIndex]);
+        }
+        ImGui::SameLine();
+        UI::Checkbox("Occlusion", &m_settings.occlude);
     }
 
     const Renderer::Voxel::OccupancyBitGrid* WindFlowOverlay::Occupancy() const
@@ -597,6 +631,7 @@ namespace SasamiEngine::Application::Debug
         const Renderer::RenderCameraProxy proxy = camera->BuildRenderCameraProxy(viewSize.x, viewSize.y);
         if (!m_settings.tracers) {
             m_lastVisible = 0;
+            m_lastVertices = 0;
             m_lastStepMs = std::chrono::duration<double, std::milli>(drawStart - stepStart).count();
             m_lastDrawMs = 0.0;
             ++m_frames;

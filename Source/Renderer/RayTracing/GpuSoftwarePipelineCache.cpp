@@ -1,41 +1,108 @@
 // GpuSoftwarePipelineCache.cpp
-// D3D12 compute pipeline (PSO / root signature) creation for GpuSoftwareRayTracer.
+// Compute pipeline (PSO / root signature) creation for GpuSoftwareRayTracer.
 // Separated from the main translation unit to keep PSO authoring readable.
+// Built through IRhiDevice: the device owns the root signatures and PSOs, GpuSoftwareRayTracer borrows
+// them. CreateRhiPipelineLayout makes one root parameter per binding, in the order given here.
 #define NOMINMAX
 #include "Renderer/RayTracing/GpuSoftwareRayTracer.h"
 
-#include <array>
-#include <filesystem>
 #include <string>
 #include <vector>
 
-#include <d3dcompiler.h>
-#include <wrl.h>
-#include "d3dx12.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 import Sasami.Common;
 
-using Microsoft::WRL::ComPtr;
-
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
         // ---- Compile a compute shader via DXC (disk-cached) ----
         bool CompileComputeShader(const wchar_t* relPath, const char* entry,
-                                  ComPtr<ID3DBlob>& outBlob,
-                                  const std::wstring& targetProfile)
+                                  std::vector<uint8_t>& outBytecode,
+                                  const std::string& targetProfile)
         {
-            const std::string profileNarrow(targetProfile.begin(), targetProfile.end());
+            return ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                "GpuSWRT", relPath, entry, targetProfile.c_str(), outBytecode);
+        }
+
+        RhiBindingRangeDesc Table(RhiBindingType type, uint32_t baseRegister, uint32_t count)
+        {
+            RhiBindingRangeDesc binding{};
+            binding.type = type;
+            binding.baseRegister = baseRegister;
+            binding.descriptorCount = count;
+            return binding;
+        }
+
+        RhiBindingRangeDesc RootDescriptor(RhiBindingType type, uint32_t baseRegister)
+        {
+            RhiBindingRangeDesc binding{};
+            binding.type = type;
+            binding.baseRegister = baseRegister;
+            binding.inlineRootDescriptor = true;
+            binding.bufferResource = true;
+            return binding;
+        }
+
+        RhiBindingRangeDesc RootConstants(uint32_t count)
+        {
+            RhiBindingRangeDesc binding{};
+            binding.type = RhiBindingType::RootConstants;
+            binding.rootConstantCount = count;
+            return binding;
+        }
+
+        // Creates the layout and borrows its root signature; returns an invalid handle on failure.
+        RhiPipelineLayoutHandle CreateLayout(IRHIDevice& device, const RhiBindingRangeDesc* bindings, uint32_t count,
+                                             const RhiStaticSamplerDesc* sampler, const char* name,
+                                             ID3D12RootSignature*& outRootSignature)
+        {
+            RhiPipelineLayoutDesc layoutDesc{};
+            layoutDesc.bindings = bindings;
+            layoutDesc.bindingCount = count;
+            layoutDesc.staticSamplers = sampler;
+            layoutDesc.staticSamplerCount = sampler ? 1u : 0u;
+            layoutDesc.allowInputAssembler = false;
+            const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+            const RhiPipelineLayoutHandle bindable =
+                layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog((std::string("GpuSWRT: CreateRhiPipelineLayout (") + name + ") failed.\n").c_str());
+                return {};
+            }
+            outRootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindable.id));
+            return layout;
+        }
+
+        // Compiles one kernel and creates its compute PSO on the given layout.
+        bool CreatePso(IRHIDevice& device, RhiPipelineLayoutHandle layout, const wchar_t* path, const char* entry,
+                       const std::string& profile, ID3D12PipelineState*& outPso)
+        {
             std::vector<uint8_t> bytecode;
-            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                    "GpuSWRT", relPath, entry, profileNarrow.c_str(), bytecode)) {
+            if (!CompileComputeShader(path, entry, bytecode, profile)) {
+                DebugLog((std::string("GpuSWRT: failed to compile ") + entry + "\n").c_str());
                 return false;
             }
-
-            if (FAILED(D3DCreateBlob(bytecode.size(), outBlob.ReleaseAndGetAddressOf()))) return false;
-            memcpy(outBlob->GetBufferPointer(), bytecode.data(), bytecode.size());
+            RhiComputePipelineDesc desc{};
+            desc.layout = layout;
+            desc.shader.bytecode = bytecode.data();
+            desc.shader.bytecodeSize = bytecode.size();
+            desc.shader.entryPoint = entry;
+            desc.shader.stage = RhiShaderStageFlags::Compute;
+            const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog((std::string("GpuSWRT: CreateRhiComputePipeline (") + entry + ") failed.\n").c_str());
+                return false;
+            }
+            outPso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
             return true;
+        }
+
+        std::string ComputeProfile(IRHIDevice& device)
+        {
+            return "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(device.GetDevice(), "6_6");
         }
 
     } // anonymous namespace
@@ -46,139 +113,36 @@ namespace SasamiEngine::Renderer
 
     bool GpuSoftwareRayTracer::CreatePipelines(IRHIDevice& device)
     {
-        ID3D12Device* dev = device.GetDevice();
-        if (!dev) return false;
+        if (!device.GetDevice()) return false;
 
-        const std::wstring csTarget = ShaderCompilationService::ResolveEffectiveComputeShaderTarget(dev, "6_6");
+        const std::string profile = ComputeProfile(device);
 
         // ---- Root signature ----
         // [0]: Root CBV  (b0) inline
         // [1]: Descriptor table: 6 SRVs  (t0-t5) – BVH data
         // [2]: Descriptor table: 1 UAV   (u0)     – output texture
-        // [3]: Descriptor table: 3 SRVs  (t6-t8)  – G-Buffer (Normal, Material, Albedo)
-        D3D12_DESCRIPTOR_RANGE srvRange{};
-        srvRange.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        srvRange.NumDescriptors                    = kSrvCount;
-        srvRange.BaseShaderRegister                = 0;
-        srvRange.RegisterSpace                     = 0;
-        srvRange.OffsetInDescriptorsFromTableStart = 0;
-
-        D3D12_DESCRIPTOR_RANGE uavRange{};
-        uavRange.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-        uavRange.NumDescriptors                    = 1;
-        uavRange.BaseShaderRegister                = 0;
-        uavRange.RegisterSpace                     = 0;
-        uavRange.OffsetInDescriptorsFromTableStart = 0;
-
-        D3D12_DESCRIPTOR_RANGE gbufferRange{};
-        gbufferRange.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        gbufferRange.NumDescriptors                    = kGBufferSrvCount;
-        gbufferRange.BaseShaderRegister                = kSrvCount; // t6
-        gbufferRange.RegisterSpace                     = 0;
-        gbufferRange.OffsetInDescriptorsFromTableStart = 0;
-
-        D3D12_ROOT_PARAMETER params[6]{};
-        // [0] Root CBV
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].Descriptor.RegisterSpace  = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [1] SRV table (BVH)
-        params[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[1].DescriptorTable.NumDescriptorRanges = 1;
-        params[1].DescriptorTable.pDescriptorRanges   = &srvRange;
-        params[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-        // [2] UAV table
-        params[2].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[2].DescriptorTable.NumDescriptorRanges = 1;
-        params[2].DescriptorTable.pDescriptorRanges   = &uavRange;
-        params[2].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-        // [3] G-Buffer SRV table (t6-t9)
-        params[3].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[3].DescriptorTable.NumDescriptorRanges = 1;
-        params[3].DescriptorTable.pDescriptorRanges   = &gbufferRange;
-        params[3].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-        // [4] Point light structured buffer (t12), used by legacy reflection NEE.
-        params[4].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[4].Descriptor.ShaderRegister = 12;
-        params[4].Descriptor.RegisterSpace  = 0;
-        params[4].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [5] Spot light structured buffer (t13), used by legacy reflection NEE.
-        params[5].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[5].Descriptor.ShaderRegister = 13;
-        params[5].Descriptor.RegisterSpace  = 0;
-        params[5].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_STATIC_SAMPLER_DESC staticSampler{};
-        staticSampler.Filter           = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-        staticSampler.AddressU         = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        staticSampler.AddressV         = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        staticSampler.AddressW         = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        staticSampler.ShaderRegister   = 0;
-        staticSampler.RegisterSpace    = 0;
-        staticSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        staticSampler.MaxLOD           = D3D12_FLOAT32_MAX;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters     = 6;
-        rsDesc.pParameters       = params;
-        rsDesc.NumStaticSamplers = 1;
-        rsDesc.pStaticSamplers   = &staticSampler;
-        rsDesc.Flags             = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError) OutputDebugStringA((char*)rsError->GetBufferPointer());
-            return false;
-        }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSignature.ReleaseAndGetAddressOf())))) {
-            return false;
-        }
-
-        // ---- Shadow PSO ----
+        // [3]: Descriptor table: 4 SRVs  (t6-t9)  – G-Buffer (Normal, Material, Albedo, IBL prefilter)
+        // [4]: Root SRV  (t12) point light structured buffer, used by legacy reflection NEE
+        // [5]: Root SRV  (t13) spot light structured buffer, used by legacy reflection NEE
+        // s0: linear clamp over all mips.
         {
-            ComPtr<ID3DBlob> cs;
-            if (!CompileComputeShader(L"RayTracing/SWRT/SWRT_Shadow_CS.hlsl", "CS_Shadow", cs, csTarget)) {
-                OutputDebugStringA("GpuSWRT: failed to compile SWRT_Shadow_CS.hlsl\n");
-                return false;
-            }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-            pso.pRootSignature = m_rootSignature.Get();
-            pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-            if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(m_shadowPso.ReleaseAndGetAddressOf())))) {
-                return false;
-            }
-        }
+            const RhiBindingRangeDesc bindings[6] = {
+                RootDescriptor(RhiBindingType::ConstantBuffer, 0),
+                Table(RhiBindingType::ShaderResource, 0, kSrvCount),
+                Table(RhiBindingType::UnorderedAccess, 0, 1),
+                Table(RhiBindingType::ShaderResource, kSrvCount, kGBufferSrvCount),
+                RootDescriptor(RhiBindingType::ShaderResource, 12),
+                RootDescriptor(RhiBindingType::ShaderResource, 13) };
+            RhiStaticSamplerDesc sampler{};
+            sampler.visibility = RhiShaderStageFlags::All;
+            sampler.clamp = true;
+            sampler.maxLod = RHI_SAMPLER_LOD_UNCLAMPED;
+            const RhiPipelineLayoutHandle layout = CreateLayout(device, bindings, 6, &sampler, "legacy", m_rootSignature);
+            if (!layout.IsValid()) return false;
 
-        // ---- Reflection PSO ----
-        {
-            ComPtr<ID3DBlob> cs;
-            if (!CompileComputeShader(L"RayTracing/SWRT/SWRT_Reflection_CS.hlsl", "CS_Reflection", cs, csTarget)) {
-                OutputDebugStringA("GpuSWRT: failed to compile SWRT_Reflection_CS.hlsl\n");
-                return false;
-            }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-            pso.pRootSignature = m_rootSignature.Get();
-            pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-            if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(m_reflectionPso.ReleaseAndGetAddressOf())))) {
-                return false;
-            }
-        }
-
-        // ---- AO PSO ----
-        {
-            ComPtr<ID3DBlob> cs;
-            if (!CompileComputeShader(L"RayTracing/SWRT/SWRT_AO_CS.hlsl", "CS_AO", cs, csTarget)) {
-                OutputDebugStringA("GpuSWRT: failed to compile SWRT_AO_CS.hlsl\n");
-                return false;
-            }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-            pso.pRootSignature = m_rootSignature.Get();
-            pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-            if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(m_aoPso.ReleaseAndGetAddressOf())))) {
+            if (!CreatePso(device, layout, L"RayTracing/SWRT/SWRT_Shadow_CS.hlsl", "CS_Shadow", profile, m_shadowPso) ||
+                !CreatePso(device, layout, L"RayTracing/SWRT/SWRT_Reflection_CS.hlsl", "CS_Reflection", profile, m_reflectionPso) ||
+                !CreatePso(device, layout, L"RayTracing/SWRT/SWRT_AO_CS.hlsl", "CS_AO", profile, m_aoPso)) {
                 return false;
             }
         }
@@ -189,72 +153,16 @@ namespace SasamiEngine::Renderer
         // Root[2]: Descriptor table  u0-u2  (history + surface/material metadata write UAVs)
         // Root[3]: Reprojection CBV  b1     (current invVP + previous VP)
         {
-            D3D12_DESCRIPTOR_RANGE srvRange2{};
-            srvRange2.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-            srvRange2.NumDescriptors                    = 6;
-            srvRange2.BaseShaderRegister                = 0;
-            srvRange2.RegisterSpace                     = 0;
-            srvRange2.OffsetInDescriptorsFromTableStart = 0;
-
-            D3D12_DESCRIPTOR_RANGE uavRange1{};
-            uavRange1.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-            uavRange1.NumDescriptors                    = 3;
-            uavRange1.BaseShaderRegister                = 0;
-            uavRange1.RegisterSpace                     = 0;
-            uavRange1.OffsetInDescriptorsFromTableStart = 0;
-
-            D3D12_ROOT_PARAMETER tparams[4]{};
-            tparams[0].ParameterType            = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-            tparams[0].Constants.ShaderRegister = 0;
-            tparams[0].Constants.RegisterSpace  = 0;
-            tparams[0].Constants.Num32BitValues = 7;
-            tparams[0].ShaderVisibility         = D3D12_SHADER_VISIBILITY_ALL;
-
-            tparams[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            tparams[1].DescriptorTable.NumDescriptorRanges = 1;
-            tparams[1].DescriptorTable.pDescriptorRanges   = &srvRange2;
-            tparams[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-
-            tparams[2].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            tparams[2].DescriptorTable.NumDescriptorRanges = 1;
-            tparams[2].DescriptorTable.pDescriptorRanges   = &uavRange1;
-            tparams[2].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-
-            tparams[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-            tparams[3].Descriptor.ShaderRegister = 1;
-            tparams[3].Descriptor.RegisterSpace  = 0;
-            tparams[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-            D3D12_ROOT_SIGNATURE_DESC trsDesc{};
-            trsDesc.NumParameters = 4;
-            trsDesc.pParameters   = tparams;
-            trsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-            ComPtr<ID3DBlob> trsBlob, trsError;
-            if (FAILED(D3D12SerializeRootSignature(&trsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                                   trsBlob.ReleaseAndGetAddressOf(),
-                                                   trsError.ReleaseAndGetAddressOf()))) {
-                if (trsError) OutputDebugStringA((char*)trsError->GetBufferPointer());
-                return false;
-            }
-            if (FAILED(dev->CreateRootSignature(0,
-                    trsBlob->GetBufferPointer(), trsBlob->GetBufferSize(),
-                    IID_PPV_ARGS(m_reflTemporalRootSignature.ReleaseAndGetAddressOf())))) {
-                return false;
-            }
-
-            // ---- Temporal EMA PSO ----
-            ComPtr<ID3DBlob> tcs;
-            if (!CompileComputeShader(L"RayTracing/SWRT/SWRT_Reflection_Temporal_CS.hlsl",
-                                      "CS_ReflectionTemporal", tcs, csTarget)) {
-                OutputDebugStringA("GpuSWRT: failed to compile SWRT_Reflection_Temporal_CS.hlsl\n");
-                return false;
-            }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC tpso{};
-            tpso.pRootSignature = m_reflTemporalRootSignature.Get();
-            tpso.CS             = { tcs->GetBufferPointer(), tcs->GetBufferSize() };
-            if (FAILED(dev->CreateComputePipelineState(
-                    &tpso, IID_PPV_ARGS(m_reflTemporalPso.ReleaseAndGetAddressOf())))) {
+            const RhiBindingRangeDesc bindings[4] = {
+                RootConstants(7),
+                Table(RhiBindingType::ShaderResource, 0, 6),
+                Table(RhiBindingType::UnorderedAccess, 0, 3),
+                RootDescriptor(RhiBindingType::ConstantBuffer, 1) };
+            const RhiPipelineLayoutHandle layout =
+                CreateLayout(device, bindings, 4, nullptr, "reflection temporal", m_reflTemporalRootSignature);
+            if (!layout.IsValid()) return false;
+            if (!CreatePso(device, layout, L"RayTracing/SWRT/SWRT_Reflection_Temporal_CS.hlsl",
+                           "CS_ReflectionTemporal", profile, m_reflTemporalPso)) {
                 return false;
             }
         }
@@ -264,66 +172,15 @@ namespace SasamiEngine::Renderer
         // Root[1]: Descriptor table t0-t2 (source reflection + normal/depth + material)
         // Root[2]: Descriptor table u0    (filtered reflection output)
         {
-            D3D12_DESCRIPTOR_RANGE atrousSrvRange{};
-            atrousSrvRange.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-            atrousSrvRange.NumDescriptors                    = 3;
-            atrousSrvRange.BaseShaderRegister                = 0;
-            atrousSrvRange.RegisterSpace                     = 0;
-            atrousSrvRange.OffsetInDescriptorsFromTableStart = 0;
-
-            D3D12_DESCRIPTOR_RANGE atrousUavRange{};
-            atrousUavRange.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-            atrousUavRange.NumDescriptors                    = 1;
-            atrousUavRange.BaseShaderRegister                = 0;
-            atrousUavRange.RegisterSpace                     = 0;
-            atrousUavRange.OffsetInDescriptorsFromTableStart = 0;
-
-            D3D12_ROOT_PARAMETER aparams[3]{};
-            aparams[0].ParameterType            = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-            aparams[0].Constants.ShaderRegister = 0;
-            aparams[0].Constants.RegisterSpace  = 0;
-            aparams[0].Constants.Num32BitValues = 6;
-            aparams[0].ShaderVisibility         = D3D12_SHADER_VISIBILITY_ALL;
-
-            aparams[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            aparams[1].DescriptorTable.NumDescriptorRanges = 1;
-            aparams[1].DescriptorTable.pDescriptorRanges   = &atrousSrvRange;
-            aparams[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-
-            aparams[2].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            aparams[2].DescriptorTable.NumDescriptorRanges = 1;
-            aparams[2].DescriptorTable.pDescriptorRanges   = &atrousUavRange;
-            aparams[2].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-
-            D3D12_ROOT_SIGNATURE_DESC arsDesc{};
-            arsDesc.NumParameters = 3;
-            arsDesc.pParameters   = aparams;
-            arsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-            ComPtr<ID3DBlob> arsBlob, arsError;
-            if (FAILED(D3D12SerializeRootSignature(&arsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                                   arsBlob.ReleaseAndGetAddressOf(),
-                                                   arsError.ReleaseAndGetAddressOf()))) {
-                if (arsError) OutputDebugStringA((char*)arsError->GetBufferPointer());
-                return false;
-            }
-            if (FAILED(dev->CreateRootSignature(0,
-                    arsBlob->GetBufferPointer(), arsBlob->GetBufferSize(),
-                    IID_PPV_ARGS(m_reflAtrousRootSignature.ReleaseAndGetAddressOf())))) {
-                return false;
-            }
-
-            ComPtr<ID3DBlob> acs;
-            if (!CompileComputeShader(L"RayTracing/SWRT/SWRT_Reflection_ATrous_CS.hlsl",
-                                      "CS_ReflectionATrous", acs, csTarget)) {
-                OutputDebugStringA("GpuSWRT: failed to compile SWRT_Reflection_ATrous_CS.hlsl\n");
-                return false;
-            }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC apso{};
-            apso.pRootSignature = m_reflAtrousRootSignature.Get();
-            apso.CS             = { acs->GetBufferPointer(), acs->GetBufferSize() };
-            if (FAILED(dev->CreateComputePipelineState(
-                    &apso, IID_PPV_ARGS(m_reflAtrousPso.ReleaseAndGetAddressOf())))) {
+            const RhiBindingRangeDesc bindings[3] = {
+                RootConstants(6),
+                Table(RhiBindingType::ShaderResource, 0, 3),
+                Table(RhiBindingType::UnorderedAccess, 0, 1) };
+            const RhiPipelineLayoutHandle layout =
+                CreateLayout(device, bindings, 3, nullptr, "reflection A-Trous", m_reflAtrousRootSignature);
+            if (!layout.IsValid()) return false;
+            if (!CreatePso(device, layout, L"RayTracing/SWRT/SWRT_Reflection_ATrous_CS.hlsl",
+                           "CS_ReflectionATrous", profile, m_reflAtrousPso)) {
                 return false;
             }
         }
@@ -337,109 +194,35 @@ namespace SasamiEngine::Renderer
 
     bool GpuSoftwareRayTracer::CreateReSTIRPipelines(IRHIDevice& device)
     {
-        ID3D12Device* dev = device.GetDevice();
-        if (!dev) return false;
+        if (!device.GetDevice()) return false;
 
-        const std::wstring csTarget = ShaderCompilationService::ResolveEffectiveComputeShaderTarget(dev, "6_6");
+        const std::string profile = ComputeProfile(device);
 
         // ---- ReSTIR root signature ----
         // [0]: Root CBV  (b0) – ReSTIRFrameConstants
         // [1]: Descriptor table – 6 SRVs (t0-t5) BVH
         // [2]: Descriptor table – 4 SRVs (t6-t9) scratch
-        // [3]: Descriptor table – 2 UAVs (u0-u1) scratch
+        // [3]: Descriptor table – 3 UAVs (u0-u2) scratch
         // [4]: Root SRV  (t12) point lights inline
         // [5]: Root SRV  (t13) spot lights inline
         // [6]: Root SRV  (t14) reservoir input inline
         // [7]: Root UAV  (u3)  reservoir output inline
-        D3D12_DESCRIPTOR_RANGE bvhRange{};
-        bvhRange.RangeType          = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        bvhRange.NumDescriptors     = kSrvCount;
-        bvhRange.BaseShaderRegister = 0;
-        bvhRange.OffsetInDescriptorsFromTableStart = 0;
+        // [8]: Root SRV  (t15) prev-temporal reservoir inline
+        const RhiBindingRangeDesc bindings[9] = {
+            RootDescriptor(RhiBindingType::ConstantBuffer, 0),
+            Table(RhiBindingType::ShaderResource, 0, kSrvCount),
+            Table(RhiBindingType::ShaderResource, 6, kScratchSrvCount),
+            Table(RhiBindingType::UnorderedAccess, 0, kScratchUavCount),
+            RootDescriptor(RhiBindingType::ShaderResource, 12),
+            RootDescriptor(RhiBindingType::ShaderResource, 13),
+            RootDescriptor(RhiBindingType::ShaderResource, 14),
+            RootDescriptor(RhiBindingType::UnorderedAccess, 3),
+            RootDescriptor(RhiBindingType::ShaderResource, 15) };
+        const RhiPipelineLayoutHandle layout = CreateLayout(device, bindings, 9, nullptr, "ReSTIR", m_restirRootSignature);
+        if (!layout.IsValid()) return false;
 
-        D3D12_DESCRIPTOR_RANGE scratchSrvRange{};
-        scratchSrvRange.RangeType          = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-        scratchSrvRange.NumDescriptors     = kScratchSrvCount;
-        scratchSrvRange.BaseShaderRegister = 6;
-        scratchSrvRange.OffsetInDescriptorsFromTableStart = 0;
-
-        D3D12_DESCRIPTOR_RANGE scratchUavRange{};
-        scratchUavRange.RangeType          = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-        scratchUavRange.NumDescriptors     = kScratchUavCount;
-        scratchUavRange.BaseShaderRegister = 0;
-        scratchUavRange.OffsetInDescriptorsFromTableStart = 0;
-
-        D3D12_ROOT_PARAMETER params[9]{};
-        // [0] Root CBV
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [1] BVH SRV table
-        params[1].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[1].DescriptorTable.NumDescriptorRanges = 1;
-        params[1].DescriptorTable.pDescriptorRanges   = &bvhRange;
-        params[1].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-        // [2] Scratch SRV table (t6-t9)
-        params[2].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[2].DescriptorTable.NumDescriptorRanges = 1;
-        params[2].DescriptorTable.pDescriptorRanges   = &scratchSrvRange;
-        params[2].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-        // [3] Scratch UAV table (u0-u1)
-        params[3].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[3].DescriptorTable.NumDescriptorRanges = 1;
-        params[3].DescriptorTable.pDescriptorRanges   = &scratchUavRange;
-        params[3].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_ALL;
-        // [4] Point lights SRV inline (t12)
-        params[4].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[4].Descriptor.ShaderRegister = 12;
-        params[4].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [5] Spot lights SRV inline (t13)
-        params[5].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[5].Descriptor.ShaderRegister = 13;
-        params[5].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [6] Reservoir input SRV inline (t14)
-        params[6].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[6].Descriptor.ShaderRegister = 14;
-        params[6].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [7] Reservoir output UAV inline (u3)
-        params[7].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[7].Descriptor.ShaderRegister = 3;
-        params[7].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        // [8] Prev-temporal reservoir SRV inline (t15)
-        params[8].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[8].Descriptor.ShaderRegister = 15;
-        params[8].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 9;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError) OutputDebugStringA((char*)rsError->GetBufferPointer());
-            return false;
-        }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_restirRootSignature.ReleaseAndGetAddressOf())))) {
-            return false;
-        }
-
-        // Helper: compile + create one compute PSO
-        auto MakePso = [&](const wchar_t* path, const char* entry,
-                           ComPtr<ID3D12PipelineState>& out) -> bool {
-            ComPtr<ID3DBlob> cs;
-            if (!CompileComputeShader(path, entry, cs, csTarget)) {
-                OutputDebugStringA(("GpuSWRT ReSTIR: failed to compile " + std::string(entry) + "\n").c_str());
-                return false;
-            }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC psd{};
-            psd.pRootSignature = m_restirRootSignature.Get();
-            psd.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-            return SUCCEEDED(dev->CreateComputePipelineState(&psd,
-                IID_PPV_ARGS(out.ReleaseAndGetAddressOf())));
+        auto MakePso = [&](const wchar_t* path, const char* entry, ID3D12PipelineState*& out) -> bool {
+            return CreatePso(device, layout, path, entry, profile, out);
         };
 
         if (!MakePso(L"RayTracing/SWRT/SWRT_ReSTIR_Initial_CS.hlsl",  "CS_ReSTIR_Initial",  m_restirInitialPso))  return false;
@@ -451,6 +234,14 @@ namespace SasamiEngine::Renderer
         if (!MakePso(L"RayTracing/SWRT/SWRT_Denoise_ATrous_CS.hlsl",  "CS_Denoise_ATrous",  m_restirATrousPso))   return false;
 
         m_restirPipelineReady = true;
+
+        // ReSTIR GI is optional: a compile failure here leaves the DI / reflection passes above working.
+        if (!MakePso(L"RayTracing/SWRT/SWRT_ReSTIR_GI_CS.hlsl", "CS_ReSTIRGI_Temporal", m_restirGITemporalPso) ||
+            !MakePso(L"RayTracing/SWRT/SWRT_ReSTIR_GI_CS.hlsl", "CS_ReSTIRGI_Spatial",  m_restirGISpatialPso)) {
+            m_restirGITemporalPso = nullptr;
+            m_restirGISpatialPso = nullptr;
+            DebugLog("GpuSWRT: ReSTIR GI pipeline creation failed; render.restirgi stays off.\n");
+        }
         return true;
     }
 

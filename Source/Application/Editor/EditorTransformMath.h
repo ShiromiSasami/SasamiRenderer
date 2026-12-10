@@ -2,7 +2,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Translation / rotation (radians) / scale of a row-major, row-vector model matrix.
     struct EditorTrs
@@ -25,4 +25,4 @@ namespace SasamiEngine::Application::Editor
     int RunEditorTransformSelfTest(int& checks);
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

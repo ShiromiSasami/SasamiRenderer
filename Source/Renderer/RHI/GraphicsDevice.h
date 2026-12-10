@@ -2,13 +2,28 @@
 
 #include "Renderer/Graphics/GraphicsRuntime.h"
 
+#include <cstdint>
 #include <memory>
 #include <vector>
+
+// The D3D12 compatibility surface (the wrapper classes below and the IRHIDevice methods that take
+// D3D12 types) is DX12-only debt kept for the renderer code that still drives D3D12 directly. It
+// exists only on Windows; the Android build sees the neutral Rhi* interface alone, so sources that
+// use the surface do not compile there and stay out of that build (todo104 step 4).
+#ifndef SASAMI_RHI_D3D12_COMPAT
+#if defined(_WIN32)
+#define SASAMI_RHI_D3D12_COMPAT 1
+#else
+#define SASAMI_RHI_D3D12_COMPAT 0
+#endif
+#endif
+
+#if SASAMI_RHI_D3D12_COMPAT
 #include <wrl.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
-
 #include "d3dx12.h"
+#endif
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/RHI/RhiTypes.h"
 #include "Renderer/RHI/RhiUIOverlay.h"
@@ -76,12 +91,17 @@
 #error "At least one RHI_* backend macro must be enabled."
 #endif
 
-namespace SasamiEngine::Renderer::Backends::DirectX12 { class Dx12GraphicsDevice; }
+namespace SasamiEngine::inline Renderer::Backends::DirectX12 { class Dx12GraphicsDevice; }
+#if PLATFORM_ANDROID
+struct ANativeWindow;
+#endif
 
-namespace SasamiEngine::Renderer::RHI
+namespace SasamiEngine::inline Renderer::RHI
 {
-    using Microsoft::WRL::ComPtr;
     using Renderer::Graphics::GraphicsRuntime;
+
+#if SASAMI_RHI_D3D12_COMPAT
+    using Microsoft::WRL::ComPtr;
 
     using Format = DXGI_FORMAT;
     using Viewport = D3D12_VIEWPORT;
@@ -286,8 +306,11 @@ namespace SasamiEngine::Renderer::RHI
         friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
 
+#endif // SASAMI_RHI_D3D12_COMPAT
+
     enum class CommandQueueType { Graphics, Compute };
 
+#if SASAMI_RHI_D3D12_COMPAT
     class CommandQueue
     {
     public:
@@ -323,24 +346,28 @@ namespace SasamiEngine::Renderer::RHI
         ComPtr<IDXGISwapChain3> m_swapChain;
         friend class Backends::DirectX12::Dx12GraphicsDevice;
     };
+#endif // SASAMI_RHI_D3D12_COMPAT
 
+    // The window the swap chain presents to: HWND on Windows, ANativeWindow* on Android. It is the
+    // same type as HWND on Windows, so the backends there still declare Initialize(HWND, ...).
+#if PLATFORM_ANDROID
+    using NativeWindowHandle = ::ANativeWindow*;
+#else
+    using NativeWindowHandle = HWND;
+#endif
+
+    // The neutral methods use uint32_t, which is UINT on Windows, so overrides declared with UINT still match.
     class IRHIDevice : public IRhiDevice
     {
     public:
         virtual ~IRHIDevice() = default;
 
-        virtual bool Initialize(HWND hWnd, UINT width, UINT height, UINT bufferCount = 2) = 0;
+        virtual bool Initialize(NativeWindowHandle window, uint32_t width, uint32_t height, uint32_t bufferCount = 2) = 0;
         virtual GraphicsRuntime GetBackend() const = 0;
         virtual void* GetNativeDeviceHandle() const = 0;
         virtual void* GetNativeGraphicsQueueHandle() const = 0;
-        virtual ID3D12Device* GetDevice() const = 0;
-        virtual ID3D12Device5* GetRayTracingDevice() const = 0;
         virtual const RhiBackendCapabilities& GetCapabilities() const = 0;
         virtual bool SupportsHardwareRayTracing() const = 0;
-        virtual CommandQueue& GetCommandQueue() = 0;
-        virtual CommandQueue& GetComputeQueue() = 0;
-        virtual SwapChain& GetSwapChain() = 0;
-        virtual UINT GetDescriptorHandleIncrementSize(DescriptorHeapType type) const = 0;
         virtual void WaitForGPU() = 0;
         RhiBackendApi GetRhiBackendApi() const override { return GetCapabilities().api; }
         const RhiBackendCapabilities& GetRhiCapabilities() const override { return GetCapabilities(); }
@@ -354,7 +381,7 @@ namespace SasamiEngine::Renderer::RHI
             (void)clearColor;
             return false;
         }
-        virtual bool ResizeBackendSwapChain(UINT width, UINT height)
+        virtual bool ResizeBackendSwapChain(uint32_t width, uint32_t height)
         {
             (void)width;
             (void)height;
@@ -530,6 +557,35 @@ namespace SasamiEngine::Renderer::RHI
             (void)destination;
             return false;
         }
+        std::unique_ptr<IRhiCommandEncoder> CreateCommandEncoder(RhiQueueType queueType) override
+        {
+            (void)queueType;
+            return std::make_unique<NullRhiCommandEncoder>();
+        }
+        bool SubmitCommandEncoder(IRhiCommandEncoder& encoder, RhiQueueType queueType) override
+        {
+            (void)encoder;
+            (void)queueType;
+            return false;
+        }
+        virtual bool BeginRhiRenderPass(const RhiRenderPassDesc& desc)
+        {
+            (void)desc;
+            return false;
+        }
+        virtual void EndRhiRenderPass()
+        {
+        }
+
+#if SASAMI_RHI_D3D12_COMPAT
+        // Compatibility surface for existing D3D12-backed renderer code. New
+        // cross-backend code should use the neutral Rhi* descriptors above.
+        virtual ID3D12Device* GetDevice() const = 0;
+        virtual ID3D12Device5* GetRayTracingDevice() const = 0;
+        virtual CommandQueue& GetCommandQueue() = 0;
+        virtual CommandQueue& GetComputeQueue() = 0;
+        virtual SwapChain& GetSwapChain() = 0;
+        virtual UINT GetDescriptorHandleIncrementSize(DescriptorHeapType type) const = 0;
         virtual Resource* GetD3D12CompatibilityResource(RhiResourceHandle handle)
         {
             (void)handle;
@@ -562,28 +618,6 @@ namespace SasamiEngine::Renderer::RHI
             (void)outDesc;
             return false;
         }
-        std::unique_ptr<IRhiCommandEncoder> CreateCommandEncoder(RhiQueueType queueType) override
-        {
-            (void)queueType;
-            return std::make_unique<NullRhiCommandEncoder>();
-        }
-        bool SubmitCommandEncoder(IRhiCommandEncoder& encoder, RhiQueueType queueType) override
-        {
-            (void)encoder;
-            (void)queueType;
-            return false;
-        }
-        virtual bool BeginRhiRenderPass(const RhiRenderPassDesc& desc)
-        {
-            (void)desc;
-            return false;
-        }
-        virtual void EndRhiRenderPass()
-        {
-        }
-
-        // Compatibility surface for existing D3D12-backed renderer code. New
-        // cross-backend code should use the neutral Rhi* descriptors above.
         virtual HRESULT CreateDescriptorHeap(const DescriptorHeapDesc& desc, DescriptorHeap& out) = 0;
         virtual HRESULT CreateCommittedResource(const HeapProperties* heapProps, HeapFlags heapFlags, const ResourceDesc* desc,
                                                 ResourceState initialState, const ClearValue* clearValue, Resource& out) = 0;
@@ -600,9 +634,8 @@ namespace SasamiEngine::Renderer::RHI
         virtual void CreateConstantBufferView(const D3D12_CONSTANT_BUFFER_VIEW_DESC* desc, CpuDescriptorHandle dest) = 0;
         virtual void CreateSampler(const D3D12_SAMPLER_DESC* desc, CpuDescriptorHandle dest) = 0;
         virtual HRESULT CreateFence(UINT64 initialValue, D3D12_FENCE_FLAGS flags, ID3D12Fence** fence) = 0;
+#endif // SASAMI_RHI_D3D12_COMPAT
     };
-
-
 
     // Runtime-facing API.
     GraphicsRuntime GetBuildDefaultGraphicsRuntime();
@@ -617,6 +650,7 @@ namespace SasamiEngine::Renderer::RHI
     inline bool IsRHIBackendEnabled(RHIBackend backend) { return IsGraphicsRuntimeEnabled(backend); }
     inline const char* RHIBackendToString(RHIBackend backend) { return GraphicsRuntimeToString(backend); }
 
+#if SASAMI_RHI_D3D12_COMPAT
     // Backward compatibility aliases during migration.
     using IRHIResource = Resource;
     using IRHIDescriptorHeap = DescriptorHeap;
@@ -624,6 +658,7 @@ namespace SasamiEngine::Renderer::RHI
     using IRHICommandList = CommandList;
     using IRHICommandQueue = CommandQueue;
     using IRHISwapChain = SwapChain;
+#endif
 
     using GraphicsDevice = IRHIDevice;
     using GraphicsBackend = GraphicsRuntime;
@@ -633,14 +668,12 @@ namespace SasamiEngine::Renderer::RHI
     inline std::unique_ptr<GraphicsDevice> CreateGraphicsDevice(GraphicsBackend backend) { return CreateRHIDevice(backend); }
     inline const char* GraphicsBackendToString(GraphicsBackend backend) { return GraphicsRuntimeToString(backend); }
 
+#if SASAMI_RHI_D3D12_COMPAT
     inline ResourceBarrier Transition(Resource& resource, ResourceState before, ResourceState after)
     {
         return CD3DX12_RESOURCE_BARRIER::Transition(resource.Get(), before, after);
     }
+#endif
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace RHI; }
+namespace SasamiEngine::inline Renderer { using namespace RHI; }

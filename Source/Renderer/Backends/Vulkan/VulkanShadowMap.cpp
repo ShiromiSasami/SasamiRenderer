@@ -4,16 +4,14 @@
 #if RHI_VULKAN
 
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
-#include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Skeleton.h"
 import Sasami.Common;
 
 #include <array>
 #include <cstring>
 #include <filesystem>
-#include <wrl/client.h>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -274,18 +272,18 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             return false;
         }
 
-        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
+        std::vector<uint32_t> vsSpirv;
         const std::filesystem::path shaderPath =
-            ShaderCompilationService::GetShaderSourceRoot() / L"Backend" / L"Native" / L"NativeShadowDepth_VS.hlsl";
-        if (!ShaderCompilationService::CompileShader(shaderPath, "VSMain", "vs_6_0", vsBlob, true)) {
+            std::filesystem::path(L"Backend") / L"Native" / L"NativeShadowDepth_VS.hlsl";
+        if (!LoadVulkanShaderSpirv(shaderPath, "VSMain", "vs_6_0", vsSpirv)) {
             DebugLog("VulkanShadowMap::Initialize: static depth VS SPIR-V compile failed.\n");
             return false;
         }
 
         VkShaderModuleCreateInfo vsInfo{};
         vsInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        vsInfo.codeSize = vsBlob->GetBufferSize();
-        vsInfo.pCode = static_cast<const uint32_t*>(vsBlob->GetBufferPointer());
+        vsInfo.codeSize = vsSpirv.size() * sizeof(uint32_t);
+        vsInfo.pCode = vsSpirv.data();
         VkShaderModule vsModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &vsInfo, nullptr, &vsModule) != VK_SUCCESS) {
             return false;
@@ -478,18 +476,17 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             return false;
         }
 
-        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
-        const std::filesystem::path shaderPath = ShaderCompilationService::GetShaderSourceRoot() /
-            L"Backend" / L"Native" / L"NativeShadowDepthSkinned_VS.hlsl";
-        if (!ShaderCompilationService::CompileShader(shaderPath, "VSMain", "vs_6_0", vsBlob, true)) {
+        std::vector<uint32_t> vsSpirv;
+        const std::filesystem::path shaderPath = std::filesystem::path(L"Backend") / L"Native" / L"NativeShadowDepthSkinned_VS.hlsl";
+        if (!LoadVulkanShaderSpirv(shaderPath, "VSMain", "vs_6_0", vsSpirv)) {
             DebugLog("VulkanShadowMap::Initialize: skinned depth VS SPIR-V compile failed.\n");
             return false;
         }
 
         VkShaderModuleCreateInfo vsInfo{};
         vsInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        vsInfo.codeSize = vsBlob->GetBufferSize();
-        vsInfo.pCode = static_cast<const uint32_t*>(vsBlob->GetBufferPointer());
+        vsInfo.codeSize = vsSpirv.size() * sizeof(uint32_t);
+        vsInfo.pCode = vsSpirv.data();
         VkShaderModule vsModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &vsInfo, nullptr, &vsModule) != VK_SUCCESS) {
             return false;

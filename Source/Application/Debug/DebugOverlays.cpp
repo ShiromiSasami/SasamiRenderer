@@ -11,7 +11,7 @@
 #include "Application/Debug/WindFlowOverlay.h"
 #include "UI/ImGuiCoordinator.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     DebugOverlays::DebugOverlays()
         : m_voxelViewer(std::make_unique<VoxelOccupancyViewer>())

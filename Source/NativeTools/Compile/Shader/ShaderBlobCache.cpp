@@ -1,6 +1,6 @@
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::NativeTools::Compile
 {
     using Microsoft::WRL::ComPtr;
 

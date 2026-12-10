@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class GpuTimestampProfiler;
     class IRenderPass;
@@ -20,7 +20,7 @@ namespace SasamiEngine::Renderer
     class RenderPassContextView;
 }
 
-namespace SasamiEngine::Renderer::Graph
+namespace SasamiEngine::inline Renderer::Graph
 {
     class ResourceRegistry;
 
@@ -37,28 +37,19 @@ namespace SasamiEngine::Renderer::Graph
         RhiResourceHandle rhiResource{};
         RhiResourceState rhiInitialState = RhiResourceState::Common;
         RhiResourceState rhiFinalState = RhiResourceState::Common;
-
-        // Legacy D3D12 compatibility fields. Keep these only at the migration
-        // boundary; new graph resources should populate the Rhi* fields above.
-        ID3D12Resource* resource = nullptr;
-        D3D12_RESOURCE_STATES initialState = D3D12_RESOURCE_STATE_COMMON;
-        D3D12_RESOURCE_STATES finalState = D3D12_RESOURCE_STATE_COMMON;
         bool transitionToFinalState = false;
+
+        // DX12 debt: resources that have no RhiResourceHandle yet (the swap-chain back buffer
+        // and the editor's view output) are transitioned with a raw barrier on this pointer.
+        // Ignored when rhiResource is valid.
+        ID3D12Resource* nativeResource = nullptr;
 
         RhiCpuDescriptorHandle rhiRtv{};
         RhiCpuDescriptorHandle rhiDsv{};
+        // Read-only-depth view of the same resource, bound by passes that declare
+        // UseReadOnlyDepthTarget so the depth can be sampled while it is depth tested.
+        RhiCpuDescriptorHandle rhiReadOnlyDsv{};
         RhiGpuDescriptorHandle rhiSrv{};
-
-        CpuDescriptorHandle rtv{};
-        bool hasRtv = false;
-        CpuDescriptorHandle dsv{};
-        bool hasDsv = false;
-        // D3D12_DSV_FLAG_READ_ONLY_DEPTH view of the same resource, bound by passes that
-        // declare UseReadOnlyDepthTarget so the depth can be sampled while it is depth tested.
-        CpuDescriptorHandle readOnlyDsv{};
-        bool hasReadOnlyDsv = false;
-        GpuDescriptorHandle gpuSrv{};
-        bool hasSrv = false;
 
         bool clearColorOnFirstUse = false;
         float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -118,25 +109,14 @@ namespace SasamiEngine::Renderer::Graph
             RhiResourceState rhiFinalState = RhiResourceState::Common;
 
             bool hasExternalResource = false;
-            // Legacy D3D12 compatibility fields.
-            ID3D12Resource* resource = nullptr;
-            D3D12_RESOURCE_STATES initialState = D3D12_RESOURCE_STATE_COMMON;
-            D3D12_RESOURCE_STATES currentState = D3D12_RESOURCE_STATE_COMMON;
-            D3D12_RESOURCE_STATES finalState = D3D12_RESOURCE_STATE_COMMON;
             bool transitionToFinalState = false;
+            // DX12 debt, see ExternalRenderGraphResourceDesc::nativeResource.
+            ID3D12Resource* nativeResource = nullptr;
 
             RhiCpuDescriptorHandle rhiRtv{};
             RhiCpuDescriptorHandle rhiDsv{};
+            RhiCpuDescriptorHandle rhiReadOnlyDsv{};
             RhiGpuDescriptorHandle rhiSrv{};
-
-            CpuDescriptorHandle rtv{};
-            bool hasRtv = false;
-            CpuDescriptorHandle dsv{};
-            bool hasDsv = false;
-            CpuDescriptorHandle readOnlyDsv{};
-            bool hasReadOnlyDsv = false;
-            GpuDescriptorHandle gpuSrv{};
-            bool hasSrv = false;
 
             bool clearColorOnFirstUse = false;
             float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -152,7 +132,6 @@ namespace SasamiEngine::Renderer::Graph
         ResourceHandle Find(std::string_view resourceName) const;
         std::string_view GetName(ResourceHandle handle) const;
         RhiGpuDescriptorHandle GetRhiSrv(ResourceHandle handle) const;
-        GpuDescriptorHandle GetSrv(ResourceHandle handle) const;
         ResourceRecord* GetMutable(ResourceHandle handle);
         const ResourceRecord* Get(ResourceHandle handle) const;
         std::vector<ResourceRecord>& MutableRecords() { return m_records; }
@@ -208,9 +187,8 @@ namespace SasamiEngine::Renderer::Graph
         void UseColorTarget(NodeHandle node, ResourceHandle resource);
         void UseDepthTarget(NodeHandle node, ResourceHandle resource);
         // Depth test without depth writes while the pass also samples the depth: the resource
-        // goes to DEPTH_READ | PIXEL_SHADER_RESOURCE | NON_PIXEL_SHADER_RESOURCE and the
-        // read-only DSV is bound. Falls back to UseDepthTarget's DEPTH_WRITE path when the
-        // import has no read-only DSV or the pass binds through the RHI encoder.
+        // goes to RhiResourceState::DepthReadShaderResource and the read-only DSV is bound.
+        // Falls back to UseDepthTarget's DepthWrite path when the import has no read-only DSV.
         void UseReadOnlyDepthTarget(NodeHandle node, ResourceHandle resource);
         void DependsOn(NodeHandle node, NodeHandle dependency);
 
@@ -232,7 +210,7 @@ namespace SasamiEngine::Renderer::Graph
         std::vector<std::vector<size_t>> BuildExecutionLevels(const std::vector<size_t>& topoOrder) const;
         CommandList* GetCommandList() const;
         IRhiCommandEncoder* GetCommandEncoder() const;
-        bool TransitionResource(ResourceRegistry::ResourceRecord& resource, D3D12_RESOURCE_STATES requiredState);
+        bool TransitionResource(ResourceRegistry::ResourceRecord& resource, RhiResourceState requiredState);
         bool PreparePassResources(const PassNode& pass);
         // Moves a compute-preferred pass's declared resources into compute-legal states, recorded
         // on the graphics command list (see the definition for why there).
@@ -311,8 +289,4 @@ namespace SasamiEngine::Renderer::Graph
 
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Graph; }
+namespace SasamiEngine::inline Renderer { using namespace Graph; }

@@ -8,7 +8,7 @@
 #include <wincodec.h>
 #include <wrl.h>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace
     {

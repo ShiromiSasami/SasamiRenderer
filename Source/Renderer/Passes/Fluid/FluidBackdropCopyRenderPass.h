@@ -3,7 +3,7 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Snapshots SceneColor into TransmissionSceneColor immediately before the water is drawn, so
     // FluidSurfaceRenderPass has the scene behind the surface to refract.
@@ -28,7 +28,3 @@ namespace SasamiEngine::Renderer
         bool Execute(const RenderPassContextView& context) const override;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

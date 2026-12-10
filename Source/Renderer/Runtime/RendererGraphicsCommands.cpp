@@ -38,7 +38,7 @@ import Sasami.Common;
 
 using namespace std;
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     namespace
     {
@@ -372,8 +372,17 @@ namespace SasamiEngine::Renderer::Runtime
         if (frame) {
             const float unusedMatrix[16] = {};
             // First matrix slot doubles as u_bloomScale (ToneMap_PS): [0] = 1 / bloom mip count.
+            // Rows 1..3 are u_colorGrade[3] (ASC CDL): slope + saturation, offset + enabled, power.
             float bloomScaleMatrix[16] = {};
             bloomScaleMatrix[0] = bloomActive ? m_bloomRenderer.GetResultScale() : 0.0f;
+            const ColorGradingSettings& grade = m_settings.colorGrading;
+            for (int i = 0; i < 3; ++i) {
+                bloomScaleMatrix[4 + i] = grade.slope[i];
+                bloomScaleMatrix[8 + i] = grade.offset[i];
+                bloomScaleMatrix[12 + i] = grade.power[i];
+            }
+            bloomScaleMatrix[7] = grade.saturation;
+            bloomScaleMatrix[11] = grade.enabled ? 1.0f : 0.0f;
             // y: HDR10 output active this frame (see m_hdrOutputActive / Renderer::ResizeViewport),
             // z: HDR10 paper-white nits (RenderSettings::hdrPaperWhiteNits). Both ignored by
             // ToneMap_PS.hlsl's SDR path, which is unchanged.

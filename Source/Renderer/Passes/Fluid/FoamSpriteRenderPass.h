@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
@@ -11,14 +11,14 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Foam composite after Akinci et al. 2013 (stage 4b-2b-2): FoamThicknessRenderPass sums the foam grains'
     // coverage T per pixel; FoamSprites then gives the foam layer the opacity C(T) = (s(T) - s(0)) / (1 - s(0)),
     // s(T) = 1 / (1 + exp(-k (T - t0))), shared among the grains by their own coverage (alpha_i = C(T) c_i / T).
     // The paper maps thickness through a sigmoid; the normalisation (C(0) = 0, C(inf) = 1), the per-grain share
     // and k, t0 are ours (by eye).
-    using Renderer::Graphics::FoamThicknessSettings;
+    using Renderer::Settings::FoamThicknessSettings;
 
     // Whitewater grains (spray / foam / bubbles) drawn as camera-facing soft sprites, after the scaled-down
     // screen-space foam of Akinci, Dippel, Akinci & Teschner 2013 ("Screen Space Foam Rendering", WSCG 21(3)):
@@ -81,7 +81,3 @@ namespace SasamiEngine::Renderer
         bool m_initialized = false;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

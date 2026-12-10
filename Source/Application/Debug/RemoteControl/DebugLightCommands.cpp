@@ -6,6 +6,7 @@
 #include "Renderer/Runtime/Renderer.h"
 #include "Application/Light/DirectionalLight.h"
 #include "Application/Object/PointLight.h"
+#include "Application/Object/SpotLight.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 
 #include <cmath>
@@ -15,12 +16,35 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
         constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
         constexpr float kRadToDeg = 180.0f / std::numbers::pi_v<float>;
+
+        // ies=<path> | ies=none of light.point / light.spot: "" when absent, none or loadable, else the ERR text.
+        // Loading here (LightSystem caches by path) lets a bad file fail the command instead of going dark silently.
+        std::string CheckIesOption(ApplicationCore& app, const std::map<std::string, std::string>& kv)
+        {
+            const auto it = kv.find("ies");
+            if (it == kv.end() || it->second == "none") {
+                return {};
+            }
+            if (it->second.empty()) {
+                return "ERR ies= needs a path or none";
+            }
+            if (!app.IsRendererReady()) {
+                return "ERR renderer not ready";
+            }
+            std::string error;
+            if (Internal::RendererAccess::Get(app).LoadIesProfile(it->second, &error) == 0) {
+                return "ERR ies= " + error;
+            }
+            return {};
+        }
+
+        std::string IesText(const std::string& path) { return path.empty() ? "none" : path; }
     }
 
     // Every setter below reads the value back from ApplicationCore after writing it, rather than
@@ -191,6 +215,22 @@ namespace SasamiEngine::Application::Debug
                 return std::string("OK vsmBlur=") + (app.GetVsmBlurEnabled() ? "1" : "0");
             });
 
+        // Layered VSM (two depth layers, ShadowVSM_PS.hlsl) on / off, for image diffs against plain VSM.
+        registry.Register("light.vsmlayers", "<0|1> - Layered VSM: 1 = two depth layers, 0 = plain VSM (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                auto light = app.GetDirectionalLight();
+                if (!args.empty()) {
+                    const auto value = ParseFloat(args[0]);
+                    if (args.size() != 1 || !value || (*value != 0.0f && *value != 1.0f)) {
+                        return "ERR usage: light.vsmlayers <0|1>";
+                    }
+                    light.vsmLayered = (*value != 0.0f);
+                    app.SetDirectionalLight(light);
+                    light = app.GetDirectionalLight();
+                }
+                return std::string("OK vsmLayered=") + (light.vsmLayered ? "1" : "0");
+            });
+
         registry.Register("light.bias", "<depthBias> [slopeScaleBias] [normalBias] - set shadow depth bias (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {
@@ -278,10 +318,11 @@ namespace SasamiEngine::Application::Debug
         // importance mode that is the last rendered frame's choice, looked up by index, so after an
         // add / remove it describes the old list until the next frame is rendered.
         registry.Register("light.point",
-            "add x y z [range= intensity= color=r,g,b] | list | set <i> [at=x,y,z range= intensity= color=r,g,b] | remove <i> | clear"
-            " - point lights (shadow= as of the last frame, see render.localshadowslots)",
+            "add x y z [range= intensity= color=r,g,b radius= ies=] | list | set <i> [at=x,y,z range= intensity= color=r,g,b radius= ies=] | remove <i> | clear"
+            " - point lights (radius= sphere light for the DX12 specular, 0 = point; ies=<.ies path>|none, axis down, DX12 deferred;"
+            " shadow= as of the last frame, see render.localshadowslots)",
             [&app](const std::vector<std::string>& args) -> std::string {
-                const std::vector<std::string> allowedKeys = { "at", "range", "intensity", "color" };
+                const std::vector<std::string> allowedKeys = { "at", "range", "intensity", "color", "radius", "ies" };
 
                 const auto describe = [&app](size_t index, const PointLight& light) -> std::string {
                     const auto& p = light.Transform().position;
@@ -290,9 +331,11 @@ namespace SasamiEngine::Application::Debug
                          + " range=" + FormatFloat(light.Range())
                          + " intensity=" + FormatFloat(light.Intensity())
                          + " color=" + FormatFloat(c[0]) + "," + FormatFloat(c[1]) + "," + FormatFloat(c[2])
-                         + " shadow=" + std::string(Internal::RendererAccess::Get(app).GetPointShadowSlot(index) >= 0 ? "1" : "0");
+                         + " radius=" + FormatFloat(light.SourceRadius())
+                         + " shadow=" + std::string(Internal::RendererAccess::Get(app).GetPointShadowSlot(index) >= 0 ? "1" : "0")
+                         + " ies=" + IesText(light.IesProfilePath());
                 };
-                // Applies at= / range= / intensity= / color=; returns an error text or "". light == nullptr only validates.
+                // Applies at= / range= / intensity= / color= / radius=; returns an error text or "". light == nullptr only validates.
                 const auto apply = [](PointLight* light, const std::map<std::string, std::string>& kv) -> std::string {
                     float v3[3] = {};
                     if (auto it = kv.find("at"); it != kv.end()) {
@@ -335,6 +378,19 @@ namespace SasamiEngine::Application::Debug
                             c[2] = v3[2];
                         }
                     }
+                    if (auto it = kv.find("radius"); it != kv.end()) {
+                        const std::optional<float> radius = ParseFloat(it->second);
+                        if (!radius || !(*radius >= 0.0f) || !std::isfinite(*radius)) {
+                            return "ERR radius= must be >= 0";
+                        }
+                        if (light != nullptr) {
+                            light->SetSourceRadius(*radius);
+                        }
+                    }
+                    // ies= is checked by CheckIesOption before this runs.
+                    if (auto it = kv.find("ies"); it != kv.end() && light != nullptr) {
+                        light->SetIesProfilePath(it->second == "none" ? std::string() : it->second);
+                    }
                     return {};
                 };
                 const auto findIndex = [](const std::vector<PointLight*>& lights, const std::string& text) -> std::optional<size_t> {
@@ -356,7 +412,7 @@ namespace SasamiEngine::Application::Debug
                 }
                 if (sub == "add") {
                     if (args.size() < 4) {
-                        return "ERR usage: light.point add x y z [range= intensity= color=r,g,b]";
+                        return "ERR usage: light.point add x y z [range= intensity= color=r,g,b radius=]";
                     }
                     const std::optional<float> x = ParseFloat(args[1]);
                     const std::optional<float> y = ParseFloat(args[2]);
@@ -366,11 +422,11 @@ namespace SasamiEngine::Application::Debug
                     }
                     std::map<std::string, std::string> kv;
                     if (!ParseKeyValues(std::vector<std::string>(args.begin() + 4, args.end()), allowedKeys, kv)) {
-                        return "ERR unknown option (range= intensity= color=)";
+                        return "ERR unknown option (range= intensity= color= radius= ies=)";
                     }
                     kv["at"] = std::to_string(*x) + "," + std::to_string(*y) + "," + std::to_string(*z);
                     // Validate first so a bad option does not leave a half-made light behind.
-                    if (std::string error = apply(nullptr, kv); !error.empty()) {
+                    if (std::string error = apply(nullptr, kv); !error.empty() || !(error = CheckIesOption(app, kv)).empty()) {
                         return error;
                     }
                     PointLight* light = app.CreatePointLightObject();
@@ -391,14 +447,14 @@ namespace SasamiEngine::Application::Debug
                     const std::vector<PointLight*> lights = app.GetPointLightObjects();
                     const std::optional<size_t> index = args.size() >= 2 ? findIndex(lights, args[1]) : std::nullopt;
                     if (!index) {
-                        return "ERR usage: light.point set <i> [at=x,y,z range= intensity= color=r,g,b] (count="
+                        return "ERR usage: light.point set <i> [at=x,y,z range= intensity= color=r,g,b radius=] (count="
                              + std::to_string(lights.size()) + ")";
                     }
                     std::map<std::string, std::string> kv;
                     if (!ParseKeyValues(std::vector<std::string>(args.begin() + 2, args.end()), allowedKeys, kv)) {
-                        return "ERR unknown option (at= range= intensity= color=)";
+                        return "ERR unknown option (at= range= intensity= color= radius= ies=)";
                     }
-                    if (std::string error = apply(nullptr, kv); !error.empty()) {
+                    if (std::string error = apply(nullptr, kv); !error.empty() || !(error = CheckIesOption(app, kv)).empty()) {
                         return error;
                     }
                     apply(lights[*index], kv);
@@ -429,6 +485,358 @@ namespace SasamiEngine::Application::Debug
                     return "OK removed=" + std::to_string(removed) + " count=" + std::to_string(app.GetPointLightObjects().size());
                 }
                 return "ERR unknown subcommand '" + sub + "' (add | list | set | remove | clear)";
+            });
+
+        // Spot lights for checking the sphere light (radius=) from the pipe; `light.spot.list` (DebugSceneCommands.cpp)
+        // lists them. yaw / pitch / inner / outer are in degrees (DirectionFromYawPitch, pitch 90 = down) and stored in radians.
+        registry.Register("light.spot",
+            "add x y z [yaw= pitch= inner= outer= range= intensity= color=r,g,b radius= ies=] | set <i> [same keys and at=x,y,z] | remove <i> | clear"
+            " - spot lights (radius= sphere light for the DX12 specular, 0 = point; ies=<.ies path>|none along the spot direction,"
+            " DX12 deferred; list: light.spot.list)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                const std::vector<std::string> allowedKeys = { "at", "yaw", "pitch", "inner", "outer", "range", "intensity", "color", "radius", "ies" };
+                const auto describe = [](size_t index, const SpotLight& light) -> std::string {
+                    const auto& t = light.Transform();
+                    const float* c = light.ColorData();
+                    return std::to_string(index) + " pos=" + FormatFloat(t.position.x) + "," + FormatFloat(t.position.y) + ","
+                         + FormatFloat(t.position.z) + " yaw=" + FormatFloat(t.rotation.yaw * kRadToDeg)
+                         + " pitch=" + FormatFloat(t.rotation.pitch * kRadToDeg)
+                         + " inner=" + FormatFloat(light.InnerAngle() * kRadToDeg) + " outer=" + FormatFloat(light.OuterAngle() * kRadToDeg)
+                         + " range=" + FormatFloat(light.Range())
+                         + " intensity=" + FormatFloat(light.Intensity())
+                         + " color=" + FormatFloat(c[0]) + "," + FormatFloat(c[1]) + "," + FormatFloat(c[2])
+                         + " radius=" + FormatFloat(light.SourceRadius())
+                         + " ies=" + IesText(light.IesProfilePath());
+                };
+                // Returns an error text or ""; light == nullptr only validates.
+                const auto apply = [](SpotLight* light, const std::map<std::string, std::string>& kv) -> std::string {
+                    float v3[3] = {};
+                    if (auto it = kv.find("at"); it != kv.end()) {
+                        if (!ParseFloat3(it->second, v3) || !std::isfinite(v3[0]) || !std::isfinite(v3[1]) || !std::isfinite(v3[2])) {
+                            return "ERR at= needs x,y,z";
+                        }
+                        if (light != nullptr) {
+                            auto& p = light->Transform().position;
+                            p.x = v3[0];
+                            p.y = v3[1];
+                            p.z = v3[2];
+                        }
+                    }
+                    for (const char* key : { "yaw", "pitch" }) {
+                        if (auto it = kv.find(key); it != kv.end()) {
+                            const std::optional<float> deg = ParseFiniteFloat(it->second);
+                            if (!deg) {
+                                return std::string("ERR ") + key + "= must be a number (degrees)";
+                            }
+                            if (light != nullptr) {
+                                auto& r = light->Transform().rotation;
+                                (key[0] == 'y' ? r.yaw : r.pitch) = *deg * kDegToRad;
+                            }
+                        }
+                    }
+                    for (const char* key : { "inner", "outer" }) {
+                        if (auto it = kv.find(key); it != kv.end()) {
+                            const std::optional<float> deg = ParseFiniteFloat(it->second);
+                            if (!deg || !(*deg > 0.0f) || !(*deg < 90.0f)) {
+                                return std::string("ERR ") + key + "= must be in (0, 90) degrees";
+                            }
+                            if (light != nullptr) {
+                                key[0] == 'i' ? light->SetInnerAngle(*deg * kDegToRad) : light->SetOuterAngle(*deg * kDegToRad);
+                            }
+                        }
+                    }
+                    // Keep inner <= outer as the inspector does: the given angle wins, outer= when both are given.
+                    if (light != nullptr && light->InnerAngle() > light->OuterAngle()) {
+                        if (kv.count("outer") != 0) {
+                            light->SetInnerAngle(light->OuterAngle());
+                        } else {
+                            light->SetOuterAngle(light->InnerAngle());
+                        }
+                    }
+                    if (auto it = kv.find("range"); it != kv.end()) {
+                        const std::optional<float> range = ParseFiniteFloat(it->second);
+                        if (!range || !(*range > 0.0f)) {
+                            return "ERR range= must be > 0";
+                        }
+                        if (light != nullptr) {
+                            light->SetRange(*range);
+                        }
+                    }
+                    if (auto it = kv.find("intensity"); it != kv.end()) {
+                        const std::optional<float> intensity = ParseFiniteFloat(it->second);
+                        if (!intensity || !(*intensity >= 0.0f)) {
+                            return "ERR intensity= must be >= 0";
+                        }
+                        if (light != nullptr) {
+                            light->SetIntensity(*intensity);
+                        }
+                    }
+                    if (auto it = kv.find("color"); it != kv.end()) {
+                        if (!ParseFloat3(it->second, v3) || !(v3[0] >= 0.0f) || !(v3[1] >= 0.0f) || !(v3[2] >= 0.0f)
+                            || !std::isfinite(v3[0] + v3[1] + v3[2])) {
+                            return "ERR color= needs r,g,b >= 0";
+                        }
+                        if (light != nullptr) {
+                            float* c = light->ColorData();
+                            c[0] = v3[0];
+                            c[1] = v3[1];
+                            c[2] = v3[2];
+                        }
+                    }
+                    if (auto it = kv.find("radius"); it != kv.end()) {
+                        const std::optional<float> radius = ParseFiniteFloat(it->second);
+                        if (!radius || !(*radius >= 0.0f)) {
+                            return "ERR radius= must be >= 0";
+                        }
+                        if (light != nullptr) {
+                            light->SetSourceRadius(*radius);
+                        }
+                    }
+                    // ies= is checked by CheckIesOption before this runs.
+                    if (auto it = kv.find("ies"); it != kv.end() && light != nullptr) {
+                        light->SetIesProfilePath(it->second == "none" ? std::string() : it->second);
+                    }
+                    return {};
+                };
+                const auto findIndex = [](const std::vector<SpotLight*>& lights, const std::string& text) -> std::optional<size_t> {
+                    const std::optional<int> index = ParseInt(text);
+                    if (!index || *index < 0 || static_cast<size_t>(*index) >= lights.size()) {
+                        return std::nullopt;
+                    }
+                    return static_cast<size_t>(*index);
+                };
+
+                const std::string sub = args.empty() ? "" : args[0];
+                if (sub == "add") {
+                    if (args.size() < 4) {
+                        return "ERR usage: light.spot add x y z [yaw= pitch= inner= outer= range= intensity= color=r,g,b radius=]";
+                    }
+                    const std::optional<float> x = ParseFiniteFloat(args[1]);
+                    const std::optional<float> y = ParseFiniteFloat(args[2]);
+                    const std::optional<float> z = ParseFiniteFloat(args[3]);
+                    if (!x || !y || !z) {
+                        return "ERR x y z must be numbers";
+                    }
+                    std::map<std::string, std::string> kv;
+                    if (!ParseKeyValues(std::vector<std::string>(args.begin() + 4, args.end()), allowedKeys, kv)) {
+                        return "ERR unknown option (yaw= pitch= inner= outer= range= intensity= color= radius= ies=)";
+                    }
+                    kv["at"] = std::to_string(*x) + "," + std::to_string(*y) + "," + std::to_string(*z);
+                    if (std::string error = apply(nullptr, kv); !error.empty() || !(error = CheckIesOption(app, kv)).empty()) {
+                        return error;
+                    }
+                    SpotLight* light = app.CreateSpotLightObject();
+                    if (light == nullptr) {
+                        return "ERR CreateSpotLightObject failed";
+                    }
+                    apply(light, kv);
+                    app.InvalidateRenderObjects();
+                    const std::vector<SpotLight*> lights = app.GetSpotLightObjects();
+                    for (size_t i = 0; i < lights.size(); ++i) {
+                        if (lights[i] == light) {
+                            return "OK " + describe(i, *light);
+                        }
+                    }
+                    return "ERR created light is not listed";
+                }
+                if (sub == "set") {
+                    const std::vector<SpotLight*> lights = app.GetSpotLightObjects();
+                    const std::optional<size_t> index = args.size() >= 2 ? findIndex(lights, args[1]) : std::nullopt;
+                    if (!index) {
+                        return "ERR usage: light.spot set <i> [at=x,y,z yaw= pitch= inner= outer= range= intensity= color=r,g,b radius=] (count="
+                             + std::to_string(lights.size()) + ")";
+                    }
+                    std::map<std::string, std::string> kv;
+                    if (!ParseKeyValues(std::vector<std::string>(args.begin() + 2, args.end()), allowedKeys, kv)) {
+                        return "ERR unknown option (at= yaw= pitch= inner= outer= range= intensity= color= radius= ies=)";
+                    }
+                    if (std::string error = apply(nullptr, kv); !error.empty() || !(error = CheckIesOption(app, kv)).empty()) {
+                        return error;
+                    }
+                    apply(lights[*index], kv);
+                    app.InvalidateRenderObjects();
+                    return "OK " + describe(*index, *lights[*index]);
+                }
+                if (sub == "remove") {
+                    const std::vector<SpotLight*> lights = app.GetSpotLightObjects();
+                    const std::optional<size_t> index = args.size() >= 2 ? findIndex(lights, args[1]) : std::nullopt;
+                    if (!index) {
+                        return "ERR usage: light.spot remove <i> (count=" + std::to_string(lights.size()) + ")";
+                    }
+                    if (!app.DeleteObject(lights[*index])) {
+                        return "ERR DeleteObject failed";
+                    }
+                    app.InvalidateRenderObjects();
+                    return "OK removed=" + std::to_string(*index) + " count=" + std::to_string(app.GetSpotLightObjects().size());
+                }
+                if (sub == "clear") {
+                    size_t removed = 0;
+                    for (SpotLight* light : app.GetSpotLightObjects()) {
+                        if (app.DeleteObject(light)) {
+                            ++removed;
+                        }
+                    }
+                    app.InvalidateRenderObjects();
+                    return "OK removed=" + std::to_string(removed) + " count=" + std::to_string(app.GetSpotLightObjects().size());
+                }
+                return "ERR unknown subcommand '" + sub + "' (add | set | remove | clear; list: light.spot.list)";
+            });
+
+        // LTC area lights (task 20261030-todo045 P3, PBR_AreaLight.hlsli). They live in the renderer's LightSystem
+        // only: no scene object, editor or save. DX12 deferred PBR only; unshadowed. yaw / pitch are in degrees
+        // (DirectionFromYawPitch, pitch 90 = facing down); a rect emits toward that direction, a tube lies along it.
+        registry.Register("light.area",
+            "add rect|tube x y z [yaw= pitch= size=w,h (rect) length= radius= (tube) intensity= color=r,g,b twosided=0|1]"
+            " | list | remove <i> | clear | enable [0|1] - LTC area lights (DX12 deferred, unshadowed, not saved)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!app.IsRendererReady()) {
+                    return "ERR renderer not ready";
+                }
+                auto& renderer = Internal::RendererAccess::Get(app);
+                std::vector<Renderer::LightSystem::AreaLight>& lights = renderer.GetAreaLights();
+                const auto describe = [](size_t index, const Renderer::LightSystem::AreaLight& l) -> std::string {
+                    const bool tube = (l.shape == Renderer::AreaLightShape::Tube);
+                    return std::to_string(index) + (tube ? " tube" : " rect")
+                         + " pos=" + FormatFloat(l.pos[0]) + "," + FormatFloat(l.pos[1]) + "," + FormatFloat(l.pos[2])
+                         + " yaw=" + FormatFloat(l.yaw * kRadToDeg) + " pitch=" + FormatFloat(l.pitch * kRadToDeg)
+                         + (tube ? " length=" + FormatFloat(l.width) + " radius=" + FormatFloat(l.height)
+                                 : " size=" + FormatFloat(l.width) + "," + FormatFloat(l.height)
+                                   + " twosided=" + std::string(l.twoSided ? "1" : "0"))
+                         + " intensity=" + FormatFloat(l.intensity)
+                         + " color=" + FormatFloat(l.color[0]) + "," + FormatFloat(l.color[1]) + "," + FormatFloat(l.color[2]);
+                };
+
+                const auto parse01 = [](const std::string& text) -> std::optional<bool> {
+                    if (text == "0" || text == "1") {
+                        return text == "1";
+                    }
+                    return std::nullopt;
+                };
+
+                const std::string sub = args.empty() ? "list" : args[0];
+                if (sub == "list") {
+                    std::string out = "OK enabled=" + std::string(renderer.AreAreaLightsEnabled() ? "1" : "0")
+                                    + " count=" + std::to_string(lights.size());
+                    for (size_t i = 0; i < lights.size(); ++i) {
+                        out += " [" + describe(i, lights[i]) + "]";
+                    }
+                    return out;
+                }
+                if (sub == "enable") {
+                    if (args.size() >= 2) {
+                        const std::optional<bool> on = parse01(args[1]);
+                        if (!on) {
+                            return "ERR usage: light.area enable 0|1";
+                        }
+                        renderer.SetAreaLightsEnabled(*on);
+                    }
+                    return "OK enabled=" + std::string(renderer.AreAreaLightsEnabled() ? "1" : "0");
+                }
+                if (sub == "clear") {
+                    const size_t removed = lights.size();
+                    lights.clear();
+                    return "OK removed=" + std::to_string(removed) + " count=0";
+                }
+                if (sub == "remove") {
+                    const std::optional<int> index = args.size() >= 2 ? ParseInt(args[1]) : std::nullopt;
+                    if (!index || *index < 0 || static_cast<size_t>(*index) >= lights.size()) {
+                        return "ERR usage: light.area remove <i> (count=" + std::to_string(lights.size()) + ")";
+                    }
+                    lights.erase(lights.begin() + *index);
+                    return "OK removed=" + std::to_string(*index) + " count=" + std::to_string(lights.size());
+                }
+                if (sub == "add") {
+                    const char* usage = "ERR usage: light.area add rect|tube x y z [yaw= pitch= size=w,h length= radius= intensity= color=r,g,b twosided=0|1]";
+                    if (args.size() < 5 || (args[1] != "rect" && args[1] != "tube")) {
+                        return usage;
+                    }
+                    if (lights.size() >= Renderer::LightSystem::kMaxAreaLights) {
+                        return "ERR at most " + std::to_string(Renderer::LightSystem::kMaxAreaLights) + " area lights";
+                    }
+                    const std::optional<float> x = ParseFiniteFloat(args[2]);
+                    const std::optional<float> y = ParseFiniteFloat(args[3]);
+                    const std::optional<float> z = ParseFiniteFloat(args[4]);
+                    if (!x || !y || !z) {
+                        return "ERR x y z must be numbers";
+                    }
+                    const bool tube = (args[1] == "tube");
+                    std::map<std::string, std::string> kv;
+                    const std::vector<std::string> allowedKeys = tube
+                        ? std::vector<std::string>{ "yaw", "pitch", "length", "radius", "intensity", "color" }
+                        : std::vector<std::string>{ "yaw", "pitch", "size", "intensity", "color", "twosided" };
+                    if (!ParseKeyValues(std::vector<std::string>(args.begin() + 5, args.end()), allowedKeys, kv)) {
+                        return tube ? "ERR unknown option (yaw= pitch= length= radius= intensity= color=)"
+                                    : "ERR unknown option (yaw= pitch= size= intensity= color= twosided=)";
+                    }
+
+                    Renderer::LightSystem::AreaLight light{};
+                    light.shape = tube ? Renderer::AreaLightShape::Tube : Renderer::AreaLightShape::Rect;
+                    light.pos[0] = *x;
+                    light.pos[1] = *y;
+                    light.pos[2] = *z;
+                    if (tube) {
+                        light.width = 1.2f;   // length
+                        light.height = 0.02f; // radius
+                    }
+                    const auto finiteFloat = [&kv](const char* key, float& out) -> bool {
+                        auto it = kv.find(key);
+                        if (it == kv.end()) {
+                            return true;
+                        }
+                        const std::optional<float> v = ParseFiniteFloat(it->second);
+                        if (!v) {
+                            return false;
+                        }
+                        out = *v;
+                        return true;
+                    };
+                    float yawDeg = light.yaw * kRadToDeg;
+                    float pitchDeg = light.pitch * kRadToDeg;
+                    if (!finiteFloat("yaw", yawDeg) || !finiteFloat("pitch", pitchDeg)) {
+                        return "ERR yaw= / pitch= must be numbers (degrees)";
+                    }
+                    light.yaw = yawDeg * kDegToRad;
+                    light.pitch = pitchDeg * kDegToRad;
+                    if (auto it = kv.find("size"); it != kv.end()) {
+                        const size_t comma = it->second.find(',');
+                        const std::optional<float> w = ParsePositiveFloat(it->second.substr(0, comma));
+                        const std::optional<float> h = comma == std::string::npos ? std::nullopt : ParsePositiveFloat(it->second.substr(comma + 1));
+                        if (!w || !h) {
+                            return "ERR size= needs w,h > 0";
+                        }
+                        light.width = *w;
+                        light.height = *h;
+                    }
+                    if (!finiteFloat("length", light.width) || !(light.width > 0.0f)) {
+                        return "ERR length= must be > 0";
+                    }
+                    // GPU へは 1e-4 を下限に渡す (LightSystemShadow.cpp) ので、それより細い値は受け付けない。
+                    if (!finiteFloat("radius", light.height) || !(light.height >= 1e-4f)) {
+                        return "ERR radius= must be >= 0.0001";
+                    }
+                    if (!finiteFloat("intensity", light.intensity) || !(light.intensity >= 0.0f)) {
+                        return "ERR intensity= must be >= 0";
+                    }
+                    if (auto it = kv.find("color"); it != kv.end()) {
+                        float c[3] = {};
+                        if (!ParseFloat3(it->second, c) || !(c[0] >= 0.0f) || !(c[1] >= 0.0f) || !(c[2] >= 0.0f)) {
+                            return "ERR color= needs r,g,b >= 0";
+                        }
+                        light.color[0] = c[0];
+                        light.color[1] = c[1];
+                        light.color[2] = c[2];
+                    }
+                    if (auto it = kv.find("twosided"); it != kv.end()) {
+                        const std::optional<bool> on = parse01(it->second);
+                        if (!on) {
+                            return "ERR twosided= must be 0 or 1";
+                        }
+                        light.twoSided = *on;
+                    }
+                    lights.push_back(light);
+                    return "OK " + describe(lights.size() - 1, lights.back());
+                }
+                return "ERR unknown subcommand '" + sub + "' (add | list | remove | clear | enable)";
             });
 
         // Fireworks (FireworkSystem, owned by ApplicationCore). Their representative lights are appended after the

@@ -7,7 +7,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Fullscreen FXAA anti-aliasing pass, placed after tone mapping ("PostProcess" tag) in
     // the frame graph. Reads a private copy of the tone-mapped back buffer and writes the
@@ -66,7 +66,3 @@ namespace SasamiEngine::Renderer
         ID3D12Resource* m_backBufferResource = nullptr;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

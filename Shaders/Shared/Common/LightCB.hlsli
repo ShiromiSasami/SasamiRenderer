@@ -1,8 +1,8 @@
 
 // シャドウを持つスポット/ポイントライトの本数。LightCBData.h の
 // kMaxSpotShadows / kMaxPointShadows と必ず一致させること。
-#define MAX_SPOT_SHADOWS  8
-#define MAX_POINT_SHADOWS 4
+#define MAX_SPOT_SHADOWS  32
+#define MAX_POINT_SHADOWS 16
 // =============================================================================
 // LightCB.hlsli
 // ライティング定数バッファの HLSL 定義。
@@ -20,6 +20,13 @@
 // 拡散照明用球面調和係数の本数（L0 + L1 + L2 = 9 本）
 #define DIFFUSE_SH_COEFFICIENT_COUNT 9
 #define DIRECTIONAL_SHADOW_CASCADE_COUNT 4
+// Clustered forward decals; must match kMaxClusteredDecals / kDecalRowsPerDecal / kDecalTiles* /
+// kDecalDepthBins in LightCBData.h.
+#define CLUSTERED_DECAL_MAX 32
+#define CLUSTERED_DECAL_ROWS 5
+#define CLUSTERED_DECAL_TILES_X 32
+#define CLUSTERED_DECAL_TILES_Y 18
+#define CLUSTERED_DECAL_DEPTH_BINS 32
 
 // b1 レジスタに割り当てられるライティング定数バッファ。
 // LightSystem::UpdateFrameLighting() が毎フレーム書き込む。
@@ -91,7 +98,7 @@ cbuffer LightCB : register(b1)
     row_major float4x4 u_spotLightVP[MAX_SPOT_SHADOWS];
 
     // スポットシャドウのパラメータ。
-    // x: 深度バイアス, y: ニアプレーン, z: 有効フラグ(1=有効), w: マップサイズ
+    // x: 深度バイアス, y: 法線オフセット係数, z: 有効フラグ(1=有効), w: 未使用
     float4 u_spotShadowParams;
 
     // ポイントライト #0 のキューブシャドウマップ用ビュープロジェクション行列（6面）。
@@ -103,14 +110,14 @@ cbuffer LightCB : register(b1)
     row_major float4x4 u_pointLightVP[MAX_POINT_SHADOWS * 6];
 
     // ポイントシャドウのパラメータ。
-    // x: 深度バイアス, y: ニアプレーン, z: 有効フラグ(1=有効), w: マップサイズ
+    // x: 深度バイアス, y: 法線オフセット係数, z: 有効フラグ(1=有効), w: 未使用
     float4 u_pointShadowParams;
 
     // VSM シャドウのパラメータ。
     // x: シャドウモード (0/1=CSM系, 2=VSM 1cascade, 3=VSM 4cascade)
     // y: ライトブリーディング低減値 [0,1]
     // z: 最小バリアンス
-    // w: ブラー有効フラグ (1=有効)
+    // w: Layered VSM (1 = 深度を 2 層に分ける, 0 = 層なし。ShadowVSM_PS.hlsl 参照)
     float4 u_vsmParams;
 
     // Cel shading controls. Global, not per-material -- see LightCBData.h.
@@ -145,7 +152,7 @@ cbuffer LightCB : register(b1)
     float4 u_toonHeadSphere;
     float4 u_toonHeadNormal;
     // Screen-space toon outline (ToonEdge_PS): x depth threshold, y normal threshold, z width px, w inner band px;
-    // edge2 x Fresnel power, y Fresnel strength, z mode (0 hull, 1 Laplacian, 2 both).
+    // edge2 x Fresnel power, y Fresnel strength, z mode (0 hull, 1 Laplacian, 2 both), w 1 = StylizedPbr lines too.
     float4 u_toonEdge;
     float4 u_toonEdge2;
     // Hull outline width scaling: x width px (0 = fixed world width u_toonOutline.x), y max world width (m, 0 = no cap).
@@ -160,6 +167,42 @@ cbuffer LightCB : register(b1)
     // Rect: (scaleU, scaleV, offsetU, offsetV). Info: x slice, y PCF texel scale, z clamp margin.
     float4 u_shadowCascadeAtlasRect[DIRECTIONAL_SHADOW_CASCADE_COUNT];
     float4 u_shadowCascadeAtlasInfo[DIRECTIONAL_SHADOW_CASCADE_COUNT];
+    // ShadingModel::StylizedPbr (see LightCBData.h): params x terminator threshold, y softness,
+    // z ramp blend (0 = Lambert), w rim strength; shadow xyz shadow-side colour, w rim power.
+    float4 u_stylizedPbrParams;
+    float4 u_stylizedPbrShadow;
+    // Directional PCSS (see LightCBData.h): x tan(half the light's angular diameter), 0 = fixed-radius
+    // PCF; y radius cap in the cascade's texels.
+    float4 u_shadowSoftParams;
+    // Runtime AO (see LightCBData.h): x 1 = RuntimeAOTex carries the GTAO bent normal in .gba (AoBentNormal.hlsli);
+    // y floor on the sky ambient's GI probe sky visibility, lerp(y, 1, vis).
+    float4 u_runtimeAoParams;
+    // Clustered forward decals (see LightCBData.h decal*, ClusteredDecal.hlsli): params x count, y depth-bin
+    // scale, z zNear of bin 0; rows CLUSTERED_DECAL_ROWS per decal; one mask bit per decal per tile / bin.
+    float4 u_decalParams;
+    float4 u_decalRows[CLUSTERED_DECAL_MAX * CLUSTERED_DECAL_ROWS];
+    uint4 u_decalTileMask[CLUSTERED_DECAL_TILES_X * CLUSTERED_DECAL_TILES_Y / 4];
+    uint4 u_decalBinMask[CLUSTERED_DECAL_DEPTH_BINS / 4];
+    // Area lights (see LightCBData.h, PBR_AreaLight.hlsli): x light count in t25 (0 = off).
+    float4 u_areaLightParams;
+    // Screen-space subsurface scattering (`render.sss`, SubsurfaceBlur_PS.hlsl): x 1 = on, y largest
+    // scattering radius in metres (the GBuffer stores per-channel ratios of it), z 1 = sun transmission
+    // through thin parts (DirectionalShadowThickness), w unused.
+    float4 u_subsurfaceParams;
+    // Local shadow atlas tiles by shadowIndex (see LightCBData.h): xy UV offset of the tile (spot) or of
+    // face 0 of the 3 x 2 face block (point), z tile edge / atlas edge, w tile edge in texels.
+    float4 u_spotShadowAtlasRect[MAX_SPOT_SHADOWS];
+    float4 u_pointShadowAtlasRect[MAX_POINT_SHADOWS];
+}
+
+// Maps a spot / point face tile's own [0,1] UV into the local shadow atlas, clamped half a texel inside
+// the tile so PCF taps and bilinear comparison never read a neighbouring tile.
+float3 LocalShadowAtlasTexCoord(float2 tileUV, float4 rect, int face)
+{
+    const float margin = 0.5 / rect.w;
+    const float2 uv = clamp(tileUV, margin, 1.0 - margin);
+    const float2 faceOffset = float2(face % 3, face / 3) * rect.z;
+    return float3(rect.xy + faceOffset + uv * rect.z, 0.0);
 }
 
 // Maps a cascade's own [0,1] UV to the ShadowMapTex coordinate (atlas rect + slice). In the array

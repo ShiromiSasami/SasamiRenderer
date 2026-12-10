@@ -4,7 +4,7 @@
 #include <limits>
 #include <type_traits>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

@@ -9,14 +9,14 @@
 #include <cstring>
 #include <memory>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     namespace
     {
         using namespace RHI::RhiBufferHelpers;
 
         constexpr uint32_t kGroupSize = 8;
-        constexpr uint32_t kCounterCount = 4;
+        constexpr uint32_t kCounterCount = VSM_COUNTER_COUNT;   // CSAllocate also writes the per-level counts
         constexpr uint32_t kMaxDimension = 8192;
 
         // Root parameter order of the pipeline layout (t0, t1, t2, u0, u1, u2).
@@ -30,25 +30,6 @@ namespace SasamiEngine::Renderer::VirtualShadow
             ROOT_COUNTERS,
             ROOT_COUNT,
         };
-
-        // Mirrors VsmPageParams in VirtualShadowPages_CS.hlsl (structured element).
-        struct VsmPageParamsGpu
-        {
-            float invViewProjection[16];
-            float cameraPosInvWidth[4];
-            float rightInvHeight[4];
-            float upFootprintScaleSq[4];
-            float forwardHalfInvDepthRange[4];
-            uint32_t width;
-            uint32_t height;
-            uint32_t levelCount;
-            uint32_t filterTexels;
-            int32_t firstLevel;
-            int32_t lastLevel;
-            uint32_t poolPageCount;
-            uint32_t pad0;
-        };
-        static_assert(sizeof(VsmPageParamsGpu) == 160, "VsmPageParamsGpu must match the HLSL VsmPageParams layout");
 
         bool CompilePipeline(IRhiDevice& device, RhiPipelineLayoutHandle layout, const char* entry,
                              RhiPipelineHandle& outBindable, std::string& outError)
@@ -114,6 +95,48 @@ namespace SasamiEngine::Renderer::VirtualShadow
             (void)device;
             return true;
         }
+    }
+
+    VsmPageParamsGpu MakeVsmPageParams(const PageMarkingInput& input, const VirtualShadowClipmap& clipmap)
+    {
+        const VirtualShadowSettings& settings = clipmap.Settings();
+        VsmPageParamsGpu params{};
+        std::memcpy(params.invViewProjection, input.invViewProjection, sizeof(params.invViewProjection));
+        for (int k = 0; k < 3; ++k)
+        {
+            params.cameraPosInvWidth[k] = input.cameraPos[k];
+            params.rightInvHeight[k] = clipmap.LightRight()[k];
+            params.upFootprintScaleSq[k] = clipmap.LightUp()[k];
+            params.forwardHalfInvDepthRange[k] = clipmap.LightForward()[k];
+        }
+        // Same reciprocals MarkVisiblePages computes on the CPU (no GPU division).
+        params.cameraPosInvWidth[3] = 1.0f / static_cast<float>(input.width);
+        params.rightInvHeight[3] = 1.0f / static_cast<float>(input.height);
+        params.upFootprintScaleSq[3] = clipmap.FootprintScaleSq();
+        params.forwardHalfInvDepthRange[3] = clipmap.HalfInvDepthRange();
+        params.width = input.width;
+        params.height = input.height;
+        params.levelCount = static_cast<uint32_t>(clipmap.Levels().size());
+        params.filterTexels = settings.filterTexels;
+        params.firstLevel = settings.firstLevel;
+        params.lastLevel = settings.lastLevel;
+        params.poolPageCount = settings.PoolPageCount();
+        params.poolPagesPerAxis = settings.poolPagesPerAxis;
+        return params;
+    }
+
+    std::vector<float> MakeVsmLevelData(const VirtualShadowClipmap& clipmap)
+    {
+        const std::vector<ClipmapLevel>& levels = clipmap.Levels();
+        std::vector<float> levelData(levels.size() * 4);
+        for (size_t i = 0; i < levels.size(); ++i)
+        {
+            levelData[i * 4 + 0] = levels[i].center[0];
+            levelData[i * 4 + 1] = levels[i].center[1];
+            levelData[i * 4 + 2] = levels[i].center[2];
+            levelData[i * 4 + 3] = levels[i].halfInvRadius;
+        }
+        return levelData;
     }
 
     bool GpuVirtualShadowPageBuilder::Initialize(IRhiDevice& device, std::string& outError)
@@ -194,44 +217,15 @@ namespace SasamiEngine::Renderer::VirtualShadow
             outError = "GpuVirtualShadowPageBuilder: width/height must be in 1..8192";
             return false;
         }
-        const VirtualShadowSettings& settings = clipmap.Settings();
         const std::vector<ClipmapLevel>& levels = clipmap.Levels();
-        if (levels.empty())
+        if (levels.empty() || levels.size() > VSM_MAX_LEVELS)
         {
-            outError = "GpuVirtualShadowPageBuilder: clipmap has no levels";
+            outError = "GpuVirtualShadowPageBuilder: clipmap needs 1..32 levels";
             return false;
         }
 
-        VsmPageParamsGpu params{};
-        std::memcpy(params.invViewProjection, input.invViewProjection, sizeof(params.invViewProjection));
-        for (int k = 0; k < 3; ++k)
-        {
-            params.cameraPosInvWidth[k] = input.cameraPos[k];
-            params.rightInvHeight[k] = clipmap.LightRight()[k];
-            params.upFootprintScaleSq[k] = clipmap.LightUp()[k];
-            params.forwardHalfInvDepthRange[k] = clipmap.LightForward()[k];
-        }
-        // Same reciprocals MarkVisiblePages computes on the CPU (no GPU division).
-        params.cameraPosInvWidth[3] = 1.0f / static_cast<float>(input.width);
-        params.rightInvHeight[3] = 1.0f / static_cast<float>(input.height);
-        params.upFootprintScaleSq[3] = clipmap.FootprintScaleSq();
-        params.forwardHalfInvDepthRange[3] = clipmap.HalfInvDepthRange();
-        params.width = input.width;
-        params.height = input.height;
-        params.levelCount = static_cast<uint32_t>(levels.size());
-        params.filterTexels = settings.filterTexels;
-        params.firstLevel = settings.firstLevel;
-        params.lastLevel = settings.lastLevel;
-        params.poolPageCount = settings.PoolPageCount();
-
-        std::vector<float> levelData(levels.size() * 4);
-        for (size_t i = 0; i < levels.size(); ++i)
-        {
-            levelData[i * 4 + 0] = levels[i].center[0];
-            levelData[i * 4 + 1] = levels[i].center[1];
-            levelData[i * 4 + 2] = levels[i].center[2];
-            levelData[i * 4 + 3] = levels[i].halfInvRadius;
-        }
+        const VsmPageParamsGpu params = MakeVsmPageParams(input, clipmap);
+        const std::vector<float> levelData = MakeVsmLevelData(clipmap);
 
         const size_t entryCount = levels.size() * PAGES_PER_LEVEL;
         const uint64_t entryBytes = static_cast<uint64_t>(entryCount) * sizeof(uint32_t);

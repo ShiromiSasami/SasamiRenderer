@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {

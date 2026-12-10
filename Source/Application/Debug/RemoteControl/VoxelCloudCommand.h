@@ -1,12 +1,12 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // `cloud.voxel selftest | synth [...] | scene [...] | set key=value... | render <png> [w h] [view=frame|camera]
     // [key=value...] | gpu on|off | compare <prefix> [w h] [view=frame|camera] [key=value...] | status`: the

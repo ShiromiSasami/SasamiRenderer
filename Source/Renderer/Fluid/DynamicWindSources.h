@@ -2,7 +2,7 @@
 
 #include "Renderer/Simulation/DynamicWindSources.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Simulation::DynamicWindSource;
     using Renderer::Simulation::DynamicWindSourceGpu;

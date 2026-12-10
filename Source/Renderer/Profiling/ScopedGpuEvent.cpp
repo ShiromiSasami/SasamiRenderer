@@ -12,7 +12,7 @@
 #define SASAMI_HAS_PIX3 0
 #endif
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void BeginGpuEvent(RHI::CommandList* cmdList, const char* name)
     {

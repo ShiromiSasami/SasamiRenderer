@@ -16,7 +16,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Which chunks Tick keeps around the camera.
     enum class VoxelChunkSelection : uint8_t

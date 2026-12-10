@@ -4,7 +4,7 @@
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Clouds/CloudNoiseTextures.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Volumetric cloud render pass.
     //
@@ -38,6 +38,26 @@ namespace SasamiEngine::Renderer
         float erosion = 0.35f;              // detail erosion strength (GPU Pro 7 uses 0.2 at the base)
     };
 
+    // Lighting and horizon handling of the texture mode (CL-1b / CL-1c / CL-2, 2026-12-10). Each has an
+    // off value that gives back the CL-1 look: octaves=1, fadeMetres=0, temporalJitter=false, skyAmbient=false.
+    // Hash mode always draws as before (one octave, no fade, fixed jitter, the constant ambient).
+    struct CloudLightingSettings
+    {
+        uint32_t octaves = 3;         // sun scattering octaves (Wrenninge 2013 / Hillaire 2016, a = b = c = 0.5); 1..4
+        float fadeMetres = 60000.0f;  // march ends here; samples fade to the sky from half of it (0 = off, 100 km march)
+        bool temporalJitter = false;  // IGN start offset moves each frame (for TAA to average; flickers without it)
+        bool skyAmbient = true;       // top / base ambient from the environment SH or render.skyambient, else constant
+        float ambientScale = 1.0f;    // x the sky ambient (not the constant)
+    };
+
+    // Where the last frame's ambient came from.
+    enum class CloudAmbientSource : uint32_t
+    {
+        Constant = 0,    // the CL-1 bluish constant
+        EnvironmentSh,   // skybox diffuse SH: upper / lower hemisphere mean radiance
+        Hemisphere,      // render.skyambient sky / ground colours x intensity
+    };
+
     class VolumetricCloudRenderPass : public IRenderPass
     {
     public:
@@ -68,6 +88,13 @@ namespace SasamiEngine::Renderer
         void SetNoiseMode(CloudNoiseMode mode) { m_noiseMode = mode; }
         const CloudNoiseShapeSettings& GetNoiseShape() const { return m_noiseShape; }
         void SetNoiseShape(const CloudNoiseShapeSettings& s) { m_noiseShape = s; }
+        const CloudLightingSettings& GetLighting() const { return m_lighting; }
+        void SetLighting(const CloudLightingSettings& s) { m_lighting = s; }
+
+        // Ambient of the last Execute: source and the top / base radiance sent to the shader.
+        CloudAmbientSource GetLastAmbientSource() const { return m_lastAmbientSource; }
+        const float* GetLastAmbientTop() const { return m_lastAmbientTop; }
+        const float* GetLastAmbientBottom() const { return m_lastAmbientBottom; }
 
         // Owned here; the renderer initializes and ticks it (see Renderer::TickVolumetricCloudNoise).
         Clouds::CloudNoiseTextures& GetNoiseTextures() { return m_noise; }
@@ -80,7 +107,12 @@ namespace SasamiEngine::Renderer
         Clouds::CloudNoiseTextures m_noise;
         CloudNoiseMode m_noiseMode = CloudNoiseMode::Texture;
         CloudNoiseShapeSettings m_noiseShape;
+        CloudLightingSettings m_lighting;
         mutable bool m_usedTextureNoise = false;
+        mutable uint32_t m_jitterFrame = 0;
+        mutable CloudAmbientSource m_lastAmbientSource = CloudAmbientSource::Constant;
+        mutable float m_lastAmbientTop[3] = {};
+        mutable float m_lastAmbientBottom[3] = {};
         bool  m_enabled      = false;
         float m_cloudCover   = 0.45f;
         float m_cloudDensity = 2.0f;
@@ -89,7 +121,3 @@ namespace SasamiEngine::Renderer
         float m_cloudTopAlt  = 5000.0f;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

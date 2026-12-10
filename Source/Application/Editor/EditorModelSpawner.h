@@ -4,14 +4,14 @@
 
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
     class StaticModel;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Adds a model from an Assets/-relative path to the scene, the same way FluidApp::LoadBistro does:
     // CreateStaticModel + synchronous LoadModel (FBX crashes on worker threads), DeleteObject on failure.
@@ -29,4 +29,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

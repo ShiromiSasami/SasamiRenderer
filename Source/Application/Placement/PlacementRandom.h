@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     // Seedable random stream shared by the placement generators, so a given seed reproduces the
     // same layout on every machine (std::uniform_real_distribution is implementation-defined).
@@ -32,4 +32,4 @@ namespace SasamiEngine::Application::Placement
     };
 }
 
-namespace SasamiEngine::Application { using namespace Placement; }
+namespace SasamiEngine::inline Application { using namespace Placement; }

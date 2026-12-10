@@ -10,7 +10,7 @@
 #include "Application/Object/SpotLight.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

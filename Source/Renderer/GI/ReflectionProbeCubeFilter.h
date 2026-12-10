@@ -1,11 +1,11 @@
 #pragma once
 
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // GPU filtering of a captured reflection probe cube (RP-1). Reuses the sky kernels unchanged:
     //   Compute/Sky/AtmosphereCubeDownsample_CS.hlsl (2x2 box, one mip per dispatch, z = face)
@@ -36,14 +36,14 @@ namespace SasamiEngine::Renderer
     private:
         bool CreateRootSignature(IRHIDevice& device);
         bool CreatePipeline(IRHIDevice& device, const std::string& computeProfile, const wchar_t* path,
-                            PipelineState& out);
+                            ID3D12PipelineState*& out);
 
         bool m_ready = false;
-        RootSignature m_rootSignature;
-        PipelineState m_downsample;
-        PipelineState m_prefilter;
+        // Built through IRhiDevice; the device owns the root signature and PSOs, this class borrows them.
+        RhiPipelineLayoutHandle m_layout{};
+        ID3D12RootSignature* m_rootSignature = nullptr;
+        ID3D12PipelineState* m_downsample = nullptr;
+        ID3D12PipelineState* m_prefilter = nullptr;
         ShaderBlobCache m_shaderBlobCache;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

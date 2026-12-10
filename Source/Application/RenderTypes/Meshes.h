@@ -4,7 +4,7 @@
 #include "Renderer/Meshes/Mesh.h"
 #include "Renderer/Meshes/Vertex.h"
 
-namespace SasamiEngine::Application::Meshes
+namespace SasamiEngine::inline Application::Meshes
 {
     using Renderer::Meshes::Mesh;
     using Renderer::Meshes::Vertex;

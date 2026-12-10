@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     void SignedDistanceGrid::Reset(uint32_t dimX, uint32_t dimY, uint32_t dimZ)
     {

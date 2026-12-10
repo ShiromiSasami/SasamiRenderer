@@ -2,7 +2,7 @@
 
 #include "Application/Editor/EditorUndoHistory.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     void EditorEditRecorder::Tick(ApplicationCore& app, const EditorSelection& selection, bool interacting,
                                   EditorUndoHistory& history)
@@ -15,7 +15,7 @@ namespace SasamiEngine::Application::Editor
         if (m_wasInteracting && !m_idle.IsEmpty())
         {
             EditorSceneSnapshot after;
-            after.CaptureObject(app, m_idleKind, m_idleObject);
+            after.CaptureObject(app, m_idleKind, m_idleObject, m_idleIndex);
             history.Record(m_idle, after);
         }
         m_wasInteracting = false;
@@ -26,6 +26,7 @@ namespace SasamiEngine::Application::Editor
         }
         m_idleKind = selection.kind;
         m_idleObject = selection.object;
-        m_idle.CaptureObject(app, m_idleKind, m_idleObject);
+        m_idleIndex = selection.index;
+        m_idle.CaptureObject(app, m_idleKind, m_idleObject, m_idleIndex);
     }
 }

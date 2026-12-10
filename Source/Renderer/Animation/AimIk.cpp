@@ -7,7 +7,7 @@
 
 // Reference: ozz-animation IKAimJob (ozz/animation/runtime/ik_aim_job.cc, MIT) and the ozz "look_at"
 // sample (chain of joints sharing one aim target).
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     AimIkResult SolveAimIk(const AimIkInput& input)
     {

@@ -12,7 +12,7 @@
 import Sasami.Common;
 #include "Renderer/Scene/IblSystem.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // Runs CPU-side asset loading (glTF/OBJ parse, texture decode, HDR skybox decode,
     // IBL pregeneration) on JobSystem workers and applies the results on the main thread
@@ -92,6 +92,5 @@ namespace SasamiEngine::Application::Loader
         std::deque<SkyboxRecord> m_skyboxLoads;
     };
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

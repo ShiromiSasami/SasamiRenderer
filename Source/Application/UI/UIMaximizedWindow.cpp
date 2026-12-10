@@ -5,7 +5,7 @@
 #include "UIMaximizeState.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool BeginMaximizedWindow(const char* title, MaximizeState& state)
     {

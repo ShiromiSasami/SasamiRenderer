@@ -2,7 +2,7 @@
 
 #include "Object/StaticModel.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     // Assets/-relative path of the Lumberyard Bistro exterior used by several samples.
     constexpr const char* BISTRO_EXTERIOR_PATH = "Models/Bistro/BistroExterior.fbx";

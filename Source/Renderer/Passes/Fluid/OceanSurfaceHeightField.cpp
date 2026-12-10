@@ -5,7 +5,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool OceanSurfaceHeightField::Update(IRHIDevice& device, const float* heights, uint32_t side, float originX,
                                          float originZ, float cellSize, uint64_t frame)

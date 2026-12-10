@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace RendererMathUtility
     {
@@ -40,7 +40,3 @@ namespace SasamiEngine::Renderer
                              std::vector<float>& outPixels);
     }
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

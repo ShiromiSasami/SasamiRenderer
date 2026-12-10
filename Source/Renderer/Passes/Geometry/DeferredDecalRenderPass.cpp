@@ -7,7 +7,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void DeferredDecalRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -81,41 +81,10 @@ namespace SasamiEngine::Renderer
         const float* camPos = inputs.camera.pos;
         const float cameraPos[4] = { camPos[0], camPos[1], camPos[2], 0.0f };
         for (const DecalDesc& d : m_decals) {
-            const float cy = std::cos(d.yaw), sy = std::sin(d.yaw);
-            const float cp = std::cos(d.pitch), sp = std::sin(d.pitch);
-            // Yaw turns X / Z around world Y; pitch then tilts the projection axis (Y) toward Z.
-            const float axisZYaw[3] = { sy, 0.0f, cy };
-            const float axes[3][3] = {
-                { cy, 0.0f, -sy },
-                { sp * axisZYaw[0], cp, sp * axisZYaw[2] },
-                { cp * axisZYaw[0], -sp, cp * axisZYaw[2] },
-            };
-
-            // Row vectors: world = local * decalToWorld (rows = scaled axes, then the position).
-            float decalToWorld[16];
-            for (int r = 0; r < 3; ++r) {
-                for (int c = 0; c < 3; ++c) {
-                    decalToWorld[r * 4 + c] = axes[r][c] * d.size[r];
-                }
-                decalToWorld[r * 4 + 3] = 0.0f;
-            }
-            decalToWorld[12] = d.position[0];
-            decalToWorld[13] = d.position[1];
-            decalToWorld[14] = d.position[2];
-            decalToWorld[15] = 1.0f;
+            const DecalFrame frame = ComputeDecalFrame(d);
             float decalToClip[16];
-            Common::Math::Mul4x4(decalToWorld, inputs.camera.pv, decalToClip);
-
-            // local_i = dot(world - position, axis_i) / size_i
-            float worldToDecal[3][4];
-            for (int r = 0; r < 3; ++r) {
-                const float inv = 1.0f / d.size[r];
-                worldToDecal[r][0] = axes[r][0] * inv;
-                worldToDecal[r][1] = axes[r][1] * inv;
-                worldToDecal[r][2] = axes[r][2] * inv;
-                worldToDecal[r][3] = -(axes[r][0] * d.position[0] + axes[r][1] * d.position[1] +
-                                       axes[r][2] * d.position[2]) * inv;
-            }
+            Common::Math::Mul4x4(frame.decalToWorld, inputs.camera.pv, decalToClip);
+            const auto& worldToDecal = frame.worldToDecal;
             const float color[4] = { d.color[0], d.color[1], d.color[2], d.opacity };
             const float material[4] = { d.roughness, d.metallic, d.normalStrength, static_cast<float>(d.shape) };
 

@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -85,20 +85,19 @@ namespace SasamiEngine::Application::Debug
 
     const char* SetWaterFogEnabled(Application::ApplicationCore& app, bool enabled)
     {
-        Renderer::RenderEngine& renderer = Internal::RendererAccess::Get(app);
-        Renderer::Graphics::WaterFogSettings settings = renderer.GetWaterFogSettings();
+        Renderer::Settings::WaterFogSettings settings = app.GetWaterFogSettings();
         settings.enabled = enabled;
-        renderer.SetWaterFogSettings(settings);
+        app.SetWaterFogSettings(settings);
         if (!enabled) {
             return "";
         }
-        Renderer::VolumetricFogSettings fog = renderer.GetVolumetricFogSettings();
+        Renderer::VolumetricFogSettings fog = app.GetVolumetricFogSettings();
         if (fog.enabled) {
             return "";
         }
         fog.enabled = true;
         fog.density = 0.0f;
-        renderer.SetVolumetricFogSettings(fog);
+        app.SetVolumetricFogSettings(fog);
         return " (VolumetricFog was off: enabled it with density=0)";
     }
 
@@ -113,7 +112,6 @@ namespace SasamiEngine::Application::Debug
             " (2D stable fluid driven by the smoke ambient wind + fluid.wind sources, added to the VolumetricFog medium:"
             " density * d * exp(-(y - h) / height))",
             [&app](const std::vector<std::string>& args) -> std::string {
-                Renderer::RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 std::string note;
                 std::vector<std::string> keyArgs;
                 std::optional<bool> toggle;
@@ -128,7 +126,7 @@ namespace SasamiEngine::Application::Debug
                 if (!Application::Debug::ParseKeyValues(keyArgs, {"density", "height", "rate", "tau", "wind", "noise", "res", "jacobi"}, keys)) {
                     return "ERR usage: fluid.fog [on|off|status] [density= height= rate= tau= wind= noise= res= jacobi=]";
                 }
-                Renderer::Graphics::WaterFogSettings settings = renderer.GetWaterFogSettings();
+                Renderer::Settings::WaterFogSettings settings = app.GetWaterFogSettings();
                 const struct { const char* name; float* value; float minValue; } floats[] = {
                     {"density", &settings.density, 0.0f}, {"height", &settings.height, 0.01f}, {"rate", &settings.rate, 0.0f},
                     {"tau", &settings.tau, 0.05f}, {"wind", &settings.windTau, 0.01f}, {"noise", &settings.noise, 0.0f},
@@ -151,21 +149,22 @@ namespace SasamiEngine::Application::Debug
                         (std::string(name) == "res" ? settings.res : settings.jacobi) = static_cast<uint32_t>(*v);
                     }
                 }
-                renderer.SetWaterFogSettings(settings);
+                app.SetWaterFogSettings(settings);
                 if (toggle) {
                     note = SetWaterFogEnabled(app, *toggle);
                 }
-                const Renderer::Graphics::WaterFogSettings& s = renderer.GetWaterFogSettings();
-                const Renderer::WaterFogSheet::Stats stats = renderer.GetWaterFogStats();
-                const Renderer::VolumetricFogSettings fog = renderer.GetVolumetricFogSettings();
+                const Renderer::Settings::WaterFogSettings s = app.GetWaterFogSettings();
+                const Renderer::Settings::WaterFogStats stats = app.GetWaterFogStats();
+                const Renderer::VolumetricFogSettings fog = app.GetVolumetricFogSettings();
                 std::string out = std::string("OK fog=") + (s.enabled ? "on" : "off") + " density=" + FormatFloat(s.density) +
                     " height=" + FormatFloat(s.height) + " rate=" + FormatFloat(s.rate) + " tau=" + FormatFloat(s.tau) +
                     " wind=" + FormatFloat(s.windTau) + " noise=" + FormatFloat(s.noise) + " res=" + std::to_string(s.res) +
                     " jacobi=" + std::to_string(s.jacobi) + " grid=" + std::to_string(stats.countX) + "x" +
                     std::to_string(stats.countZ) + " cell=" + FormatFloat(stats.cellSize) + " steps=" + std::to_string(stats.steps) +
                     " fogPass=" + (fog.enabled ? "on" : "off") + (fog.froxel ? " froxel" : " march") + note;
-                if (!renderer.GetWaterFogError().empty()) {
-                    out += " error=" + renderer.GetWaterFogError();
+                const std::string error = app.GetWaterFogError();
+                if (!error.empty()) {
+                    out += " error=" + error;
                 }
                 return out;
             });
@@ -263,7 +262,7 @@ namespace SasamiEngine::Application::Debug
                        " gust=" + FormatFloat(s.gust);
             });
         registry->Register("fluid.water",
-            "[status] [speed=C] [damping=D] - wave speed (m/s, > 0) and damping (amplitude kept per 1/60 s, 0..1) of the"
+            "[status] [speed=C] [damping=D] [surface=0|1] [height=Y] - surface pass on/off, rest height (m), wave speed (m/s, > 0) and damping (amplitude kept per 1/60 s, 0..1) of the"
             " water heightfield, plus the substep plan of the last update (substeps, Courant number, capHits = updates"
             " that the 16-substep cap shortened, truncated = simulated time dropped by it)",
             [&app](const std::vector<std::string>& args) -> std::string {
@@ -275,10 +274,23 @@ namespace SasamiEngine::Application::Debug
                     }
                 }
                 std::map<std::string, std::string> keys;
-                if (!Application::Debug::ParseKeyValues(keyArgs, {"speed", "damping"}, keys)) {
-                    return "ERR usage: fluid.water [status] [speed=C] [damping=D]";
+                if (!Application::Debug::ParseKeyValues(keyArgs, {"speed", "damping", "surface", "height"}, keys)) {
+                    return "ERR usage: fluid.water [status] [speed=C] [damping=D] [surface=0|1] [height=Y]";
                 }
-                // Validate here: the setters silently replace out-of-range values with their defaults.
+                // surface= toggles the FluidSurface pass and height= moves the rest surface, so the water
+                // can be A/B'd against the floor without rebuilding the app.
+                if (keys.count("surface") && keys["surface"] != "0" && keys["surface"] != "1") {
+                    return "ERR surface must be 0 or 1";
+                }
+                std::optional<float> height;
+                if (keys.count("height")) {
+                    height = Application::Debug::ParseFiniteFloat(keys["height"]);
+                    if (!height) {
+                        return "ERR height must be a finite number";
+                    }
+                }
+                // Validate every value before applying any: the setters silently replace out-of-range values
+                // with their defaults.
                 std::optional<float> speed;
                 std::optional<float> damping;
                 if (keys.count("speed")) {
@@ -299,11 +311,19 @@ namespace SasamiEngine::Application::Debug
                 if (damping) {
                     renderer.SetFluidDamping(*damping);
                 }
+                if (keys.count("surface")) {
+                    app.SetFluidSurfaceEnabled(keys["surface"] == "1");
+                }
+                if (height) {
+                    app.SetFluidSurfaceHeight(*height);
+                }
                 const Renderer::FluidHeightfieldSim::SubstepStats& st = renderer.GetFluidSubstepStats();
                 const float cell = renderer.GetFluidCellSize();
                 const float waveSpeed = renderer.GetFluidWaveSpeed();
                 const float courant = cell > 0.0f ? waveSpeed * st.lastSubDt / cell : 0.0f;
                 return std::string("OK sim=") + (renderer.GetFluidSimEnabled() ? "on" : "off") +
+                       " surface=" + (app.GetFluidSurfaceEnabled() ? "1" : "0") +
+                       " height=" + FormatFloat(app.GetFluidSurfaceHeight()) +
                        " speed=" + FormatFloat(waveSpeed) + " damping=" + FormatFloat(renderer.GetFluidDamping()) +
                        " cell=" + FormatFloat(cell) + " substeps=" + std::to_string(st.lastSubsteps) +
                        " maxSubsteps=" + std::to_string(st.maxSubsteps) + " dt=" + FormatFloat(st.lastDt) +

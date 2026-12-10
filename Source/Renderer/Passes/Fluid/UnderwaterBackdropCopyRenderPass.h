@@ -3,7 +3,7 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Snapshots SceneColor into TransmissionSceneColor right before UnderwaterRenderPass, which reads the scene
     // (ocean and foam included) and writes the fogged result back into SceneColor. Same copy as
@@ -19,5 +19,3 @@ namespace SasamiEngine::Renderer
         bool Execute(const RenderPassContextView& context) const override;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

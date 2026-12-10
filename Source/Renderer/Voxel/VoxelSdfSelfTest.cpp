@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <sstream>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {

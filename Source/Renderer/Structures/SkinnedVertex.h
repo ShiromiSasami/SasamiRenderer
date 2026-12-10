@@ -2,9 +2,7 @@
 
 #include "Renderer/Meshes/SkinnedVertex.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::SkinnedVertex;
 }
-
-namespace SasamiEngine { using namespace Renderer; }

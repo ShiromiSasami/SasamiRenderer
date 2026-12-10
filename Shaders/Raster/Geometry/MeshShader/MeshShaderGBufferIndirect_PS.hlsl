@@ -95,7 +95,7 @@ GBufferOutput PSMain(PSInput i, bool isFrontFace : SV_IsFrontFace)
         const float lit = ToonFaceShadowLit(g_toonFaceToLight, g_toonFaceForward, g_toonFaceRight,
                                             g_toonFaceSoftness, i.uv, FetchMaterialTexture(g_toonFaceMapSrvIndex),
                                             LinearWrap);
-        o.specularWorkflow = float4(lit, 0.0, 0.0, 0.375);
+        o.specularWorkflow = float4(lit, saturate(m.specularWorkflow.r), 0.0, 0.375);
     }
 
     // Debug views replace only the albedo target, so normals, depth and the material

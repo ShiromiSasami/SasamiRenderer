@@ -13,7 +13,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

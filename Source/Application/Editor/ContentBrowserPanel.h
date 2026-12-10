@@ -5,13 +5,13 @@
 
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // "Content Browser" window: the Assets/ model files as a folder tree (ContentAssetCatalog, scanned
     // on first open and on Refresh). Double-clicking a file adds it in front of the camera
@@ -38,4 +38,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

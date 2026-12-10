@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Simulation
+namespace SasamiEngine::inline Renderer::Simulation
 {
     namespace
     {

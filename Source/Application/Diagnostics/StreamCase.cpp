@@ -9,7 +9,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cfloat>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     namespace
     {

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // One triangle list made from every mesh of a model, with duplicate vertices welded
     // (meshopt_generateVertexRemap). Triangle and vertex order stay as the loader produced them.

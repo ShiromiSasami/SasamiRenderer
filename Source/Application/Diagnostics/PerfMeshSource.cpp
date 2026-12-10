@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     namespace
     {

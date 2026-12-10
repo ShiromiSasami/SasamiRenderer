@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Common::Logging
+namespace SasamiEngine::inline Common::Logging
 {
     enum class DebugLogLevel { Info = 0, Warning = 1, Error = 2 };
 

@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void WireframeOverlayRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -52,15 +52,15 @@ namespace SasamiEngine::Renderer
         if (!enc) {
             return;
         }
-        PipelineState& pso = pipelineStateCache.GetWireframePipelineState();
-        if (pso.Get() == nullptr) {
+        const RhiPipelineHandle pipeline = pipelineStateCache.GetWireframePipeline();
+        if (!pipeline.IsValid()) {
             return; // only the DX12 pipeline cache builds it
         }
 
         enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso));
+        enc->SetGraphicsPipeline(pipeline);
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
         enc->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(srvHeap));
 

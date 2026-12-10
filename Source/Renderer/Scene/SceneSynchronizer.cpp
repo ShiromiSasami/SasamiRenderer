@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     SceneSynchronizer::SceneSynchronizer(SceneSubmitter& sceneSubmitter,
                                          CameraState& cameraState,

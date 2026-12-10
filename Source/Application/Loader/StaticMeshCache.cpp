@@ -14,7 +14,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace StaticMeshCache
     {
@@ -34,8 +34,9 @@ namespace SasamiEngine::Application::Loader
             // v4: SurfaceMaterial gained toonFaceShadow/toonHair inside existing tail padding, so
             //     sizeof() did not change and v3 files read stale padding bytes as toonHair=1.
             // v5: the FBX loader marks base colours with cut-out alpha as MASK (same layout, new values).
+            // v6: SurfaceMaterial gained toonSpecular (per-material toon highlight strength).
             constexpr uint32_t kFormatVersion =
-                5u ^ (static_cast<uint32_t>(sizeof(Vertex)) << 8) ^
+                6u ^ (static_cast<uint32_t>(sizeof(Vertex)) << 8) ^
                 (static_cast<uint32_t>(sizeof(SurfaceMaterial)) << 16) ^
                 (static_cast<uint32_t>(sizeof(uint32_t)) << 24);
 

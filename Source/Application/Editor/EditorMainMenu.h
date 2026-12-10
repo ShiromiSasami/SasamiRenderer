@@ -1,13 +1,13 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
     namespace UI { class UIPanelRegistry; }
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // The editor's main menu bar, drawn only while the editor is shown (so captures without the
     // editor are unchanged). Window lists the registered panels by category plus the editor's own
@@ -21,4 +21,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

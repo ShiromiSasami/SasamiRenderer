@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Temporal accumulation of the particle volume ray march, so the per-pixel start offset (interleaved
     // gradient noise, Jimenez 2014) can change every frame and average out instead of staying as a fixed grain.
@@ -69,5 +69,3 @@ namespace SasamiEngine::Renderer
         float m_prevCamPos[3] = { 0.0f, 0.0f, 0.0f };
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Simulation
+namespace SasamiEngine::inline Renderer::Simulation
 {
     enum class MolecularForce : uint8_t
     {

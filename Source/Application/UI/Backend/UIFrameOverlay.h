@@ -2,7 +2,7 @@
 
 #include "Renderer/RHI/RhiUIOverlay.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     class IUIRenderBackend;
 
@@ -26,9 +26,4 @@ namespace SasamiEngine::Application::UI
         IUIRenderBackend* m_backend = nullptr;
         bool m_visible = true;
     };
-}
-
-namespace SasamiEngine
-{
-    using namespace Application;
 }

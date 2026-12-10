@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Ocean
+namespace SasamiEngine::inline Renderer::Ocean
 {
     struct OceanSurfaceSettings
     {

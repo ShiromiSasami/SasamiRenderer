@@ -8,7 +8,7 @@
 
 #include <fstream>
 
-namespace SasamiEngine::Application::Config
+namespace SasamiEngine::inline Application::Config
 {
     bool IniDocument::LoadFromFile(const std::string& path)
     {
@@ -50,6 +50,12 @@ namespace SasamiEngine::Application::Config
     bool IniDocument::GetBool(const std::string& section, const char* key, bool fallback) const
     {
         return GetLong(section, key, fallback ? 1 : 0) != 0;
+    }
+
+    std::string IniDocument::GetString(const std::string& section, const char* key, const std::string& fallback) const
+    {
+        const std::string* value = Find(section, key);
+        return value ? *value : fallback;
     }
 
     bool IniDocument::Has(const std::string& section, const char* key) const

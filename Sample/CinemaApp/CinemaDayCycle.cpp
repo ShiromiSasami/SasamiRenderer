@@ -133,4 +133,13 @@ namespace SasamiEngine::Sample::Cinema
         const float exposure = m_settings.baseExposure * std::pow(ratio, m_settings.adaptation);
         return std::clamp(exposure, m_settings.minExposure, m_settings.maxExposure);
     }
+
+    float CinemaDayCycle::SkyAmbient(float skyMean) const
+    {
+        if (!m_settings.ambientFollowsSky || m_referenceSkyMean <= 0.0f)
+        {
+            return m_settings.skyAmbient;
+        }
+        return m_settings.skyAmbient * std::clamp(skyMean / m_referenceSkyMean, 0.0f, 1.0f);
+    }
 }

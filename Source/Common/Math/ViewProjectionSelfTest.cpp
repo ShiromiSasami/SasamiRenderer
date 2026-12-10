@@ -6,7 +6,7 @@ module;
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::Math
+namespace SasamiEngine::inline Common::Math
 {
     namespace
     {

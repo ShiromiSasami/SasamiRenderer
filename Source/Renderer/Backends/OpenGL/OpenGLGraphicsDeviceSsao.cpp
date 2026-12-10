@@ -21,7 +21,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     namespace
     {
@@ -46,7 +46,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             return status == GL_FRAMEBUFFER_COMPLETE;
         }
 
-        // One 8-bit channel, matching the single visibility value DX12's SSAO targets carry. Linear
+        // RGBA8 like DX12's SSAO targets: .r visibility, .gba GTAO's encoded bent normal (H4c). Linear
         // filtering because the consumer samples it per pixel at the same resolution, where
         // filtering only costs nothing and gains a little smoothing.
         void AllocateAoTexture(unsigned int texture, uint32_t width, uint32_t height)
@@ -58,13 +58,26 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
             glTexImage2D(GL_TEXTURE_2D,
                          0,
-                         GL_R8,
+                         GL_RGBA8,
                          static_cast<GLsizei>(width),
                          static_cast<GLsizei>(height),
                          0,
-                         GL_RED,
+                         GL_RGBA,
                          GL_UNSIGNED_BYTE,
                          nullptr);
+            glBindTexture(GL_TEXTURE_2D, 0);
+        }
+
+        // The GTAO depth mip atlas keeps device depth exactly (R32F) and is read texel by texel.
+        void AllocateDepthMipsTexture(unsigned int texture, uint32_t width, uint32_t height)
+        {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
+                         GL_RED, GL_FLOAT, nullptr);
             glBindTexture(GL_TEXTURE_2D, 0);
         }
     }
@@ -77,7 +90,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         // Tracked separately from the prepass targets rather than sharing their size: reusing their
         // bookkeeping would let a resize they already recorded convince this pass that its own
         // textures are still the right size.
-        if (m_ssaoFbo != 0 && m_ssaoBlurFbo != 0 &&
+        if (m_ssaoFbo != 0 && m_ssaoBlurFbo != 0 && m_ssaoDepthMipsFbo != 0 &&
             m_ssaoTargetWidth == width && m_ssaoTargetHeight == height) {
             return true;
         }
@@ -100,11 +113,20 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             glGenTextures(1, &texture);
             m_ssaoBlurTexture = texture;
         }
-        if (m_ssaoTexture == 0 || m_ssaoBlurTexture == 0) {
+        if (m_ssaoDepthMipsTexture == 0) {
+            GLuint texture = 0;
+            glGenTextures(1, &texture);
+            m_ssaoDepthMipsTexture = texture;
+        }
+        if (m_ssaoTexture == 0 || m_ssaoBlurTexture == 0 || m_ssaoDepthMipsTexture == 0) {
             return false;
         }
         AllocateAoTexture(m_ssaoTexture, width, height);
         AllocateAoTexture(m_ssaoBlurTexture, width, height);
+        uint32_t atlasWidth = 0u;
+        uint32_t atlasHeight = 0u;
+        GetGtaoDepthMipAtlasSize(width, height, atlasWidth, atlasHeight);
+        AllocateDepthMipsTexture(m_ssaoDepthMipsTexture, atlasWidth, atlasHeight);
 
         if (m_ssaoFbo == 0) {
             GLuint fbo = 0;
@@ -116,11 +138,17 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             genFramebuffers(1, &fbo);
             m_ssaoBlurFbo = fbo;
         }
-        if (m_ssaoFbo == 0 || m_ssaoBlurFbo == 0) {
+        if (m_ssaoDepthMipsFbo == 0) {
+            GLuint fbo = 0;
+            genFramebuffers(1, &fbo);
+            m_ssaoDepthMipsFbo = fbo;
+        }
+        if (m_ssaoFbo == 0 || m_ssaoBlurFbo == 0 || m_ssaoDepthMipsFbo == 0) {
             return false;
         }
         if (!AttachColorTarget(m_ssaoFbo, m_ssaoTexture) ||
-            !AttachColorTarget(m_ssaoBlurFbo, m_ssaoBlurTexture)) {
+            !AttachColorTarget(m_ssaoBlurFbo, m_ssaoBlurTexture) ||
+            !AttachColorTarget(m_ssaoDepthMipsFbo, m_ssaoDepthMipsTexture)) {
             DebugLog("OpenGLGraphicsDevice::EnsureSsaoTargets: framebuffer is incomplete.\n");
             return false;
         }
@@ -132,7 +160,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
     bool OpenGLGraphicsDevice::EnsureSsaoPrograms()
     {
-        if (m_ssaoProgram != 0 && m_ssaoBlurProgram != 0) {
+        if (m_ssaoProgram != 0 && m_ssaoBlurProgram != 0 && m_ssaoDepthMipsProgram != 0) {
             return true;
         }
         if (m_ssaoFailed) {
@@ -164,6 +192,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             m_ssaoLocStability2    = getUniformLocation(m_ssaoProgram, "u_ssaoStability2");
             m_ssaoLocDepthTexture  = getUniformLocation(m_ssaoProgram, "u_depthTexture");
             m_ssaoLocNormalTexture = getUniformLocation(m_ssaoProgram, "u_normalTexture");
+            m_ssaoLocDepthMipsTexture = getUniformLocation(m_ssaoProgram, "u_depthMipsTexture");
         }
 
         if (m_ssaoBlurProgram == 0) {
@@ -176,6 +205,16 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             m_ssaoBlurLocSsaoTexture   = getUniformLocation(m_ssaoBlurProgram, "u_ssaoTexture");
             m_ssaoBlurLocDepthTexture  = getUniformLocation(m_ssaoBlurProgram, "u_depthTexture");
             m_ssaoBlurLocNormalTexture = getUniformLocation(m_ssaoBlurProgram, "u_normalTexture");
+        }
+
+        if (m_ssaoDepthMipsProgram == 0) {
+            m_ssaoDepthMipsProgram = BuildGlProgram(kOpenGLSsaoVS, kOpenGLSsaoDepthMipsFS, nullptr, 0u, "SSAO depth mips");
+            if (m_ssaoDepthMipsProgram == 0) {
+                m_ssaoFailed = true;
+                return false;
+            }
+            m_ssaoDepthMipsLocScreenSize   = getUniformLocation(m_ssaoDepthMipsProgram, "u_screenSize");
+            m_ssaoDepthMipsLocDepthTexture = getUniformLocation(m_ssaoDepthMipsProgram, "u_depthTexture");
         }
 
         return true;
@@ -246,6 +285,29 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             1.0f / static_cast<float>(height)
         };
 
+        activeTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_aoDepthTexture);
+
+        // --- Stage 0: GTAO's depth mip atlas (levels 1..4), only when GTAO reads it ---
+        const bool gtaoDepthMips = desc.runtimeAoGtao && desc.runtimeAoGtaoDepthMips;
+        if (gtaoDepthMips) {
+            uint32_t atlasWidth = 0u;
+            uint32_t atlasHeight = 0u;
+            GetGtaoDepthMipAtlasSize(width, height, atlasWidth, atlasHeight);
+            bindFramebuffer(GL_FRAMEBUFFER, m_ssaoDepthMipsFbo);
+            glViewport(0, 0, static_cast<GLsizei>(atlasWidth), static_cast<GLsizei>(atlasHeight));
+            useProgram(m_ssaoDepthMipsProgram);
+            if (m_ssaoDepthMipsLocScreenSize >= 0) {
+                // Full-res size; the shader derives the atlas height (its GL row flip) from it.
+                uniform4fv(m_ssaoDepthMipsLocScreenSize, 1, screenSize);
+            }
+            if (m_ssaoDepthMipsLocDepthTexture >= 0) {
+                uniform1i(m_ssaoDepthMipsLocDepthTexture, 0);
+            }
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glViewport(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+        }
+
         // --- Stage 1: raw SSAO ---
         bindFramebuffer(GL_FRAMEBUFFER, m_ssaoFbo);
         useProgram(m_ssaoProgram);
@@ -275,19 +337,27 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             uniform4fv(m_ssaoLocScreenSize, 1, screenSize);
         }
         if (m_ssaoLocStability2 >= 0) {
-            // y: GTAO instead of the SSAO kernel. x (blur tolerance) stays 0 as on DX11 / Vulkan.
-            const float stability2[4] = { 0.0f, desc.runtimeAoGtao ? 1.0f : 0.0f, 0.0f, 0.0f };
+            // y: GTAO (1) / CORTAO (2) instead of the SSAO kernel, z: it reads the depth mip atlas, w: it writes
+            // its bent normal to .gba. x (blur tolerance) stays 0 as on DX11 / Vulkan.
+            const float stability2[4] = {
+                0.0f, desc.runtimeAoCortao ? 2.0f : (desc.runtimeAoGtao ? 1.0f : 0.0f), gtaoDepthMips ? 1.0f : 0.0f,
+                (desc.runtimeAoGtao && desc.runtimeAoGtaoBentNormal) ? 1.0f : 0.0f
+            };
             uniform4fv(m_ssaoLocStability2, 1, stability2);
         }
-        activeTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, m_aoDepthTexture);
         activeTexture(GL_TEXTURE0 + 1);
         glBindTexture(GL_TEXTURE_2D, m_aoNormalTexture);
+        // Unit 2 holds the atlas for this stage; the blur below rebinds it to the raw SSAO.
+        activeTexture(GL_TEXTURE0 + 2);
+        glBindTexture(GL_TEXTURE_2D, m_ssaoDepthMipsTexture);
         if (m_ssaoLocDepthTexture >= 0) {
             uniform1i(m_ssaoLocDepthTexture, 0);
         }
         if (m_ssaoLocNormalTexture >= 0) {
             uniform1i(m_ssaoLocNormalTexture, 1);
+        }
+        if (m_ssaoLocDepthMipsTexture >= 0) {
+            uniform1i(m_ssaoLocDepthMipsTexture, 2);
         }
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
@@ -344,9 +414,16 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             if (m_ssaoBlurProgram != 0) {
                 deleteProgram(m_ssaoBlurProgram);
             }
+            if (m_ssaoDepthMipsProgram != 0) {
+                deleteProgram(m_ssaoDepthMipsProgram);
+            }
         }
         m_ssaoProgram              = 0;
         m_ssaoBlurProgram          = 0;
+        m_ssaoDepthMipsProgram     = 0;
+        m_ssaoDepthMipsLocScreenSize   = -1;
+        m_ssaoDepthMipsLocDepthTexture = -1;
+        m_ssaoLocDepthMipsTexture      = -1;
         m_ssaoLocCameraPV          = -1;
         m_ssaoLocCameraInvPV       = -1;
         m_ssaoLocParams            = -1;
@@ -369,9 +446,14 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
                 const GLuint fbo = m_ssaoBlurFbo;
                 deleteFramebuffers(1, &fbo);
             }
+            if (m_ssaoDepthMipsFbo != 0) {
+                const GLuint fbo = m_ssaoDepthMipsFbo;
+                deleteFramebuffers(1, &fbo);
+            }
         }
         m_ssaoFbo     = 0;
         m_ssaoBlurFbo = 0;
+        m_ssaoDepthMipsFbo = 0;
 
         if (m_ssaoTexture != 0) {
             const GLuint texture = m_ssaoTexture;
@@ -382,6 +464,11 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             const GLuint texture = m_ssaoBlurTexture;
             glDeleteTextures(1, &texture);
             m_ssaoBlurTexture = 0;
+        }
+        if (m_ssaoDepthMipsTexture != 0) {
+            const GLuint texture = m_ssaoDepthMipsTexture;
+            glDeleteTextures(1, &texture);
+            m_ssaoDepthMipsTexture = 0;
         }
         m_runtimeAoTexture = 0;
         m_ssaoTargetWidth  = 0;

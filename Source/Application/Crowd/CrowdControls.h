@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Runtime { class ApplicationCore; }
+namespace SasamiEngine::inline Application::Runtime { class ApplicationCore; }
 
-namespace SasamiEngine::Application::Crowd
+namespace SasamiEngine::inline Application::Crowd
 {
     enum class UpdateMode { Off, Cpu, Gpu };
 

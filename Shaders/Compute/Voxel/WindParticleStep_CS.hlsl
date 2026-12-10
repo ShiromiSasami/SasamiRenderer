@@ -78,10 +78,18 @@ struct StepParams
     WindSource sources[8];
 };
 
+#ifdef WIND_FIELD_NANOVDB
+// WindParticleStepNano_CS.hlsl: t0-t3 hold NanoVDB float grids (WindFieldSampling.hlsli).
+StructuredBuffer<uint> g_sdf : register(t0);
+StructuredBuffer<uint> g_u : register(t1);
+StructuredBuffer<uint> g_v : register(t2);
+StructuredBuffer<uint> g_w : register(t3);
+#else
 StructuredBuffer<float> g_sdf : register(t0);
 StructuredBuffer<float> g_u : register(t1);
 StructuredBuffer<float> g_v : register(t2);
 StructuredBuffer<float> g_w : register(t3);
+#endif
 StructuredBuffer<StepParams> g_params : register(t4);
 RWStructuredBuffer<WindParticle> g_particles : register(u0);
 

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Geometry
+namespace SasamiEngine::inline Renderer::Geometry
 {
     // Points p with dot(normal, p) == distance lie on the plane; dot(normal, p) > distance is the
     // positive side. normal need not be unit length (it is normalized inside).
@@ -100,5 +100,3 @@ namespace SasamiEngine::Renderer::Geometry
     // Directed edges (by exact position) without a reverse partner; 0 for a closed, consistently wound surface.
     uint32_t CountOpenEdges(const Mesh& mesh);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

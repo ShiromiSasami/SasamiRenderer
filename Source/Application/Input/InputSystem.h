@@ -6,16 +6,15 @@
 #include <windowsx.h>
 #include "Input/TapGesture.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
 	using namespace boost::signals2;
-
 
     class InputSystem {
     public:
@@ -89,6 +88,5 @@ namespace SasamiEngine::Application::Input
         bool m_focused = false;
     };
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Input; }
+namespace SasamiEngine::inline Application { using namespace Input; }

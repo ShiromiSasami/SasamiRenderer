@@ -10,7 +10,7 @@
 #include <vector>
 #include "Application/RenderTypes/Ocean.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class StaticModel;
     namespace Runtime { class ApplicationCore; }

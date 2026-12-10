@@ -9,7 +9,7 @@
 #include "Renderer/VirtualGeometry/ClusterResidencyManager.h"
 #include "Renderer/VirtualGeometry/ClusterStreamingFeedback.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void ClusterFrameUpdate::Begin(const ClusterFrameUpdateInputs& in)
     {

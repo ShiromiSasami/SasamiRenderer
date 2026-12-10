@@ -23,7 +23,7 @@
 #include <vector>
 #include "Application/UI/UIParts.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -1002,6 +1002,9 @@ namespace SasamiEngine::Application::Debug
         bool volume = m_splat.IsVolume();
         if (UI::Checkbox("Volume", &volume)) {
             m_splat.SetVolume(app, volume);
+        }
+        if (tracers) {
+            wind.DrawTracerControls();
         }
         if (UI::Button("Smoke here")) {
             m_lastMessage = Add(app, WindEffect::Smoke, WindEffectSettings{});

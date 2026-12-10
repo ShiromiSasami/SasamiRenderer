@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     bool DynamicVertexRing::Create(GraphicsDevice& device, const Vertex* vertices, size_t vertexCount, uint32_t slotCount,
                                    bool gpuCopy)

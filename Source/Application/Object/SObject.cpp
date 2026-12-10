@@ -1,5 +1,5 @@
 #include "Object/SObject.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
 }

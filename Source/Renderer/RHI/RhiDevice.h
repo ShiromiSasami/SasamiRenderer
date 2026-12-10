@@ -4,7 +4,7 @@
 
 #include <memory>
 
-namespace SasamiEngine::Renderer::RHI
+namespace SasamiEngine::inline Renderer::RHI
 {
     class IRhiCommandEncoder
     {
@@ -48,6 +48,8 @@ namespace SasamiEngine::Renderer::RHI
         virtual void SetGraphicsShaderResourceView(uint32_t slot, RhiGpuAddress) {}
         virtual void SetComputeShaderResourceView(uint32_t slot, RhiGpuAddress) {}
         virtual void SetComputeUnorderedAccessView(uint32_t slot, RhiGpuAddress) {}
+        // Pixel-shader UAV (buffer) as an inline root descriptor; DX12 only for now.
+        virtual void SetGraphicsUnorderedAccessView(uint32_t slot, RhiGpuAddress) {}
 
         // Render targets / clear
         virtual void SetRenderTargets(uint32_t numRtvs,
@@ -178,8 +180,4 @@ namespace SasamiEngine::Renderer::RHI
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace RHI; }
+namespace SasamiEngine::inline Renderer { using namespace RHI; }

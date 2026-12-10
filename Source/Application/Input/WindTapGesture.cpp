@@ -10,7 +10,7 @@ import Sasami.Common;
 #include <cmath>
 #include <limits>
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     namespace
     {

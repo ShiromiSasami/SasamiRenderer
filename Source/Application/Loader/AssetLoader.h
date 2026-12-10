@@ -6,7 +6,7 @@
 #include <vector>
 #include <wtypes.h>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     class AssetLoader
     {
@@ -27,6 +27,5 @@ namespace SasamiEngine::Application::Loader
                                     UINT& outHeight);
     };
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

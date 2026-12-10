@@ -7,8 +7,9 @@
 #include <version>
 
 // Polyfill for std::construct_at if missing in the STL used.
-// Guarded by the C++ feature-test macro when available.
-#if !defined(__cpp_lib_construct_at) && !(defined(_MSC_VER) && _MSC_VER >= 1929)
+// Guarded by the C++ feature-test macro when available. libc++ (Android NDK) has construct_at in
+// C++20 but does not define that macro.
+#if !defined(__cpp_lib_construct_at) && !(defined(_MSC_VER) && _MSC_VER >= 1929) && !defined(_LIBCPP_VERSION)
 namespace std {
     template <class T, class... Args>
     constexpr T* construct_at(T* p, Args&&... args)

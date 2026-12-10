@@ -13,7 +13,7 @@
 
 #if RHI_OPENGL
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     namespace
     {

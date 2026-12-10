@@ -9,7 +9,7 @@ import Sasami.Common;
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     namespace
     {

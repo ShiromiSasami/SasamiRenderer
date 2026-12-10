@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     NibbleGrid::NibbleGrid(uint32_t dimX, uint32_t dimY, uint32_t dimZ)
     {

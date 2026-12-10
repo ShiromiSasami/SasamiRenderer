@@ -5,7 +5,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace SasamiEngine::Application::Config
+namespace SasamiEngine::inline Application::Config
 {
     using IniKeyValues = std::unordered_map<std::string, std::string>;
 
@@ -19,4 +19,4 @@ namespace SasamiEngine::Application::Config
                         const std::function<void(const std::string&, const IniKeyValues&)>& onSection);
 }
 
-namespace SasamiEngine::Application { using namespace Config; }
+namespace SasamiEngine::inline Application { using namespace Config; }

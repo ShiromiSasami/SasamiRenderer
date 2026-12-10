@@ -3,7 +3,7 @@
 #include <iosfwd>
 #include <string>
 
-namespace SasamiEngine::Application::Config
+namespace SasamiEngine::inline Application::Config
 {
     // Writing half of the settings file, and the counterpart to IniDocument's parsing half:
     // emits "[section]" / "key = value" text but drops every entry whose value equals the
@@ -48,4 +48,4 @@ namespace SasamiEngine::Application::Config
     };
 }
 
-namespace SasamiEngine::Application { using namespace Config; }
+namespace SasamiEngine::inline Application { using namespace Config; }

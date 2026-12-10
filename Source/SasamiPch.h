@@ -8,6 +8,8 @@
 // is not, so sources that need the full windows.h still get it.
 #include "StdFirst.h"
 
+// Windows SDK and D3D12 only on Windows; the Android build (todo104) excludes the DX12-only sources.
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -23,6 +25,7 @@
 #define NEAR
 #undef near
 #undef far
+#endif
 
 #include <algorithm>
 #include <array>

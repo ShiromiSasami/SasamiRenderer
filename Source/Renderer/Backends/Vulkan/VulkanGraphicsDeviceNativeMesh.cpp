@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     void VulkanGraphicsDevice::DestroyNativeMeshResources()
     {

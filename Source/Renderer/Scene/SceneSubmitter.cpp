@@ -16,7 +16,7 @@ import Sasami.Common;
 #include "Renderer/Utilities/HashUtility.h"
 #include "Renderer/Structures/Skeleton.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     namespace
     {

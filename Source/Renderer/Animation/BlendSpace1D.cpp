@@ -7,7 +7,7 @@
 
 // 1D blend space (UE "Blend Space 1D", Unity "1D Blend Tree"): two neighbours blended linearly,
 // all clips sampled at the same normalized phase (UE "Sync Groups").
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     void BlendSpace1D::AddSample(const SkeletonAnimation* clip, float position)
     {

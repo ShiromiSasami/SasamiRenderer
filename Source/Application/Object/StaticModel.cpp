@@ -5,7 +5,7 @@
 #include "ApplicationCore.h"
 #include "Loader/AsyncAssetLoadService.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace
     {
@@ -156,9 +156,9 @@ namespace SasamiEngine::Application
         return component ? component->GetLoadState() : MeshComponent::MeshLoadState::Empty;
     }
 
-    std::vector<RenderProxy> StaticModel::BuildRenderProxies() const
+    std::vector<RenderProxy> StaticModel::BuildRenderProxies(const float* parentWorld) const
     {
-        return MeshComponentRef().BuildRenderProxies();
+        return MeshComponentRef().BuildRenderProxies(parentWorld);
     }
 
     void StaticModel::AddStaticMesh(Mesh mesh,

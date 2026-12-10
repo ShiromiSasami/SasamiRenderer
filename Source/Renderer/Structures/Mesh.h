@@ -4,10 +4,8 @@
 #include "Renderer/Structures/Vertex.h"
 #include "Renderer/Structures/SkinnedVertex.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::Mesh;
     using Renderer::Meshes::SkinnedMesh;
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     namespace
     {

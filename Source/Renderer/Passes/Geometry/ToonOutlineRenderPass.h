@@ -7,7 +7,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Inverted-hull toon outline pass. Draws only the front-culled back faces of opaque
     // geometry into SceneColor, using the shared root signature (outline width/color come
@@ -30,7 +30,3 @@ namespace SasamiEngine::Renderer
                      const std::function<void()>& drawCallback) const;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

@@ -8,7 +8,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cstdio>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {

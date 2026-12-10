@@ -2,7 +2,7 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 
-namespace SasamiEngine::Renderer::Frame
+namespace SasamiEngine::inline Renderer::Frame
 {
     class RendererFrameCoordinator;
 
@@ -16,8 +16,4 @@ namespace SasamiEngine::Renderer::Frame
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Frame; }
+namespace SasamiEngine::inline Renderer { using namespace Frame; }

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <string>
 
-namespace SasamiEngine::Renderer::Ocean
+namespace SasamiEngine::inline Renderer::Ocean
 {
     namespace
     {

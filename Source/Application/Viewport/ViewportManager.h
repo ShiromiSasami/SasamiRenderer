@@ -4,12 +4,12 @@
 #include "Application/EditorMode.h"
 #include "Application/Viewport/EngineViewport.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class Camera;
 }
 
-namespace SasamiEngine::Application::Viewport
+namespace SasamiEngine::inline Application::Viewport
 {
     // View framework V1: owns the Scene view's editor camera and decides which view is active.
     // The Game view is whatever main camera the app has; it is never moved by the editor, so Play
@@ -85,4 +85,4 @@ namespace SasamiEngine::Application::Viewport
     };
 }
 
-namespace SasamiEngine::Application { using namespace Viewport; }
+namespace SasamiEngine::inline Application { using namespace Viewport; }

@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     std::string FrameRecorder::Start(ApplicationCore& app, const FrameRecorderSettings& settings)
     {

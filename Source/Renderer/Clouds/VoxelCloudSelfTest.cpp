@@ -9,7 +9,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     bool RunVoxelCloudSelfTest(std::string& outReport)
     {

@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // Declarative collection of named "tabs" — the parts-level building
     // block for the "tab (window)" concept: stuff parts into a tab, and
@@ -34,4 +34,3 @@ namespace SasamiEngine::Application::UI
         std::vector<std::pair<std::string, std::function<void()>>> m_tabs;
     };
 }
-namespace SasamiEngine { using namespace Application; }

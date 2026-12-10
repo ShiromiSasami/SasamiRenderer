@@ -5,7 +5,7 @@ module;
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::Math
+namespace SasamiEngine::inline Common::Math
 {
     void SymmetricEigen3(const double a[6], double values[3], double R[3][3])
     {

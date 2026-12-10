@@ -12,7 +12,7 @@ import Sasami.Common;
 #include <memory>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     RenderEngine::NodeHandle RenderEngine::AddNode(const std::shared_ptr<IRenderNode>& renderNode)
     {
@@ -50,6 +50,7 @@ namespace SasamiEngine::Renderer::Runtime
         EnsureSwrtAmbientOcclusionPassInserted();
         EnsureSwrtReSTIRLightingPassInserted();
         EnsureContactShadowPassesInserted();
+        EnsureLightmapResolvePassInserted();
         EnsureVolumetricFogPassInserted();
         EnsureAerialPerspectivePassInserted();
         EnsureDebugProbeGridPassInserted();
@@ -65,9 +66,12 @@ namespace SasamiEngine::Renderer::Runtime
         EnsureWireframeOverlayPassInserted();
         EnsureDeferredDecalPassInserted();
         EnsureSsaoTemporalPassInserted();
+        EnsureVirtualShadowPassInserted();
         EnsureOceanSurfacePassInserted();
         EnsureFoamSpritePassInserted();
         EnsureUnderwaterPassesInserted();
+        // Last, so the blur lands straight after Lighting, in front of the passes placed there above.
+        EnsureSubsurfacePassesInserted();
     }
 
     RenderEngine::PassHandle RenderEngine::AddPass(const std::shared_ptr<IRenderPass>& renderPass)
@@ -151,12 +155,17 @@ namespace SasamiEngine::Renderer::Runtime
 
     void RenderEngine::EnsureToonEdgePassInserted()
     {
-        // Right after the inverted hull; the pass declares nothing unless toon.outline mode= asks for it.
-        if (!m_passes.toonEdgeRenderPass || HasRenderPass("ToonEdge") || !HasRenderPass("ToonOutline")) {
+        // Right after the inverted hull, or after Lighting in presets without one (StylizedPbr lines in
+        // PBRApp); the pass declares nothing unless toon.outline mode= or stylized outline=1 asks for it.
+        if (!m_passes.toonEdgeRenderPass || HasRenderPass("ToonEdge")) {
             return;
         }
-        if (!AddPassAfter("ToonOutline", m_passes.toonEdgeRenderPass).IsValid()) {
-            DebugLog("Renderer::EnsureToonEdgePassInserted: insertion after ToonOutline failed.\n");
+        const char* anchor = HasRenderPass("ToonOutline") ? "ToonOutline" : "Lighting";
+        if (!HasRenderPass(anchor)) {
+            return;
+        }
+        if (!AddPassAfter(anchor, m_passes.toonEdgeRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureToonEdgePassInserted: insertion after the outline / lighting pass failed.\n");
         }
     }
 
@@ -203,6 +212,37 @@ namespace SasamiEngine::Renderer::Runtime
         }
     }
 
+    void RenderEngine::EnsureSubsurfacePassesInserted()
+    {
+        // Always inserted (each pass declares nothing while inactive), so `render.sss` needs no reinsertion.
+        // BlurH then BlurV right after Lighting: the vertical pass adds the diffuse back before fog, sky
+        // effects or particles touch SceneColor. A pass inserted "after Lighting" later (a boot task in a
+        // scene without a sky) lands in front of them; see Docs/Notes/subsurface-scattering.md.
+        if (!HasRenderPass("Lighting")) {
+            return;
+        }
+        const auto& blurH = m_passes.subsurfaceRenderPasses[0];
+        const auto& blurV = m_passes.subsurfaceRenderPasses[1];
+        if (blurH && !HasRenderPass(blurH->Tag()) && !AddPassAfter("Lighting", blurH).IsValid()) {
+            DebugLog("Renderer::EnsureSubsurfacePassesInserted: insertion after Lighting failed.\n");
+        }
+        if (blurV && !HasRenderPass(blurV->Tag()) && !AddPassAfter(blurH->Tag(), blurV).IsValid()) {
+            DebugLog("Renderer::EnsureSubsurfacePassesInserted: insertion after SubsurfaceBlurH failed.\n");
+        }
+    }
+
+    void RenderEngine::EnsureLightmapResolvePassInserted()
+    {
+        // Always inserted (it declares nothing while inactive), right before Lighting so every GBuffer
+        // writer (decals, crowd, mesh shader) has run.
+        if (!m_passes.lightmapResolveRenderPass || HasRenderPass("LightmapResolve") || !HasRenderPass("Lighting")) {
+            return;
+        }
+        if (!AddPassBefore("Lighting", m_passes.lightmapResolveRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureLightmapResolvePassInserted: insertion before Lighting failed.\n");
+        }
+    }
+
     void RenderEngine::EnsureSwrtAmbientOcclusionPassInserted()
     {
         // Always inserted; it does nothing while the renderer leaves its service empty. Before the
@@ -235,6 +275,19 @@ namespace SasamiEngine::Renderer::Runtime
         }
         if (!AddPassAfter("SSAOBlur", m_passes.ssaoTemporalRenderPass).IsValid()) {
             DebugLog("Renderer::EnsureSsaoTemporalPassInserted: insertion after SSAOBlur failed.\n");
+        }
+    }
+
+    void RenderEngine::EnsureVirtualShadowPassInserted()
+    {
+        // Inserted on the first `render.vsm frame 1` and kept (disabled it declares nothing). Before
+        // Lighting so every pass that writes SceneDepth (OpaqueGBuffer, MeshShader, Crowd) ran first.
+        if (!m_passes.virtualShadowRenderPass || !m_passes.virtualShadowRenderPass->IsEnabled() ||
+            HasRenderPass("VirtualShadow")) {
+            return;
+        }
+        if (!AddPassBefore("Lighting", m_passes.virtualShadowRenderPass).IsValid()) {
+            DebugLog("Renderer::EnsureVirtualShadowPassInserted: insertion before Lighting failed.\n");
         }
     }
 

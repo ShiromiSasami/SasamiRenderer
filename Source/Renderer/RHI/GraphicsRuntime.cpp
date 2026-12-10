@@ -5,7 +5,7 @@ import Sasami.Common;
 #include "Renderer/Backends/OpenGL/OpenGLGraphicsDevice.h"
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDevice.h"
 
-namespace SasamiEngine::Renderer::RHI
+namespace SasamiEngine::inline Renderer::RHI
 {
     GraphicsRuntime GetBuildDefaultGraphicsRuntime()
     {

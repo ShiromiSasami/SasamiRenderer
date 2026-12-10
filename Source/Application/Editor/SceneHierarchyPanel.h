@@ -2,13 +2,13 @@
 
 #include "Application/Editor/EditorSelection.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // "WorldObjects" window (UE calls it Outliner, Unity Hierarchy): lists the directional light, point / spot lights, static / skinned models and
     // cameras of the ApplicationCore, and writes the clicked entry into the selection. "+ Add" and a
@@ -31,4 +31,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

@@ -13,7 +13,7 @@
 
 #if RHI_DIRECTX12
 
-namespace SasamiEngine::Renderer::Backends::DirectX12
+namespace SasamiEngine::inline Renderer::Backends::DirectX12
 {
     inline DXGI_FORMAT ToDxgiFormat(RhiFormat format)
     {
@@ -24,13 +24,16 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
         case RhiFormat::B8G8R8A8UNorm: return DXGI_FORMAT_B8G8R8A8_UNORM;
         case RhiFormat::R10G10B10A2UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
         case RhiFormat::R16G16B16A16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+        case RhiFormat::R32G32B32A32Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
         case RhiFormat::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
+        case RhiFormat::R16G16B16A16UNorm: return DXGI_FORMAT_R16G16B16A16_UNORM;
         case RhiFormat::R32G32Float: return DXGI_FORMAT_R32G32_FLOAT;
         case RhiFormat::R16Float: return DXGI_FORMAT_R16_FLOAT;
         case RhiFormat::R16Typeless: return DXGI_FORMAT_R16_TYPELESS;
         case RhiFormat::R16UNorm: return DXGI_FORMAT_R16_UNORM;
         case RhiFormat::R32Float: return DXGI_FORMAT_R32_FLOAT;
         case RhiFormat::R32UInt: return DXGI_FORMAT_R32_UINT;
+        case RhiFormat::R8G8B8A8UInt: return DXGI_FORMAT_R8G8B8A8_UINT;
         case RhiFormat::R32Typeless: return DXGI_FORMAT_R32_TYPELESS;
         case RhiFormat::D16UNorm: return DXGI_FORMAT_D16_UNORM;
         case RhiFormat::D32Float: return DXGI_FORMAT_D32_FLOAT;
@@ -62,6 +65,11 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
         case RhiResourceState::Present: return D3D12_RESOURCE_STATE_PRESENT;
         case RhiResourceState::IndirectArgument: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
         case RhiResourceState::VertexBuffer: return D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
+        case RhiResourceState::PixelShaderResource: return D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        case RhiResourceState::NonPixelShaderResource: return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        case RhiResourceState::DepthReadShaderResource:
+            return static_cast<D3D12_RESOURCE_STATES>(D3D12_RESOURCE_STATE_DEPTH_READ |
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         case RhiResourceState::Common:
         default: return D3D12_RESOURCE_STATE_COMMON;
         }
@@ -228,7 +236,3 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
 }
 
 #endif // RHI_DIRECTX12
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

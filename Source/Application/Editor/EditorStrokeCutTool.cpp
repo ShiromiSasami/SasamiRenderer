@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     void EditorStrokeCutTool::Arm(const StaticModelSliceOptions& options, Closing closing)
     {

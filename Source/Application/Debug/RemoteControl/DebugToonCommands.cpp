@@ -4,6 +4,7 @@
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
 #include "Application/ApplicationCore.h"
 #include "Application/Component/CpuTextureLoader.h"
+#include "Application/Object/SkinnedModel.h"
 #include "Application/Object/StaticModel.h"
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Scene/LightSystem.h"
@@ -22,7 +23,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -71,8 +72,9 @@ namespace SasamiEngine::Application::Debug
                 if (!first || !last || *first > *last || *last - *first >= MAX_RANGE) {
                     return false;
                 }
-                for (size_t index = *first; index <= *last; ++index) {
-                    list.push_back(index);
+                // Count by offset: "index <= last" never ends when last is SIZE_MAX.
+                for (size_t offset = 0; offset <= *last - *first; ++offset) {
+                    list.push_back(*first + offset);
                 }
             }
             if (list.empty()) {
@@ -493,7 +495,26 @@ namespace SasamiEngine::Application::Debug
                                 << " alpha=" << static_cast<int>(material->alphaMode)
                                 << " toon=" << (material->shadingModel == Renderer::ShadingModel::Toon ? 1 : 0)
                                 << " face=" << (material->toonFaceShadow ? 1 : 0)
-                                << " hair=" << (material->toonHair ? 1 : 0);
+                                << " hair=" << (material->toonHair ? 1 : 0)
+                                << " spec=" << material->toonSpecular;
+                        }
+                    }
+                    // Skinned models only carry the toon flags; toon.spec skinned=<i> sets their spec.
+                    const std::vector<SkinnedModel*> skinned = app.GetSkinnedModels();
+                    for (size_t skinnedIndex = 0; skinnedIndex < skinned.size(); ++skinnedIndex) {
+                        if (!skinned[skinnedIndex]) {
+                            continue;
+                        }
+                        const SkinnedMeshComponent& mesh = skinned[skinnedIndex]->SkinnedMeshComponentRef();
+                        for (size_t meshIndex = 0; meshIndex < mesh.GetMeshCount(); ++meshIndex) {
+                            const Renderer::SurfaceMaterial* material = mesh.GetMaterial(meshIndex);
+                            out << "\n skinned=" << skinnedIndex << " mesh=" << meshIndex
+                                << " baseColor=" << material->baseColor[0] << ',' << material->baseColor[1] << ','
+                                << material->baseColor[2] << ',' << material->baseColor[3]
+                                << " toon=" << (material->shadingModel == Renderer::ShadingModel::Toon ? 1 : 0)
+                                << " face=" << (material->toonFaceShadow ? 1 : 0)
+                                << " hair=" << (material->toonHair ? 1 : 0)
+                                << " spec=" << material->toonSpecular;
                         }
                     }
                     return out.str();
@@ -726,7 +747,106 @@ namespace SasamiEngine::Application::Debug
                 }
                 return out.str();
             });
-        registry.Register("toon.hairshadow", "[on|off | length=<m> | thickness=<m> | strength=<0..1>] - front-hair screen-space shadow cast by toon.hair meshes onto other toon surfaces",
+        registry.Register("toon.spec", "value=<0..1> mesh=<i,..>|all [model=<i> | skinned=<i>] - per-material toon highlight strength (SurfaceMaterial::toonSpecular, 0 = none, e.g. skin) on a static or skinned model; toon.face list shows it as spec=",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                const std::vector<StaticModel*>& models = app.GetStaticModels();
+                size_t modelIndex = 0;
+                std::optional<size_t> skinnedIndex;
+                std::optional<float> strength;
+                std::optional<std::vector<size_t>> meshes;
+                bool allMeshes = false;
+                for (const std::string& arg : args) {
+                    const size_t eq = arg.find('=');
+                    if (eq == std::string::npos) {
+                        return "ERR unknown argument '" + arg + "'";
+                    }
+                    const std::string key = arg.substr(0, eq);
+                    const std::string value = arg.substr(eq + 1);
+                    if (key == "value") {
+                        strength = ParseFiniteFloat(value);
+                        // The GBuffer channel is UNORM8; the global strength is toon intensity.
+                        if (!strength || *strength < 0.0f || *strength > 1.0f) {
+                            return "ERR value must be 0..1";
+                        }
+                    }
+                    else if (key == "model") {
+                        const std::optional<size_t> index = ParseIndex(value);
+                        if (!index) {
+                            return "ERR model must be an index";
+                        }
+                        modelIndex = *index;
+                    }
+                    else if (key == "skinned") {
+                        skinnedIndex = ParseIndex(value);
+                        if (!skinnedIndex) {
+                            return "ERR skinned must be an index";
+                        }
+                    }
+                    else if (key == "mesh") {
+                        if (value == "all") {
+                            allMeshes = true;
+                            continue;
+                        }
+                        std::vector<size_t> list;
+                        if (!ParseMeshList(value, list)) {
+                            return "ERR mesh must be all or a list like 0,7,8 or 18..64";
+                        }
+                        meshes = std::move(list);
+                    }
+                    else {
+                        return "ERR unknown key '" + key + "'";
+                    }
+                }
+                const bool modelGiven = std::any_of(args.begin(), args.end(),
+                    [](const std::string& arg) { return arg.rfind("model=", 0) == 0; });
+                if (!strength || (!meshes && !allMeshes) || (modelGiven && skinnedIndex)) {
+                    return "ERR usage: toon.spec value=<0..1> mesh=<i,..>|all [model=<i> | skinned=<i>]";
+                }
+
+                // Unlike toon.hair, meshes not listed keep their value, so skin and cloth can be set in turn.
+                // StaticModel and SkinnedMeshComponent share GetMaterial / SetMaterial.
+                size_t changed = 0;
+                auto apply = [&](auto& target) {
+                    for (size_t meshIndex = 0;; ++meshIndex) {
+                        const Renderer::SurfaceMaterial* current = target.GetMaterial(meshIndex);
+                        if (!current) {
+                            break;
+                        }
+                        if (!allMeshes && std::find(meshes->begin(), meshes->end(), meshIndex) == meshes->end()) {
+                            continue;
+                        }
+                        Renderer::SurfaceMaterial material = *current;
+                        material.toonSpecular = *strength;
+                        if (target.SetMaterial(meshIndex, material)) {
+                            ++changed;
+                        }
+                    }
+                };
+
+                std::ostringstream out;
+                out << std::fixed << std::setprecision(4);
+                if (skinnedIndex) {
+                    const std::vector<SkinnedModel*> skinned = app.GetSkinnedModels();
+                    if (*skinnedIndex >= skinned.size() || !skinned[*skinnedIndex]) {
+                        return "ERR skinned index out of range";
+                    }
+                    // Skinned proxies are rebuilt from the component every frame.
+                    apply(skinned[*skinnedIndex]->SkinnedMeshComponentRef());
+                    out << "OK skinned=" << *skinnedIndex;
+                }
+                else {
+                    if (modelIndex >= models.size() || !models[modelIndex]) {
+                        return "ERR model index out of range";
+                    }
+                    apply(*models[modelIndex]);
+                    // The value is baked into the static proxies' material constants, so they must be rebuilt.
+                    app.InvalidateRenderObjects();
+                    out << "OK model=" << modelIndex;
+                }
+                out << " value=" << *strength << " meshes=" << changed;
+                return out.str();
+            });
+        registry.Register("toon.hairshadow","[on|off | length=<m> | thickness=<m> | strength=<0..1>] - front-hair screen-space shadow cast by toon.hair meshes onto other toon surfaces",
             [&app](const std::vector<std::string>& args) -> std::string {
                 Renderer::RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 ToonHairShadowSettings settings = renderer.GetToonHairShadowSettings();

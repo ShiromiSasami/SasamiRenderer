@@ -26,20 +26,29 @@
 // collision against the ground and the BVH: the closest segment / triangle points (alternating
 // projection, plus both end points) are pushed out by the radius. Body friction is velocity-level
 // like the particles' (tangential v and omega scaled by 1 - friction on contact).
-// Convex hull bodies (XpbdSolverConvex.cpp) collide with the ground and with each other: a sweep
-// over x of bounding spheres finds the pairs once per sub-step, then every vertex of one hull inside
-// the other is pushed out along the pair's least-overlap face normal (SAT over face axes; vertex-face
-// contacts only; a vertex up to 0.1 mm outside counts, so equal boxes stacked edge on edge still touch). Their friction is the
-// paper's dynamic friction at each contact point (settings.friction = Coulomb mu), not the
+// Convex hull bodies (XpbdSolverConvex.cpp) collide with the ground, with each other, with capsules
+// and with the BVH triangles: a sweep over x of bounding spheres finds the pairs once per sub-step,
+// then every vertex of one side inside the other is pushed out along the pair's least-overlap axis
+// (SAT over face normals and edge cross products; a vertex up to 0.1 mm outside counts, so equal
+// boxes stacked edge on edge still touch), no further than it takes to leave the other side; when an
+// edge axis wins, the closest points of the two supporting edges are pushed apart too. Their friction
+// is the paper's dynamic friction at each contact point (settings.friction = Coulomb mu), not the
 // velocity scaling of the capsules, so a box can tip over an edge.
-// Not here yet: rigid sub-step tunnelling (no crossing test for bodies), capsule-capsule, capsule-hull,
-// hull-BVH, hull edge-edge contacts, sleeping, particle-body and particle-particle collision, damping
-// other than the implicit integrator's.
-namespace SasamiEngine::Application::Gameplay
+// Sleep (settings.sleepTime > 0, off by default): a body slower than sleepSpeed for sleepTime is
+// solved as static until a push of 0.5 mm or more, a velocity set before Step or a moving joint
+// partner wakes it.
+// Not here yet: rigid sub-step tunnelling (no crossing test for bodies), capsule-capsule, particle-body
+// and particle-particle collision, damping other than the implicit integrator's, hulls built from
+// arbitrary points (AddHull expects vertices around the center of mass on the principal axes). The
+// vertex pushes are sequential, so a box dropped onto a dynamic box from 2 cm or more can bounce up
+// and slide or tumble off.
+namespace SasamiEngine::inline Application::Gameplay
 {
     using Renderer::Anim::Quat;
 
     constexpr uint32_t XPBD_WORLD = 0xFFFFFFFFu;   // joint side fixed to the world
+
+    namespace XpbdDetail { struct ConvexSide; }
 
     struct XpbdBody
     {
@@ -56,6 +65,10 @@ namespace SasamiEngine::Application::Gameplay
         int32_t hull = -1;             // index into XpbdSolver::Hulls(), -1 = the capsule above
         bool contact = false;
         Vec3 contactNormal{};
+        // Asleep = solved as static until a contact pushes it by more than 0.5 mm in a sub-step, a
+        // joint partner moves, or a velocity is set on it. Set false to wake it after moving it.
+        bool asleep = false;
+        float stillTime = 0.0f;        // seconds in a row below XpbdSettings::sleepSpeed
     };
 
     struct XpbdJoint
@@ -87,6 +100,9 @@ namespace SasamiEngine::Application::Gameplay
         std::vector<Vec3> vertices;    // body space, about the center of mass
         std::vector<XpbdPlane> planes; // body space
         float boundRadius = 0.0f;      // max |vertex|, set by AddHull
+        // Set by AddHull: vertex pairs on two non-parallel planes, and one unit direction per set of parallel edges.
+        std::vector<std::pair<uint32_t, uint32_t>> edges;
+        std::vector<Vec3> edgeDirections;
     };
 
     struct XpbdParticle
@@ -117,6 +133,8 @@ namespace SasamiEngine::Application::Gameplay
         bool useGround = true;
         float groundY = 0.0f;
         float friction = 0.5f;         // tangential velocity removed on contact, [0, 1]; Coulomb mu for hull bodies
+        float sleepSpeed = 0.05f;      // m/s, |v| + |omega| * body size (bound radius)
+        float sleepTime = 0.0f;        // seconds below sleepSpeed before a body sleeps, <= 0 = never (off by default)
     };
 
     struct XpbdStepStats
@@ -124,7 +142,8 @@ namespace SasamiEngine::Application::Gameplay
         uint32_t subSteps = 0;
         uint32_t contacts = 0;         // pushes applied
         uint32_t candidates = 0;       // triangles returned by the BVH queries
-        uint32_t hullPairs = 0;        // hull body pairs whose bounding spheres overlapped, summed over sub-steps
+        uint32_t hullPairs = 0;        // hull-hull / capsule-hull pairs whose bounding spheres overlapped, summed over sub-steps
+        uint32_t sleeping = 0;         // bodies asleep after the step
         float maxStretch = 0.0f;       // max |C| / restLength after the last sub-step
         float maxJointError = 0.0f;    // max attachment point gap after the last sub-step, m
         float maxLimitExcess = 0.0f;   // max swing / twist beyond its limit after the last sub-step, rad
@@ -180,11 +199,15 @@ namespace SasamiEngine::Application::Gameplay
         void SolveCollisions(const TriangleBvh* bvh, XpbdStepStats& stats);
         void SolveBodyCollisions(const TriangleBvh* bvh, XpbdStepStats& stats);
         void FindHullPairs(XpbdStepStats& stats);
-        void SolveHullContacts(XpbdStepStats& stats);
+        void SolveHullContacts(const TriangleBvh* bvh, XpbdStepStats& stats);
+        // SAT and contact pushes of one pair; the normal points from b to a.
+        void SolveConvexPair(XpbdDetail::ConvexSide& a, XpbdDetail::ConvexSide& b, XpbdStepStats& stats);
         // Moves onA (on body a) to onB (on body b, XPBD_WORLD = fixed); normal points from b to a.
         void PushContact(uint32_t a, uint32_t b, const Vec3& onA, const Vec3& onB, const Vec3& normal, XpbdStepStats& stats);
         // Dynamic friction of the sub-step's hull contacts on the velocities (paper 3.6, eq. 30-33).
         void SolveHullFriction(float h);
+        // stillTime / asleep of every dynamic body after a step of dt (joints share the shorter stillTime).
+        void UpdateSleep(float dt, XpbdStepStats& stats);
 
         struct HullContact
         {
@@ -216,5 +239,3 @@ namespace SasamiEngine::Application::Gameplay
     // the ground and on a BVH plate.
     std::string RunXpbdSelfTest();
 }
-
-namespace SasamiEngine { using namespace Application; }

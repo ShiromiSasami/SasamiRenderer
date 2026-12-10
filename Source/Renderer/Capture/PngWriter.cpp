@@ -11,7 +11,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "windowscodecs.lib")
 
-namespace SasamiEngine::Renderer::Capture
+namespace SasamiEngine::inline Renderer::Capture
 {
     namespace
     {

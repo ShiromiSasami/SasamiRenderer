@@ -7,7 +7,7 @@ import Sasami.Common;
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

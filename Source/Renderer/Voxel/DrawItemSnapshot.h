@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // What changed between a captured draw-item list and the current one.
     struct DrawItemDiff
@@ -50,5 +50,3 @@ namespace SasamiEngine::Renderer::Voxel
         bool m_captured = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

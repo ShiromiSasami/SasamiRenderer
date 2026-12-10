@@ -1,7 +1,7 @@
 // RenderPipelineStateCacheVolumetricFog.cpp
 // Ray-marched height fog (VF-1a): one root signature + one PSO, independent from the deferred lighting one.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <d3dcompiler.h>
@@ -13,7 +13,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -84,8 +84,10 @@ namespace SasamiEngine::Renderer::Resources
         // [10] b2 - FG-1 WaterFogShadeCB, [11] t6 sheet state, [12] t7 water heights (root descriptors,
         //           bound only while the sheet is on; the shader reads them only when g_fogExtra.z = 1)
         // [13] t8 - VF-2b local shadow atlas (spot / point shadow maps), read only when g_fogExtra.w = 1
+        // [14] t9 - FG-2 wind haze field (WindHazeField state buffer), read only when g_fogExtra.z has bit 2.
+        //           A table: a root SRV would take 2 DWORDs and the layout already uses 63 of the 64.
         // Static samplers: s1 the shadow comparison sampler, s0 trilinear clamp for the froxel volume.
-        RhiBindingRangeDesc bindings[14]{};
+        RhiBindingRangeDesc bindings[15]{};
         for (RhiBindingRangeDesc& binding : bindings) {
             binding.visibility = RhiShaderStageFlags::Pixel;
         }
@@ -103,6 +105,7 @@ namespace SasamiEngine::Renderer::Resources
         setTable(6, RhiBindingType::ShaderResource, 3);
         setTable(7, RhiBindingType::UnorderedAccess, 2);
         setTable(13, RhiBindingType::ShaderResource, 8);
+        setTable(14, RhiBindingType::ShaderResource, 9);
         auto setRoot = [&](uint32_t index, RhiBindingType type, uint32_t reg) {
             bindings[index].type = type;
             bindings[index].baseRegister = reg;
@@ -128,7 +131,7 @@ namespace SasamiEngine::Renderer::Resources
 
         RhiPipelineLayoutDesc layoutDesc{};
         layoutDesc.bindings = bindings;
-        layoutDesc.bindingCount = 14;
+        layoutDesc.bindingCount = 15;
         layoutDesc.staticSamplers = samplers;
         layoutDesc.staticSamplerCount = 2;
         layoutDesc.allowInputAssembler = false;

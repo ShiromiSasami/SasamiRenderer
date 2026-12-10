@@ -1,6 +1,6 @@
 #pragma once
 
-#include "GltfSkinRig.h"
+#include "Loader/GltfSkinRig.h"
 #include "Loader/ModelLoader.h"
 #include "Application/Gameplay/MotionRetarget.h"
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -44,11 +44,15 @@ namespace SasamiEngine::Application
         void SetPlaying(bool playing) { m_playing = playing; }
         void SetTime(float seconds);
         void SetSpeed(float speed) { m_speed = speed; }
+        // Hair / skirt / bust spring bones (task 20261102-todo229). On by default.
+        void SetSprings(bool on);
 
         std::string Status() const;
 
     private:
         void EvaluatePose(float time, std::vector<std::array<float, 16>>& outGlobals) const;
+        // Turns the spring joints in m_globals. `reset` puts the tails back on the pose first.
+        void ApplySprings(float dt, bool reset);
         bool SkinAll(std::string& error);
 
         GltfSkinRig m_rig;
@@ -75,5 +79,11 @@ namespace SasamiEngine::Application
         size_t m_vertices = 0;
         float m_skinMs = 0.0f;
         float m_pushMs = 0.0f;
+
+        Gameplay::SpringBoneSolver m_springs;
+        std::vector<Gameplay::Mat4> m_springWorld;   // m_globals in the solver's type
+        bool m_springOn = true;
+        bool m_springFromVrm = false;          // false = chains found by bone name
+        float m_springMs = 0.0f;
     };
 }

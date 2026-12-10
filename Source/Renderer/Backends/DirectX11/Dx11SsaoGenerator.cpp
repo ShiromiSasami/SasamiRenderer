@@ -10,7 +10,7 @@ import Sasami.Common;
 
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     namespace
     {
@@ -53,19 +53,21 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
 
     bool Dx11SsaoGenerator::CreateShaders(ID3D11Device* device)
     {
-        if (m_fullscreenVertexShader && m_ssaoPixelShader && m_blurPixelShader) {
+        if (m_fullscreenVertexShader && m_ssaoPixelShader && m_blurPixelShader && m_depthMipsPixelShader) {
             return true;
         }
 
         Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
         Microsoft::WRL::ComPtr<ID3DBlob> ssaoBlob;
         Microsoft::WRL::ComPtr<ID3DBlob> blurBlob;
+        Microsoft::WRL::ComPtr<ID3DBlob> depthMipsBlob;
         // The D3D12 path's own SSAO sources, compiled for shader model 5.0. They declare nothing
         // D3D12-specific -- t0/t1/t2, s0, b0 map straight onto D3D11 slots -- so there is no
         // DX11 fork of the SSAO maths to keep in step.
         if (!CompileDx11Shader(L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl", "VSMain", "vs_5_0", vsBlob) ||
             !CompileDx11Shader(L"Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl", "PSMain", "ps_5_0", ssaoBlob) ||
-            !CompileDx11Shader(L"Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl", "PSMain", "ps_5_0", blurBlob)) {
+            !CompileDx11Shader(L"Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl", "PSMain", "ps_5_0", blurBlob) ||
+            !CompileDx11Shader(L"Effects/AmbientOcclusion/SSAO/SSAO_DepthMips_PS.hlsl", "PSMain", "ps_5_0", depthMipsBlob)) {
             DebugLog("Dx11SsaoGenerator::CreateShaders: SSAO shader compilation failed.\n");
             m_shaderCompileFailed = true;
             return false;
@@ -82,7 +84,11 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             FAILED(device->CreatePixelShader(blurBlob->GetBufferPointer(),
                                              blurBlob->GetBufferSize(),
                                              nullptr,
-                                             m_blurPixelShader.GetAddressOf()))) {
+                                             m_blurPixelShader.GetAddressOf())) ||
+            FAILED(device->CreatePixelShader(depthMipsBlob->GetBufferPointer(),
+                                             depthMipsBlob->GetBufferSize(),
+                                             nullptr,
+                                             m_depthMipsPixelShader.GetAddressOf()))) {
             DebugLog("Dx11SsaoGenerator::CreateShaders: SSAO shader creation failed.\n");
             m_shaderCompileFailed = true;
             return false;
@@ -180,6 +186,9 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         m_blurRtv.Reset();
         m_blurSrv.Reset();
         m_blurTexture.Reset();
+        m_depthMipsRtv.Reset();
+        m_depthMipsSrv.Reset();
+        m_depthMipsTexture.Reset();
         m_width = 0;
         m_height = 0;
 
@@ -205,6 +214,19 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             FAILED(device->CreateRenderTargetView(m_blurTexture.Get(), nullptr, m_blurRtv.GetAddressOf())) ||
             FAILED(device->CreateShaderResourceView(m_blurTexture.Get(), nullptr, m_blurSrv.GetAddressOf()))) {
             DebugLog("Dx11SsaoGenerator::CreateTargets: blurred SSAO target creation failed.\n");
+            return false;
+        }
+
+        // R32F keeps device depth exactly; GTAO reads it texel by texel.
+        GetGtaoDepthMipAtlasSize(width, height, m_depthMipsWidth, m_depthMipsHeight);
+        D3D11_TEXTURE2D_DESC atlasDesc = desc;
+        atlasDesc.Width = m_depthMipsWidth;
+        atlasDesc.Height = m_depthMipsHeight;
+        atlasDesc.Format = DXGI_FORMAT_R32_FLOAT;
+        if (FAILED(device->CreateTexture2D(&atlasDesc, nullptr, m_depthMipsTexture.GetAddressOf())) ||
+            FAILED(device->CreateRenderTargetView(m_depthMipsTexture.Get(), nullptr, m_depthMipsRtv.GetAddressOf())) ||
+            FAILED(device->CreateShaderResourceView(m_depthMipsTexture.Get(), nullptr, m_depthMipsSrv.GetAddressOf()))) {
+            DebugLog("Dx11SsaoGenerator::CreateTargets: GTAO depth mip atlas creation failed.\n");
             return false;
         }
 
@@ -264,6 +286,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             return;
         }
 
+        const bool gtaoDepthMips = tuning.gtao && tuning.gtaoDepthMips && m_depthMipsRtv != nullptr;
         D3D11_MAPPED_SUBRESOURCE mapped{};
         if (SUCCEEDED(context->Map(m_constantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
             Dx11SsaoConstants constants{};
@@ -281,21 +304,33 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             constants.cameraPos[1] = cameraPos[1];
             constants.cameraPos[2] = cameraPos[2];
             constants.cameraPos[3] = static_cast<float>(tuning.quality);
-            constants.ssaoStability2[1] = tuning.gtao ? 1.0f : 0.0f;
+            constants.ssaoStability2[1] = tuning.gtao ? (tuning.cortao ? 2.0f : 1.0f) : 0.0f;
+            constants.ssaoStability2[2] = gtaoDepthMips ? 1.0f : 0.0f;
+            constants.ssaoStability2[3] = (tuning.gtao && tuning.gtaoBentNormal) ? 1.0f : 0.0f;
             std::memcpy(mapped.pData, &constants, sizeof(constants));
             context->Unmap(m_constantBuffer.Get(), 0);
         }
+        ID3D11Buffer* constantBuffer = m_constantBuffer.Get();
+
+        // Pass 0: GTAO's depth mip atlas (levels 1..4), only when GTAO reads it.
+        if (gtaoDepthMips) {
+            BeginFullscreenPass(context, m_depthMipsRtv.Get(), m_depthMipsWidth, m_depthMipsHeight);
+            context->PSSetShader(m_depthMipsPixelShader.Get(), nullptr, 0);
+            context->PSSetConstantBuffers(0, 1, &constantBuffer);
+            context->PSSetShaderResources(0, 1, &depthSrv);
+            context->Draw(3, 0);
+        }
 
         // Pass 1: raw occlusion. Cleared to white because 1.0 means "unoccluded", so any texel the
-        // shader skips reads back as fully lit -- the same clear the D3D12 pass issues.
+        // shader skips reads back as fully lit -- the same clear the D3D12 pass issues. Binding the raw
+        // target first releases the atlas, which this pass reads at t2.
         BeginFullscreenPass(context, m_rawRtv.Get(), m_width, m_height);
         const float unoccluded[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
         context->ClearRenderTargetView(m_rawRtv.Get(), unoccluded);
         context->PSSetShader(m_ssaoPixelShader.Get(), nullptr, 0);
-        ID3D11Buffer* constantBuffer = m_constantBuffer.Get();
         context->PSSetConstantBuffers(0, 1, &constantBuffer);
-        ID3D11ShaderResourceView* ssaoInputs[2] = { depthSrv, normalSrv };
-        context->PSSetShaderResources(0, 2, ssaoInputs);
+        ID3D11ShaderResourceView* ssaoInputs[3] = { depthSrv, normalSrv, m_depthMipsSrv.Get() };
+        context->PSSetShaderResources(0, 3, ssaoInputs);
         context->Draw(3, 0);
 
         // Pass 2: depth- and normal-aware blur. Binding the blur target first releases the raw

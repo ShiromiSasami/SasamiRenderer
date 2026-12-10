@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -115,6 +115,21 @@ namespace SasamiEngine::Application
             uint64_t Session() const { return m_session; }
             void SetTracersVisible(bool visible) { m_settings.tracers = visible; }
             bool TracersVisible() const { return m_settings.tracers; }
+            // Draw cost knobs that apply without rebuilding the field (Wind tab, 2026-12-06). Dashes take ~6x the
+            // ImGui vertices of plain lines (FluidApp default scene, 2000 tracers: 193k vs 31k, drawMs 4.2 vs 0.9).
+            void SetDashed(bool dashed) { m_settings.dashed = dashed; }
+            // Respawns the tracers with count particles; before the first field lands only the count is kept.
+            void SetTracerCount(uint32_t count);
+            // Copies the current tracer draw choices (kept after Disable) into settings, so a re-Enable keeps them.
+            void CopyTracerSettings(WindFlowOverlaySettings& settings) const
+            {
+                settings.count = m_settings.count;
+                settings.dashed = m_settings.dashed;
+                settings.occlude = m_settings.occlude;
+                settings.tracers = m_settings.tracers;
+            }
+            // Tracer style / count / occlusion controls, placed by WindEffectsOverlay::DrawControls.
+            void DrawTracerControls();
 
         private:
             const Renderer::Voxel::IWindVelocityField& ActiveField() const;
@@ -198,4 +213,3 @@ namespace SasamiEngine::Application
         };
     }
 }
-namespace SasamiEngine { using namespace Application; }

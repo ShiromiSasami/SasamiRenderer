@@ -6,7 +6,7 @@
 #include <array>
 #include <cstring>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     namespace
     {

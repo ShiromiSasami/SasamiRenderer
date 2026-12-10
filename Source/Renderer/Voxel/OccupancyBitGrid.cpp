@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <bit>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     OccupancyBitGrid::OccupancyBitGrid(uint32_t dimX, uint32_t dimY, uint32_t dimZ)
     {

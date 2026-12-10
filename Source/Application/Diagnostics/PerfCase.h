@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     enum class PerfVariant : uint32_t
     {

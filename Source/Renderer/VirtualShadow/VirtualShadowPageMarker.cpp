@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     bool ReconstructMarkingPixel(const PageMarkingInput& input, float invWidth, float invHeight,
                                  uint32_t x, uint32_t y, float outWorld[3], float& outDistanceSq)

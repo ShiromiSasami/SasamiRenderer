@@ -2,7 +2,7 @@
 
 #include <fstream>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace ModelLoaderGltfUtility
     {

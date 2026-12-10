@@ -3,8 +3,9 @@
 // the probe bake and the surface cache read (readiness, lights, settings). The bake, its cache on disk
 // and the surface cache sun light live in the system.
 #include "Renderer/Runtime/Renderer.h"
+#include "Renderer/Passes/Lighting/LightmapResolveRenderPass.h"
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     bool RenderEngine::SaveGIProbeCache(const std::string& path, uint64_t stateHash)
     {
@@ -67,5 +68,19 @@ namespace SasamiEngine::Renderer::Runtime
     bool RenderEngine::LightSurfaceCacheSun(const SurfaceCache::SurfaceCacheSunSettings& settings, bool& outPending, std::string& outError)
     {
         return m_gi.LightSurfaceCacheSun(settings, m_lightSystem, m_device.get(), outPending, outError);
+    }
+
+    void RenderEngine::SetLightmapScene(std::shared_ptr<Lightmap::LightmapScene> scene)
+    {
+        m_gi.SetLightmapScene(std::move(scene));
+    }
+
+    bool RenderEngine::BakeLightmapSun(const SurfaceCache::SurfaceCacheSunSettings& settings, bool& outPending, std::string& outError)
+    {
+        if (!m_gi.BakeLightmapSun(settings, m_lightSystem, m_device.get(), outPending, outError))
+            return false;
+        // The resolve pass draws the new page from the next frame on.
+        return m_passes.lightmapResolveRenderPass &&
+               m_passes.lightmapResolveRenderPass->Upload(*m_device, *m_gi.GetLightmapScene(), outError);
     }
 }

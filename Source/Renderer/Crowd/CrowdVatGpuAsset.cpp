@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     namespace
     {

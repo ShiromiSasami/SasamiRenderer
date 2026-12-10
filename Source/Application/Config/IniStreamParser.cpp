@@ -2,7 +2,7 @@
 
 #include <istream>
 
-namespace SasamiEngine::Application::Config
+namespace SasamiEngine::inline Application::Config
 {
     namespace
     {

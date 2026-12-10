@@ -8,7 +8,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // =========================================================================
     // IRenderPass interface

@@ -1,13 +1,13 @@
 #pragma once
 
 #include "Renderer/Effects/StylizedSettings.h"
-#include "Renderer/Graphics/RendererEnums.h"
-#include "Renderer/Graphics/RayTracingLimits.h"
-#include "Renderer/Graphics/SwrtAoDenoiseSettings.h"
-#include "Renderer/Graphics/AutoExposureSettings.h"
+#include "Renderer/Settings/RendererEnums.h"
+#include "Renderer/Settings/RayTracingLimits.h"
+#include "Renderer/Settings/SwrtAoDenoiseSettings.h"
+#include "Renderer/Settings/AutoExposureSettings.h"
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     using GBufferDebugView         = RendererEnums::GBufferDebugView;
     using RenderPathMode           = RendererEnums::RenderPathMode;
@@ -28,14 +28,39 @@ namespace SasamiEngine::Renderer::Graphics
     };
 
     using Renderer::Effects::WatercolorSettings;
+    using Renderer::Effects::ColorGradingSettings;
 
-    // Temporal upscaler SDK run before the tone map (TemporalUpscaler, render.upscaler). None keeps the
-    // tone map's bilinear upsample. XeSS and DLSS are planned (todo199 child tasks).
+    // Temporal upscaler run before the tone map (TemporalUpscaler, render.upscaler). None keeps the
+    // tone map's bilinear upsample. Taa is the renderer's own temporal AA (TaaTemporalUpscaler.cpp, meant
+    // for render scale 1). XeSS and DLSS are planned (todo199 child tasks).
     enum class TemporalUpscalerKind : uint8_t
     {
         None = 0,
         Fsr = 1,
+        Taa = 2,
     };
+
+    // What the split view (DepthSplitRenderPass) shows right of the divider. Values match the mode in
+    // DepthSplit_PS.hlsl; SPLIT_VIEW_NAMES is the UI / render.depthsplit spelling of each.
+    enum class SplitViewMode : int
+    {
+        Depth = 0,
+        Albedo,
+        Normal,
+        Roughness,
+        Metallic,
+        MaterialAO,
+        RuntimeAO,
+        Emissive,
+        SpecularWorkflow,
+        ShadingModel,
+        Count,
+    };
+    inline constexpr const char* SPLIT_VIEW_NAMES[] = {
+        "depth", "albedo", "normal", "roughness", "metallic", "materialao", "runtimeao", "emissive",
+        "specularworkflow", "shadingmodel",
+    };
+    static_assert(sizeof(SPLIT_VIEW_NAMES) / sizeof(SPLIT_VIEW_NAMES[0]) == static_cast<size_t>(SplitViewMode::Count));
 
     struct RenderSettings
     {
@@ -123,6 +148,11 @@ namespace SasamiEngine::Renderer::Graphics
         // SWRT ReSTIR DI for the raster deferred lighting: one RIS-picked point / spot light per
         // pixel with a traced shadow ray replaces DeferredLighting's point / spot loops (DX12 only).
         bool     rasterSoftwareRayTracedReSTIRLightingEnabled       = false;
+        // SWRT ReSTIR GI (Ouyang et al. 2021) for the raster deferred lighting: replaces the GI probe /
+        // sky ambient indirect diffuse with one resampled bounce per pixel (render.restirgi, DX12 only).
+        bool     rasterSoftwareRayTracedReSTIRGIEnabled             = false;
+        bool     restirGITemporal                                   = true;  // reuse last frame's reservoirs
+        uint32_t restirGISpatialSamples                             = 4u;    // neighbours per pixel, 0 = none
         uint32_t swrtSamplingMode                                   = 2u;
         uint32_t swrtSamplesPerPixel                                = 2u;
         uint32_t swrtMaxBounces                                     = 2u;
@@ -173,6 +203,14 @@ namespace SasamiEngine::Renderer::Graphics
         // specular falls back to that sky too: the SH evaluated along the reflection vector (cosine
         // lobe, i.e. a roughness ~1 prefilter) x EnvBRDFApprox (Karis 2014). false = no specular there.
         bool     skyAmbientSpecular                                 = true;
+        // 2026-12-09 (task 20261204-sky-ambient-visibility): the sky ambient diffuse / specular is
+        // multiplied by the sky visibility a finished GI probe bake stores (GI_SampleProbeSkyVisibility),
+        // so roofs and arcades shade it while GI is off. No bake = no change.
+        bool     skyAmbientProbeVisibility                          = true;
+        // Floor on that visibility, lerp(min, 1, vis) (UE Sky Light Min Occlusion; 2026-12-10, same task):
+        // GI off has no bounce light, so vis alone left the Sponza arcade metal near black (FinalLit 55 -> 3).
+        // 0.3 is the starting value the task chose; `render.skyambient min=`.
+        float    skyAmbientProbeVisibilityMin                       = 0.3f;
         // SA-3c (2026-11-18, task 20261102-todo228): scale on the procedural sky radiance that GI probe
         // rays see on a miss (GI_ProbeUpdate_CS g_skyRadianceScale). 1 = the sky as drawn. Takes
         // effect on the next bake. 2026-11-18 PBRApp A/B (sun 40/57 deg, mean luma of 255, 1/4/8/16):
@@ -185,6 +223,10 @@ namespace SasamiEngine::Renderer::Graphics
         PunctualLightFalloff punctualLightFalloff                   = PunctualLightFalloff::InverseSquare;
         float    runtimeAoThickness                                 = 0.15f;
         uint32_t runtimeAoQuality                                   = 1u;
+        // GTAO reads far horizon taps from a depth mip atlas (Hi-Z tracker H4b); render.runtimeao.gtaomips.
+        bool     runtimeAoGtaoDepthMips                             = true;
+        // GTAO also writes its bent normal for the ambient lighting (H4c); render.runtimeao.bentnormal.
+        bool     runtimeAoGtaoBentNormal                            = true;
         uint32_t swrtAoSampleCount                                  = 16u;
         SwrtAoDenoiseSettings swrtAoDenoise{};                      // temporal + a-trous on the SWRT AO
         GBufferDebugView gBufferDebugView                          = GBufferDebugView::FinalLit;
@@ -229,6 +271,16 @@ namespace SasamiEngine::Renderer::Graphics
         LensFlareRandomness lensFlareRandomness{};
         // W1 watercolor look, off by default (golden images unchanged).
         WatercolorSettings watercolor{};
+        // ASC CDL grade after the tone curve (ToneMap_PS), off by default (golden images unchanged).
+        ColorGradingSettings colorGrading{};
+        // Split view (DepthSplitRenderPass): the final image left of a vertical divider, one GBuffer input
+        // of the same frame right of it (depthSplitView, scene depth by default). position = divider x as
+        // a fraction of the output width; range = view distance (m) the depth fades to black at, linear
+        // from white at the near plane.
+        bool     depthSplitEnabled                                  = false;
+        float    depthSplitPosition                                 = 0.5f;
+        float    depthSplitRange                                    = 50.0f;
+        SplitViewMode depthSplitView                                = SplitViewMode::Depth;
         // Temporal upscaling inputs (Docs/Notes/temporal-upscaling-prereqs.md), DX12 raster path only.
         // renderScale: scene targets = output size x this (0.25..1); the tone map upsamples bilinearly
         // to the output and texture mips get a log2(renderScale) bias. temporalJitter: Halton(2,3)
@@ -242,4 +294,5 @@ namespace SasamiEngine::Renderer::Graphics
     };
 }
 
-namespace SasamiEngine { using namespace Renderer::Graphics; }
+namespace SasamiEngine { using namespace Renderer::Settings; }
+namespace SasamiEngine::inline Renderer { using namespace Settings; }

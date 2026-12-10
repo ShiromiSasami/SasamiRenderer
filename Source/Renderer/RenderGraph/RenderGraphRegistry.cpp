@@ -4,7 +4,7 @@
 #include "Renderer/RenderGraph/RenderGraph.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Graph
+namespace SasamiEngine::inline Renderer::Graph
 {
     ResourceHandle ResourceRegistry::Register(std::string_view resourceName)
     {
@@ -38,22 +38,12 @@ namespace SasamiEngine::Renderer::Graph
         record->rhiInitialState = desc.rhiInitialState;
         record->rhiCurrentState = desc.rhiInitialState;
         record->rhiFinalState = desc.rhiFinalState;
-        record->resource = desc.resource;
-        record->initialState = desc.initialState;
-        record->currentState = desc.initialState;
-        record->finalState = desc.finalState;
         record->transitionToFinalState = desc.transitionToFinalState;
+        record->nativeResource = desc.nativeResource;
         record->rhiRtv = desc.rhiRtv;
         record->rhiDsv = desc.rhiDsv;
+        record->rhiReadOnlyDsv = desc.rhiReadOnlyDsv;
         record->rhiSrv = desc.rhiSrv;
-        record->rtv = desc.rtv;
-        record->hasRtv = desc.hasRtv;
-        record->dsv = desc.dsv;
-        record->hasDsv = desc.hasDsv;
-        record->readOnlyDsv = desc.readOnlyDsv;
-        record->hasReadOnlyDsv = desc.hasReadOnlyDsv;
-        record->gpuSrv = desc.gpuSrv;
-        record->hasSrv = desc.hasSrv;
         record->clearColorOnFirstUse = desc.clearColorOnFirstUse;
         record->clearColor[0] = desc.clearColor[0];
         record->clearColor[1] = desc.clearColor[1];
@@ -82,16 +72,10 @@ namespace SasamiEngine::Renderer::Graph
         return record ? std::string_view(record->name) : std::string_view{};
     }
 
-    GpuDescriptorHandle ResourceRegistry::GetSrv(ResourceHandle handle) const
-    {
-        const ResourceRecord* record = Get(handle);
-        return (record && record->hasSrv) ? record->gpuSrv : GpuDescriptorHandle{};
-    }
-
     RhiGpuDescriptorHandle ResourceRegistry::GetRhiSrv(ResourceHandle handle) const
     {
         const ResourceRecord* record = Get(handle);
-        return (record && record->hasSrv) ? record->rhiSrv : RhiGpuDescriptorHandle{};
+        return record ? record->rhiSrv : RhiGpuDescriptorHandle{};
     }
 
     ResourceRegistry::ResourceRecord* ResourceRegistry::GetMutable(ResourceHandle handle)

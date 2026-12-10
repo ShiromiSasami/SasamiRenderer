@@ -44,7 +44,7 @@ import Sasami.Common;
 
 using namespace std;
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     using Math::Mul4x4;
 
@@ -190,6 +190,13 @@ namespace SasamiEngine::Renderer::Runtime
             m_renderTargetPool.GetReSTIRShadowTexture().IsValid() &&
             m_rayTracing.Executor().IsReSTIRLightingWritten();
         m_lightSystem.SetReSTIRPunctualLightingActive(m_swrtReSTIRLightingReadable);
+        // ReSTIR GI: same rule, DeferredLighting swaps its indirect diffuse for t24 (bit 32).
+        m_swrtReSTIRGIReadable =
+            (m_settings.renderPathMode == RenderPathMode::Raster) &&
+            m_settings.rasterSoftwareRayTracedReSTIRGIEnabled &&
+            m_renderTargetPool.GetReSTIRGITexture().IsValid() &&
+            m_rayTracing.Executor().IsReSTIRGIWritten();
+        m_lightSystem.SetReSTIRGIActive(m_swrtReSTIRGIReadable);
         policy.ssrMaxDistance = m_settings.ssrMaxDistance;
         policy.ssrThickness = m_settings.ssrThickness;
         policy.ssrStepCount = m_settings.ssrStepCount;
@@ -211,7 +218,8 @@ namespace SasamiEngine::Renderer::Runtime
         policy.vsmBlurEnabled = m_settings.vsmBlurEnabled;
         m_lightSystem.SetAoMinOcclusion(m_settings.aoMinOcclusion);
         m_lightSystem.SetSkyAmbient(m_settings.skyAmbientIntensity, m_settings.skyAmbientSkyColor,
-                                    m_settings.skyAmbientGroundColor, m_settings.skyAmbientSpecular);
+                                    m_settings.skyAmbientGroundColor, m_settings.skyAmbientSpecular,
+                                    m_settings.skyAmbientProbeVisibility, m_settings.skyAmbientProbeVisibilityMin);
         m_lightSystem.SetAoDirectLightingStrength(m_settings.aoDirectLightingStrength);
         m_lightSystem.SetPunctualLightFalloff(m_settings.punctualLightFalloff);
         return policy;
@@ -265,6 +273,9 @@ namespace SasamiEngine::Renderer::Runtime
         inputs.shadow.pointShadowSrv = m_lightSystem.GetPointShadowSrv();
         inputs.shadow.vsmSrv = m_lightSystem.GetVsmSrv();
         inputs.lighting.lightSrvTable = frame ? frame->light.lightSrvTable : GpuDescriptorHandle{};
+        inputs.lighting.areaLightGpu = frame ? m_lightSystem.GetAreaLightGpuAddress(frame->light) : 0;
+        inputs.lighting.ltcTableGpu = m_lightSystem.GetLtcTableGpuAddress();
+        inputs.lighting.iesProfileGpu = m_lightSystem.GetIesProfileGpuAddress();
         inputs.lighting.iblSrvTable = m_skybox.GetIblSrvTable();
         inputs.lighting.iblSpecularSrvTable = m_skybox.GetIblSpecularSrvTable();
         m_reflectionProbes.FillLightingInputs(inputs.lighting, m_nullTextureSrv);
@@ -282,6 +293,9 @@ namespace SasamiEngine::Renderer::Runtime
             : m_nullTextureSrv;
         inputs.restirLightingSrv = m_swrtReSTIRLightingReadable
             ? m_renderTargetPool.GetReSTIRShadowSrv()
+            : m_nullTextureSrv;
+        inputs.restirGISrv = m_swrtReSTIRGIReadable
+            ? m_renderTargetPool.GetReSTIRGISrv()
             : m_nullTextureSrv;
         inputs.transmissionSceneColorSrv = m_renderTargetPool.GetTransmissionSceneColorCopyTexture().IsValid()
             ? m_renderTargetPool.GetTransmissionSceneColorCopySrv()
@@ -305,6 +319,15 @@ namespace SasamiEngine::Renderer::Runtime
                 ? m_renderTargetPool.GetContactShadowSrv(i)
                 : m_nullTextureSrv;
         }
+        inputs.subsurface.active = m_subsurfaceActiveThisFrame;
+        for (uint32_t i = 0; i < RenderTargetPool::SUBSURFACE_TARGET_COUNT; ++i) {
+            inputs.subsurface.srv[i] = m_subsurfaceActiveThisFrame
+                ? m_renderTargetPool.GetSubsurfaceSrv(i)
+                : m_nullTextureSrv;
+        }
+        inputs.lightmapScreenSrv = m_lightmapScreenActiveThisFrame
+            ? m_renderTargetPool.GetLightmapScreenSrv()
+            : m_nullTextureSrv;
         FillWaterCausticsInputs(inputs.lighting);
         FillUnderwaterInputs(inputs.lighting, inputs.camera.pos);
         inputs.sceneTimeSec = m_sceneTime;
@@ -426,11 +449,26 @@ namespace SasamiEngine::Renderer::Runtime
                 m_ssaoStability.minRadiusPixels,
                 m_ssaoTemporalActiveThisFrame ? static_cast<float>(m_ssaoTemporalFrame % 1024u + 1u) : 0.0f,
             };
+            // GTAO / CORTAO read far taps from the depth mip atlas that SSAORenderPass writes first (z = 1). Without
+            // the atlas (setting off, or allocation failed) they sample full-res depth as before.
+            const bool gtao = RendererEnums::IsGtaoOrCortao(m_settings.runtimeAoMethod);
+            const bool cortao = m_settings.runtimeAoMethod == RendererEnums::RuntimeAmbientOcclusionMethod::CORTAO;
+            const bool gtaoDepthMips = gtao && m_settings.runtimeAoGtaoDepthMips &&
+                m_renderTargetPool.GetSSAOTexture().IsValid() &&
+                m_renderTargetPool.EnsureSSAODepthMips(*m_device, m_renderTargetPool.GetSSAOWidth(),
+                                                       m_renderTargetPool.GetSSAOHeight());
+            inputs.ao.ssaoDepthMipsSrv = gtaoDepthMips ? m_renderTargetPool.GetSSAODepthMipsSrv() : m_nullTextureSrv;
+            if (gtaoDepthMips) {
+                inputs.ao.ssaoDepthMipsResource = m_renderTargetPool.GetSSAODepthMipsTexture().Get();
+                inputs.ao.ssaoDepthMipsRtv = m_renderTargetPool.GetSSAODepthMipsRtv();
+                GetGtaoDepthMipAtlasSize(m_renderTargetPool.GetSSAOWidth(), m_renderTargetPool.GetSSAOHeight(),
+                                         inputs.ao.ssaoDepthMipsWidth, inputs.ao.ssaoDepthMipsHeight);
+            }
             const float ssaoExtra4[4] = {
                 m_ssaoStability.blurDepthTolerance,
-                (m_settings.runtimeAoMethod == RendererEnums::RuntimeAmbientOcclusionMethod::GTAO) ? 1.0f : 0.0f,
-                0.0f,
-                0.0f,
+                cortao ? 2.0f : (gtao ? 1.0f : 0.0f),
+                gtaoDepthMips ? 1.0f : 0.0f,
+                m_runtimeAoBentNormalActiveThisFrame ? 1.0f : 0.0f,
             };
             inputs.ao.ssaoCbGpu = m_frameCoordinator.PushCameraCB(
                 *frame, m_cameraState.GetPV(), m_cameraState.GetInvPV(), ssaoExtra0, ssaoExtra1, ssaoExtra2,
@@ -563,12 +601,17 @@ namespace SasamiEngine::Renderer::Runtime
         m_passes.contactShadowRenderPasses[0] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::Mask);
         m_passes.contactShadowRenderPasses[1] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::BlurH);
         m_passes.contactShadowRenderPasses[2] = std::make_shared<ContactShadowRenderPass>(ContactShadowRenderPass::Stage::BlurV);
+        m_passes.subsurfaceRenderPasses[0] = std::make_shared<SubsurfaceScatteringRenderPass>(SubsurfaceScatteringRenderPass::Stage::BlurH);
+        m_passes.subsurfaceRenderPasses[1] = std::make_shared<SubsurfaceScatteringRenderPass>(SubsurfaceScatteringRenderPass::Stage::BlurV);
+        m_passes.lightmapResolveRenderPass = std::make_shared<LightmapResolveRenderPass>();
         m_passes.swrtAmbientOcclusionRenderPass = std::make_shared<SwrtAmbientOcclusionRenderPass>();
         m_passes.swrtReSTIRLightingRenderPass = std::make_shared<SwrtReSTIRLightingRenderPass>();
         m_passes.toonEdgeRenderPass = std::make_shared<ToonEdgeRenderPass>();
         m_passes.volumetricFogRenderPass = std::make_shared<VolumetricFogRenderPass>();
         m_passes.volumetricFogRenderPass->SetWaterFogSheet(&m_waterFogSheet, &m_fluidSim);
+        m_passes.volumetricFogRenderPass->SetWindHaze(&m_windHaze);
         m_passes.aerialPerspectiveRenderPass = std::make_shared<AerialPerspectiveRenderPass>();
+        m_passes.virtualShadowRenderPass = std::make_shared<VirtualShadow::VirtualShadowRenderPass>();
 
         m_passRegistry.SetBuiltinPasses(builtins);
 
@@ -590,7 +633,9 @@ namespace SasamiEngine::Renderer::Runtime
         if (m_passes.foamSpriteRenderPass && m_device) m_passes.foamSpriteRenderPass->Release(*m_device);
         if (m_passes.fireworkSpriteRenderPass && m_device) m_passes.fireworkSpriteRenderPass->Release(*m_device);
         if (m_passes.gaussianSplatRenderPass && m_device) m_passes.gaussianSplatRenderPass->Release(*m_device);
+        if (m_passes.lightmapResolveRenderPass && m_device) m_passes.lightmapResolveRenderPass->Release(*m_device);
         if (m_passes.particleVolumeRenderPass) m_passes.particleVolumeRenderPass->Shutdown();
+        if (m_passes.virtualShadowRenderPass) m_passes.virtualShadowRenderPass->FrameRenderer().Shutdown();
 
         m_frameCoordinator.Shutdown(m_lightSystem);
 

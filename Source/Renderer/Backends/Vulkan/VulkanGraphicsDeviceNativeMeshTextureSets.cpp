@@ -10,7 +10,7 @@ import Sasami.Common;
 #include <array>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {

@@ -2,7 +2,7 @@
 
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // What WindParticleSystem needs from a wind model placed on a voxel grid: the grid box, the
     // signed distance to the solids (world units, negative inside) and the velocity (m/s), all at
@@ -19,5 +19,3 @@ namespace SasamiEngine::Renderer::Voxel
         virtual bool Contains(const float position[3]) const = 0;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

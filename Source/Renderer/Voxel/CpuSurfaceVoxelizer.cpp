@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     VoxelizeStats VoxelizeSurface(const VoxelGridDesc& desc,
                                   const VoxelizerMeshInput& mesh,

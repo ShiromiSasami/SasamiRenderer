@@ -4,7 +4,7 @@
 #include <cmath>
 #include <string>
 
-namespace SasamiEngine::Renderer::Simulation
+namespace SasamiEngine::inline Renderer::Simulation
 {
     uint32_t DynamicWindSources::Add(const DynamicWindSource& source)
     {
@@ -35,6 +35,21 @@ namespace SasamiEngine::Renderer::Simulation
             }
         }
         return false;
+    }
+
+    DynamicWindSource* DynamicWindSources::Find(uint32_t id)
+    {
+        for (DynamicWindSource& source : m_sources)
+        {
+            if (source.id == id)
+                return &source;
+        }
+        return nullptr;
+    }
+
+    const DynamicWindSource* DynamicWindSources::Find(uint32_t id) const
+    {
+        return const_cast<DynamicWindSources*>(this)->Find(id);
     }
 
     void DynamicWindSources::Clear()

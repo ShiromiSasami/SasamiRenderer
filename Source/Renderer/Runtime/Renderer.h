@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/Graphics/GIBakeStatus.h"
 #include "Renderer/Runtime/ViewOutputTarget.h"
@@ -41,13 +41,14 @@
 #include "Renderer/Passes/Fluid/OceanSurfaceRenderPass.h"
 #include "Renderer/Passes/Fluid/OceanSurfaceHeightField.h"
 #include "Renderer/Passes/Fluid/FoamSpriteRenderPass.h"
-#include "Renderer/Config/SsaoStabilitySettings.h"
+#include "Renderer/Settings/SsaoStabilitySettings.h"
 #include "Renderer/Passes/Fluid/UnderwaterRenderPass.h"
 #include "Renderer/Passes/Fluid/ParticleVolumeRenderPass.h"
 #include "Renderer/Fluid/SmokeVolumeSim.h"
 #include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/Fluid/FluidHeightfieldSim.h"
 #include "Renderer/Fluid/WaterFogSheet.h"
+#include "Renderer/Fluid/WindHazeField.h"
 #include "Renderer/Fluid/VoxelWindFieldBinding.h"
 #include "Renderer/Particles/ParticleSystem.h"
 #include "Renderer/Crowd/CrowdSystem.h"
@@ -56,7 +57,7 @@
 #include "Renderer/GI/ReflectionProbeSystem.h"
 #include "Renderer/Scene/Skybox.h"
 #include "Renderer/Scene/LightSystem.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 #include "Renderer/Runtime/RendererReadyState.h"
 #include "Renderer/Runtime/RenderEnginePasses.h"
 #include "Renderer/Capture/TextureCapture.h"
@@ -72,30 +73,31 @@
 
 // Foundation layer types: declared in their own namespace so these stay the same entities as
 // the definitions, not new SasamiEngine:: types that happen to share a name.
-namespace SasamiEngine::Common::Boot { class InitTaskScheduler; }
-namespace SasamiEngine::Renderer::Fluid { class GpuIsoSurfaceExtractor; }
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Common::Boot { class InitTaskScheduler; }
+namespace SasamiEngine::inline Renderer::Fluid { class GpuIsoSurfaceExtractor; }
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     struct SurfaceCacheScene;
     struct SurfaceCacheSunSettings;
     class GpuSurfaceCacheSunLighter;
 }
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer::Lightmap { struct LightmapScene; }
+namespace SasamiEngine::inline Renderer
 {
     namespace Scene { class SceneSynchronizer; }
     using Scene::SceneSynchronizer;
     namespace Scene { class EnvironmentManager; }
     using Scene::EnvironmentManager;
 }
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
-    using Renderer::Graphics::AerialPerspectiveSettings;
+    using Renderer::Settings::AerialPerspectiveSettings;
     class FroxelFogVolume;
     struct VolumetricFogSettings;
     struct GaussianSplatData;
 }
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     class D3D12CommandListRhiEncoder;
     struct FrameRenderContext;
@@ -284,6 +286,8 @@ namespace SasamiEngine::Renderer::Runtime
         void SetShowDirectionalLightOnSkybox(bool enabled) { m_skybox.SetDirectionalLightMarkerEnabled(enabled); }
         float GetDirectionalLightOnSkyboxAngularRadius() const { return m_skybox.GetDirectionalLightMarkerAngularRadius(); }
         void SetDirectionalLightOnSkyboxAngularRadius(float radians) { m_skybox.SetDirectionalLightMarkerAngularRadius(radians); }
+        const Effects::SkyGradientSettings& GetSkyGradientSettings() const { return m_skybox.GetSkyGradient(); }
+        void SetSkyGradientSettings(const Effects::SkyGradientSettings& settings) { m_skybox.SetSkyGradient(settings); }
         NodeHandle AddNode(const std::shared_ptr<IRenderNode>& renderNode);
         void SetRenderNodePreset(std::shared_ptr<IRenderNode> renderNode);
         void UseDefaultRenderNodePreset();
@@ -376,6 +380,18 @@ namespace SasamiEngine::Renderer::Runtime
         // W1 watercolor post-process (WatercolorRenderPass). Off by default -- see RenderSettings.h.
         const WatercolorSettings& GetWatercolorSettings() const { return m_settings.watercolor; }
         void SetWatercolorSettings(const WatercolorSettings& settings) { m_settings.watercolor = settings; }
+        // ASC CDL grade in ToneMap_PS. Off by default -- see RenderSettings.h.
+        const ColorGradingSettings& GetColorGradingSettings() const { return m_settings.colorGrading; }
+        void SetColorGradingSettings(const ColorGradingSettings& settings) { m_settings.colorGrading = settings; }
+        // Depth split view (DepthSplitRenderPass). Off by default -- see RenderSettings.h.
+        bool GetDepthSplitEnabled() const { return m_settings.depthSplitEnabled; }
+        void SetDepthSplitEnabled(bool enable) { m_settings.depthSplitEnabled = enable; }
+        float GetDepthSplitPosition() const { return m_settings.depthSplitPosition; }
+        void SetDepthSplitPosition(float position) { m_settings.depthSplitPosition = std::clamp(position, 0.0f, 1.0f); }
+        float GetDepthSplitRange() const { return m_settings.depthSplitRange; }
+        void SetDepthSplitRange(float range) { m_settings.depthSplitRange = range; }
+        SplitViewMode GetDepthSplitView() const { return m_settings.depthSplitView; }
+        void SetDepthSplitView(SplitViewMode view) { m_settings.depthSplitView = view; }
 
         // Lens flare (LensFlareRenderPass). Off by default -- see RenderSettings.h.
         bool GetLensFlareEnabled() const { return m_settings.lensFlareEnabled; }
@@ -490,8 +506,16 @@ namespace SasamiEngine::Renderer::Runtime
         // Cel shading controls, forwarded to LightSystem which owns the light constant buffer.
         void SetDirectionalBrdfApprox(uint32_t bits) { m_lightSystem.SetDirectionalBrdfApprox(bits); }
         uint32_t GetDirectionalBrdfApprox() const { return m_lightSystem.GetDirectionalBrdfApprox(); }
+        // Debug-only (`render.diffuse`, not saved, DX12 PBR): Burley instead of Lambert diffuse.
+        void SetDiffuseBurley(bool enabled) { m_lightSystem.SetDiffuseBurley(enabled); }
+        bool IsDiffuseBurley() const { return m_lightSystem.IsDiffuseBurley(); }
+        // Debug-only (`render.transmission`, not saved, DX12 forward): rough refractive or the older transmission.
+        void SetRoughTransmission(bool enabled) { m_lightSystem.SetRoughTransmission(enabled); }
+        bool IsRoughTransmission() const { return m_lightSystem.IsRoughTransmission(); }
         LightSystem::ToonSettings GetToonSettings() const { return m_lightSystem.GetToonSettings(); }
         void SetToonSettings(const LightSystem::ToonSettings& settings) { m_lightSystem.SetToonSettings(settings); }
+        LightSystem::StylizedPbrSettings GetStylizedPbrSettings() const { return m_lightSystem.GetStylizedPbrSettings(); }
+        void SetStylizedPbrSettings(const LightSystem::StylizedPbrSettings& settings) { m_lightSystem.SetStylizedPbrSettings(settings); }
         const LightSystem::ToonFaceSettings& GetToonFaceSettings() const { return m_lightSystem.GetToonFaceSettings(); }
         void SetToonFaceSettings(const LightSystem::ToonFaceSettings& settings) { m_lightSystem.SetToonFaceSettings(settings); }
         const LightSystem::ToonHairSettings& GetToonHairSettings() const { return m_lightSystem.GetToonHairSettings(); }
@@ -672,12 +696,22 @@ namespace SasamiEngine::Renderer::Runtime
         }
         // True while DeferredLighting shades point / spot lights from the ReSTIR texture this frame.
         bool IsSwrtReSTIRLightingActive() const { return m_swrtReSTIRLightingReadable; }
+        bool GetRasterSoftwareRayTracedReSTIRGIEnabled() const { return m_settings.rasterSoftwareRayTracedReSTIRGIEnabled; }
+        void SetRasterSoftwareRayTracedReSTIRGIEnabled(bool enabled) { m_settings.rasterSoftwareRayTracedReSTIRGIEnabled = enabled; }
+        bool GetReSTIRGITemporal() const { return m_settings.restirGITemporal; }
+        void SetReSTIRGITemporal(bool enabled) { m_settings.restirGITemporal = enabled; }
+        uint32_t GetReSTIRGISpatialSamples() const { return m_settings.restirGISpatialSamples; }
+        void SetReSTIRGISpatialSamples(uint32_t count) { m_settings.restirGISpatialSamples = count; }
+        // True while DeferredLighting takes its indirect diffuse from the ReSTIR GI texture this frame.
+        bool IsSwrtReSTIRGIActive() const { return m_swrtReSTIRGIReadable; }
         bool GetSwrtUseReSTIR() const { return m_settings.swrtUseReSTIR; }
         void SetSwrtUseReSTIR(bool useReSTIR)
         {
             m_settings.swrtUseReSTIR = useReSTIR;
             ApplySwrtModeSetting();
         }
+        void SetSwrtNrdEnabled(bool enabled) { m_rayTracing.SoftwareTracer().SetNrdEnabled(enabled); }
+        const GpuSoftwareRayTracer& GetSoftwareRayTracer() const { return m_rayTracing.SoftwareTracer(); }
         uint32_t GetSwrtSamplingMode() const { return m_settings.swrtSamplingMode; }
         void SetSwrtSamplingMode(uint32_t mode) { m_settings.SetSwrtSamplingMode(mode); }
         uint32_t GetSwrtSamplesPerPixel() const { return m_settings.swrtSamplesPerPixel; }
@@ -731,6 +765,8 @@ namespace SasamiEngine::Renderer::Runtime
         uint32_t GetGIBouncePasses() const { return m_gi.GetBouncePasses(); }
         float    GetGIBounceGain()   const { return m_gi.GetBounceGain(); }
         uint32_t GetGIBakePass()     const { return m_gi.GetBakePass(); }
+        void     SetGIRelocationPasses(uint32_t passes) { m_gi.SetRelocationPasses(passes); }
+        uint32_t GetGIRelocationPasses() const { return m_gi.GetRelocationPasses(); }
         void     SetGIBackfaceMode(uint32_t mode) { m_gi.SetBackfaceMode(mode); }
         uint32_t GetGIBackfaceMode() const { return m_gi.GetBackfaceMode(); }
         bool  SaveGIProbeCache(const std::string& path, uint64_t stateHash);
@@ -763,6 +799,9 @@ namespace SasamiEngine::Renderer::Runtime
         // holds Bistro at x=60, so the automatic box is ~195 m wide and a fine Sponza grid hits the budget).
         float SetProbeGridSpacingInBox(float targetSpacing, const float boxMin[3], const float boxMax[3],
                                        float margin, std::uint32_t probeBudget = 16384u);
+        // Sparse GI probes (store only grid points near RT geometry); setting it rebuilds the layout and rebakes.
+        void SetGISparseProbes(bool enabled);
+        bool GetGISparseProbes() const { return m_gi.GetSparseProbes(); }
         // Volumetric cloud
         bool  GetVolumetricCloudEnabled()  const { return m_settings.volumetricCloudEnabled; }
         void  SetVolumetricCloudEnabled(bool e);
@@ -773,9 +812,6 @@ namespace SasamiEngine::Renderer::Runtime
         float GetCloudWindSpeed() const { return m_settings.cloudWindSpeed; }
         void  SetCloudWindSpeed(float v);
         float GetCloudBaseAlt() const { return m_settings.cloudBaseAlt; }
-        // Sparse GI probes (store only grid points near RT geometry); setting it rebuilds the layout and rebakes.
-        void SetGISparseProbes(bool enabled);
-        bool GetGISparseProbes() const { return m_gi.GetSparseProbes(); }
         void  SetCloudBaseAlt(float v);
         float GetCloudTopAlt()  const { return m_settings.cloudTopAlt; }
         void  SetCloudTopAlt(float v);
@@ -936,10 +972,17 @@ namespace SasamiEngine::Renderer::Runtime
         uint32_t GetFluidCountZ() const { return m_fluidSim.GetCountZ(); }
         // FG-1 water fog sheet: 2D fog over the heightfield, driven by the same wind as the current. Its
         // extinction is added to the VolumetricFog medium, so the fog pass must be enabled to see it.
-        const Renderer::Graphics::WaterFogSettings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
-        void  SetWaterFogSettings(const Renderer::Graphics::WaterFogSettings& s) { m_waterFogSheet.SetSettings(s); }
-        WaterFogSheet::Stats GetWaterFogStats() const { return m_waterFogSheet.GetStats(); }
+        const Renderer::Settings::WaterFogSettings& GetWaterFogSettings() const { return m_waterFogSheet.GetSettings(); }
+        void  SetWaterFogSettings(const Renderer::Settings::WaterFogSettings& s) { m_waterFogSheet.SetSettings(s); }
+        Renderer::Settings::WaterFogStats GetWaterFogStats() const { return m_waterFogSheet.GetStats(); }
         const std::string& GetWaterFogError() const { return m_waterFogSheet.GetLastError(); }
+        // FG-2 wind haze: 3D density around the camera carried by the wind, added to the VolumetricFog medium
+        // (render.fog haze); the fog pass must be enabled to see it.
+        const Renderer::Settings::WindHazeSettings& GetWindHazeSettings() const { return m_windHaze.GetSettings(); }
+        void  SetWindHazeSettings(const Renderer::Settings::WindHazeSettings& s) { m_windHaze.SetSettings(s); }
+        Renderer::Settings::WindHazeStats GetWindHazeStats() const { return m_windHaze.GetStats(); }
+        const std::string& GetWindHazeError() const { return m_windHaze.GetLastError(); }
+        bool IsWindHazeActive() const { return m_windHaze.IsActive(); }
         // Wind sources added at run time (FluidApp taps, fluid.wind). Advanced and handed to the smoke
         // sim once per frame in StepFrameTailSimulations.
         DynamicWindSources& GetDynamicWind() { return m_dynamicWind; }
@@ -1013,10 +1056,12 @@ namespace SasamiEngine::Renderer::Runtime
         // Editor wireframe view: the pass is only inserted into the graph once enabled.
         bool GetWireframeOverlayEnabled() const;
         void SetWireframeOverlayEnabled(bool e);
-        // Decals: 0 off, 1 deferred (DeferredDecalRenderPass, inserted on first use). The decal list lives on
+        // Decals: 0 off, 1 deferred (DeferredDecalRenderPass, inserted on first use), 2 clustered forward
+        // (LightSystem bins the pass's list into LightCB; the surface shaders blend it). The decal list lives on
         // the pass and is kept while off.
         int GetDecalMode() const;
         void SetDecalMode(int mode);
+        ClusteredDecalStats GetClusteredDecalStats() const { return m_lightSystem.GetClusteredDecalStats(); }
         DeferredDecalRenderPass* GetDeferredDecalRenderPass() { return m_passes.deferredDecalRenderPass.get(); }
         GBufferDebugView GetGBufferDebugView() const { return m_settings.gBufferDebugView; }
         void SetGBufferDebugView(GBufferDebugView view)
@@ -1052,6 +1097,18 @@ namespace SasamiEngine::Renderer::Runtime
         void SetContactShadowBlurEnabled(bool enabled) { m_contactShadowBlurEnabled = enabled; }
         bool GetContactShadowBlurEnabled() const { return m_contactShadowBlurEnabled; }
         bool IsContactShadowMaskActive() const { return m_contactShadowMaskActiveThisFrame; }
+        // Screen-space subsurface scattering for ShadingModel::Subsurface (`render.sss`, DX12 deferred only):
+        // the lighting pass splits their diffuse off and SubsurfaceScatteringRenderPass blurs it back in.
+        // maxRadius = largest scattering distance in metres; materials store per-channel ratios of it.
+        // Default on: without Subsurface materials the image does not change.
+        void SetSubsurfaceEnabled(bool enabled) { m_subsurfaceEnabled = enabled; }
+        bool GetSubsurfaceEnabled() const { return m_subsurfaceEnabled; }
+        void SetSubsurfaceMaxRadius(float metres) { m_subsurfaceMaxRadius = metres; }
+        float GetSubsurfaceMaxRadius() const { return m_subsurfaceMaxRadius; }
+        // Sun light through thin Subsurface parts, thickness from the raster CSM (only while the blur is active).
+        void SetSubsurfaceTransmission(bool enabled) { m_subsurfaceTransmission = enabled; }
+        bool GetSubsurfaceTransmission() const { return m_subsurfaceTransmission; }
+        bool IsSubsurfaceActive() const { return m_subsurfaceActiveThisFrame; }
         void SetRuntimeAORadius(float r) { m_settings.SetRuntimeAORadius(r); }
         float GetRuntimeAOBias() const { return m_settings.runtimeAoBias; }
         void SetRuntimeAOBias(float b) { m_settings.runtimeAoBias = b; }
@@ -1080,6 +1137,10 @@ namespace SasamiEngine::Renderer::Runtime
         }
         const SwrtAoDenoiseSettings& GetSwrtAoDenoise() const { return m_settings.swrtAoDenoise; }
         void SetSwrtAoDenoise(const SwrtAoDenoiseSettings& settings) { m_settings.swrtAoDenoise = settings; }
+        bool GetRuntimeAoGtaoDepthMips() const { return m_settings.runtimeAoGtaoDepthMips; }
+        void SetRuntimeAoGtaoDepthMips(bool enabled) { m_settings.runtimeAoGtaoDepthMips = enabled; }
+        bool GetRuntimeAoGtaoBentNormal() const { return m_settings.runtimeAoGtaoBentNormal; }
+        void SetRuntimeAoGtaoBentNormal(bool enabled) { m_settings.runtimeAoGtaoBentNormal = enabled; }
         bool GetVsmBlurEnabled() const { return m_settings.vsmBlurEnabled; }
         void SetVsmBlurEnabled(bool enabled) { m_settings.vsmBlurEnabled = enabled; }
         float GetSkyAmbientIntensity() const { return m_settings.skyAmbientIntensity; }
@@ -1087,6 +1148,10 @@ namespace SasamiEngine::Renderer::Runtime
         void  SetSkyAmbientIntensity(float v) { m_settings.SetSkyAmbientIntensity(v); }
         bool  GetSkyAmbientSpecular() const { return m_settings.skyAmbientSpecular; }
         void  SetSkyAmbientSpecular(bool enabled) { m_settings.skyAmbientSpecular = enabled; }
+        bool  GetSkyAmbientProbeVisibility() const { return m_settings.skyAmbientProbeVisibility; }
+        void  SetSkyAmbientProbeVisibility(bool enabled) { m_settings.skyAmbientProbeVisibility = enabled; }
+        float GetSkyAmbientProbeVisibilityMin() const { return m_settings.skyAmbientProbeVisibilityMin; }
+        void  SetSkyAmbientProbeVisibilityMin(float value) { m_settings.skyAmbientProbeVisibilityMin = value; }
         // GI probe miss radiance scale (RenderSettings::giSkyRadianceScale); next bake.
         float GetGISkyRadianceScale() const { return m_settings.giSkyRadianceScale; }
         void  SetGISkyRadianceScale(float v) { m_settings.SetGISkyRadianceScale(v); }
@@ -1119,6 +1184,19 @@ namespace SasamiEngine::Renderer::Runtime
         LightSystem::LocalShadowSlotMode GetLocalShadowSlotMode() const { return m_lightSystem.GetLocalShadowSlotMode(); }
         void SetLocalShadowSlotMode(LightSystem::LocalShadowSlotMode mode) { m_lightSystem.SetLocalShadowSlotMode(mode); }
         int GetPointShadowSlot(size_t lightIndex) const { return m_lightSystem.GetPointShadowSlot(lightIndex); }
+        // Debug-only (`render.localshadowatlas`, not saved, DX12): spot / point shadows in one atlas (task 20261204).
+        bool IsLocalShadowAtlasEnabled() const { return m_lightSystem.IsLocalShadowAtlasEnabled(); }
+        void SetLocalShadowAtlasEnabled(bool enabled) { m_lightSystem.SetLocalShadowAtlasEnabled(enabled); }
+        LightSystem::LocalShadowAtlasStats GetLocalShadowAtlasStats() const { return m_lightSystem.GetLocalShadowAtlasStats(); }
+        // Debug-only (`render.shadowsourceangle`, not saved, DX12 PBR): directional PCSS source angle in degrees.
+        float GetDirectionalSourceAngleDegrees() const { return m_lightSystem.GetDirectionalSourceAngleDegrees(); }
+        void SetDirectionalSourceAngleDegrees(float degrees) { m_lightSystem.SetDirectionalSourceAngleDegrees(degrees); }
+        // Debug-only (`light.area`, not saved, DX12 deferred PBR): LTC rect / tube area lights and their on/off.
+        std::vector<LightSystem::AreaLight>& GetAreaLights() { return m_lightSystem.GetAreaLights(); }
+        bool AreAreaLightsEnabled() const { return m_lightSystem.AreAreaLightsEnabled(); }
+        void SetAreaLightsEnabled(bool enabled) { m_lightSystem.SetAreaLightsEnabled(enabled); }
+        // IES profile slot for a point / spot light proxy (LightSystem::LoadIesProfile; 0 = failed, see *error).
+        uint32_t LoadIesProfile(const std::string& path, std::string* error = nullptr) { return m_lightSystem.LoadIesProfile(path, error); }
         // Debug-only (`render.shadowatlas`, not saved, DX12): directional cascades in one atlas with the
         // far two at half size, or the 4-slice array. The texture is rebuilt before the next frame.
         bool GetDirectionalShadowAtlasRequested() const { return m_lightSystem.IsDirectionalShadowAtlasRequested(); }
@@ -1132,6 +1210,10 @@ namespace SasamiEngine::Renderer::Runtime
         // Debug/measurement: shadow passes still run and clear their maps, but draw no casters.
         bool GetSkipShadowCasters() const { return m_skipShadowCasters; }
         void SetSkipShadowCasters(bool v) { m_skipShadowCasters = v; }
+        // Debug/measurement (`render.shadowalphamask`): false draws glTF MASK casters with the plain
+        // (unclipped) shadow PSO, for an on/off image diff of the alpha-tested shadow.
+        bool GetShadowAlphaMask() const { return m_shadowAlphaMask; }
+        void SetShadowAlphaMask(bool v) { m_shadowAlphaMask = v; }
         // Debug/measurement (`render.cull`): rasterizer cull mode of the vertex-path GBuffer and the
         // plain shadow-depth PSOs (DX12 only; see RasterCullSelection for what is not covered).
         RasterCullSelection GetGBufferCull() const { return m_pipelineStateCache.GetGBufferCull(); }
@@ -1196,6 +1278,15 @@ namespace SasamiEngine::Renderer::Runtime
         // RHI view of the device for code that only needs IRhiDevice (e.g. Voxel::GpuSurfaceVoxelizer).
         IRHIDevice* GetRhiDevice() const { return m_device.get(); }
 
+        // Virtual shadow map (RendererVirtualShadow.cpp, `render.vsm`). The frame path (VSM-V3b) fills
+        // the page pool every frame from the scene depth and the static casters; DX12 only.
+        bool SetVirtualShadowFrameEnabled(bool enabled, std::string& outError);
+        bool IsVirtualShadowFrameEnabled() const;
+        std::string DescribeVirtualShadowStatus() const;
+        // One-shot GPU checks against the CPU references (`render.vsm gpu|raster`), on the frame
+        // renderer's device-lifetime builder / rasterizer.
+        std::string RunVirtualShadowCheck(bool raster, uint32_t width, uint32_t height);
+
         // Surface cache S2 (GlobalIlluminationSurfaceCache.cpp, via m_gi). The renderer owns the latest mesh-card build;
         // the `surfacecache` command builds it on a thread and hands it over. LightSurfaceCacheSun
         // traces one SWRT shadow ray per card texel toward the current sun (one-shot submit + wait)
@@ -1204,6 +1295,16 @@ namespace SasamiEngine::Renderer::Runtime
         void SetSurfaceCacheScene(std::shared_ptr<SurfaceCache::SurfaceCacheScene> scene);
         std::shared_ptr<SurfaceCache::SurfaceCacheScene> GetSurfaceCacheScene() const { return m_gi.GetSurfaceCacheScene(); }
         bool LightSurfaceCacheSun(const SurfaceCache::SurfaceCacheSunSettings& settings, bool& outPending, std::string& outError);
+        // Lightmap L2 (via m_gi): the same sun rays on the lightmap UV2 texels of the latest `lightmap scene`
+        // build, then uploaded to LightmapResolveRenderPass. Same pending rule as LightSurfaceCacheSun.
+        // Mode 0 = off, 1 = the baked visibility replaces the sun shadow (CSM / contact), 2 = the baked
+        // N.L x visibility replaces the sun diffuse of Standard PBR pixels (specular keeps the runtime shadow).
+        void SetLightmapScene(std::shared_ptr<Lightmap::LightmapScene> scene);
+        std::shared_ptr<Lightmap::LightmapScene> GetLightmapScene() const { return m_gi.GetLightmapScene(); }
+        bool BakeLightmapSun(const SurfaceCache::SurfaceCacheSunSettings& settings, bool& outPending, std::string& outError);
+        void SetLightmapMode(uint32_t mode) { m_lightmapMode = mode > 2u ? 0u : mode; }
+        uint32_t GetLightmapMode() const { return m_lightmapMode; }
+        bool IsLightmapScreenActive() const { return m_lightmapScreenActiveThisFrame; }
         ID3D12CommandQueue* GetNativeCommandQueue() const { return m_device ? m_device->GetCommandQueue().Get() : nullptr; }
         bool IsHardwareRayTracingSupported() const;
         const RayTracingStats& GetRayTracingStats() const { return m_rayTracing.Stats(); }
@@ -1352,6 +1453,7 @@ namespace SasamiEngine::Renderer::Runtime
         void EnsureWireframeOverlayPassInserted();
         void EnsureDeferredDecalPassInserted();
         void EnsureSsaoTemporalPassInserted();
+        void EnsureVirtualShadowPassInserted();
         void EnsureContactShadowPassesInserted();
         void EnsureSwrtAmbientOcclusionPassInserted();
         void EnsureSwrtReSTIRLightingPassInserted();
@@ -1365,6 +1467,12 @@ namespace SasamiEngine::Renderer::Runtime
         void UpdateAerialPerspectiveCamera();
         // Per frame, from EnsureAndImportFrameTargets: the passes, the light CB flag and the inputs follow it.
         void SetContactShadowMaskActive(bool active);
+        // Same, for the lightmap screen resolve (`lightmap mode`).
+        void SetLightmapScreenActive(bool active);
+        // Same, for the subsurface split and blur (`render.sss`).
+        void SetSubsurfaceActive(bool active);
+        void EnsureSubsurfacePassesInserted();
+        void EnsureLightmapResolvePassInserted();
         // Creates and initializes m_passes.oceanSurfaceRenderPass on first use (false if the pipeline failed).
         bool EnsureOceanSurfacePass();
         void EnsureOceanSurfacePassInserted();
@@ -1445,6 +1553,12 @@ namespace SasamiEngine::Renderer::Runtime
         // Backend / render path half of "can capture" (the system adds whether its capture initialized).
         bool CanCaptureReflectionProbes() const;
         bool m_contactShadowMaskActiveThisFrame = false;
+        uint32_t m_lightmapMode = 0u;
+        bool m_lightmapScreenActiveThisFrame = false;
+        bool m_subsurfaceEnabled = true;
+        float m_subsurfaceMaxRadius = 0.012f;
+        bool m_subsurfaceTransmission = true;
+        bool m_subsurfaceActiveThisFrame = false;
         SsaoStabilitySettings m_ssaoStability;
         // Temporal history: which of the two targets this frame writes, whether the other one holds a
         // usable previous frame, and the camera it was rendered with.
@@ -1452,6 +1566,8 @@ namespace SasamiEngine::Renderer::Runtime
         uint32_t m_ssaoTemporalFrame = 0;
         bool m_ssaoTemporalHistoryValid = false;
         bool m_ssaoTemporalActiveThisFrame = false;
+        // GTAO writes its bent normal into the SSAO targets this frame and DeferredLighting reads it (H4c).
+        bool m_runtimeAoBentNormalActiveThisFrame = false;
         float m_ssaoPrevCameraPV[16]{};
         float m_ssaoPrevCameraPos[3]{};
         ClusterDrawStats m_lastClusterDrawStats{};
@@ -1459,6 +1575,7 @@ namespace SasamiEngine::Renderer::Runtime
         DebugVisualizationSystem m_debugVisualization;
         FluidHeightfieldSim m_fluidSim;
         WaterFogSheet       m_waterFogSheet;
+        WindHazeField       m_windHaze;
         SmokeVolumeSim m_smokeSim;
         DynamicWindSources m_dynamicWind;
         VoxelWindFieldBinding m_voxelWind;
@@ -1544,6 +1661,7 @@ namespace SasamiEngine::Renderer::Runtime
         // ReSTIR lighting texture readable for this frame (same snapshot rule): drives the LightCB
         // bit 8 and the t23 SRV of DeferredLighting.
         bool m_swrtReSTIRLightingReadable = false;
+        bool m_swrtReSTIRGIReadable = false;
         // Whether the swap chain is *actually* running HDR10 right now, as decided by the last
         // Renderer::ResizeViewport call (m_settings.enableHdrOutput alone can lag this by one
         // resize -- see the comment there). ToneMapSceneColor reads this, not the raw setting, so
@@ -1556,6 +1674,7 @@ namespace SasamiEngine::Renderer::Runtime
         UINT m_windowHeight = 0;
         bool m_viewOutputEnabled = false;
         bool m_skipShadowCasters = false;
+        bool m_shadowAlphaMask = true;
         float m_deltaTime = 0.0f;
         float m_sceneTime = 0.0f;
         GraphicsRuntime m_graphicsRuntime = GetBuildDefaultGraphicsRuntime();
@@ -1607,8 +1726,4 @@ namespace SasamiEngine::Renderer::Runtime
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Runtime; }
+namespace SasamiEngine::inline Renderer { using namespace Runtime; }

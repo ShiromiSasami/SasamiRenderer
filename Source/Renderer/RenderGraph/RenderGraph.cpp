@@ -9,12 +9,14 @@
 #include <vector>
 
 import Sasami.Common;
+#include "Renderer/Diagnostics/GpuDumpFile.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Profiling/GpuTimestampProfiler.h"
 #include "Renderer/Profiling/ScopedGpuEvent.h"
+#include "Renderer/Runtime/D3D12CommandListRhiEncoder.h"
 
-namespace SasamiEngine::Renderer::Graph
+namespace SasamiEngine::inline Renderer::Graph
 {
     namespace
     {
@@ -48,78 +50,10 @@ namespace SasamiEngine::Renderer::Graph
             ID3D12GraphicsCommandList* m_cmdList  = nullptr;
         };
 
-        RhiResourceState ToRhiResourceState(D3D12_RESOURCE_STATES state)
+        bool HasTransitionTarget(const ResourceRegistry::ResourceRecord& resource)
         {
-            if ((state & D3D12_RESOURCE_STATE_RENDER_TARGET) != 0) {
-                return RhiResourceState::RenderTarget;
-            }
-            if ((state & D3D12_RESOURCE_STATE_DEPTH_WRITE) != 0) {
-                return RhiResourceState::DepthWrite;
-            }
-            if ((state & D3D12_RESOURCE_STATE_DEPTH_READ) != 0) {
-                return RhiResourceState::DepthRead;
-            }
-            if ((state & D3D12_RESOURCE_STATE_UNORDERED_ACCESS) != 0) {
-                return RhiResourceState::UnorderedAccess;
-            }
-            if ((state & D3D12_RESOURCE_STATE_COPY_SOURCE) != 0) {
-                return RhiResourceState::CopySource;
-            }
-            if ((state & D3D12_RESOURCE_STATE_COPY_DEST) != 0) {
-                return RhiResourceState::CopyDest;
-            }
-            if ((state & D3D12_RESOURCE_STATE_PRESENT) != 0) {
-                return RhiResourceState::Present;
-            }
-            if ((state & D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT) != 0) {
-                return RhiResourceState::IndirectArgument;
-            }
-            if ((state & (D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
-                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)) != 0) {
-                return RhiResourceState::ShaderResource;
-            }
-            // Reaching here with a non-zero state means the mapping does not know it, and the
-            // resource is about to be described to the RHI as Common -- which the Vulkan backend
-            // answers with conservative barrier masks, so it is safe, but the fact that a state
-            // was lost is otherwise invisible. D3D12_RESOURCE_STATE_COMMON and _PRESENT are both
-            // zero and land here legitimately, so only a non-zero state is worth reporting.
-            if (state != 0) {
-                // Render-thread only, and each distinct state is announced once: this must not
-                // turn into per-frame logging.
-                static std::vector<D3D12_RESOURCE_STATES> reportedStates;
-                if (std::find(reportedStates.begin(), reportedStates.end(), state) == reportedStates.end()) {
-                    reportedStates.push_back(state);
-                    char message[160] = {};
-                    sprintf_s(message,
-                              "RenderGraph::ToRhiResourceState: unmapped D3D12 state 0x%X treated as Common.\n",
-                              static_cast<unsigned int>(state));
-                    DebugLog(message);
-                }
-            }
-            return RhiResourceState::Common;
-        }
-
-        // The inverse, and deliberately a local copy rather than the backend's ToDx12State: that
-        // one lives behind #if RHI_DIRECTX12, while this file builds for every backend. It must
-        // agree with the RHI's own mapping -- that is the whole point of calling it "realised".
-        D3D12_RESOURCE_STATES ToRealisedD3D12State(RhiResourceState state)
-        {
-            switch (state) {
-            case RhiResourceState::RenderTarget:    return D3D12_RESOURCE_STATE_RENDER_TARGET;
-            case RhiResourceState::DepthWrite:      return D3D12_RESOURCE_STATE_DEPTH_WRITE;
-            case RhiResourceState::DepthRead:       return D3D12_RESOURCE_STATE_DEPTH_READ;
-            case RhiResourceState::ShaderResource:
-                return static_cast<D3D12_RESOURCE_STATES>(
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            case RhiResourceState::UnorderedAccess: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-            case RhiResourceState::CopySource:      return D3D12_RESOURCE_STATE_COPY_SOURCE;
-            case RhiResourceState::CopyDest:        return D3D12_RESOURCE_STATE_COPY_DEST;
-            case RhiResourceState::Present:         return D3D12_RESOURCE_STATE_PRESENT;
-            case RhiResourceState::IndirectArgument: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
-            case RhiResourceState::VertexBuffer:    return D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
-            case RhiResourceState::Common:
-            default:                                return D3D12_RESOURCE_STATE_COMMON;
-            }
+            return resource.hasExternalResource &&
+                (resource.rhiResource.IsValid() || resource.nativeResource != nullptr);
         }
     }
 
@@ -443,60 +377,39 @@ namespace SasamiEngine::Renderer::Graph
     }
 
     bool RenderGraph::TransitionResource(ResourceRegistry::ResourceRecord& resource,
-                                         D3D12_RESOURCE_STATES requiredState)
+                                         RhiResourceState requiredState)
     {
-        if (!resource.hasExternalResource) {
+        if (!HasTransitionTarget(resource)) {
             return false;
+        }
+        if (resource.rhiCurrentState == requiredState) {
+            return true;
         }
 
         if (resource.rhiResource.IsValid()) {
-            const RhiResourceState requiredRhiState = ToRhiResourceState(requiredState);
-
-            // Record what the RHI actually leaves the resource in, not what was asked for. The
-            // round trip is lossy: a request for PIXEL_SHADER_RESOURCE (0x80) maps to
-            // RhiResourceState::ShaderResource, which the RHI realises as NON_PIXEL|PIXEL (0xC0).
-            // Storing the request meant currentState claimed 0x80 for a resource genuinely in
-            // 0xC0, and any later raw D3D12 barrier built from currentState then declared a
-            // Before state the resource had never held -- the debug layer's id=527.
-            const D3D12_RESOURCE_STATES realisedState = ToRealisedD3D12State(requiredRhiState);
-
-            if (resource.rhiCurrentState == requiredRhiState) {
-                resource.currentState = realisedState;
-                return true;
-            }
-
             IRhiCommandEncoder* encoder = GetCommandEncoder();
             if (!encoder) {
                 return false;
             }
-
             RhiResourceTransitionDesc transition{};
             transition.resource = resource.rhiResource;
             transition.before = resource.rhiCurrentState;
-            transition.after = requiredRhiState;
+            transition.after = requiredState;
             encoder->TransitionResources(&transition, 1);
-            resource.rhiCurrentState = requiredRhiState;
-            resource.currentState = realisedState;
-            return true;
+        } else {
+            // DX12 debt: no RHI handle (back buffer / view output), so barrier the raw resource
+            // with the same state mapping the DX12 encoder uses.
+            CommandList* cmdList = GetCommandList();
+            if (!cmdList) {
+                return false;
+            }
+            const D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
+                resource.nativeResource,
+                ToCompatibilityDx12State(resource.rhiCurrentState),
+                ToCompatibilityDx12State(requiredState));
+            cmdList->ResourceBarrier(1, &barrier);
         }
-
-        if (resource.resource == nullptr) {
-            return false;
-        }
-
-        if (resource.currentState == requiredState) {
-            return true;
-        }
-
-        CommandList* cmdList = GetCommandList();
-        if (!cmdList) {
-            return false;
-        }
-
-        D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
-            resource.resource, resource.currentState, requiredState);
-        cmdList->ResourceBarrier(1, &barrier);
-        resource.currentState = requiredState;
+        resource.rhiCurrentState = requiredState;
         return true;
     }
 
@@ -522,10 +435,9 @@ namespace SasamiEngine::Renderer::Graph
         const auto contains = [](const std::vector<ResourceHandle>& list, ResourceHandle handle) {
             return std::find(list.begin(), list.end(), handle) != list.end();
         };
-        const auto transition = [&](ResourceHandle handle, D3D12_RESOURCE_STATES state) -> bool {
+        const auto transition = [&](ResourceHandle handle, RhiResourceState state) -> bool {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(handle);
-            if (!resource || !resource->hasExternalResource ||
-                (!resource->rhiResource.IsValid() && resource->resource == nullptr)) {
+            if (!resource || !HasTransitionTarget(*resource)) {
                 return true;
             }
             if (!TransitionResource(*resource, state)) {
@@ -541,17 +453,17 @@ namespace SasamiEngine::Renderer::Graph
             if (contains(pass.writes, handle)) {
                 continue; // read-write: the write state below covers it
             }
-            const D3D12_RESOURCE_STATES state = contains(pass.copySources, handle)
-                ? D3D12_RESOURCE_STATE_COPY_SOURCE
-                : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            const RhiResourceState state = contains(pass.copySources, handle)
+                ? RhiResourceState::CopySource
+                : RhiResourceState::NonPixelShaderResource;
             if (!transition(handle, state)) {
                 return false;
             }
         }
         for (const ResourceHandle handle : pass.writes) {
-            const D3D12_RESOURCE_STATES state = contains(pass.copyDests, handle)
-                ? D3D12_RESOURCE_STATE_COPY_DEST
-                : D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            const RhiResourceState state = contains(pass.copyDests, handle)
+                ? RhiResourceState::CopyDest
+                : RhiResourceState::UnorderedAccess;
             if (!transition(handle, state)) {
                 return false;
             }
@@ -565,19 +477,17 @@ namespace SasamiEngine::Renderer::Graph
             return true;
         }
 
-        CommandList* cmdList = GetCommandList();
         IRhiCommandEncoder* encoder = GetCommandEncoder();
-        if (!cmdList && !encoder) {
-            DebugLog("RenderGraph::PreparePassResources: command list and RHI encoder are null.\n");
+        if (!encoder) {
+            DebugLog("RenderGraph::PreparePassResources: RHI encoder is null.\n");
             return false;
         }
 
-        // Transition read-only resources to PIXEL_SHADER_RESOURCE state.
+        // Transition read-only resources to PixelShaderResource.
         // Skip any resource that is also bound as a color or depth target in this pass.
         for (const ResourceHandle handle : pass.reads) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(handle);
-            if (!resource || !resource->hasExternalResource ||
-                (!resource->rhiResource.IsValid() && resource->resource == nullptr)) {
+            if (!resource || !HasTransitionTarget(*resource)) {
                 continue;
             }
             const bool isColorTarget = std::find(
@@ -588,129 +498,83 @@ namespace SasamiEngine::Renderer::Graph
             }
             const bool isCopySource = std::find(
                 pass.copySources.begin(), pass.copySources.end(), handle) != pass.copySources.end();
-            TransitionResource(*resource, isCopySource ? D3D12_RESOURCE_STATE_COPY_SOURCE
-                                                       : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            TransitionResource(*resource, isCopySource ? RhiResourceState::CopySource
+                                                       : RhiResourceState::PixelShaderResource);
         }
 
         // Copy destinations are the one kind of write the graph transitions itself. Ordinary
         // writes are dependency-only because the state they need depends on how the pass binds
-        // them, but a CopyResource destination always needs COPY_DEST.
+        // them, but a CopyResource destination always needs CopyDest.
         for (const ResourceHandle handle : pass.copyDests) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(handle);
-            if (!resource || !resource->hasExternalResource ||
-                (!resource->rhiResource.IsValid() && resource->resource == nullptr)) {
+            if (!resource || !HasTransitionTarget(*resource)) {
                 continue;
             }
-            TransitionResource(*resource, D3D12_RESOURCE_STATE_COPY_DEST);
+            TransitionResource(*resource, RhiResourceState::CopyDest);
         }
 
-        const bool useRhiTargets = encoder != nullptr && cmdList == nullptr;
-        std::vector<CpuDescriptorHandle> rtvs;
-        std::vector<RhiCpuDescriptorHandle> rhiRtvs;
+        std::vector<RhiCpuDescriptorHandle> rtvs;
         rtvs.reserve(pass.colorTargets.size());
-        rhiRtvs.reserve(pass.colorTargets.size());
         for (const ResourceHandle handle : pass.colorTargets) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(handle);
-            if (!resource || !resource->hasExternalResource) {
+            if (!resource || !HasTransitionTarget(*resource) || !resource->rhiRtv.IsValid()) {
                 DebugLog("RenderGraph::PreparePassResources: color target import is missing.\n");
                 return false;
             }
-            if (useRhiTargets) {
-                if (!resource->rhiResource.IsValid() || !resource->rhiRtv.IsValid()) {
-                    DebugLog("RenderGraph::PreparePassResources: RHI color target import is missing.\n");
-                    return false;
-                }
-            } else if (resource->resource == nullptr || !resource->hasRtv) {
-                DebugLog("RenderGraph::PreparePassResources: D3D12 color target import is missing.\n");
-                return false;
-            }
-            if (!TransitionResource(*resource, D3D12_RESOURCE_STATE_RENDER_TARGET)) {
+            if (!TransitionResource(*resource, RhiResourceState::RenderTarget)) {
                 DebugLog("RenderGraph::PreparePassResources: failed to transition color target.\n");
                 return false;
             }
-            if (useRhiTargets) {
-                rhiRtvs.push_back(resource->rhiRtv);
-            } else {
-                rtvs.push_back(resource->rtv);
-            }
+            rtvs.push_back(resource->rhiRtv);
         }
 
-        CpuDescriptorHandle dsv{};
-        CpuDescriptorHandle* dsvPtr = nullptr;
-        RhiCpuDescriptorHandle rhiDsv{};
-        RhiCpuDescriptorHandle* rhiDsvPtr = nullptr;
+        RhiCpuDescriptorHandle dsv{};
+        RhiCpuDescriptorHandle* dsvPtr = nullptr;
         bool depthReadOnlyBound = false;
         if (pass.depthTarget.IsValid()) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(pass.depthTarget);
-            if (!resource || !resource->hasExternalResource) {
+            if (!resource || !HasTransitionTarget(*resource) || !resource->rhiDsv.IsValid()) {
                 DebugLog("RenderGraph::PreparePassResources: depth target import is missing.\n");
                 return false;
             }
-            if (useRhiTargets) {
-                if (!resource->rhiResource.IsValid() || !resource->rhiDsv.IsValid()) {
-                    DebugLog("RenderGraph::PreparePassResources: RHI depth target import is missing.\n");
-                    return false;
-                }
-            } else if (resource->resource == nullptr || !resource->hasDsv) {
-                DebugLog("RenderGraph::PreparePassResources: D3D12 depth target import is missing.\n");
-                return false;
-            }
             // Read-only depth: the pass samples the depth it tests against, so the resource must
-            // be in a read state (DEPTH_WRITE is a write state and cannot be combined with SRV
-            // states). Only the D3D12 path has a read-only DSV; the RHI path keeps DEPTH_WRITE.
-            depthReadOnlyBound = pass.depthReadOnly && !useRhiTargets && resource->hasReadOnlyDsv;
+            // be in a read state (DepthWrite is a write state and cannot be combined with SRV
+            // states). Falls back to DepthWrite when the import has no read-only DSV.
+            depthReadOnlyBound = pass.depthReadOnly && resource->rhiReadOnlyDsv.IsValid();
             if (pass.depthReadOnly && !depthReadOnlyBound) {
                 static bool s_loggedReadOnlyFallback = false;
                 if (!s_loggedReadOnlyFallback) {
                     s_loggedReadOnlyFallback = true;
                     const std::string message = "RenderGraph::PreparePassResources: no read-only DSV for '" +
-                        resource->name + "', binding it as DEPTH_WRITE.\n";
+                        resource->name + "', binding it as DepthWrite.\n";
                     DebugLog(message.c_str());
                 }
             }
-            const D3D12_RESOURCE_STATES depthState = depthReadOnlyBound
-                ? (D3D12_RESOURCE_STATE_DEPTH_READ |
-                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
-                   D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
-                : D3D12_RESOURCE_STATE_DEPTH_WRITE;
+            const RhiResourceState depthState = depthReadOnlyBound
+                ? RhiResourceState::DepthReadShaderResource
+                : RhiResourceState::DepthWrite;
             if (!TransitionResource(*resource, depthState)) {
                 DebugLog("RenderGraph::PreparePassResources: failed to transition depth target.\n");
                 return false;
             }
-            if (useRhiTargets) {
-                rhiDsv = resource->rhiDsv;
-                rhiDsvPtr = &rhiDsv;
-            } else {
-                dsv = depthReadOnlyBound ? resource->readOnlyDsv : resource->dsv;
-                dsvPtr = &dsv;
-            }
+            dsv = depthReadOnlyBound ? resource->rhiReadOnlyDsv : resource->rhiDsv;
+            dsvPtr = &dsv;
         }
 
-        if (useRhiTargets) {
-            encoder->SetRenderTargets(static_cast<uint32_t>(rhiRtvs.size()),
-                                      rhiRtvs.empty() ? nullptr : rhiRtvs.data(),
-                                      rhiDsvPtr);
-        } else {
-            cmdList->OMSetRenderTargets(static_cast<UINT>(rtvs.size()),
-                                        rtvs.empty() ? nullptr : rtvs.data(),
-                                        FALSE,
-                                        dsvPtr);
-        }
+        encoder->SetRenderTargets(static_cast<uint32_t>(rtvs.size()),
+                                  rtvs.empty() ? nullptr : rtvs.data(),
+                                  dsvPtr);
 
         for (const ResourceHandle handle : pass.colorTargets) {
             ResourceRegistry::ResourceRecord* resource = m_resources.GetMutable(handle);
             if (resource && resource->clearColorOnFirstUse && !resource->colorCleared) {
-                if (useRhiTargets) {
-                    const RhiClearColor clearColor{
-                        resource->clearColor[0],
-                        resource->clearColor[1],
-                        resource->clearColor[2],
-                        resource->clearColor[3],
-                    };
-                    encoder->ClearRenderTarget(resource->rhiRtv, clearColor);
-                } else {
-                    cmdList->ClearRenderTargetView(resource->rtv, resource->clearColor, 0, nullptr);
-                }
+                const RhiClearColor clearColor{
+                    resource->clearColor[0],
+                    resource->clearColor[1],
+                    resource->clearColor[2],
+                    resource->clearColor[3],
+                };
+                encoder->ClearRenderTarget(resource->rhiRtv, clearColor);
                 resource->colorCleared = true;
             }
         }
@@ -725,16 +589,7 @@ namespace SasamiEngine::Renderer::Graph
                 DebugLog(message.c_str());
                 resource->depthCleared = true;
             } else if (resource && resource->clearDepthOnFirstUse && !resource->depthCleared) {
-                if (useRhiTargets) {
-                    encoder->ClearDepthStencil(resource->rhiDsv, resource->clearDepth, resource->clearStencil);
-                } else {
-                    cmdList->ClearDepthStencilView(resource->dsv,
-                                                   D3D12_CLEAR_FLAG_DEPTH,
-                                                   resource->clearDepth,
-                                                   resource->clearStencil,
-                                                   0,
-                                                   nullptr);
-                }
+                encoder->ClearDepthStencil(resource->rhiDsv, resource->clearDepth, resource->clearStencil);
                 resource->depthCleared = true;
             }
         }
@@ -744,18 +599,11 @@ namespace SasamiEngine::Renderer::Graph
 
     void RenderGraph::FinalizeExternalResources()
     {
-        CommandList* cmdList = GetCommandList();
-        IRhiCommandEncoder* encoder = GetCommandEncoder();
-        if (!cmdList && !encoder) {
-            return;
-        }
-
         for (ResourceRegistry::ResourceRecord& resource : m_resources.MutableRecords()) {
-            if (!resource.hasExternalResource || !resource.transitionToFinalState ||
-                (!resource.rhiResource.IsValid() && resource.resource == nullptr)) {
+            if (!resource.transitionToFinalState || !HasTransitionTarget(resource)) {
                 continue;
             }
-            (void)TransitionResource(resource, resource.finalState);
+            (void)TransitionResource(resource, resource.rhiFinalState);
         }
     }
 
@@ -892,6 +740,7 @@ namespace SasamiEngine::Renderer::Graph
             }
             Profiler::ScopedCpuEvent cpuEvent(pass.name.c_str());
             ScopedGpuEvent gpuEvent(profileCmdList, pass.name.c_str());
+            Diagnostics::GpuDumpFile::NotePass(pass.name.c_str());
 
             {
             // Timestamps are only taken for graphics passes. A compute pass records to the

@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props')" />
+  <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props')" />
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
       <Configuration>Debug</Configuration>
@@ -52,8 +52,6 @@
     <ClInclude Include="Sample\CinemaApp\CinemaSkyController.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaSurfFoam.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaBeach.h" />
-    <ClInclude Include="Sample\CinemaApp\GltfSkinRig.h" />
-    <ClInclude Include="Sample\CinemaApp\SkinPoseBaker.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaSitPose.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaCharacter.h" />
     <ClInclude Include="Sample\CinemaApp\CinemaMotionActor.h" />
@@ -79,8 +77,6 @@
     <ClCompile Include="Sample\CinemaApp\CinemaSkyController.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaSurfFoam.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaBeach.cpp" />
-    <ClCompile Include="Sample\CinemaApp\GltfSkinRig.cpp" />
-    <ClCompile Include="Sample\CinemaApp\SkinPoseBaker.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaSitPose.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaCharacter.cpp" />
     <ClCompile Include="Sample\CinemaApp\CinemaMotionActor.cpp" />
@@ -332,13 +328,13 @@
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
-    <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" />
+    <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets')" />
   </ImportGroup>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>This project references NuGet package files that are missing on this computer. Restore NuGet packages before building. Missing file: {0}</ErrorText>
     </PropertyGroup>
-    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props'))" />
-    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets'))" />
+    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props'))" />
+    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets'))" />
   </Target>
 </Project>

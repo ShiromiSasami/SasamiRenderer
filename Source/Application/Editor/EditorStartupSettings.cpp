@@ -1,5 +1,6 @@
 #include "Application/Editor/EditorStartupSettings.h"
 
+#include <cstdio>
 #include <string_view>
 
 #include "Application/Editor/EditorWindows.h"
@@ -7,7 +8,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -20,15 +21,22 @@ namespace SasamiEngine::Application::Editor
             return handler->UserData;
         }
 
-        void ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void*, const char*)
+        void ReadLine(ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line)
         {
             // "Visible=" from older builds is read and dropped: the editor always starts shown
             // (Discord 2026-11-07). One `editor off` used to hide it in every app sharing imgui.ini.
+            // "ShowStats=" is the FPS overlay's View > Show FPS state (ED-2), kept across runs.
+            int value = 0;
+            if (sscanf_s(line, "ShowStats=%d", &value) == 1)
+            {
+                static_cast<EditorWindows*>(entry)->StatsOverlay().SetVisible(value != 0);
+            }
         }
 
-        void WriteAll(ImGuiContext*, ImGuiSettingsHandler*, ImGuiTextBuffer*)
+        void WriteAll(ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buffer)
         {
-            // Nothing to keep; the next save removes the old entry.
+            EditorWindows& editor = *static_cast<EditorWindows*>(handler->UserData);
+            buffer->appendf("[%s][State]\nShowStats=%d\n\n", TYPE_NAME, editor.StatsOverlay().IsVisible() ? 1 : 0);
         }
     }
 

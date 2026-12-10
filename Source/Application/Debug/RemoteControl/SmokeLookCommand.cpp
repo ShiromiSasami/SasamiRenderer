@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -31,15 +31,61 @@ namespace SasamiEngine::Application::Debug
                    " size=" + FormatFloat(GetSmokeBoxSize(sim)) +
                    " cells=" + std::to_string(sim.GetCountX()) +
                    " origin=" + FormatFloat(sim.GetOriginX()) + "," + FormatFloat(sim.GetOriginY()) + "," +
-                   FormatFloat(sim.GetOriginZ());
+                   FormatFloat(sim.GetOriginZ()) +
+                   " fog=" + FormatFloat(sim.GetRenderFogLook()) +
+                   " buoyancyMode=" + std::to_string(static_cast<uint32_t>(sim.GetBuoyancyMode())) +
+                   " alpha=" + FormatFloat(sim.GetDensityWeight()) +
+                   " beta=" + FormatFloat(sim.GetTemperatureBuoyancy()) +
+                   " emitterY=" + FormatFloat(sim.GetEmitterY());
+        }
+
+        // Where the smoke mass sits vertically: total density, density-weighted mean height above the
+        // box floor as a fraction of the box height, and the share of the mass in the bottom quarter
+        // of the cells. A rising plume reads meanY high; ground fog reads it low with low near 1.
+        // Blocking GPU readback (SmokeVolumeSim::ReadbackDensity), for checks only.
+        std::string Profile(Renderer::SmokeVolumeSim& sim)
+        {
+            std::vector<float> density;
+            if (!sim.ReadbackDensity(density)) {
+                return "ERR smoke density readback failed (smoke sim not running / not allocated?)";
+            }
+            const size_t cx = sim.GetCountX();
+            const size_t cy = sim.GetCountY();
+            const size_t cz = sim.GetCountZ();
+            if (density.size() != cx * cy * cz || cy == 0u) {
+                return "ERR smoke grid is being resized, try again next frame";
+            }
+            const size_t lowRows = (cy + 3u) / 4u;
+            double mass = 0.0;
+            double weightedY = 0.0;
+            double lowMass = 0.0;
+            for (size_t z = 0; z < cz; ++z) {
+                for (size_t y = 0; y < cy; ++y) {
+                    const float* row = density.data() + y * cx + z * cx * cy;
+                    double rowMass = 0.0;
+                    for (size_t x = 0; x < cx; ++x) {
+                        rowMass += row[x] > 0.0f ? row[x] : 0.0f;
+                    }
+                    mass += rowMass;
+                    weightedY += rowMass * (static_cast<double>(y) + 0.5) / static_cast<double>(cy);
+                    if (y < lowRows) {
+                        lowMass += rowMass;
+                    }
+                }
+            }
+            const double meanY = mass > 0.0 ? weightedY / mass : 0.0;
+            const double lowFrac = mass > 0.0 ? lowMass / mass : 0.0;
+            return "OK mass=" + FormatFloat(static_cast<float>(mass)) +
+                   " meanY=" + FormatFloat(static_cast<float>(meanY)) +
+                   " low=" + FormatFloat(static_cast<float>(lowFrac));
         }
 
         std::string Apply(Renderer::SmokeVolumeSim& sim, const std::vector<std::string>& args)
         {
             std::map<std::string, std::string> keys;
             if (!Application::Debug::ParseKeyValues(args,
-                    {"opacity", "density", "speed", "radius", "dissipation", "buoyancy", "size", "cells"}, keys)) {
-                return "ERR usage: smoke.look [status|reset] [opacity= density= speed= radius= dissipation= buoyancy= size= cells=]";
+                    {"opacity", "density", "speed", "radius", "dissipation", "buoyancy", "size", "cells", "fog"}, keys)) {
+                return "ERR usage: smoke.look [status|reset|fog] [opacity= density= speed= radius= dissipation= buoyancy= size= cells= fog=]";
             }
             // Parse everything first so a bad value changes nothing.
             std::map<std::string, float> values;
@@ -59,6 +105,9 @@ namespace SasamiEngine::Application::Debug
             }
             if (values.count("radius")) {
                 sim.SetEmitter(sim.GetEmitterX(), sim.GetEmitterY(), sim.GetEmitterZ(), values["radius"]);
+            }
+            if (values.count("fog")) {
+                sim.SetRenderFogLook(values["fog"]);
             }
             if (values.count("dissipation")) {
                 sim.SetDissipation(values["dissipation"]);
@@ -83,7 +132,7 @@ namespace SasamiEngine::Application::Debug
             return;
         }
         registry->Register("smoke.look",
-            "[status|reset] [opacity= density= speed= radius= dissipation= buoyancy= size= cells=] - smoke size / density",
+            "[status|reset|fog|profile] [opacity= density= speed= radius= dissipation= buoyancy= size= cells= fog=] - smoke size / density; fog = ground fog preset, profile = mass height",
             [&app](const std::vector<std::string>& args) -> std::string {
                 Renderer::SmokeVolumeSim& sim = Internal::RendererAccess::Get(app).GetSmokeSimMutable();
                 if (args.empty() || args[0] == "status") {
@@ -92,6 +141,13 @@ namespace SasamiEngine::Application::Debug
                 if (args[0] == "reset") {
                     ResetSmokeLook(sim);
                     return Status(sim);
+                }
+                if (args[0] == "fog") {
+                    ApplyGroundFogPreset(sim);
+                    return Status(sim);
+                }
+                if (args[0] == "profile") {
+                    return Profile(sim);
                 }
                 return Apply(sim, args);
             });

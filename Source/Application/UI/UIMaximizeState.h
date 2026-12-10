@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // What fills the editor's work area in place of the docked layout (Discord 2026-11-07: "each
     // window can go full screen in the viewport"). Empty = the normal layout; VIEW = the 3D view;

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Asset path (relative to Assets/) of a particle-character test model: "fox" or "vroid"; null otherwise.
     const char* ParticleCharacterModelPath(const std::string& model);
@@ -41,5 +41,3 @@ namespace SasamiEngine::Application::Debug
     bool EvaluateParticleCharacterPose(const ParticleCharacterModel& model, float t,
                                        std::vector<float>& positions, std::vector<float>& normals);
 }
-
-namespace SasamiEngine { using namespace Application; }

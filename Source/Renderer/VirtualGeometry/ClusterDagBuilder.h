@@ -1,9 +1,9 @@
 #pragma once
 #include "Renderer/VirtualGeometry/ClusterDag.h"
 
-namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
+namespace SasamiEngine::inline Renderer::Meshes { struct Mesh; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::Mesh;
 
@@ -15,4 +15,3 @@ namespace SasamiEngine::Renderer
         static ClusterDag Build(const Mesh& mesh, const ClusterDagBuildSettings& settings);
     };
 }
-namespace SasamiEngine { using namespace Renderer; }

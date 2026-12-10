@@ -7,7 +7,7 @@
 #include <cmath>
 #include <vector>
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     namespace
     {

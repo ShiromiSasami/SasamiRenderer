@@ -9,7 +9,7 @@ import Sasami.Common;
 #include <iterator>
 #include <string>
 
-namespace SasamiEngine::Application::Boot
+namespace SasamiEngine::inline Application::Boot
 {
     namespace
     {

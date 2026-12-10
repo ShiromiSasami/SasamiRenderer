@@ -6,7 +6,7 @@
 #include "UIRemote.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool Vector3(const char* label, float* xyz, float speed)
     {

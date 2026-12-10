@@ -4,7 +4,7 @@ import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void SSAOTemporalRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

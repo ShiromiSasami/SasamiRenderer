@@ -3,7 +3,7 @@
 #include "ApplicationResourcePaths.h"
 #include "Component/CpuTexturePathCache.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     std::shared_ptr<const CpuTextureRgba8> LoadCpuTextureFromPath(const std::string& path)
     {

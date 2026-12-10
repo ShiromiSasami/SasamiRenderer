@@ -6,7 +6,7 @@
 
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     void ExtractSdfIsoSurface(const SignedDistanceGrid& field, const VoxelGridDesc& desc,
                               Fluid::IsoSurfaceMesh& outMesh)

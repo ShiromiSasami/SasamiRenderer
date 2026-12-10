@@ -20,7 +20,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     namespace
     {
@@ -333,7 +333,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         }
         glBindTexture(GL_TEXTURE_2D, runtimeAoTexture);
         uniform1i(m_meshRuntimeAoTextureLocation, 3);
-        uniform1i(m_meshHasRuntimeAoTextureLocation, runtimeAoTexture != 0 ? 1 : 0);
+        // 2 = the texture also carries the GTAO bent normal (SSAO .gba, H4c).
+        uniform1i(m_meshHasRuntimeAoTextureLocation,
+                  runtimeAoTexture == 0 ? 0 : (desc.runtimeAoGtao && desc.runtimeAoGtaoBentNormal) ? 2 : 1);
         // The fragment shader has no screen UV of its own, so it divides gl_FragCoord by this.
         if (uniform2f && m_meshRenderSizeLocation >= 0) {
             uniform2f(m_meshRenderSizeLocation,
@@ -479,13 +481,13 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         // fixed here.
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
+        ApplyMeshCull(desc.gbufferCull);
         for (uint32_t index : m_meshOpaqueDrawOrder) {
             drawOne(desc.draws[index]);
-        ApplyMeshCull(desc.gbufferCull);
         }
+        glDisable(GL_CULL_FACE);
 
         // Pass 2: transparent, far-to-near with depth writes disabled so overlapping
-        glDisable(GL_CULL_FACE);
         // transparent surfaces don't occlude geometry behind them via the depth buffer, while
         // depth testing stays on so opaque geometry still occludes transparent draws correctly.
         glEnable(GL_BLEND);
@@ -602,7 +604,8 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         }
         glBindTexture(GL_TEXTURE_2D, runtimeAoTexture);
         uniform1i(m_skinnedMeshRuntimeAoTextureLocation, 3);
-        uniform1i(m_skinnedMeshHasRuntimeAoTextureLocation, runtimeAoTexture != 0 ? 1 : 0);
+        uniform1i(m_skinnedMeshHasRuntimeAoTextureLocation,
+                  runtimeAoTexture == 0 ? 0 : (desc.runtimeAoGtao && desc.runtimeAoGtaoBentNormal) ? 2 : 1);
         // The fragment shader has no screen UV of its own, so it divides gl_FragCoord by this.
         if (uniform2f && m_skinnedMeshRenderSizeLocation >= 0) {
             uniform2f(m_skinnedMeshRenderSizeLocation,
@@ -752,9 +755,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             activeTexture(GL_TEXTURE0);
         }
         glBindTexture(GL_TEXTURE_2D, 0);
+        glDisable(GL_CULL_FACE);
         useProgram(0);
         return true;
     }
-        glDisable(GL_CULL_FACE);
 } // namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif

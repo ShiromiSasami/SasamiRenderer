@@ -1,6 +1,6 @@
 #include "Renderer/RayTracing/GpuSoftwareRayTracerResourceUtility.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace GpuSoftwareRayTracerResourceUtility
     {

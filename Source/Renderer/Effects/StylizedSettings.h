@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Renderer::Effects
+namespace SasamiEngine::inline Renderer::Effects
 {
     // Cel shading controls, driven by the toon sample's UI. Global rather than per-material
     // because the GBuffer has no spare channel to carry them per surface.
@@ -34,6 +34,45 @@ namespace SasamiEngine::Renderer::Effects
         float halftoneMode = 0.0f;     // 0 = dots, 1 = lines
     };
 
+    // ShadingModel::StylizedPbr (StylizedDiffuseWarp / StylizedRimTerm in PBR_BRDF.hlsli). Global like
+    // ToonSettings. All of rampBlend, shadowColor and rimStrength at 0 shade exactly like Standard.
+    // Defaults are look values (by eye), not measured.
+    struct StylizedPbrSettings
+    {
+        float terminatorThreshold = 0.12f; // N.L x visibility where the warped diffuse crosses 0.5
+        float terminatorSoftness = 0.08f;  // half width of the smoothstep around the threshold
+        float rampBlend = 0.7f;            // 0 = Lambert, 1 = soft two-tone step
+        float shadowColor[3] = { 0.10f, 0.07f, 0.16f }; // shadow side keeps this fraction of the key light
+        float rimStrength = 0.4f;          // sky-facing rim, in units of the key light (0 = off, clamped to 4)
+        float rimPower = 4.0f;
+        bool outline = false;              // ToonEdge_PS lines on StylizedPbr pixels too (toon.outline values)
+    };
+
+    // Color grading in ToneMap_PS (SDR path only): ASC CDL v1.2 on the tone-mapped, still linear colour,
+    // out = saturate(in * slope + offset)^power, then saturation around Rec.709 luma. Identity values
+    // (slope 1, offset 0, power 1, saturation 1) leave the image unchanged even when enabled.
+    struct ColorGradingSettings
+    {
+        bool enabled = false;
+        float slope[3] = { 1.0f, 1.0f, 1.0f };
+        float offset[3] = { 0.0f, 0.0f, 0.0f };
+        float power[3] = { 1.0f, 1.0f, 1.0f };
+        float saturation = 1.0f;
+    };
+
+    // Stylized sky (Skybox_HDR_PS, so the HDR panorama and the GPU atmosphere cube): pulls the sky toward a
+    // three-colour gradient like Unity's Gradient ambient (sky / equator / ground). Colours are linear radiance
+    // in the panorama's units (citrus_orchard_road_puresky: ~1.2 near the zenith, ~0.5 at the horizon).
+    // out = lerp(sky, gradient, blend); the stars, the moon and the sun marker are added after it.
+    struct SkyGradientSettings
+    {
+        bool enabled = false;
+        float zenith[3] = { 0.55f, 1.05f, 2.10f };
+        float horizon[3] = { 0.95f, 0.62f, 0.42f };
+        float ground[3] = { 0.32f, 0.28f, 0.30f };
+        float blend = 0.8f; // 0 = the sky as loaded, 1 = only the gradient
+    };
+
     // W1 watercolor post-process (WatercolorRenderPass, Watercolor_PS.hlsl). Pigment density follows
     // MNPR (Montesdeoca et al. 2017) C' = C^(1 + d); edge darkening, granulation and depth-aware colour
     // bleeding after Bousseau et al. 2006 / Montesdeoca 2017. All values are look values (by eye).
@@ -54,5 +93,9 @@ namespace SasamiEngine::Renderer::Effects
         float wobblePx = 0.0f;         // hand tremor: max image offset in pixels, from low-frequency plane waves
         float wobbleScalePx = 48.0f;   // wobble wavelength base, pixels (waves of 2 / 2.9 / 4.3 x this)
         float dryBrush = 0.0f;         // 0..1: paper valleys stay unpainted, strongest along edges
+        // W3 generalized Kuwahara wash (Papari et al. 2007, polynomial sectors of Kyprianidis et al. 2010).
+        // A radius > 0 replaces the bleed (bleed / bleedRadiusPx / bleedDepth are then unused).
+        float kuwaharaRadiusPx = 0.0f; // 0 = off, else 2..12 pixels
+        float kuwaharaSharpness = 8.0f; // q: how strongly the smoothest sector wins (Papari's q = 8)
     };
 }

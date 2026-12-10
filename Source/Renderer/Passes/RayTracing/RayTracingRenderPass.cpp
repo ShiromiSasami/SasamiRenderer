@@ -4,7 +4,7 @@ import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void RayTracingRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

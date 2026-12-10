@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Grid placement in world space. Voxel (x, y, z) covers
     // [origin + (x, y, z) * voxelSize, origin + (x + 1, y + 1, z + 1) * voxelSize].
@@ -50,5 +50,3 @@ namespace SasamiEngine::Renderer::Voxel
                                         const VoxelizerMeshInput& mesh,
                                         OccupancyBitGrid& regionGrid);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -2,7 +2,7 @@
 #include "Renderer/Scene/MeshBufferUploadUtility.h"
 #include "Renderer/Toon/OutlineNormalBuilder.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     MeshBuffer::~MeshBuffer()
     {

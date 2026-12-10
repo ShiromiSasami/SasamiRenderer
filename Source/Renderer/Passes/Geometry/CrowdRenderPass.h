@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Crowd { class CrowdSystem; struct CrowdHzbInputs; }
 
@@ -89,5 +89,3 @@ namespace SasamiEngine::Renderer
         mutable bool m_hzbInitFailed = false;   // ClusterHzb::Initialize is not retried after a failure
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

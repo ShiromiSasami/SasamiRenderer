@@ -1,6 +1,6 @@
 #include "Application/Editor/EditorPlaySession.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     bool EditorPlaySession::Play(const ApplicationCore& app)
     {

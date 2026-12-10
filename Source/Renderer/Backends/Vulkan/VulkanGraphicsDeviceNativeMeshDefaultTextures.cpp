@@ -9,7 +9,7 @@ import Sasami.Common;
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     // Called from EnsureNativeMeshResources right after the render pass.
     bool VulkanGraphicsDevice::CreateNativeMeshDefaultTextures()

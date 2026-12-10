@@ -6,7 +6,7 @@ import Sasami.Common;
 
 #include <utility>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     FoamThicknessRenderPass::FoamThicknessRenderPass(std::shared_ptr<FoamSpriteRenderPass> sprites)
         : m_sprites(std::move(sprites))

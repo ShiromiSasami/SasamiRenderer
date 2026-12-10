@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Simulation
+namespace SasamiEngine::inline Renderer::Simulation
 {
     // Velocity on a MAC (staggered) grid of dimX x dimY x dimZ cells (Harlow & Welch 1965; Bridson &
     // Mueller-Fischer 2007 course notes, ch. 2). Cell (x,y,z) covers voxel space [x, x+1] x ... and has

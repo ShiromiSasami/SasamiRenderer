@@ -12,7 +12,7 @@
 #include <vector>
 
 // References: Holden, "Spring-It-On"; UE USpringArmComponent; Eiserloh, GDC 2016 (camera trauma).
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using namespace Renderer::Anim;
 

@@ -5,7 +5,7 @@
 #include "Renderer/Scene/CameraState.h"
 #include "Renderer/Scene/MeshBuffer.h"
 #include "Renderer/Scene/SceneSubmitter.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 #include "Renderer/Structures/Texture.h"
 #include "Renderer/VirtualGeometry/ClusterDagGpuBuffer.h"
 #include "Renderer/VirtualGeometry/ClusterGpuCulling.h"
@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class ClusterHzb;
     namespace Resources { class RenderPipelineStateCache; }
@@ -208,7 +208,3 @@ namespace SasamiEngine::Renderer
         static bool DrawPhongTessellation(const ClusterDrawInputs& in, bool dynamicVerticesOnly);
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     class VirtualShadowClipmap;
     class VirtualShadowPageTable;
@@ -35,5 +35,3 @@ namespace SasamiEngine::Renderer::VirtualShadow
     PageMarkingStats MarkVisiblePages(const PageMarkingInput& input, const VirtualShadowClipmap& clipmap,
                                       VirtualShadowPageTable& table);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

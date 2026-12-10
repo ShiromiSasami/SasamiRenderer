@@ -4,7 +4,7 @@
 
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     // Rasterizer state of the directional cascaded shadow depth pass. One definition shared by the
     // vertex-shader shadow PSO (RenderPipelineStateCache.cpp) and the virtual-geometry mesh-shader
@@ -46,4 +46,4 @@ namespace SasamiEngine::Renderer::Resources
     }
 }
 
-namespace SasamiEngine::Renderer { using namespace Resources; }
+namespace SasamiEngine::inline Renderer { using namespace Resources; }

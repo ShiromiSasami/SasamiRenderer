@@ -16,18 +16,18 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     class GpuMolecularBodyStream;
 }
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
     using Renderer::Simulation::VoxelGridDesc;
 }
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -235,4 +235,3 @@ namespace SasamiEngine::Application
         bool ParseMolecularForce(const std::string& text, Renderer::ParticleCharacter::MolecularForce& out);
     }
 }
-namespace SasamiEngine { using namespace Application; }

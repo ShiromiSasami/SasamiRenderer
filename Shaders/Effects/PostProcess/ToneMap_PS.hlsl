@@ -14,8 +14,9 @@ SamplerState LinearWrap : register(s0);
 cbuffer ToneMapCB : register(b0)
 {
     float4 u_bloomScale;          // x: 1 / bloom mip count (BloomRenderer::GetResultScale), turns
-                                  //    the summed mip chain into a mean; rest of the matrix slot unused
-    float4 u_unused0[3];          // camera-CB layout padding (first matrix slot), unused by this pass
+                                  //    the summed mip chain into a mean
+    float4 u_colorGrade[3];       // ASC CDL (rest of the first matrix slot): [0] xyz slope, w saturation;
+                                  // [1] xyz offset, w enabled (0/1); [2] xyz power. SDR path only.
     row_major float4x4 u_unused1; // camera-CB layout padding, unused by this pass
     float4 u_toneMapParams;       // x: exposure, y: HDR10 output enabled (0/1), z: paper-white nits,
                                   // w: bloom blend weight (0 = off)
@@ -46,6 +47,19 @@ float3 AcesFilmic(float3 x)
     const float d = 0.59f;
     const float e = 0.14f;
     return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+// ASC Color Decision List v1.2 (American Society of Cinematographers, 2009): per-channel
+// out = clamp(in * slope + offset)^power, then saturation around Rec.709 luma. Applied to the
+// tone-mapped colour (0..1, linear, before the sRGB encode) as a look grade, not in a log space.
+float3 ApplyAscCdl(float3 color)
+{
+    const float3 shifted = saturate(color * u_colorGrade[0].xyz + u_colorGrade[1].xyz);
+    // pow is exp2(power * log2(x)), which is not exact for power 1 and shifts dark values by a few sRGB
+    // codes; skip it there so identity values leave the image unchanged.
+    const float3 graded = select(u_colorGrade[2].xyz == 1.0, shifted, pow(shifted, max(u_colorGrade[2].xyz, 1e-3)));
+    const float luma = dot(graded, float3(0.2126, 0.7152, 0.0722));
+    return u_colorGrade[0].w == 1.0 ? graded : saturate(luma + u_colorGrade[0].w * (graded - luma));
 }
 
 // Rec.709 (scene-linear) -> Rec.2020 (scene-linear) primaries conversion, D65 white point.
@@ -137,5 +151,9 @@ float4 PSMain(PSInput input) : SV_TARGET
     }
 
     float3 mapped = AcesFilmic(exposedColor);
+    if (u_colorGrade[1].w > 0.5)
+    {
+        mapped = ApplyAscCdl(mapped);
+    }
     return float4(LinearToSrgb(mapped), 1.0);
 }

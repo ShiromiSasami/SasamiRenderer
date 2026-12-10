@@ -5,7 +5,7 @@
 #include <memory>
 #include <sstream>
 
-namespace SasamiEngine::Renderer::Lightmap
+namespace SasamiEngine::inline Renderer::Lightmap
 {
     namespace
     {

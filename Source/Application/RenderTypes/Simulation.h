@@ -6,7 +6,7 @@
 #include "Renderer/Simulation/StaggeredVelocityGrid.h"
 #include "Renderer/Simulation/VoxelGridDesc.h"
 
-namespace SasamiEngine::Application::Simulation
+namespace SasamiEngine::inline Application::Simulation
 {
     using Renderer::Simulation::DynamicWindSource;
     using Renderer::Simulation::DynamicWindSources;

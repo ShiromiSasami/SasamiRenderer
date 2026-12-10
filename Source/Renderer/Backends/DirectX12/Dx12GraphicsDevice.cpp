@@ -1,5 +1,6 @@
 #include "Renderer/Backends/DirectX12/Dx12GraphicsDevice.h"
 #include "Renderer/Backends/DirectX12/Dx12ConversionUtils.h"
+#include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include <windows.h>
 #include <debugapi.h>
 #include <d3d12sdklayers.h>
@@ -11,7 +12,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Backends::DirectX12
+namespace SasamiEngine::inline Renderer::Backends::DirectX12
 {
 #if RHI_DIRECTX12
     namespace
@@ -263,6 +264,12 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
                 m_commandList.Get()->SetComputeRootUnorderedAccessView(slot, address);
             }
 
+            void SetGraphicsUnorderedAccessView(uint32_t slot, RhiGpuAddress address) override
+            {
+                if (!m_valid) return;
+                m_commandList.Get()->SetGraphicsRootUnorderedAccessView(slot, address);
+            }
+
             void SetRenderTargets(uint32_t numRtvs, const RhiCpuDescriptorHandle* rtvs, const RhiCpuDescriptorHandle* dsv) override
             {
                 if (!m_valid) return;
@@ -501,7 +508,11 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
         pso.SampleDesc.Count = 1;
 
         PipelineState pipeline;
-        if (FAILED(CreateGraphicsPipelineState(pso, pipeline))) {
+        if (const HRESULT hr = CreateGraphicsPipelineState(pso, pipeline); FAILED(hr)) {
+            char msg[96] = {};
+            std::snprintf(msg, sizeof(msg), "Dx12GraphicsDevice::CreateRhiGraphicsPipeline: hr=0x%08lX\n", static_cast<unsigned long>(hr));
+            DebugLog(msg);
+            DrainD3D12InfoQueue(m_device.Get());
             return {};
         }
         const uint64_t id = m_nextRhiPipelineHandle++;

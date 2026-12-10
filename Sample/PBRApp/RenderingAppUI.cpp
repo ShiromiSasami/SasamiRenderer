@@ -223,14 +223,6 @@ namespace SasamiEngine::Sample::PBR
             DrawRenderingTab(app);
         });
 
-        ui.RegisterTab("PBR Controls", "PBR", "Common", [this, &app]() {
-            if (app.GetDeltaTime() > 0.0f) {
-                UI::Text("FPS: %.1f", 1.0f / app.GetDeltaTime());
-            } else {
-                UI::Text("FPS: --");
-            }
-        });
-
         ui.RegisterTab("PBR Controls", "PBR", "GI", [this, &app]() {
             UI::Gate gate{app.IsRenderFeatureSupported(RenderFeature::GlobalIllumination),
                           app.RenderFeatureUnsupportedReason(RenderFeature::GlobalIllumination)};

@@ -63,7 +63,8 @@ float4 PSBody(float2 uv, float2 pixel)
     // Reverse-Z: far plane is depth == 0.0, so background/empty pixels satisfy depth <= 0.0.
     if (centerDepth <= 0.0)
     {
-        return float4(1.0, 1.0, 1.0, 1.0);
+        // Same as SSAO.sir: an encoded zero bent normal, which the lookups replace by their own normal.
+        return (u_ssaoStability2.w > 0.5) ? float4(1.0, 0.5, 0.5, 0.5) : float4(1.0, 1.0, 1.0, 1.0);
     }
 
     const float3 centerNormal = DecodeNormal(uv);
@@ -79,7 +80,9 @@ float4 PSBody(float2 uv, float2 pixel)
     const int lo = -2;
     const int hi = (blurMode == 2u) ? 1 : 2;
 
-    float result = 0.0;
+    // All four channels: GTAO keeps its encoded bent normal in .gba (SSAO.sir, u_ssaoStability2.w); the SSAO
+    // kernel writes (ao, ao, ao, 1), which blurs to the old (blurred, blurred, blurred, 1).
+    float4 result = float4(0.0, 0.0, 0.0, 0.0);
     float weightSum = 0.0;
 
     [loop]
@@ -90,7 +93,7 @@ float4 PSBody(float2 uv, float2 pixel)
         {
             const float2 sampleUv = uv + float2(float(x), float(y)) * texelSize;
             const float sampleDepth = Sample_t_depth(sampleUv);
-            const float sampleAo = Sample_t_ssao(sampleUv).r;
+            const float4 sampleAo = Sample_t_ssao(sampleUv);
             const float3 sampleNormal = DecodeNormal(sampleUv);
 
             float depthWeight;
@@ -116,8 +119,7 @@ float4 PSBody(float2 uv, float2 pixel)
         }
     }
 
-    const float blurred = result / max(weightSum, 1e-4);
-    return float4(blurred, blurred, blurred, 1.0);
+    return result / max(weightSum, 1e-4);
 }
 
 float4 PSMain(PSInput input) : SV_Target

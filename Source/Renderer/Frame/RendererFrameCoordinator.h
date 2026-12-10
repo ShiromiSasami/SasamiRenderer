@@ -2,13 +2,12 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/FrameConstantRing.h"
-#include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Scene/LightSystem.h"
 
 #include <functional>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Frame
+namespace SasamiEngine::inline Renderer::Frame
 {
     class RendererFrameCoordinator
     {
@@ -26,7 +25,6 @@ namespace SasamiEngine::Renderer::Frame
                                                             GpuDescriptorHandle& outGpu)>;
 
         bool Initialize(IRHIDevice& device,
-                        RenderPipelineStateCache& pipelineStateCache,
                         LightSystem& lightSystem,
                         UINT frameCount,
                         const AllocateSrvRangeCallback& allocateSrvRange);
@@ -72,7 +70,6 @@ namespace SasamiEngine::Renderer::Frame
         bool WaitForFrameFence(UINT frameIndex);
 
         IRHIDevice* m_device = nullptr;
-        RenderPipelineStateCache* m_pipelineStateCache = nullptr;
 
         std::vector<FrameContext> m_frames;
         CommandList m_mainCommandList;
@@ -84,8 +81,4 @@ namespace SasamiEngine::Renderer::Frame
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Frame; }
+namespace SasamiEngine::inline Renderer { using namespace Frame; }

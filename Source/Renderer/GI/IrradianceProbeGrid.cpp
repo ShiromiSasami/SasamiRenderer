@@ -14,38 +14,18 @@ import Sasami.Common;
 #include <vector>
 #include <windows.h>
 
-#include <d3dcompiler.h>
-#include <wrl.h>
-
 #include "d3dx12.h"
 
-using Microsoft::WRL::ComPtr;
-
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
-        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, ComPtr<ID3DBlob>& outBlob,
-                       std::string& outError)
+        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, std::vector<uint8_t>& outBytecode)
         {
             const std::string profileNarrow =
                 "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-
-            std::vector<uint8_t> bytecode;
-            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                    "GI", relPath, entry, profileNarrow.c_str(), bytecode)) {
-                outError = "ShaderCompilationService: failed to compile shader";
-                return false;
-            }
-
-            // Copy to ID3DBlob for compatibility with PSO creation
-            ID3DBlob* blob = nullptr;
-            if (FAILED(D3DCreateBlob(bytecode.size(), &blob)) || !blob) {
-                return false;
-            }
-            memcpy(blob->GetBufferPointer(), bytecode.data(), bytecode.size());
-            outBlob.Attach(blob);
-            return true;
+            return ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                "GI", relPath, entry, profileNarrow.c_str(), outBytecode);
         }
 
         // GPU mirror of GpuPointLightRT / GpuSpotLightRT (RayTracing/SWRT/SWRT_LightTypes.hlsli).
@@ -383,7 +363,8 @@ namespace SasamiEngine::Renderer
 
         // ---- Compile shader + create pipeline ----
         if (!CreatePipeline(device)) {
-            OutputDebugStringA("IrradianceProbeGrid: shader compilation failed — GI will be disabled.\n");
+            Common::Logging::DebugLog(("IrradianceProbeGrid: CreatePipeline failed (" + m_lastPipelineError +
+                                       ") - GI will be disabled.\n").c_str());
             // Non-fatal: GI disabled but bindings are still valid
         }
 
@@ -603,73 +584,54 @@ namespace SasamiEngine::Renderer
         //  [7] Root SRV  (t6): g_pointLights
         //  [8] Root SRV  (t7): g_spotLights
         //  [9] Root UAV  (u0): g_probeSHOutput
-
-        D3D12_ROOT_PARAMETER params[10]{};
-
-        // [0] CBV b0
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].Descriptor.RegisterSpace  = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        // [1-6] SRV t0-t5
-        for (UINT i = 0; i < 6u; ++i) {
-            params[1 + i].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-            params[1 + i].Descriptor.ShaderRegister = i;
-            params[1 + i].Descriptor.RegisterSpace  = 0;
-            params[1 + i].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
+        // Built through IRhiDevice; the device owns the root signature and PSO, this class borrows them.
+        // CreateRhiPipelineLayout makes one root parameter per binding, in this order.
+        auto rootDescriptor = [](RhiBindingType type, uint32_t reg) {
+            RhiBindingRangeDesc b{};
+            b.type = type;
+            b.baseRegister = reg;
+            b.inlineRootDescriptor = true;
+            b.bufferResource = true;
+            return b;
+        };
+        RhiBindingRangeDesc bindings[10]{};
+        bindings[0] = rootDescriptor(RhiBindingType::ConstantBuffer, 0);
+        for (uint32_t i = 0; i < 8u; ++i) {
+            bindings[1 + i] = rootDescriptor(RhiBindingType::ShaderResource, i);
         }
-
-        // [7-8] SRV t6-t7 (punctual lights)
-        for (UINT i = 0; i < 2u; ++i) {
-            params[7 + i].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-            params[7 + i].Descriptor.ShaderRegister = 6u + i;
-            params[7 + i].Descriptor.RegisterSpace  = 0;
-            params[7 + i].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        }
-
-        // [9] UAV u0
-        params[9].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[9].Descriptor.ShaderRegister = 0;
-        params[9].Descriptor.RegisterSpace  = 0;
-        params[9].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 10;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError) OutputDebugStringA((char*)rsError->GetBufferPointer());
-            m_lastPipelineError = "RootSignature: serialize failed";
-            if (rsError && rsError->GetBufferSize() > 0)
-                m_lastPipelineError += " - " + std::string((char*)rsError->GetBufferPointer());
+        bindings[9] = rootDescriptor(RhiBindingType::UnorderedAccess, 0);
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 10;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            m_lastPipelineError = "RootSignature: CreateRhiPipelineLayout failed";
             return false;
         }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSig.ReleaseAndGetAddressOf())))) {
-            m_lastPipelineError = "RootSignature: CreateRootSignature failed";
-            return false;
-        }
+        m_rootSig = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
 
-        // Compile and create PSO
-        ComPtr<ID3DBlob> cs;
-        std::string compileError;
-        if (!CompileCS(dev, L"RayTracing/GI/GI_ProbeUpdate_CS.hlsl", "CS_ProbeUpdate", cs, compileError)) {
-            m_lastPipelineError = "ShaderCompile: " + compileError;
+        std::vector<uint8_t> cs;
+        if (!CompileCS(dev, L"RayTracing/GI/GI_ProbeUpdate_CS.hlsl", "CS_ProbeUpdate", cs)) {
+            m_lastPipelineError = "ShaderCompile: ShaderCompilationService: failed to compile shader";
             return false;
         }
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_rootSig.Get();
-        pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-        if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(m_pso.ReleaseAndGetAddressOf())))) {
-            m_lastPipelineError = "PSO: CreateComputePipelineState failed";
+        RhiComputePipelineDesc desc{};
+        desc.layout = layout;
+        desc.shader.bytecode = cs.data();
+        desc.shader.bytecodeSize = cs.size();
+        desc.shader.entryPoint = "CS_ProbeUpdate";
+        desc.shader.stage = RhiShaderStageFlags::Compute;
+        const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+        const RhiPipelineHandle bindable =
+            pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+        if (!bindable.IsValid()) {
+            m_lastPipelineError = "PSO: CreateRhiComputePipeline failed";
             return false;
         }
-
+        m_pso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
         return true;
     }
 
@@ -708,6 +670,7 @@ namespace SasamiEngine::Renderer
         out.probeTotalCount = GetTotalProbeCount();
         out.probeBackfaceThreshold = m_backfaceThreshold;
         out.probeNormalBias = m_normalBias;
+        out.probeDataValid = (m_pso && m_everBaked) ? 1.0f : 0.0f;
     }
 
     // =========================================================================
@@ -767,6 +730,8 @@ namespace SasamiEngine::Renderer
         out.visibilityMinAlpha = desc.blendWithHistory ? m_emaAlpha : 0.0f;
         out.probeBackfaceThreshold = m_backfaceThreshold;
         out.skyRadianceScale = desc.skyRadianceScale;
+        out.relocatePass = desc.relocatePass ? 1u : 0u;
+        out.resetProbeOffset = desc.resetProbeOffset ? 1u : 0u;
     }
 
     // =========================================================================
@@ -894,8 +859,8 @@ namespace SasamiEngine::Renderer
         cl->ResourceBarrier(1, &barToUAV);
 
         // ---- Dispatch ----
-        cl->SetPipelineState(m_pso.Get());
-        cl->SetComputeRootSignature(m_rootSig.Get());
+        cl->SetPipelineState(m_pso);
+        cl->SetComputeRootSignature(m_rootSig);
 
         const D3D12_GPU_VIRTUAL_ADDRESS updateCbGpu =
             cbBuffer->GetGPUVirtualAddress() + 256u * (1u + m_updateCbSlot);
@@ -941,7 +906,8 @@ namespace SasamiEngine::Renderer
         // Advance round-robin index
         m_nextProbeIdx           += probesThisFrame;
         m_totalProbesDispatched  += probesThisFrame;
-        if (IsBaked()) {
+        // A relocation pass writes no irradiance, so it must not switch the lighting on.
+        if (IsBaked() && !desc.relocatePass) {
             m_everBaked = true;
             // FillProbeGridCB gates giEnabled on m_everBaked; refresh the CB after
             // the final dispatch so lighting can consume the completed probes.
@@ -974,8 +940,79 @@ namespace SasamiEngine::Renderer
             return false;
         }
 
+        outData.resize(static_cast<size_t>(byteSize));
+        if (!ReadProbeBufferBytes(device, 0u, byteSize, outData.data())) {
+            outData.clear();
+            return false;
+        }
+        return true;
+    }
+
+    int32_t IrradianceProbeGrid::FindStoredProbe(uint32_t gridIndex) const
+    {
+        const auto it = std::lower_bound(m_probeGridIndex.begin(), m_probeGridIndex.end(), gridIndex);
+        if (it == m_probeGridIndex.end() || *it != gridIndex) {
+            return -1;
+        }
+        return static_cast<int32_t>(it - m_probeGridIndex.begin());
+    }
+
+    void IrradianceProbeGrid::GetGridPointPosition(uint32_t gridIndex, float outPosition[3]) const
+    {
+        // Same decode as DebugProbeGrid_VS / GI_ProbeLinearIndex: x fastest.
+        const uint32_t x = gridIndex % m_countX;
+        const uint32_t y = (gridIndex / m_countX) % m_countY;
+        const uint32_t z = gridIndex / (m_countX * m_countY);
+        outPosition[0] = m_originX + static_cast<float>(x) * m_spacingX;
+        outPosition[1] = m_originY + static_cast<float>(y) * m_spacingY;
+        outPosition[2] = m_originZ + static_cast<float>(z) * m_spacingZ;
+    }
+
+    bool IrradianceProbeGrid::ReadProbeSh(IRHIDevice& device, uint32_t storedIndex,
+                                          float outSh[kShCoefficientCount][4]) const
+    {
+        // The buffer must already hold the current layout; UpdateProbes reallocates on the same test.
+        if (!m_initialized || !m_probeBufferHandle.IsValid() || storedIndex >= GetTotalProbeCount() ||
+            GetProbeBufferElementCount() != m_probeBufferCapacity) {
+            return false;
+        }
+        constexpr uint64_t shBytes = kShCoefficientCount * sizeof(float) * 4u;
+        return ReadProbeBufferBytes(device, static_cast<uint64_t>(storedIndex) * shBytes, shBytes, outSh);
+    }
+
+    void IrradianceProbeGrid::EvaluateIrradianceSh(const float sh[kShCoefficientCount][4], const float n[3],
+                                                   float outRgb[3])
+    {
+        // Constants, window and cosine-lobe factors as GI_EvaluateProbeSH (keep the two in step).
+        constexpr float kPi = 3.14159265f;
+        constexpr float kWindowL1 = 0.75f;
+        constexpr float kWindowL2 = 0.25f;
+        const float x = n[0], y = n[1], z = n[2];
+        const float basis[kShCoefficientCount] = {
+            0.282095f * kPi,
+            (0.488603f * y) * 2.09439510f * kWindowL1,
+            (0.488603f * z) * 2.09439510f * kWindowL1,
+            (0.488603f * x) * 2.09439510f * kWindowL1,
+            (1.092548f * x * y) * 0.78539816f * kWindowL2,
+            (1.092548f * y * z) * 0.78539816f * kWindowL2,
+            (0.315392f * (3.0f * z * z - 1.0f)) * 0.78539816f * kWindowL2,
+            (1.092548f * x * z) * 0.78539816f * kWindowL2,
+            (0.546274f * (x * x - y * y)) * 0.78539816f * kWindowL2,
+        };
+        for (int c = 0; c < 3; ++c) {
+            float sum = 0.0f;
+            for (uint32_t i = 0u; i < kShCoefficientCount; ++i) {
+                sum += sh[i][c] * basis[i];
+            }
+            outRgb[c] = std::max(sum, 0.0f);
+        }
+    }
+
+    bool IrradianceProbeGrid::ReadProbeBufferBytes(IRHIDevice& device, uint64_t byteOffset, uint64_t byteSize,
+                                                   void* out) const
+    {
         Resource* probeBuffer = GetProbeBufferResource();
-        if (!probeBuffer || !probeBuffer->IsValid()) {
+        if (!probeBuffer || !probeBuffer->IsValid() || byteSize == 0u) {
             return false;
         }
 
@@ -1005,7 +1042,7 @@ namespace SasamiEngine::Renderer
                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
                     D3D12_RESOURCE_STATE_COPY_SOURCE);
                 commandList.ResourceBarrier(1, &toCopy);
-                commandList.CopyBufferRegion(*readbackBuffer, 0u, *probeBuffer, 0u, byteSize);
+                commandList.CopyBufferRegion(*readbackBuffer, 0u, *probeBuffer, byteOffset, byteSize);
                 auto toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
                     probeBuffer->Get(),
                     D3D12_RESOURCE_STATE_COPY_SOURCE,
@@ -1016,12 +1053,7 @@ namespace SasamiEngine::Renderer
                     ID3D12CommandList* lists[] = { commandList.Get() };
                     device.GetCommandQueue().ExecuteCommandLists(1u, lists);
                     device.WaitForGPU();
-
-                    outData.resize(static_cast<size_t>(byteSize));
-                    ok = device.ReadRhiBuffer(readbackHandle, 0u, outData.data(), byteSize);
-                    if (!ok) {
-                        outData.clear();
-                    }
+                    ok = device.ReadRhiBuffer(readbackHandle, 0u, out, byteSize);
                 }
             }
         }

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Ocean
+namespace SasamiEngine::inline Renderer::Ocean
 {
     struct WindWaveSpectrumSettings
     {

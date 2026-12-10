@@ -14,7 +14,7 @@
 // MarkCpuFrame closes the current frame; the last kMaxCpuFrames frames are kept.
 // A zone belongs to the frame in which it ENDS, so a zone that straddles the mark starts
 // before its frame's begin tick.
-namespace SasamiEngine::Common::Profiler
+namespace SasamiEngine::inline Common::Profiler
 {
     constexpr uint32_t kMaxCpuFrames = 300;
     constexpr uint32_t kMaxCpuZonesPerFrame = 32768;

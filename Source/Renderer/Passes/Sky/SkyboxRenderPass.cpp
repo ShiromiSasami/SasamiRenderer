@@ -2,7 +2,7 @@
 #include "Renderer/RenderGraph/RenderGraph.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void SkyboxRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -50,12 +50,18 @@ namespace SasamiEngine::Renderer
                          const float world[16],
                          const float extra0[4],
                          const float extra1[4],
-                         const float extra2[4]) -> D3D12_GPU_VIRTUAL_ADDRESS {
+                         const float extra2[4],
+                         const float extra3[4],
+                         const float extra4[4],
+                         const float extra5[4]) -> D3D12_GPU_VIRTUAL_ADDRESS {
                     return inputs.execution.frameConstants->PushCameraCB(mvp,
                                                                          world,
                                                                          extra0,
                                                                          extra1,
-                                                                         extra2);
+                                                                         extra2,
+                                                                         extra3,
+                                                                         extra4,
+                                                                         extra5);
                 });
         return true;
     }

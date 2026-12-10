@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Reads an R32F 3D texture back through a compute pass (Shaders/Compute/Voxel/SdfReadback_CS.hlsl):
     // one thread per texel Loads it and writes it to a structured float buffer in x + y*w + z*w*h

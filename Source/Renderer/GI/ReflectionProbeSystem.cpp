@@ -9,7 +9,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool ReflectionProbeSystem::Initialize(IRHIDevice& device, ReflectionProbeCapture::SrvAllocFn srvAlloc,
                                            DescriptorHeap* srvHeap)

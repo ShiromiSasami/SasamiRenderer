@@ -10,6 +10,7 @@
 #include "Application/Editor/EditorSceneEditor.h"
 #include "Application/Editor/EditorSelection.h"
 #include "Application/Editor/EditorSelectionOverlay.h"
+#include "Application/Editor/EditorStatsOverlay.h"
 #include "Application/Editor/EditorStrokeCutTool.h"
 #include "Application/Editor/EditorUndoHistory.h"
 #include "Application/Editor/EditorViewportIcons.h"
@@ -21,13 +22,13 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Owns the editor selection and panels; ApplicationCore registers Draw as an ImGui overlay.
     // Shown at startup unless imgui.ini says it was hidden last time (EditorStartupSettings);
@@ -88,6 +89,7 @@ namespace SasamiEngine::Application::Editor
         bool CanDuplicateSelection(const ApplicationCore& app) const;
         EditorSceneEditor& SceneEditor() { return m_sceneEditor; }
         EditorViewportIcons& ViewportIcons() { return m_viewportIcons; }
+        EditorStatsOverlay& StatsOverlay() { return m_statsOverlay; }
 
         // Mesh slicing (Details "Slice", `mesh.slice` / `mesh.fracture`): cuts `model` (null = the selected
         // static model) into separate StaticModels with StaticModelSlicer. The source model keeps one piece
@@ -126,6 +128,7 @@ namespace SasamiEngine::Application::Editor
         ContentBrowserPanel m_contentBrowser;
         EditorSelectionOverlay m_selectionOverlay;
         EditorViewportIcons m_viewportIcons;
+        EditorStatsOverlay m_statsOverlay;
         EditorMainMenu m_mainMenu;
         EditorPlaySession m_playSession;
         EditorPlayToolbar m_playToolbar;
@@ -145,4 +148,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

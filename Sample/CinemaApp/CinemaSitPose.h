@@ -1,12 +1,12 @@
 #pragma once
 
-#include "GltfSkinRig.h"
-#include "SkinPoseBaker.h"
+#include "Loader/GltfSkinRig.h"
+#include "Gameplay/SkinPoseBaker.h"
 
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     // Seated pose for a humanoid rig with VRoid / VRM bone names (J_Bip_L_UpperLeg ...) whose
     // bind pose is a T-pose facing -Z with +Y up. Angles in degrees.
@@ -42,4 +42,22 @@ namespace SasamiEngine::Application
     // Returns false (with the missing bone in error) when a required bone is not in the rig.
     bool BuildSitPose(const GltfSkinRig& rig, const SitPoseParams& params,
                       std::vector<JointRotation>& outRotations, std::string& error);
+
+    // Periodic idle motion on top of the seated pose: breathing (upper chest up, neck back down to hold
+    // the gaze, shoulders up) and a sway of the VRoid hair chains (HairJoint-*), each joint lagging its
+    // parent. Every period is the loop length over a whole number of cycles near the target, so the
+    // motion at time 0 and at loopSeconds is the same. Angles in degrees; 0 turns that part off.
+    struct IdleMotionParams
+    {
+        float breathDeg = 2.0f;        // upper chest lift at full inhale
+        float breathSeconds = 4.0f;    // target period (15 breaths a minute)
+        float hairDeg = 4.0f;          // per hair joint; a chain of n joints bends up to n times this
+        float hairSeconds = 6.0f;      // target period of the main sway (a faster one is added at ~2.5 s)
+    };
+
+    int IdleCyclesPerLoop(float loopSeconds, float targetSeconds);
+
+    // Appends the idle rotations at `time` (seconds within the loop). Bones the rig lacks are skipped.
+    void AppendIdleRotations(const GltfSkinRig& rig, const IdleMotionParams& params, float time, float loopSeconds,
+                             std::vector<JointRotation>& outRotations);
 }

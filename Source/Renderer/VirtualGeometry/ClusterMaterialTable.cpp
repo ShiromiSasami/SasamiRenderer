@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <cstdio>
 #include <cstring>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

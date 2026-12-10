@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     float GetSmokeBoxSize(const Renderer::SmokeVolumeSim& sim)
     {
@@ -35,5 +35,34 @@ namespace SasamiEngine::Application::Debug
         sim.SetDissipation(D::DISSIPATION);
         sim.SetBuoyancy(D::BUOYANCY);
         SetSmokeBox(sim, D::BOX_SIZE, D::CELLS);
+
+        const Renderer::SmokeVolumeSim::SmokeUpdateCBData simDefaults{};
+        // The fog preset moved the source down to the floor; put it back at the default height above the box floor.
+        sim.SetEmitter(sim.GetEmitterX(), sim.GetOriginY() + (simDefaults.emitterY - simDefaults.originY),
+                       sim.GetEmitterZ(), D::EMITTER_RADIUS);
+        sim.SetBuoyancyMode(Renderer::SmokeVolumeSim::BuoyancyMode::Density);
+        sim.SetTemperatureParams(simDefaults.temperatureBuoyancy, simDefaults.densityWeight,
+                                 simDefaults.emitterTemperature, simDefaults.coolingRate);
+        sim.SetVorticity(simDefaults.vorticity);
+        sim.SetRenderFogLook(0.0f);
+    }
+
+    void ApplyGroundFogPreset(Renderer::SmokeVolumeSim& sim)
+    {
+        SetSmokeBox(sim, 8.0f, SmokeLookDefaults::CELLS);
+        sim.SetBuoyancyMode(Renderer::SmokeVolumeSim::BuoyancyMode::Temperature);
+        // beta 0 and no emitted heat: the only vertical force is the density's own weight.
+        sim.SetTemperatureParams(0.0f, 1.5f, 0.0f, Renderer::SmokeVolumeSim::SmokeUpdateCBData{}.coolingRate);
+        sim.SetEmitterStrength(6.0f, 0.0f);
+        // Box centre in xz (an emitter moved elsewhere could fall outside the new box), two cells above
+        // the floor so the source sits inside the layer it feeds.
+        const float half = 0.5f * GetSmokeBoxSize(sim);
+        sim.SetEmitter(sim.GetOriginX() + half, sim.GetOriginY() + 2.0f * sim.GetCellSize(), sim.GetOriginZ() + half, 0.6f);
+        // A box that already had this size is not cleared by SetSmokeBox; the old plume must not carry over.
+        sim.ClearField();
+        sim.SetDissipation(0.05f);
+        sim.SetVorticity(1.0f);
+        sim.SetRenderOpacity(0.8f);
+        sim.SetRenderFogLook(1.0f);
     }
 }

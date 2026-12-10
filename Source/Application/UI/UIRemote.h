@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::UI::Remote
+namespace SasamiEngine::inline Application::UI::Remote
 {
     // Remote UI: the panel UI written out as JSON, so a browser (RemoteView) can build the same parts
     // and edit them. While it is on, UIPanelRegistry runs every tab of every panel once per frame in
@@ -50,4 +50,3 @@ namespace SasamiEngine::Application::UI::Remote
     bool Click(const char* kind, const char* label, bool selected, bool& clicked);
     bool Info(const char* kind, const std::string& text);
 }
-namespace SasamiEngine { using namespace Application; }

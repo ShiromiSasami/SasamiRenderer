@@ -2,7 +2,7 @@
 // Screen-space contact shadow mask + depth/normal-aware (bilateral) blur pipelines. One root signature
 // shared by the mask pass and both blur directions; independent from the deferred lighting root signature.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <d3dcompiler.h>
@@ -15,7 +15,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -170,6 +170,99 @@ namespace SasamiEngine::Renderer::Resources
         straightAlpha.alphaBlendEnabled = true;
         straightAlpha.alphaMode = RhiBlendAlphaMode::KeepDest;
         if (!createPso("ToonEdge", vs, toonEdgePS, "PSMain", RhiFormat::R16G16B16A16Float, straightAlpha, m_toonEdgePipelineState)) return false;
+        return true;
+    }
+
+    // Screen-space subsurface scattering blur (SubsurfaceScatteringRenderPass). Kept in this file for the
+    // shader loader; its own layout because the blur also reads the GBuffer specular workflow.
+    bool RenderPipelineStateCache::InitializeSubsurfacePipelines(GraphicsDevice& device,
+                                                                  const std::string& vertexProfile,
+                                                                  const std::string& pixelProfile)
+    {
+        // -------------------------------------------------------------------------
+        // Subsurface layout
+        // [0] t0 - scene depth SRV
+        // [1] t1 - GBuffer normal SRV (.w = camera distance)
+        // [2] t2 - diffuse to blur ("SubsurfaceDiffuse" / "SubsurfaceBlurTemp")
+        // [3] t3 - GBuffer specular workflow (a = shading selector, rgb = radius ratios)
+        // [4] b1 - LightCB (root CBV)
+        // No sampler: the blur loads texels.
+        // -------------------------------------------------------------------------
+        RhiBindingRangeDesc bindings[5]{};
+        for (uint32_t i = 0; i < 4; ++i) {
+            bindings[i].type = RhiBindingType::ShaderResource;
+            bindings[i].visibility = RhiShaderStageFlags::Pixel;
+            bindings[i].baseRegister = i;
+        }
+        bindings[4].type = RhiBindingType::ConstantBuffer;
+        bindings[4].visibility = RhiShaderStageFlags::Pixel;
+        bindings[4].baseRegister = 1;
+        bindings[4].inlineRootDescriptor = true;
+        bindings[4].bufferResource = true;
+
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 5;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            DebugLog("RenderPipelineStateCache: Subsurface CreateRhiPipelineLayout failed\n");
+            return false;
+        }
+        m_subsurfaceRootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
+
+        ComPtr<ID3DBlob> vs, blurHPS, blurVPS;
+        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl", "VSMain", vertexProfile.c_str(), vs)) return false;
+        if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Lighting/Subsurface/SubsurfaceBlur_PS.hlsl", "PSBlurH", pixelProfile.c_str(), blurHPS)) return false;
+        if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Lighting/Subsurface/SubsurfaceBlur_PS.hlsl", "PSBlurV", pixelProfile.c_str(), blurVPS)) return false;
+
+        auto createPso = [&](const char* label, const ComPtr<ID3DBlob>& ps, const char* psEntry,
+                             const RhiBlendStateDesc& blend, ID3D12PipelineState*& outBorrowed) -> bool {
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = vs->GetBufferPointer();
+            shaders[0].bytecodeSize = vs->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = ps->GetBufferPointer();
+            shaders[1].bytecodeSize = ps->GetBufferSize();
+            shaders[1].entryPoint = psEntry;
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
+
+            const RhiFormat colorFormat = RhiFormat::R16G16B16A16Float;
+            RhiGraphicsPipelineDesc desc{};
+            desc.layout = layout;
+            desc.shaders = shaders;
+            desc.shaderCount = 2;
+            desc.raster.cullMode = RhiCullMode::None;
+            desc.depthStencil.depthTestEnabled = false;
+            desc.depthStencil.depthWriteEnabled = false;
+            desc.blend = blend;
+            desc.colorFormats = &colorFormat;
+            desc.colorFormatCount = 1;
+            const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                std::string msg = "RenderPipelineStateCache: ";
+                msg += label;
+                msg += " CreateRhiGraphicsPipeline failed\n";
+                DebugLog(msg.c_str());
+                return false;
+            }
+            outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+            return true;
+        };
+
+        // The vertical pass adds the blurred diffuse onto SceneColor and leaves its alpha as is.
+        const RhiBlendStateDesc opaque{};
+        RhiBlendStateDesc addToSceneColor{};
+        addToSceneColor.alphaBlendEnabled = true;
+        addToSceneColor.additive = true;
+        addToSceneColor.alphaMode = RhiBlendAlphaMode::KeepDest;
+        if (!createPso("SubsurfaceBlurH", blurHPS, "PSBlurH", opaque, m_subsurfaceBlurHPipelineState)) return false;
+        if (!createPso("SubsurfaceBlurV", blurVPS, "PSBlurV", addToSceneColor, m_subsurfaceBlurVPipelineState)) return false;
         return true;
     }
 

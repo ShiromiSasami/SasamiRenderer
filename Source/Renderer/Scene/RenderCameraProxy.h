@@ -2,9 +2,7 @@
 
 #include "Renderer/Graphics/RenderCameraProxy.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Graphics::RenderCameraProxy;
 }
-
-namespace SasamiEngine { using namespace Renderer; }

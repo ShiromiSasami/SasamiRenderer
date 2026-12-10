@@ -4,12 +4,12 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     class CrowdSystem;
 }
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // Assets/-relative path of the animated Fox the crowd samples draw.
     constexpr const char* CROWD_FOX_MODEL_PATH = "Models/Fox/Fox.gltf";
@@ -20,4 +20,4 @@ namespace SasamiEngine::Application::Loader
                            Renderer::Crowd::VatMode mode, float sampleRate, std::string& outError);
 }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

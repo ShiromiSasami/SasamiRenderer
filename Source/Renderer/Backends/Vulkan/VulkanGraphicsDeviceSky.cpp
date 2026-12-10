@@ -6,16 +6,16 @@
 // into the same attachment -- so only the pipeline and its layout live here.
 
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDevice.h"
+#include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
 
 #if RHI_VULKAN
 
 import Sasami.Common;
-#include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <cstring>
 #include <filesystem>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -197,12 +197,12 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             return false;
         }
 
-        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
-        Microsoft::WRL::ComPtr<ID3DBlob> psBlob;
+        std::vector<uint32_t> vsSpirv;
+        std::vector<uint32_t> psSpirv;
         const std::filesystem::path shaderPath =
-            ShaderCompilationService::GetShaderSourceRoot() / L"Backend" / L"Native" / L"NativeSky.hlsl";
-        if (!ShaderCompilationService::CompileShader(shaderPath, "VSMain", "vs_6_0", vsBlob, true) ||
-            !ShaderCompilationService::CompileShader(shaderPath, "PSMain", "ps_6_0", psBlob, true)) {
+            std::filesystem::path(L"Backend") / L"Native" / L"NativeSky.hlsl";
+        if (!LoadVulkanShaderSpirv(shaderPath, "VSMain", "vs_6_0", vsSpirv) ||
+            !LoadVulkanShaderSpirv(shaderPath, "PSMain", "ps_6_0", psSpirv)) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeSkyResources: SPIR-V shader compile failed.\n");
             DestroyNativeSkyResources();
             m_nativeSkyFailed = true;
@@ -213,15 +213,15 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         VkShaderModule psModule = VK_NULL_HANDLE;
         VkShaderModuleCreateInfo moduleInfo{};
         moduleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        moduleInfo.codeSize = vsBlob->GetBufferSize();
-        moduleInfo.pCode = static_cast<const uint32_t*>(vsBlob->GetBufferPointer());
+        moduleInfo.codeSize = vsSpirv.size() * sizeof(uint32_t);
+        moduleInfo.pCode = vsSpirv.data();
         if (vkCreateShaderModule(m_device, &moduleInfo, nullptr, &vsModule) != VK_SUCCESS) {
             DestroyNativeSkyResources();
             m_nativeSkyFailed = true;
             return false;
         }
-        moduleInfo.codeSize = psBlob->GetBufferSize();
-        moduleInfo.pCode = static_cast<const uint32_t*>(psBlob->GetBufferPointer());
+        moduleInfo.codeSize = psSpirv.size() * sizeof(uint32_t);
+        moduleInfo.pCode = psSpirv.data();
         if (vkCreateShaderModule(m_device, &moduleInfo, nullptr, &psModule) != VK_SUCCESS) {
             vkDestroyShaderModule(m_device, vsModule, nullptr);
             DestroyNativeSkyResources();

@@ -56,7 +56,7 @@ import Sasami.Common;
 using namespace std;
 
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     void RenderEngine::Render(const OverlayRenderCallback& overlay)
     {
@@ -279,6 +279,16 @@ namespace SasamiEngine::Renderer::Runtime
                 m_gpuTimestampProfiler.EndScope(cmdList->Get());
             }
         }
+        // FG-2: the fog pass read the haze earlier in this frame; the new state shows next frame.
+        if (m_windHaze.GetSettings().enabled && cmdList) {
+            float ambientWind[3];
+            m_smokeSim.GetWindVelocity(ambientWind);
+            m_windHaze.SetWind(m_dynamicWind, ambientWind);
+            m_windHaze.SetVoxelWindField(m_voxelWind);
+            m_gpuTimestampProfiler.BeginScope(cmdList->Get(), "WindHaze");
+            m_windHaze.Update(m_deltaTime, *cmdList, m_cameraState.GetPos());
+            m_gpuTimestampProfiler.EndScope(cmdList->Get());
+        }
         // Same one-frame lag as the heightfield: the raymarch pass read this frame's state earlier
         // in the graph, so stepping here makes the result visible next frame.
         m_smokeSim.SetLocalWindSources(m_dynamicWind);
@@ -306,7 +316,7 @@ namespace SasamiEngine::Renderer::Runtime
                 }
             }
         }
-        if (m_readyState.IsFeatureReady(m_readyState.particlesReady) && m_particleSystem.IsInitialized() && cmdList) m_particleSystem.Update(m_deltaTime, *m_device, *cmdList);
+        if (m_readyState.IsFeatureReady(m_readyState.particlesReady) && m_particleSystem.IsInitialized() && frameContext.graphicsCommandEncoder) m_particleSystem.Update(m_deltaTime, *frameContext.graphicsCommandEncoder);
         if (GetCrowdEnabled() && m_crowdSystem.IsInitialized()) {
             std::string crowdError;
             if (!m_crowdSystem.Update(m_deltaTime, crowdError)) {

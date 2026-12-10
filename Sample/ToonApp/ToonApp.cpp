@@ -139,9 +139,6 @@ namespace SasamiEngine::Sample::Toon
         ImGuiCoordinator::Instance().RegisterTab("Toon Shading", "Toon", "Toon Shading", [this]() {
             if (!m_camera) { UI::TextDisabled("Camera unavailable."); return; }
 
-            // FPS
-            UI::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-
             // Camera position
             const auto& pos = m_camera->Transform().position;
             UI::Text("Pos: (%.2f, %.2f, %.2f)", pos.x, pos.y, pos.z);
@@ -200,9 +197,15 @@ namespace SasamiEngine::Sample::Toon
                 watercolorChanged |= UI::Volume("Edge Darkening", &watercolor.edgeDarkening, 0.0f, 3.0f);
                 watercolorChanged |= UI::Volume("Edge Width (px)", &watercolor.edgeWidthPx, 0.5f, 8.0f, "%.1f");
                 watercolorChanged |= UI::Volume("Granulation", &watercolor.granulation, 0.0f, 3.0f);
-                watercolorChanged |= UI::Volume("Bleed", &watercolor.bleed, 0.0f, 1.0f);
-                watercolorChanged |= UI::Volume("Bleed Radius (px)", &watercolor.bleedRadiusPx, 0.0f, 64.0f, "%.1f");
-                watercolorChanged |= UI::Volume("Bleed Depth Step", &watercolor.bleedDepth, 0.0f, 0.2f, "%.3f");
+                // Kuwahara radius > 0 replaces the bleed, so the bleed sliders are hidden meanwhile.
+                watercolorChanged |= UI::Volume("Kuwahara Radius (px)", &watercolor.kuwaharaRadiusPx, 0.0f, 12.0f, "%.1f");
+                if (watercolor.kuwaharaRadiusPx > 0.0f) {
+                    watercolorChanged |= UI::Volume("Kuwahara Sharpness", &watercolor.kuwaharaSharpness, 1.0f, 16.0f, "%.1f");
+                } else {
+                    watercolorChanged |= UI::Volume("Bleed", &watercolor.bleed, 0.0f, 1.0f);
+                    watercolorChanged |= UI::Volume("Bleed Radius (px)", &watercolor.bleedRadiusPx, 0.0f, 64.0f, "%.1f");
+                    watercolorChanged |= UI::Volume("Bleed Depth Step", &watercolor.bleedDepth, 0.0f, 0.2f, "%.3f");
+                }
                 watercolorChanged |= UI::Volume("Paper Cell (px)", &watercolor.paperScalePx, 0.5f, 12.0f, "%.1f");
                 watercolorChanged |= UI::Volume("Paper Shade", &watercolor.paperShade, 0.0f, 0.5f);
                 watercolorChanged |= UI::Color3("Paper Color", watercolor.paperColor);

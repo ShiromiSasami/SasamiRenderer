@@ -4,9 +4,8 @@
 
 #include <cstdint>
 #include <string>
-#include <wrl.h>
 
-namespace SasamiEngine::Renderer::Particles
+namespace SasamiEngine::inline Renderer::Particles
 {
     // =========================================================================
     // ParticleSystem
@@ -118,12 +117,12 @@ namespace SasamiEngine::Renderer::Particles
 
         // Dispatches the emit+integrate compute update, advancing the sim by dt.
         // No-op (returns true) if disabled or the pipeline failed to compile.
-        bool Update(float dt, IRHIDevice& device, CommandList& cmdList);
+        bool Update(float dt, IRhiCommandEncoder& encoder);
 
         // GPU VA of the particle buffer (RWStructuredBuffer<Particle> / StructuredBuffer<Particle>).
         // Valid after Initialize(); ParticleRenderPass binds this directly (t0) for per-instance
         // vertex fetch, same one-frame-lag convention as FluidHeightfieldSim::GetCurrentHeightGpuVA().
-        D3D12_GPU_VIRTUAL_ADDRESS GetParticleBufferGpuVA() const;
+        RhiGpuAddress GetParticleBufferGpuVA() const;
 
         bool IsInitialized() const { return m_initialized; }
         const std::string& GetLastPipelineError() const { return m_lastPipelineError; }
@@ -131,8 +130,6 @@ namespace SasamiEngine::Renderer::Particles
     private:
         bool CreatePipeline(IRHIDevice& device);
         bool AllocateBuffer(IRHIDevice& device);
-        Resource* GetBufferResource() const;
-        Resource* GetConstantBufferResource() const;
         void FillUpdateCB(float dt, uint32_t emitCount, ParticleUpdateCBData& out);
 
         uint32_t m_capacity = 4096u;
@@ -159,20 +156,17 @@ namespace SasamiEngine::Renderer::Particles
 
         // Single buffer: RWStructuredBuffer<Particle> during Dispatch, StructuredBuffer<Particle>
         // (steady-state combined read state) for ParticleRenderPass's vertex-shader SRV fetch.
-        Resource        m_buffer;
         RhiBufferHandle m_bufferHandle{};
-        Resource*       m_bufferCompat = nullptr;
         uint32_t        m_bufferCapacity = 0u; // allocated element count
 
-        Resource        m_cbBuffer;
+        // CpuToGpu, rewritten through UpdateRhiBuffer once per Update().
         RhiBufferHandle m_cbBufferHandle{};
-        Resource*       m_cbBufferCompat = nullptr;
-        uint8_t*        m_cbMapped = nullptr;
 
         IRHIDevice* m_device = nullptr;
 
-        Microsoft::WRL::ComPtr<ID3D12RootSignature> m_rootSig;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_pso;
+        // Bindable handles; the device owns the layout and pipeline objects.
+        RhiPipelineLayoutHandle m_layout{};
+        RhiPipelineHandle       m_pipeline{};
 
         bool m_initialized      = false;
         bool m_psoMissingLogged = false;
@@ -181,8 +175,4 @@ namespace SasamiEngine::Renderer::Particles
 
 } // namespace SasamiEngine::Renderer::Particles
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Particles; }
+namespace SasamiEngine::inline Renderer { using namespace Particles; }

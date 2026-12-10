@@ -1,6 +1,6 @@
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 import Sasami.Common;
@@ -13,7 +13,7 @@ import Sasami.Common;
 #include <system_error>
 #include <wrl/client.h>
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     namespace
     {

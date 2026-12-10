@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // When a UI part reports an edit back to the caller.
     //
@@ -40,7 +40,3 @@ namespace SasamiEngine::Application::UI
         CommitPolicy m_previous;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on SasamiEngine so that anything nested
-// under it finds these names by enclosing-namespace lookup, without each layer qualifying Application::.
-namespace SasamiEngine { using namespace Application; }

@@ -4,20 +4,24 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
+#include "Renderer/Scene/ClusteredDecals.h"
+#include "Renderer/Scene/LocalShadowAtlas.h"
 #include "Renderer/Scene/RenderLightProxy.h"
 #include "Renderer/Scene/ShadowMapManager.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class GpuTimestampProfiler;
 }
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
 
     class LightSystem
@@ -27,6 +31,9 @@ namespace SasamiEngine::Renderer::Scene
         using DirectionalLightSettings = RenderDirectionalLight;
         using PointLight = RenderPointLight;
         using SpotLight = RenderSpotLight;
+        using AreaLight = RenderAreaLight;
+        static constexpr uint32_t kMaxAreaLights = 16u;
+        static constexpr uint32_t kMaxIesProfiles = 16u;
 
         struct FrameResources
         {
@@ -45,6 +52,10 @@ namespace SasamiEngine::Renderer::Scene
             void* spotLightBufferPtr = nullptr;
             UINT pointLightCapacity = 0;
             UINT spotLightCapacity = 0;
+
+            // Area lights (kMaxAreaLights x 64 bytes), bound as the deferred pass root SRV t25.
+            Resource areaLightBuffer;
+            void* areaLightBufferPtr = nullptr;
 
             CpuDescriptorHandle pointSrvCpu{};
             CpuDescriptorHandle spotSrvCpu{};
@@ -205,6 +216,12 @@ namespace SasamiEngine::Renderer::Scene
         // descriptor for ShadowMapTex when the SWRT directional shadow texture is not bound.
         bool EnsureDirectionalShadowResources() { return m_shadowMapManager.EnsureShadowResources(GetWantedDirectionalShadowLayout()); }
 
+        // `render.shadowsourceangle` (task 20261030-todo045 P2): angular diameter of the directional
+        // light in degrees for PCSS on the raster cascades (UE's Source Angle, 0.5357 for the sun).
+        // 0 keeps the fixed-radius PCF. DX12 deferred / forward PBR only; not saved.
+        void SetDirectionalSourceAngleDegrees(float degrees) { m_directionalSourceAngleDegrees = (std::clamp)(degrees, 0.0f, 20.0f); }
+        float GetDirectionalSourceAngleDegrees() const { return m_directionalSourceAngleDegrees; }
+
         // `render.shadowatlas` (task 20260829-todo144). Off keeps the 4096^2 x4 array; on packs the
         // far two cascades at 2048^2 into one atlas. DX12 only (the other backends draw their own
         // shadow maps). VSM modes stay on the array: the moments targets are full-size slices.
@@ -258,14 +275,46 @@ namespace SasamiEngine::Renderer::Scene
         }
         // Whether DeferredLighting reads the denoised contact shadow mask this frame (LightCB lightCounts[2]).
         void SetContactShadowMaskActive(bool active) { m_contactShadowMaskActive = active; }
+        // Whether DeferredLighting decodes the GTAO bent normal from the runtime AO texture (LightCB runtimeAoParams[0]).
+        void SetRuntimeAoBentNormalActive(bool active) { m_runtimeAoBentNormalActive = active; }
+        // Screen-space subsurface scattering this frame (LightCB subsurfaceParams): whether the blur runs and
+        // the largest scattering radius in metres, and whether the sun is transmitted through thin parts.
+        void SetSubsurfaceParams(bool active, float maxRadius, bool transmission)
+        {
+            m_subsurfaceActive = active;
+            m_subsurfaceMaxRadius = maxRadius;
+            m_subsurfaceTransmission = transmission;
+        }
+        // Clustered forward decals (`render.decal clustered`): UpdateFrameLighting bins these into the LightCB
+        // each frame. The list is owned by DeferredDecalRenderPass and must outlive the setting; nullptr = off.
+        void SetClusteredDecals(const std::vector<DecalDesc>* decals) { m_clusteredDecals = decals; }
+        const std::vector<DecalDesc>* GetClusteredDecals() const { return m_clusteredDecals; }
+        // Totals from the last UpdateFrameLighting (the last view when there are two).
+        ClusteredDecalStats GetClusteredDecalStats() const { return m_clusteredDecalStats; }
         // BRDF-1: directional-light specular approximation bits (1 = visibility, 2 = Fresnel,
         // 16 = neural MLP in place of D * Vis * F, PBR_NeuralBrdf.hlsli; LightCB lightCounts[3]).
         // Neural replaces the whole specular term, so it does not combine with the vis / Fresnel bits.
         void SetDirectionalBrdfApprox(uint32_t bits) { m_directionalBrdfApprox = (bits & 16u) ? 16u : (bits & 3u); }
         uint32_t GetDirectionalBrdfApprox() const { return m_directionalBrdfApprox; }
+        // `render.diffuse` (task 20261030-todo045 P10): Burley diffuse instead of Lambert for the
+        // directional, point and spot lights of the DX12 deferred / forward PBR paths (LightCB
+        // lightCounts[3] bit 64, PBR_BRDF.hlsli DiffuseLobeScale). Area lights stay Lambert; not saved.
+        void SetDiffuseBurley(bool enabled) { m_diffuseBurley = enabled; }
+        bool IsDiffuseBurley() const { return m_diffuseBurley; }
+        // `render.transmission` (task 20261030-todo045 P9 9d): glTF transmission refracted through the thickness and
+        // blurred by roughness (true), or the older straight-through copy with its 0.28 surface floor (false). DX12
+        // forward / OIT only (LightCB lightCounts[3] bit 512, CookTorranceGGX_PS SampleRoughTransmission); not saved.
+        void SetRoughTransmission(bool enabled) { m_roughTransmission = enabled; }
+        bool IsRoughTransmission() const { return m_roughTransmission; }
         // Whether DeferredLighting shades point / spot lights from the SWRT ReSTIR texture (t23)
         // instead of its loops this frame (LightCB lightCounts[3] bit 8).
         void SetReSTIRPunctualLightingActive(bool active) { m_restirPunctualLightingActive = active; }
+        // Whether DeferredLighting takes its indirect diffuse from the SWRT ReSTIR GI texture (t24)
+        // this frame (LightCB lightCounts[3] bit 32).
+        void SetReSTIRGIActive(bool active) { m_restirGIActive = active; }
+        // Lightmap L2 screen resolve (DeferredLighting t28) this frame: 0 = off, 1 = baked sun
+        // visibility (LightCB lightCounts[3] bit 128), 2 = baked sun N.L x visibility (bit 256).
+        void SetLightmapSunMode(uint32_t mode) { m_lightmapSunMode = mode; }
 
         void SetToonSettings(const ToonSettings& settings)
         {
@@ -293,6 +342,21 @@ namespace SasamiEngine::Renderer::Scene
             m_toonHalftoneCellPx    = (settings.halftoneCellPx > 1.0f) ? settings.halftoneCellPx : 1.0f;
             m_toonHalftoneAngleDeg  = settings.halftoneAngleDeg;
             m_toonHalftoneMode      = (settings.halftoneMode >= 0.5f) ? 1.0f : 0.0f;
+        }
+
+        using StylizedPbrSettings = Renderer::Effects::StylizedPbrSettings;
+        StylizedPbrSettings GetStylizedPbrSettings() const { return m_stylizedPbr; }
+        void SetStylizedPbrSettings(const StylizedPbrSettings& settings)
+        {
+            m_stylizedPbr = settings;
+            m_stylizedPbr.terminatorThreshold = (std::max)(settings.terminatorThreshold, 0.0f);
+            m_stylizedPbr.terminatorSoftness = (std::max)(settings.terminatorSoftness, 0.0f);
+            m_stylizedPbr.rampBlend = (std::clamp)(settings.rampBlend, 0.0f, 1.0f);
+            for (float& c : m_stylizedPbr.shadowColor) {
+                c = (std::clamp)(c, 0.0f, 1.0f);
+            }
+            m_stylizedPbr.rimStrength = (std::clamp)(settings.rimStrength, 0.0f, 4.0f);
+            m_stylizedPbr.rimPower = (std::max)(settings.rimPower, 0.5f);
         }
 
         // Material texture mip bias for temporal upscaling (LightCB u_temporalParams.x); the
@@ -404,11 +468,36 @@ namespace SasamiEngine::Renderer::Scene
         const std::vector<PointLight>& GetPointLights() const { return m_pointLights; }
         std::vector<SpotLight>& GetSpotLights() { return m_spotLights; }
         const std::vector<SpotLight>& GetSpotLights() const { return m_spotLights; }
+        // LTC area lights (task 20261030-todo045 P3, `light.area`). At most kMaxAreaLights are uploaded.
+        // DX12 deferred PBR only (forward / transparent and the native backends do not shade them); not saved.
+        std::vector<AreaLight>& GetAreaLights() { return m_areaLights; }
+        const std::vector<AreaLight>& GetAreaLights() const { return m_areaLights; }
+        void SetAreaLightsEnabled(bool enabled) { m_areaLightsEnabled = enabled; }
+        bool AreAreaLightsEnabled() const { return m_areaLightsEnabled; }
+        // GPU addresses for the deferred pass root SRVs (0 = not created).
+        D3D12_GPU_VIRTUAL_ADDRESS GetAreaLightGpuAddress(const FrameResources& frame) const
+        {
+            return frame.areaLightBuffer.IsValid() ? frame.areaLightBuffer.GetGPUVirtualAddress() : 0;
+        }
+        D3D12_GPU_VIRTUAL_ADDRESS GetLtcTableGpuAddress() const
+        {
+            return m_ltcTable.IsValid() ? m_ltcTable.GetGPUVirtualAddress() : 0;
+        }
+        // IES profiles for point / spot lights (task 20261030-todo045 P10, RenderPointLight::iesProfile). Loads the
+        // .ies file once per path and returns its 1-based slot; 0 with *error set when it cannot be read or parsed,
+        // or all kMaxIesProfiles slots are used. Results, failures included, are cached by path for the session
+        // (an edited file is not reread). Read by the DX12 deferred lighting only (root SRV t27).
+        uint32_t LoadIesProfile(const std::string& path, std::string* error = nullptr);
+        D3D12_GPU_VIRTUAL_ADDRESS GetIesProfileGpuAddress() const
+        {
+            return m_iesProfiles.IsValid() ? m_iesProfiles.GetGPUVirtualAddress() : 0;
+        }
 
         // Which spot / point lights get the kMaxSpotShadows / kMaxPointShadows shadow slots
-        // (`render.localshadowslots`). ByImportance: lights in the camera frustum ranked by
-        // brightness x screen coverage (SelectLocalShadowLights in LightSystemShadow.cpp).
-        // InOrder: the first lights of the list, the behaviour before task 20260825-todo189.
+        // (`render.localshadowslots`). ByImportance: lights whose bounds (sphere / cone) touch the camera
+        // frustum, ranked by brightness x screen coverage with a bonus for last frame's holders
+        // (PlanLocalShadows in LightSystemShadow.cpp). InOrder: the first lights of the list, the behaviour
+        // before task 20260825-todo189.
         enum class LocalShadowSlotMode : uint8_t { ByImportance, InOrder };
         LocalShadowSlotMode GetLocalShadowSlotMode() const { return m_localShadowSlotMode; }
         void SetLocalShadowSlotMode(LocalShadowSlotMode mode) { m_localShadowSlotMode = mode; }
@@ -416,13 +505,40 @@ namespace SasamiEngine::Renderer::Scene
         // answers from the last UpdateFrameLighting, so a light added since then reads -1.
         int GetPointShadowSlot(size_t lightIndex) const;
 
+        // Spot / point shadows share one atlas with tiles sized by screen coverage (`render.localshadowatlas`,
+        // task 20261204-local-shadow-atlas). Off keeps the cap from before the atlas (8 spots / 4 points) and
+        // asks every tile for the maximum size, to compare against; the atlas may still shrink those tiles.
+        void SetLocalShadowAtlasEnabled(bool enabled) { m_localShadowAtlasEnabled = enabled; }
+        bool IsLocalShadowAtlasEnabled() const { return m_localShadowAtlasEnabled; }
+        // Last UpdateFrameLighting's plan. Lights without a shadow = overCap + dropped (also logged).
+        struct LocalShadowAtlasStats
+        {
+            uint32_t spotCandidates = 0;    // spot lights in view (all of them in InOrder mode)
+            uint32_t spotShadowed = 0;
+            uint32_t pointCandidates = 0;
+            uint32_t pointShadowed = 0;
+            uint32_t overCap = 0;           // beyond kMaxSpotShadows / kMaxPointShadows (or the legacy cap)
+            uint32_t dropped = 0;           // did not fit the atlas even at LocalShadowAtlas::kMinTileSize
+            uint32_t shrinkSteps = 0;
+            uint32_t minTile = 0;           // smallest / largest tile placed (0 = none)
+            uint32_t maxTile = 0;
+        };
+        const LocalShadowAtlasStats& GetLocalShadowAtlasStats() const { return m_localShadowAtlasStats; }
+        // Most shadow views (one per spot, six per point) the next frame can render; sizes the camera CB ring.
+        size_t GetLocalShadowViewBudget() const;
+
         // Sky ambient (see RenderSettings::skyAmbientIntensity). Colours are the hemisphere
         // fallback used only when the environment has no diffuse SH.
         // specular: also the environment-specular fallback (SA-2; LightCB lightCounts[3] bit 4).
-        void SetSkyAmbient(float intensity, const float skyColor[3], const float groundColor[3], bool specular)
+        // probeVisibility: x the GI probes' sky visibility (LightCB lightCounts[3] bit 1024), floored at
+        // probeVisibilityMin (LightCB runtimeAoParams[1]).
+        void SetSkyAmbient(float intensity, const float skyColor[3], const float groundColor[3], bool specular,
+                           bool probeVisibility, float probeVisibilityMin)
         {
             m_skyAmbientIntensity = intensity < 0.0f ? 0.0f : intensity;
             m_skyAmbientSpecular = specular;
+            m_skyAmbientProbeVisibility = probeVisibility;
+            m_skyAmbientProbeVisibilityMin = (std::clamp)(probeVisibilityMin, 0.0f, 1.0f);
             for (int i = 0; i < 3; ++i) {
                 m_skyAmbientSky[i] = skyColor[i];
                 m_skyAmbientGround[i] = groundColor[i];
@@ -437,6 +553,16 @@ namespace SasamiEngine::Renderer::Scene
                 out[i] = 0.5f * (m_skyAmbientSky[i] + m_skyAmbientGround[i]) * m_skyAmbientIntensity;
             }
         }
+        // The hemisphere fallback's two radiances x intensity (sky above, ground below). Used by the
+        // volumetric clouds as their top / base ambient when the environment has no diffuse SH.
+        void GetSkyAmbientHemisphere(float sky[3], float ground[3]) const
+        {
+            for (int i = 0; i < 3; ++i) {
+                sky[i] = m_skyAmbientSky[i] * m_skyAmbientIntensity;
+                ground[i] = m_skyAmbientGround[i] * m_skyAmbientIntensity;
+            }
+        }
+        float GetSkyAmbientIntensity() const { return m_skyAmbientIntensity; }
 
         float GetAoMinOcclusion() const { return m_aoMinOcclusion; }
         void SetAoMinOcclusion(float v)
@@ -508,6 +634,8 @@ namespace SasamiEngine::Renderer::Scene
         float m_aoMinOcclusion = 0.0f;
         float m_skyAmbientIntensity = 0.0f;
         bool  m_skyAmbientSpecular = true;
+        bool  m_skyAmbientProbeVisibility = true;
+        float m_skyAmbientProbeVisibilityMin = 0.3f;
         float m_skyAmbientSky[3] = {};
         float m_skyAmbientGround[3] = {};
         float m_aoDirectLightingStrength = 0.5f;
@@ -547,6 +675,7 @@ namespace SasamiEngine::Renderer::Scene
         ToonEdgeSettings m_toonEdge{};
         ToonOutlineScaleSettings m_toonOutlineScale{};
         ToonHeadNormalSettings m_toonHeadNormal{};
+        StylizedPbrSettings m_stylizedPbr{};
         float m_shadowDistance = 80.0f;
         float m_cascadeDistributionExponent = 2.0f;
         float m_cascadeBlendFraction = 0.1f;
@@ -555,13 +684,36 @@ namespace SasamiEngine::Renderer::Scene
         float m_shadowSlopeScaleBias = 2.0f;
         float m_shadowNormalBias = 0.02f;
         float m_shadowFarBiasScale = 1.5f;
+        float m_directionalSourceAngleDegrees = 0.0f;
         bool  m_contactShadowEnabled = true;
+        bool  m_vsmLayered = true;
         bool  m_contactShadowMaskActive = false;
+        uint32_t m_lightmapSunMode = 0u;
+        bool  m_runtimeAoBentNormalActive = false;
+        bool  m_subsurfaceActive = false;
+        float m_subsurfaceMaxRadius = 0.0f;
+        bool  m_subsurfaceTransmission = false;
+        const std::vector<DecalDesc>* m_clusteredDecals = nullptr;
+        ClusteredDecalStats m_clusteredDecalStats{};
         bool  m_restirPunctualLightingActive = false;
+        bool  m_restirGIActive = false;
         uint32_t m_directionalBrdfApprox = 0;
+        bool m_diffuseBurley = false;
+        bool m_roughTransmission = true;
 
         std::vector<PointLight> m_pointLights = { PointLight{} };
         std::vector<SpotLight> m_spotLights;
+        std::vector<AreaLight> m_areaLights;
+        bool m_areaLightsEnabled = true;
+        // Heitz et al. GGX LTC tables (Libraries/ltc), StructuredBuffer<float4> t26: table 1 then table 2.
+        Resource m_ltcTable;
+        // kMaxIesProfiles x IesProfile::kValueCount floats (StructuredBuffer<float> t27), kept mapped. A slot is
+        // written before any light refers to it and never rewritten, so frames in flight never see it change.
+        Resource m_iesProfiles;
+        float* m_iesProfilesMapped = nullptr;
+        uint32_t m_iesProfileCount = 0;
+        // path -> slot (0 = failed) and the failure text.
+        std::unordered_map<std::string, std::pair<uint32_t, std::string>> m_iesProfileByPath;
 
         LocalShadowSlotMode m_localShadowSlotMode = LocalShadowSlotMode::ByImportance;
         // This frame's local shadows, set by UpdateFrameLighting: slot -> light index, and
@@ -570,11 +722,19 @@ namespace SasamiEngine::Renderer::Scene
         std::vector<uint32_t> m_pointShadowLights;
         std::vector<int> m_spotShadowSlotOfLight;
         std::vector<int> m_pointShadowSlotOfLight;
+        // Atlas tile of each slot (same order as m_spotShadowLights / m_pointShadowLights; a point tile is the
+        // edge of one face), and the tile size each light asked for last frame (by light index, 0 = none) for
+        // the hysteresis in LocalShadowAtlas::DesiredTileSize.
+        bool m_localShadowAtlasEnabled = true;
+        std::vector<LocalShadowAtlas::Placement> m_spotShadowTiles;
+        std::vector<LocalShadowAtlas::Placement> m_pointShadowTiles;
+        std::vector<uint32_t> m_spotShadowDesiredTile;
+        std::vector<uint32_t> m_pointShadowDesiredTile;
+        LocalShadowAtlasStats m_localShadowAtlasStats{};
+        uint32_t m_loggedShadowlessLights = 0;   // overCap + dropped at the last log line
+
+        void PlanLocalShadows(const float cameraPos[3], const float cameraPV[16]);
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

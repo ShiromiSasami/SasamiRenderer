@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // "Gate" part: greys out the widgets in its scope and explains why on hover.
     //
@@ -25,4 +25,3 @@ namespace SasamiEngine::Application::UI
         const char* m_reason    = nullptr;
     };
 }
-namespace SasamiEngine { using namespace Application; }

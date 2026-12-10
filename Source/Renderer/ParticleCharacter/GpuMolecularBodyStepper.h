@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     // The HLSL StepParams of MolecularBodyStep_CS.hlsl (112 bytes). One entry per step: the CPU fills
     // bondGoal / sinceGoalChange exactly as MolecularBody would see them in that Step.

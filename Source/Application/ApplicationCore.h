@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Renderer/Graphics/FluidSettings.h"
+#include "Renderer/Settings/FluidSettings.h"
 #include "Renderer/Simulation/DynamicWindSources.h"
 
 #include "Renderer/Graphics/GeneratedIblData.h"
 
-#include "Renderer/Graphics/AtmosphereSkySettings.h"
+#include "Renderer/Settings/AtmosphereSkySettings.h"
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/Graphics/RenderCameraProxy.h"
 
@@ -15,8 +15,8 @@
 
 #include "Renderer/Graphics/GIBakeStatus.h"
 #include "Renderer/Graphics/RenderFeature.h"
-#include "Renderer/Graphics/RenderSettings.h"
-#include "Renderer/Graphics/SsaoStabilitySettings.h"
+#include "Renderer/Settings/RenderSettings.h"
+#include "Renderer/Settings/SsaoStabilitySettings.h"
 
 #include "Renderer/Effects/StylizedSettings.h"
 #include "Renderer/Meshes/Mesh.h"
@@ -39,7 +39,7 @@
 #include "Renderer/Particles/FireworkSystem.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 
 #include <cstdint>
 #include <memory>
@@ -54,16 +54,15 @@
 
 // Foundation layer types: declared in their own namespace so these stay the same entities as
 // the definitions, not new SasamiEngine:: types that happen to share a name.
-namespace SasamiEngine::Common::Boot { class InitTaskScheduler; struct BootStatus; }
+namespace SasamiEngine::inline Common::Boot { class InitTaskScheduler; struct BootStatus; }
 // Renderer layer types, for the same reason as the Foundation ones above.
-namespace SasamiEngine::Renderer { class IRenderNode; class IRenderPass; using Renderer::Graphics::RenderCameraProxy; }
+namespace SasamiEngine::inline Renderer { class IRenderNode; class IRenderPass; struct VolumetricFogSettings; using Renderer::Graphics::RenderCameraProxy; }
 // The renderer implementation is accessed from Application implementation files.
-namespace SasamiEngine::Renderer::Runtime { class RenderEngine; }
-namespace SasamiEngine::Renderer { using Runtime::RenderEngine; }
-namespace SasamiEngine { using namespace Renderer; }
-namespace SasamiEngine::Renderer::Voxel { class SceneVoxelization; }
+namespace SasamiEngine::inline Renderer::Runtime { class RenderEngine; }
+namespace SasamiEngine::inline Renderer { using Runtime::RenderEngine; }
+namespace SasamiEngine::inline Renderer::Voxel { class SceneVoxelization; }
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Loader { class AsyncAssetLoadService; }
     class Camera;
@@ -71,9 +70,9 @@ namespace SasamiEngine::Application
 
 }
 
-namespace SasamiEngine::Application::Internal { class RendererAccess; }
+namespace SasamiEngine::inline Application::Internal { class RendererAccess; }
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
 	class ApplicationCore
 	{
@@ -181,12 +180,12 @@ namespace SasamiEngine::Application::Runtime
         std::vector<std::string> GetRenderPassTags() const;
         std::vector<Renderer::Graphics::GpuPassTiming> GetGpuPassTimings() const;
         uint32_t GetGpuTimingLatencyFrames() const;
-        Renderer::Graphics::RendererEnums::IndirectLightingMethod GetIndirectLightingMethod() const;
-        bool SetIndirectLightingMethod(Renderer::Graphics::RendererEnums::IndirectLightingMethod method);
-        Renderer::Graphics::SsaoStabilitySettings GetSsaoStability() const;
-        void SetSsaoStability(const Renderer::Graphics::SsaoStabilitySettings& settings);
-        Renderer::Graphics::RenderSettings GetRenderSettings() const;
-        void SetRenderSettings(const Renderer::Graphics::RenderSettings& settings);
+        Renderer::Settings::RendererEnums::IndirectLightingMethod GetIndirectLightingMethod() const;
+        bool SetIndirectLightingMethod(Renderer::Settings::RendererEnums::IndirectLightingMethod method);
+        Renderer::Settings::SsaoStabilitySettings GetSsaoStability() const;
+        void SetSsaoStability(const Renderer::Settings::SsaoStabilitySettings& settings);
+        Renderer::Settings::RenderSettings GetRenderSettings() const;
+        void SetRenderSettings(const Renderer::Settings::RenderSettings& settings);
         Renderer::Graphics::GIBakeStatus GetGIBakeStatus() const;
         bool GetGIEnabled() const;
         void SetGIEnabled(bool enabled);
@@ -227,8 +226,12 @@ namespace SasamiEngine::Application::Runtime
         float GetFluidSurfaceHeight() const;
         void  SetFluidSurfaceHeight(float y);
         Renderer::Simulation::DynamicWindSources& GetDynamicWind();
-        Renderer::Graphics::SmokeBuoyancyMode GetSmokeBuoyancyMode() const;
-        void SetSmokeBuoyancyMode(Renderer::Graphics::SmokeBuoyancyMode mode);
+        const Renderer::Simulation::DynamicWindSources& GetDynamicWind() const;
+        // The smoke grid's emitter sphere in world space (smoke.emitter).
+        void GetSmokeEmitter(float position[3], float& radius) const;
+        void SetSmokeEmitter(float x, float y, float z, float radius);
+        Renderer::Settings::SmokeBuoyancyMode GetSmokeBuoyancyMode() const;
+        void SetSmokeBuoyancyMode(Renderer::Settings::SmokeBuoyancyMode mode);
         bool GetSmokeEnabled() const;
         void SetSmokeEnabled(bool enabled);
         bool GetSmokeEmitterActive() const;
@@ -248,12 +251,16 @@ namespace SasamiEngine::Application::Runtime
         float GetSmokeOriginY() const;
         float GetSmokeOriginZ() const;
         bool IsSmokeSolidActive() const;
-        Renderer::Graphics::FluidCurrentSettings GetFluidCurrentSettings() const;
-        void SetFluidCurrentSettings(const Renderer::Graphics::FluidCurrentSettings& settings);
-        Renderer::Graphics::FluidWindWaveSettings GetFluidWindWaveSettings() const;
-        void SetFluidWindWaveSettings(const Renderer::Graphics::FluidWindWaveSettings& settings);
-        Renderer::Graphics::WaterFogSettings GetWaterFogSettings() const;
-        void SetWaterFogSettings(const Renderer::Graphics::WaterFogSettings& settings);
+        Renderer::Settings::FluidCurrentSettings GetFluidCurrentSettings() const;
+        void SetFluidCurrentSettings(const Renderer::Settings::FluidCurrentSettings& settings);
+        Renderer::Settings::FluidWindWaveSettings GetFluidWindWaveSettings() const;
+        void SetFluidWindWaveSettings(const Renderer::Settings::FluidWindWaveSettings& settings);
+        Renderer::Settings::WaterFogSettings GetWaterFogSettings() const;
+        void SetWaterFogSettings(const Renderer::Settings::WaterFogSettings& settings);
+        Renderer::Settings::WaterFogStats GetWaterFogStats() const;
+        std::string GetWaterFogError() const;
+        Renderer::VolumetricFogSettings GetVolumetricFogSettings() const;
+        void SetVolumetricFogSettings(const Renderer::VolumetricFogSettings& settings);
         float GetFluidCurrentScale() const;
         float GetFluidCellSize() const;
         uint32_t GetFluidCountX() const;
@@ -381,24 +388,24 @@ namespace SasamiEngine::Application::Runtime
         // representative lights are appended to the scene's point lights each frame (scene lights first).
         FireworkSystem& Fireworks() { return m_fireworks; }
         const FireworkSystem& Fireworks() const { return m_fireworks; }
-        Renderer::Graphics::FoamThicknessSettings GetFoamThicknessComposite() const;
-        void SetFoamThicknessComposite(const Renderer::Graphics::FoamThicknessSettings& settings);
-        Renderer::Graphics::OceanSurfaceShading GetOceanSurfaceShading() const;
-        void SetOceanSurfaceShading(const Renderer::Graphics::OceanSurfaceShading& settings);
+        Renderer::Settings::FoamThicknessSettings GetFoamThicknessComposite() const;
+        void SetFoamThicknessComposite(const Renderer::Settings::FoamThicknessSettings& settings);
+        Renderer::Settings::OceanSurfaceShading GetOceanSurfaceShading() const;
+        void SetOceanSurfaceShading(const Renderer::Settings::OceanSurfaceShading& settings);
         void SetSkyboxHdrEquirectData(std::vector<float> pixels, uint32_t width, uint32_t height);
         void SetSkyboxLoadFormat(SkyboxLoadFormat format);
         void RefreshEnvironmentAssets();
-        Renderer::Graphics::AtmosphereSkySettings GetAtmosphereSky() const;
-        Renderer::Graphics::AtmosphereSkyStats GetAtmosphereSkyStats() const;
-        void SetAtmosphereSky(const Renderer::Graphics::AtmosphereSkySettings& settings);
-        Renderer::Graphics::UnderwaterSettings GetUnderwaterSettings() const;
-        bool SetUnderwaterSettings(const Renderer::Graphics::UnderwaterSettings& settings);
+        Renderer::Settings::AtmosphereSkySettings GetAtmosphereSky() const;
+        Renderer::Settings::AtmosphereSkyStats GetAtmosphereSkyStats() const;
+        void SetAtmosphereSky(const Renderer::Settings::AtmosphereSkySettings& settings);
+        Renderer::Settings::UnderwaterSettings GetUnderwaterSettings() const;
+        bool SetUnderwaterSettings(const Renderer::Settings::UnderwaterSettings& settings);
         bool IsUnderwaterInGraph() const;
-        void SetOceanSurfaceRippleParams(const Renderer::Graphics::OceanRippleParams& params);
+        void SetOceanSurfaceRippleParams(const Renderer::Settings::OceanRippleParams& params);
         bool UpdateOceanSurfaceRipples(const float* slopes, uint32_t resolution);
         bool UpdateOceanSurfaceHeights(const float* heights, uint32_t side, float originX, float originZ, float cellSize);
-        Renderer::Graphics::AerialPerspectiveSettings GetAerialPerspectiveSettings() const;
-        void SetAerialPerspectiveSettings(const Renderer::Graphics::AerialPerspectiveSettings& settings);
+        Renderer::Settings::AerialPerspectiveSettings GetAerialPerspectiveSettings() const;
+        void SetAerialPerspectiveSettings(const Renderer::Settings::AerialPerspectiveSettings& settings);
         void AdoptPregeneratedIbl(Renderer::Graphics::GeneratedIblData&& data);
         bool SetStaticMeshDrawIndexCount(size_t meshIndex, size_t count);
         bool UpdateStaticMeshDynamicVertices(size_t meshIndex, const Renderer::Meshes::Vertex* vertices, size_t vertexCount, size_t firstVertex, size_t count);
@@ -427,6 +434,12 @@ namespace SasamiEngine::Application::Runtime
         void SetToonHeadFrame(const float center[3], const float forward[3], const float right[3], const float up[3]);
         Renderer::Effects::WatercolorSettings GetWatercolorSettings() const;
         void SetWatercolorSettings(const Renderer::Effects::WatercolorSettings& settings);
+        Renderer::Effects::StylizedPbrSettings GetStylizedPbrSettings() const;
+        void SetStylizedPbrSettings(const Renderer::Effects::StylizedPbrSettings& settings);
+        Renderer::Effects::ColorGradingSettings GetColorGradingSettings() const;
+        void SetColorGradingSettings(const Renderer::Effects::ColorGradingSettings& settings);
+        Renderer::Effects::SkyGradientSettings GetSkyGradientSettings() const;
+        void SetSkyGradientSettings(const Renderer::Effects::SkyGradientSettings& settings);
         size_t FindSubmittedMesh(const Renderer::Meshes::Mesh& topology) const;
         bool UpdateSubmittedMeshVertices(size_t meshIndex, const Renderer::Meshes::Mesh& mesh);
         bool AddRenderPass(const std::shared_ptr<IRenderPass>& renderPass);
@@ -446,6 +459,7 @@ namespace SasamiEngine::Application::Runtime
             }
 
             TObject* created = object.get();
+            created->m_id = m_nextObjectId++;
             m_objects.push_back(std::move(object));
             RegisterObjectInEcs(created);
             m_objectsDirty = true;
@@ -497,8 +511,18 @@ namespace SasamiEngine::Application::Runtime
         // Proxy of the active view's camera, refreshed after OnUpdate.
         const RenderCameraProxy& GetViewCameraProxy() const { return m_activeCameraProxy; }
         Camera* GetActiveCamera() const { return m_activeCamera; }
+        // Deleting an object turns its children into roots.
         bool DeleteObject(SObject* object);
         void ClearObjects();
+        SObject* FindObjectById(uint64_t id) const;
+        // nullptr parent makes `child` a root. False (nothing changed) when either is not a live object or the
+        // link would make `child` its own ancestor.
+        bool SetObjectParent(SObject* child, SObject* parent);
+        // Row-major, row-vector world transform: the object's local transform times every ancestor's, child
+        // first. Local is the MeshComponent matrix for models, the TransformComponent position for lights and
+        // cameras (their rotation is not inherited), identity otherwise. Applied when drawing static models and
+        // placing point / spot lights; skinned models and cameras ignore their parent.
+        void ComputeWorldMatrix(const SObject& object, float outWorld[16]) const;
         // Bumped by every ClearObjects. Raw SObject pointers a game keeps across frames are
         // dangling once it changes -- LoadScene clears and rebuilds the scene from the
         // debug pipe while the game still holds its camera and model pointers.
@@ -533,6 +557,10 @@ namespace SasamiEngine::Application::Runtime
         void TickFireworks(float deltaTime);
         void RegisterObjectInEcs(SObject* object);
         void UnregisterObjectInEcs(SObject* object);
+        // False for a root (outParentWorld untouched), else the parent's world transform.
+        bool ComputeParentWorld(const SObject& object, float outParentWorld[16]) const;
+        // LoadScene: takes a scene file's `id`; false (logged, nothing changed) when it is 0 or already taken.
+        bool AdoptSceneObjectId(SObject& object, uint64_t id);
         void OnInit();
         void OnUpdate(float deltaTime);
         void OnRender();
@@ -563,11 +591,14 @@ namespace SasamiEngine::Application::Runtime
         float m_fixedDeltaTime = 0.0f;
         uint64_t m_sceneFrameCount = 0;
         std::vector<std::unique_ptr<SObject>> m_objects;
+        uint64_t m_nextObjectId = 1; // SObject::GetId; not reset by ClearObjects
         EcsRegistry m_ecsRegistry;
         std::unordered_map<SObject*, EntityId> m_objectEntityMap;
         Camera* m_activeCamera = nullptr;
         RenderCameraProxy m_activeCameraProxy{};
         bool m_objectsDirty = false;
+        // Parent world transform each parented static model was last submitted with (SyncModelsToRenderer).
+        std::unordered_map<const SObject*, std::array<float, 16>> m_submittedParentWorlds;
         uint64_t m_sceneGeneration = 0;
         // RP-2: [reflection_probe] sections of the last loaded scene. Handed to the renderer (which then
         // captures them) once it is ready and no asset load is in flight, so the captures see the
@@ -580,5 +611,4 @@ namespace SasamiEngine::Application::Runtime
         uint32_t m_fireworkCapacityTried = 0;      // sprite capacity last asked of the renderer
 		};
 }
-namespace SasamiEngine::Application { using namespace Runtime; }
-namespace SasamiEngine { using namespace Application; }
+namespace SasamiEngine::inline Application { using namespace Runtime; }

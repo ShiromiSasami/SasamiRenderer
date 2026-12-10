@@ -4,7 +4,7 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // SSAO temporal accumulation (SsaoStabilitySettings::temporal, SSAO_Temporal_PS.hlsl): blends the
     // blurred SSAO of this frame into last frame's reprojected result. Reads "SSAOBlur", "SceneDepth" and
@@ -27,7 +27,3 @@ namespace SasamiEngine::Renderer
         bool m_active = false;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

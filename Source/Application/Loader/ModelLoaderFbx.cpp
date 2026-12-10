@@ -22,7 +22,7 @@ import Sasami.Common;
 
 #include "ufbx/ufbx.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     using Math::Mul4x4;
     using Math::Clamp01;

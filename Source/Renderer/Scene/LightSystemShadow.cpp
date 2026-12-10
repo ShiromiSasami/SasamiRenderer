@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -45,7 +46,7 @@ namespace
     {
         float posRange[4];       // xyz: ワールド座標, w: 有効半径
         float colorIntensity[4]; // rgb: 色（線形）, w: 強度スカラー
-        float params[4];         // x: shadowIndex（負値 = 影なし）, yzw: 未使用
+        float params[4];         // x: shadowIndex（負値 = 影なし）, y: 球光源の半径（0 = 点）, zw: 未使用
     };
 
     // スポットライト GPU レイアウト（64 バイト）
@@ -54,8 +55,18 @@ namespace
         float posRange[4];       // xyz: ワールド座標, w: 有効半径
         float dirCosInner[4];    // xyz: 照射方向（正規化）, w: コーン内角のコサイン値
         float colorIntensity[4]; // rgb: 色（線形）, w: 強度スカラー
-        float params[4];         // x: コーン外角のコサイン値, y: shadowIndex（負値 = 影なし）, zw: 未使用
+        float params[4];         // x: コーン外角のコサイン値, y: shadowIndex（負値 = 影なし）, z: 球光源の半径（0 = 点）, w: 未使用
     };
+
+    // 面光源 GPU レイアウト（64 バイト）。PBR_LightTypes.hlsli の AreaLight と一致させること。
+    struct AreaLightGPU
+    {
+        float centerShape[4];    // xyz: 中心, w: 0 片面長方形 / 1 両面長方形 / 2 筒
+        float axisX[4];          // xyz: 長方形の半幅ベクトル（筒は半長の軸）, w: 筒の半径
+        float axisY[4];          // xyz: 長方形の半高ベクトル（cross(axisX, axisY) が発光側）, w: 未使用
+        float colorIntensity[4]; // rgb: 色（線形）, w: 放射輝度のスケール
+    };
+    static_assert(sizeof(AreaLightGPU) == 64, "AreaLightGPU must match the 64-byte buffer stride");
 
     using SasamiEngine::Common::Math::Dot3;
     using SasamiEngine::Common::Math::TransformPoint;
@@ -65,7 +76,7 @@ namespace
 }
 
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     namespace
     {
@@ -82,7 +93,8 @@ namespace SasamiEngine::Renderer::Scene
         constexpr D3D12_RESOURCE_STATES kShadowReadState =
             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
-        // Chooses which local lights get the fixed spot / point shadow slots (task 20260825-todo189).
+        // Chooses which local lights get a spot / point shadow (task 20260825-todo189) and how large a tile
+        // of the local shadow atlas each one gets (task 20261204-local-shadow-atlas).
         //
         // Survey (engine manuals, checked 2026-12-04): Godot's positional shadow atlas is split into
         // quadrants of subdivided cells; the full-size cell is for a light covering the screen and
@@ -94,73 +106,204 @@ namespace SasamiEngine::Renderer::Scene
         // or zero-intensity light hold a slot while a light in view went unshadowed and shone
         // through walls and floors.
         //
-        // Chosen for this renderer's size (a handful to tens of local lights, slots fixed in
-        // LightCBData.h): reject lights with no brightness or whose influence sphere is outside the
-        // camera frustum, then rank by brightness x coverage, coverage = range^2 / distance^2 (the
-        // sphere's apparent size, 1 with the camera inside it). A sort over tens of lights costs
-        // nothing next to one shadow pass. Not done yet: a shadow atlas with per-light resolution
-        // (so the slot count stops being a hard limit), refresh-rate control for static lights and
-        // tiled / clustered light culling for shading; see the follow-up tasks of todo189.
-        template <typename Light>
-        void SelectLocalShadowLights(const std::vector<Light>& lights,
-                                     size_t slotCount,
-                                     bool inOrder,
-                                     const float cameraPos[3],
-                                     const float cameraPV[16],
-                                     std::vector<uint32_t>& outSlotLights,
-                                     std::vector<int>& outLightSlots)
+        // Chosen for this renderer's size (a handful to tens of local lights): reject lights with no
+        // brightness or whose bounds are outside the camera frustum (the influence sphere of a point
+        // light, the bounding sphere of a spot's cone so a spot behind the camera facing away is out),
+        // then rank by brightness x coverage, coverage = (radius / distance)^2 of those bounds (1 with
+        // the camera inside), x kKeepShadowBonus for a light that had a shadow last frame so two lights
+        // of nearly equal score do not swap at the cut every frame. A sort over tens of lights costs
+        // nothing next to one shadow pass. Not done yet: refresh-rate control (caching) for static
+        // lights, and the native DX11 / Vulkan / OpenGL backends, which have no local shadows at all.
+        constexpr float kKeepShadowBonus = 1.25f;
+
+        struct LocalShadowCandidate
         {
-            outSlotLights.clear();
-            outLightSlots.assign(lights.size(), -1);
-            if (inOrder) {
-                for (size_t i = 0; i < lights.size() && i < slotCount; ++i) {
-                    outSlotLights.push_back(static_cast<uint32_t>(i));
+            uint32_t light = 0;
+            float score = 0.0f;
+            float screenRatio = 1.0f;   // bounds radius / distance, 1 with the camera inside
+        };
+
+        void LocalShadowBounds(const RenderPointLight& light, float outCenter[3], float& outRadius)
+        {
+            std::memcpy(outCenter, light.pos, sizeof(light.pos));
+            outRadius = light.range;
+        }
+
+        void LocalShadowBounds(const RenderSpotLight& light, float outCenter[3], float& outRadius)
+        {
+            float dir[3] = {};
+            Math::DirectionFromYawPitch(light.yaw, light.pitch, dir);
+            LocalShadowAtlas::SpotBoundingSphere(light.pos, dir, light.range, light.outerAngle, outCenter, outRadius);
+        }
+
+        template <typename Light>
+        void RankLocalShadowLights(const std::vector<Light>& lights,
+                                   bool inOrder,
+                                   const float cameraPos[3],
+                                   const Culling::FrustumPlanes& frustum,
+                                   const std::vector<int>& previousSlotOfLight,
+                                   std::vector<LocalShadowCandidate>& out)
+        {
+            out.clear();
+            for (size_t i = 0; i < lights.size(); ++i) {
+                const Light& light = lights[i];
+                float center[3] = {};
+                float radius = 0.0f;
+                LocalShadowBounds(light, center, radius);
+                const float offset[3] = { center[0] - cameraPos[0], center[1] - cameraPos[1], center[2] - cameraPos[2] };
+                const float distanceSq = Dot3(offset, offset);
+                const float radiusSq = radius * radius;
+                const float ratio = (distanceSq > radiusSq) ? radius / std::sqrt(distanceSq) : 1.0f;
+                if (inOrder) {
+                    out.push_back({ static_cast<uint32_t>(i), 0.0f, ratio });
+                    continue;
                 }
-            } else {
-                const Culling::FrustumPlanes frustum = Culling::ExtractFrustumPlanes(cameraPV);
-                std::vector<std::pair<float, uint32_t>> ranked;
-                ranked.reserve(lights.size());
-                for (size_t i = 0; i < lights.size(); ++i) {
-                    const Light& light = lights[i];
-                    const float brightness =
-                        light.intensity * (std::max)(light.color[0], (std::max)(light.color[1], light.color[2]));
-                    // Written as !(x > 0) so a NaN brightness or range is rejected too.
-                    if (!(brightness > 0.0f) || !(light.range > 0.0f)) {
-                        continue;
-                    }
-                    const float boundsMin[3] = { light.pos[0] - light.range, light.pos[1] - light.range, light.pos[2] - light.range };
-                    const float boundsMax[3] = { light.pos[0] + light.range, light.pos[1] + light.range, light.pos[2] + light.range };
-                    if (!Culling::IsAabbVisible(frustum, boundsMin, boundsMax)) {
-                        continue;
-                    }
-                    const float offset[3] = { light.pos[0] - cameraPos[0], light.pos[1] - cameraPos[1], light.pos[2] - cameraPos[2] };
-                    const float distanceSq = Dot3(offset, offset);
-                    const float rangeSq = light.range * light.range;
-                    const float coverage = (distanceSq > rangeSq) ? rangeSq / distanceSq : 1.0f;
-                    const float score = brightness * coverage;
-                    // inf x 0 gives NaN, which would break the strict weak ordering of the sort.
-                    if (score != score) {
-                        continue;
-                    }
-                    ranked.emplace_back(score, static_cast<uint32_t>(i));
+                const float brightness =
+                    light.intensity * (std::max)(light.color[0], (std::max)(light.color[1], light.color[2]));
+                // Written as !(x > 0) so a NaN brightness or range is rejected too.
+                if (!(brightness > 0.0f) || !(light.range > 0.0f) || !(radius > 0.0f)) {
+                    continue;
                 }
-                // Stable so equal scores keep list order and the choice does not flicker.
-                std::stable_sort(ranked.begin(), ranked.end(),
-                                 [](const auto& a, const auto& b) { return a.first > b.first; });
-                for (size_t slot = 0; slot < ranked.size() && slot < slotCount; ++slot) {
-                    outSlotLights.push_back(ranked[slot].second);
+                const float boundsMin[3] = { center[0] - radius, center[1] - radius, center[2] - radius };
+                const float boundsMax[3] = { center[0] + radius, center[1] + radius, center[2] + radius };
+                if (!Culling::IsAabbVisible(frustum, boundsMin, boundsMax)) {
+                    continue;
                 }
+                float score = brightness * ratio * ratio;
+                if (i < previousSlotOfLight.size() && previousSlotOfLight[i] >= 0) {
+                    score *= kKeepShadowBonus;
+                }
+                // inf x 0 gives NaN, which would break the strict weak ordering of the sort.
+                if (score != score) {
+                    continue;
+                }
+                out.push_back({ static_cast<uint32_t>(i), score, ratio });
             }
-            for (size_t slot = 0; slot < outSlotLights.size(); ++slot) {
-                outLightSlots[outSlotLights[slot]] = static_cast<int>(slot);
+            if (!inOrder) {
+                // Stable so equal scores keep list order and the choice does not flicker.
+                std::stable_sort(out.begin(), out.end(),
+                                 [](const LocalShadowCandidate& a, const LocalShadowCandidate& b) { return a.score > b.score; });
             }
         }
+    }
+
+    void LightSystem::PlanLocalShadows(const float cameraPos[3], const float cameraPV[16])
+    {
+        const bool inOrder = (m_localShadowSlotMode == LocalShadowSlotMode::InOrder);
+        const size_t spotCap = m_localShadowAtlasEnabled ? LightCBLayout::kMaxSpotShadows : LightCBLayout::kLegacySpotShadows;
+        const size_t pointCap = m_localShadowAtlasEnabled ? LightCBLayout::kMaxPointShadows : LightCBLayout::kLegacyPointShadows;
+
+        const Culling::FrustumPlanes frustum = Culling::ExtractFrustumPlanes(cameraPV);
+        std::vector<LocalShadowCandidate> spots;
+        std::vector<LocalShadowCandidate> points;
+        RankLocalShadowLights(m_spotLights, inOrder, cameraPos, frustum, m_spotShadowSlotOfLight, spots);
+        RankLocalShadowLights(m_pointLights, inOrder, cameraPos, frustum, m_pointShadowSlotOfLight, points);
+
+        LocalShadowAtlasStats stats{};
+        stats.spotCandidates = static_cast<uint32_t>(spots.size());
+        stats.pointCandidates = static_cast<uint32_t>(points.size());
+        stats.overCap = static_cast<uint32_t>((spots.size() > spotCap ? spots.size() - spotCap : 0u) +
+                                              (points.size() > pointCap ? points.size() - pointCap : 0u));
+        spots.resize((std::min)(spots.size(), spotCap));
+        points.resize((std::min)(points.size(), pointCap));
+
+        // One priority order over both kinds, so a full atlas drops the least important light of either.
+        struct Entry
+        {
+            bool point;
+            uint32_t rank;
+            float score;
+        };
+        std::vector<Entry> entries;
+        entries.reserve(spots.size() + points.size());
+        for (size_t i = 0; i < spots.size(); ++i) {
+            entries.push_back({ false, static_cast<uint32_t>(i), spots[i].score });
+        }
+        for (size_t i = 0; i < points.size(); ++i) {
+            entries.push_back({ true, static_cast<uint32_t>(i), points[i].score });
+        }
+        std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.score > b.score; });
+
+        std::vector<uint32_t> spotDesired(m_spotLights.size(), 0u);
+        std::vector<uint32_t> pointDesired(m_pointLights.size(), 0u);
+        std::vector<LocalShadowAtlas::Request> requests;
+        requests.reserve(entries.size());
+        for (const Entry& e : entries) {
+            const LocalShadowCandidate& c = e.point ? points[e.rank] : spots[e.rank];
+            const std::vector<uint32_t>& previous = e.point ? m_pointShadowDesiredTile : m_spotShadowDesiredTile;
+            const uint32_t previousTile = (c.light < previous.size()) ? previous[c.light] : 0u;
+            const uint32_t tile = m_localShadowAtlasEnabled
+                ? LocalShadowAtlas::DesiredTileSize(c.screenRatio, previousTile)
+                : LocalShadowAtlas::kMaxTileSize;
+            (e.point ? pointDesired : spotDesired)[c.light] = tile;
+            requests.push_back({ tile, e.point });
+        }
+        std::vector<LocalShadowAtlas::Placement> placements;
+        LocalShadowAtlas::PackResult packed{};
+        if (m_shadowMapManager.IsLocalShadowAtlasFailed()) {
+            // No atlas to draw into (creation failed and is not retried): give no light a shadow flag, so the
+            // lighting never compares against the null SRV. Counted as dropped and logged below.
+            placements.assign(entries.size(), LocalShadowAtlas::Placement{});
+        } else {
+            packed = LocalShadowAtlas::Pack(LocalShadowAtlas::kAtlasSize, LocalShadowAtlas::kMinTileSize, requests, placements);
+        }
+
+        m_spotShadowLights.clear();
+        m_pointShadowLights.clear();
+        m_spotShadowTiles.clear();
+        m_pointShadowTiles.clear();
+        m_spotShadowSlotOfLight.assign(m_spotLights.size(), -1);
+        m_pointShadowSlotOfLight.assign(m_pointLights.size(), -1);
+        for (size_t k = 0; k < entries.size(); ++k) {
+            const LocalShadowAtlas::Placement& placement = placements[k];
+            if (placement.tileSize == 0u) {
+                continue;
+            }
+            const Entry& e = entries[k];
+            const uint32_t light = (e.point ? points[e.rank] : spots[e.rank]).light;
+            std::vector<uint32_t>& slotLights = e.point ? m_pointShadowLights : m_spotShadowLights;
+            (e.point ? m_pointShadowSlotOfLight : m_spotShadowSlotOfLight)[light] = static_cast<int>(slotLights.size());
+            slotLights.push_back(light);
+            (e.point ? m_pointShadowTiles : m_spotShadowTiles).push_back(placement);
+            stats.minTile = (stats.minTile == 0u) ? placement.tileSize : (std::min)(stats.minTile, placement.tileSize);
+            stats.maxTile = (std::max)(stats.maxTile, placement.tileSize);
+        }
+        m_spotShadowDesiredTile = std::move(spotDesired);
+        m_pointShadowDesiredTile = std::move(pointDesired);
+
+        stats.spotShadowed = static_cast<uint32_t>(m_spotShadowLights.size());
+        stats.pointShadowed = static_cast<uint32_t>(m_pointShadowLights.size());
+        stats.dropped = static_cast<uint32_t>(entries.size() - packed.placed);
+        stats.shrinkSteps = packed.shrinkSteps;
+        m_localShadowAtlasStats = stats;
+
+        // A light in view without a shadow is reported once per change, never silently.
+        const uint32_t shadowless = stats.overCap + stats.dropped;
+        if (shadowless != m_loggedShadowlessLights) {
+            char line[256];
+            std::snprintf(line, sizeof(line),
+                          "[LocalShadow] %u light(s) in view without a shadow: %u over the cap (%zu spots / %zu points), "
+                          "%u not fitting the %u px atlas at %u px tiles\n",
+                          shadowless, stats.overCap, spotCap, pointCap, stats.dropped,
+                          LocalShadowAtlas::kAtlasSize, LocalShadowAtlas::kMinTileSize);
+            DebugLog(line);
+            m_loggedShadowlessLights = shadowless;
+        }
+    }
+
+    size_t LightSystem::GetLocalShadowViewBudget() const
+    {
+        const size_t spotCap = m_localShadowAtlasEnabled ? LightCBLayout::kMaxSpotShadows : LightCBLayout::kLegacySpotShadows;
+        const size_t pointCap = m_localShadowAtlasEnabled ? LightCBLayout::kMaxPointShadows : LightCBLayout::kLegacyPointShadows;
+        return (std::min)(m_spotLights.size(), spotCap) +
+               (std::min)(m_pointLights.size(), pointCap) * ShadowMapManager::kPointShadowFaceCount;
     }
 
     int LightSystem::GetPointShadowSlot(size_t lightIndex) const
     {
         if (m_localShadowSlotMode == LocalShadowSlotMode::InOrder) {
-            return (lightIndex < LightCBLayout::kMaxPointShadows) ? static_cast<int>(lightIndex) : -1;
+            const size_t cap = m_localShadowAtlasEnabled ? LightCBLayout::kMaxPointShadows : LightCBLayout::kLegacyPointShadows;
+            return (lightIndex < cap) ? static_cast<int>(lightIndex) : -1;
         }
         return (lightIndex < m_pointShadowSlotOfLight.size()) ? m_pointShadowSlotOfLight[lightIndex] : -1;
     }
@@ -518,12 +661,8 @@ namespace SasamiEngine::Renderer::Scene
         // --- ステップ3: ライトバッファ容量を確保・拡張 ---
         EnsureLightBuffers(frame, m_pointLights.size(), m_spotLights.size());
 
-        // Shadow slots for this frame; ExecuteLocalLightShadowPasses renders the same choice.
-        const bool shadowSlotsInOrder = (m_localShadowSlotMode == LocalShadowSlotMode::InOrder);
-        SelectLocalShadowLights(m_pointLights, LightCBLayout::kMaxPointShadows, shadowSlotsInOrder,
-                                cameraPos, cameraPV, m_pointShadowLights, m_pointShadowSlotOfLight);
-        SelectLocalShadowLights(m_spotLights, LightCBLayout::kMaxSpotShadows, shadowSlotsInOrder,
-                                cameraPos, cameraPV, m_spotShadowLights, m_spotShadowSlotOfLight);
+        // Shadow slots and atlas tiles for this frame; ExecuteLocalLightShadowPasses renders the same choice.
+        PlanLocalShadows(cameraPos, cameraPV);
 
         size_t pointCount = m_pointLights.size();
         size_t spotCount  = m_spotLights.size();
@@ -544,11 +683,11 @@ namespace SasamiEngine::Renderer::Scene
                 pointDst[i].colorIntensity[2] = pl.color[2];
                 pointDst[i].colorIntensity[3] = pl.intensity; // w = 強度
 
-                // シャドウ枠は SelectLocalShadowLights が選んだライトだけに割り当てる（ステップ6の VP と同じ表）。
+                // シャドウ枠は PlanLocalShadows が選んだライトだけに割り当てる（ステップ6の VP と同じ表）。
                 const int shadowIndex = m_pointShadowSlotOfLight[i];
                 pointDst[i].params[0] = static_cast<float>(shadowIndex); // x: shadowIndex（負値 = 影なし）
-                pointDst[i].params[1] = 0.0f;
-                pointDst[i].params[2] = 0.0f;
+                pointDst[i].params[1] = (std::max)(pl.sourceRadius, 0.0f); // y: 球光源の半径（0 = 点）
+                pointDst[i].params[2] = static_cast<float>(pl.iesProfile); // z: IES スロット（0 = なし）
                 pointDst[i].params[3] = 0.0f;
             }
         }
@@ -589,18 +728,56 @@ namespace SasamiEngine::Renderer::Scene
                 spotDst[i].colorIntensity[1] = sl.color[1];
                 spotDst[i].colorIntensity[2] = sl.color[2];
                 spotDst[i].colorIntensity[3] = sl.intensity;
-                // シャドウ枠は SelectLocalShadowLights が選んだライトだけに割り当てる（ステップ6の VP と同じ表）。
+                // シャドウ枠は PlanLocalShadows が選んだライトだけに割り当てる（ステップ6の VP と同じ表）。
                 const int shadowIndex = m_spotShadowSlotOfLight[i];
 
                 spotDst[i].params[0] = cosOuter;         // x = コーン外角コサイン
                 spotDst[i].params[1] = static_cast<float>(shadowIndex); // y: shadowIndex（負値 = 影なし）
-                spotDst[i].params[2] = 0.0f;
-                spotDst[i].params[3] = 0.0f;
+                spotDst[i].params[2] = (std::max)(sl.sourceRadius, 0.0f); // z: 球光源の半径（0 = 点）
+                // w: 8 * IES スロット + yaw（[0, 2pi)、IES の水平 0 度の向きに使う。0 = なし。EvalSpotLight 参照）
+                float iesYaw = std::fmod(sl.yaw, 6.28318531f);
+                iesYaw = iesYaw < 0.0f ? iesYaw + 6.28318531f : iesYaw;
+                spotDst[i].params[3] = sl.iesProfile != 0 ? 8.0f * static_cast<float>(sl.iesProfile) + (std::min)(iesYaw, 6.2831f) : 0.0f;
+            }
+        }
+
+        // --- ステップ5b: 面光源（LTC 表が無ければ描かない）---
+        uint32_t areaCount = 0;
+        if (m_areaLightsEnabled && frame.areaLightBufferPtr && m_ltcTable.IsValid()) {
+            auto* areaDst = reinterpret_cast<AreaLightGPU*>(frame.areaLightBufferPtr);
+            for (const AreaLight& al : m_areaLights) {
+                if (areaCount >= kMaxAreaLights) {
+                    break;
+                }
+                // 発光側 fwd に対し、axisX = right、axisY = fwd x right とすると cross(axisX, axisY) = fwd。
+                // right は yaw だけで決める (= normalize(cross((0,1,0), fwd)))。pitch が真上・真下に近づいても
+                // 参照軸を切り替えないので、長方形の向きが pitch に対して連続に変わる。
+                float fwd[3] = {};
+                Math::DirectionFromYawPitch(al.yaw, al.pitch, fwd);
+                const float right[3] = { std::cos(al.yaw), 0.0f, -std::sin(al.yaw) };
+                float up[3] = {};
+                Math::Cross(fwd, right, up);
+
+                AreaLightGPU& dst = areaDst[areaCount++];
+                const bool tube = (al.shape == AreaLightShape::Tube);
+                const float halfX = 0.5f * (std::max)(al.width, 0.0f);
+                const float halfY = 0.5f * (std::max)(al.height, 0.0f);
+                for (int c = 0; c < 3; ++c) {
+                    dst.centerShape[c] = al.pos[c];
+                    dst.axisX[c] = tube ? fwd[c] * halfX : right[c] * halfX;
+                    dst.axisY[c] = tube ? 0.0f : up[c] * halfY;
+                    dst.colorIntensity[c] = al.color[c];
+                }
+                dst.centerShape[3] = tube ? 2.0f : (al.twoSided ? 1.0f : 0.0f);
+                dst.axisX[3] = tube ? (std::max)(al.height, 1e-4f) : 0.0f; // 筒は height を半径に使う
+                dst.axisY[3] = 0.0f;
+                dst.colorIntensity[3] = al.intensity;
             }
         }
 
         // --- ステップ6: 定数バッファ（LightCBData）を構築して書き込む ---
         LightCBLayout::LightCBData cb = {};
+        cb.areaLightParams[0] = static_cast<float>(areaCount);
         std::memcpy(cb.lightVP, shadowContext.cascadeLightViewProjection, sizeof(cb.lightVP));
 
         cb.dirDir[0] = lightForward[0];
@@ -618,9 +795,20 @@ namespace SasamiEngine::Renderer::Scene
         cb.lightCounts[2] = m_contactShadowMaskActive ? 1.0f : 0.0f;
         // Bits 1/2: BRDF-1 directional approximations; bit 4: sky-ambient specular (SA-2);
         // bit 8: point / spot lights from the SWRT ReSTIR texture (DeferredLighting t23);
-        // bit 16: neural directional specular (BRDF-1 `render.brdf neural`).
+        // bit 16: neural directional specular (BRDF-1 `render.brdf neural`);
+        // bit 32: indirect diffuse from the SWRT ReSTIR GI texture (DeferredLighting t24);
+        // bit 64: Burley diffuse for the directional / point / spot lights (`render.diffuse burley`);
+        // bits 128 / 256: Lightmap L2 baked sun visibility / irradiance (DeferredLighting t28);
+        // bit 512: rough refractive transmission (`render.transmission rough`, CookTorranceGGX_PS / TransparentOIT_PS);
+        // bit 1024: sky ambient x GI probe sky visibility (`render.skyambient vis=1`, PBR_IBL.hlsli).
         cb.lightCounts[3] = static_cast<float>(m_directionalBrdfApprox | (m_skyAmbientSpecular ? 4u : 0u) |
-                                               (m_restirPunctualLightingActive ? 8u : 0u));
+                                               (m_skyAmbientProbeVisibility ? 1024u : 0u) |
+                                               (m_restirPunctualLightingActive ? 8u : 0u) |
+                                               (m_restirGIActive ? 32u : 0u) |
+                                               (m_diffuseBurley ? 64u : 0u) |
+                                               (m_roughTransmission ? 512u : 0u) |
+                                               (m_lightmapSunMode == 1u ? 128u : 0u) |
+                                               (m_lightmapSunMode == 2u ? 256u : 0u));
 
         cb.cameraPos[0] = cameraPos[0];
         cb.cameraPos[1] = cameraPos[1];
@@ -739,7 +927,7 @@ namespace SasamiEngine::Renderer::Scene
             cb.spotShadowParams[0] = 0.0005f;                              // 深度バイアス
             cb.spotShadowParams[1] = 0.006f;                               // 法線オフセット係数（距離に比例）
             cb.spotShadowParams[2] = (spotShadowLightCount > 0) ? 1.0f : 0.0f; // 影を落とすスポットライトが1つでもあれば有効
-            cb.spotShadowParams[3] = static_cast<float>(m_shadowMapManager.GetSpotShadowMapSize());
+            cb.spotShadowParams[3] = 0.0f;
         }
 
         // --- シャドウ枠を得たポイントライトのキューブシャドウ VP(6面)を計算して書き込む ---
@@ -757,14 +945,33 @@ namespace SasamiEngine::Renderer::Scene
             cb.pointShadowParams[0] = 0.0005f;                              // 深度バイアス
             cb.pointShadowParams[1] = 0.006f;                               // 法線オフセット係数（距離に比例）
             cb.pointShadowParams[2] = (pointShadowLightCount > 0) ? 1.0f : 0.0f; // 影を落とすポイントライトが1つでもあれば有効
-            cb.pointShadowParams[3] = static_cast<float>(m_shadowMapManager.GetPointShadowMapSize());
+            cb.pointShadowParams[3] = 0.0f;
+        }
+
+        // --- 各シャドウ枠のアトラス上の位置 (LightCBData::spotShadowAtlasRect / pointShadowAtlasRect) ---
+        std::memset(cb.spotShadowAtlasRect, 0, sizeof(cb.spotShadowAtlasRect));
+        std::memset(cb.pointShadowAtlasRect, 0, sizeof(cb.pointShadowAtlasRect));
+        {
+            const float invAtlas = 1.0f / static_cast<float>(LocalShadowAtlas::kAtlasSize);
+            const auto writeRect = [invAtlas](const LocalShadowAtlas::Placement& tile, float (&outRect)[4]) {
+                outRect[0] = static_cast<float>(tile.x) * invAtlas;
+                outRect[1] = static_cast<float>(tile.y) * invAtlas;
+                outRect[2] = static_cast<float>(tile.tileSize) * invAtlas;
+                outRect[3] = static_cast<float>(tile.tileSize);
+            };
+            for (size_t slot = 0; slot < m_spotShadowTiles.size() && slot < LightCBLayout::kMaxSpotShadows; ++slot) {
+                writeRect(m_spotShadowTiles[slot], cb.spotShadowAtlasRect[slot]);
+            }
+            for (size_t slot = 0; slot < m_pointShadowTiles.size() && slot < LightCBLayout::kMaxPointShadows; ++slot) {
+                writeRect(m_pointShadowTiles[slot], cb.pointShadowAtlasRect[slot]);
+            }
         }
 
         // VSM シャドウパラメータ
         cb.vsmParams[0] = static_cast<float>(static_cast<uint32_t>(m_shadowMode));
         cb.vsmParams[1] = 0.2f;     // light bleeding reduction
         cb.vsmParams[2] = 0.00002f; // min variance
-        cb.vsmParams[3] = 1.0f;     // blur enabled (updated by ExecuteShadowPass caller)
+        cb.vsmParams[3] = m_vsmLayered ? 1.0f : 0.0f; // Layered VSM (two depth layers)
 
         // Cel shading controls. Written unconditionally: the CB is uploaded whole, so leaving
         // these unset would feed the toon branch whatever happened to be in the buffer.
@@ -816,7 +1023,7 @@ namespace SasamiEngine::Renderer::Scene
         cb.toonEdge2[0] = m_toonEdge.fresnelPower;
         cb.toonEdge2[1] = m_toonEdge.fresnelStrength;
         cb.toonEdge2[2] = static_cast<float>(static_cast<int>(m_toonEdge.mode));
-        cb.toonEdge2[3] = 0.0f;
+        cb.toonEdge2[3] = m_stylizedPbr.outline ? 1.0f : 0.0f;
         cb.toonOutline2[0] = m_toonOutlineScale.screenSpace ? (std::max)(m_toonOutlineScale.widthPx, 0.0f) : 0.0f;
         cb.toonOutline2[1] = (std::max)(m_toonOutlineScale.maxWorldWidth, 0.0f);
         cb.toonOutline2[2] = 0.0f;
@@ -829,6 +1036,25 @@ namespace SasamiEngine::Renderer::Scene
         cb.toonHalftone[1] = m_toonHalftoneCellPx;
         cb.toonHalftone[2] = m_toonHalftoneAngleDeg * (3.14159265f / 180.0f);
         cb.toonHalftone[3] = m_toonHalftoneMode;
+        cb.stylizedPbrParams[0] = m_stylizedPbr.terminatorThreshold;
+        cb.stylizedPbrParams[1] = m_stylizedPbr.terminatorSoftness;
+        cb.stylizedPbrParams[2] = m_stylizedPbr.rampBlend;
+        cb.stylizedPbrParams[3] = m_stylizedPbr.rimStrength;
+        for (int i = 0; i < 3; ++i) {
+            cb.stylizedPbrShadow[i] = m_stylizedPbr.shadowColor[i];
+        }
+        cb.stylizedPbrShadow[3] = m_stylizedPbr.rimPower;
+        // PCSS only on the raster cascades: the SWRT texture in the same slot is traced, and its
+        // single slice has no blocker depths to average.
+        cb.shadowSoftParams[0] = useStableDirectionalShadowProjection
+            ? 0.0f
+            : std::tan(0.5f * m_directionalSourceAngleDegrees * (3.14159265f / 180.0f));
+        cb.shadowSoftParams[1] = 24.0f;
+        cb.runtimeAoParams[0] = m_runtimeAoBentNormalActive ? 1.0f : 0.0f;
+        cb.runtimeAoParams[1] = m_skyAmbientProbeVisibilityMin;
+        cb.subsurfaceParams[0] = m_subsurfaceActive ? 1.0f : 0.0f;
+        cb.subsurfaceParams[1] = m_subsurfaceMaxRadius;
+        cb.subsurfaceParams[2] = m_subsurfaceTransmission ? 1.0f : 0.0f;
         cb.temporalParams[0] = m_textureMipBias;
         cb.temporalParams[1] = 0.0f;
         cb.temporalParams[2] = 0.0f;
@@ -841,6 +1067,7 @@ namespace SasamiEngine::Renderer::Scene
         cb.toonHeadNormal[1] = 0.0f;
         cb.toonHeadNormal[2] = 0.0f;
         cb.toonHeadNormal[3] = m_toonHeadNormal.enabled ? 1.0f : 0.0f;
+        m_clusteredDecalStats = WriteClusteredDecals(m_clusteredDecals, cameraPV, cb);
 
         // 定数バッファのアップロードバッファに書き込む（永続 Map 済み）
         std::memcpy(frame.GetLightCBMapped(), &cb, sizeof(cb));
@@ -1039,8 +1266,8 @@ namespace SasamiEngine::Renderer::Scene
         const auto restoreDirectionalShadowState = [&](bool useD16Dsv) {
             cmdList->SetGraphicsRootSignature(pipelineStateCache.GetRootSignature());
             cmdList->SetPipelineState(useD16Dsv
-                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get() : pipelineStateCache.GetShadowD16PipelineState())
-                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState().Get() : pipelineStateCache.GetShadowPipelineState()));
+                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState() : pipelineStateCache.GetShadowD16PipelineState())
+                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState() : pipelineStateCache.GetShadowPipelineState()));
             cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv());
             cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable);
             cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
@@ -1289,8 +1516,8 @@ namespace SasamiEngine::Renderer::Scene
     // 実体のテクスチャが無い状態になり、それらのライトの寄与がゼロになってしまう。
     //
     // 【処理フロー】
-    //  1. スポットライト（先頭 kMaxSpotShadows 個）のシャドウパス
-    //  2. ポイントライト（先頭 kMaxPointShadows 個）のキューブシャドウパス(6面)
+    //  PlanLocalShadows が選んだスポット / ポイントライトを、ローカルシャドウアトラスの
+    //  各タイル (ポイントは 6 面の 3x2 ブロック) に描く。
     // =========================================================================
     void LightSystem::ExecuteLocalLightShadowPasses(CommandList* cmdList,
                                                      FrameResources& frame,
@@ -1330,8 +1557,8 @@ namespace SasamiEngine::Renderer::Scene
 
             cmdList->SetGraphicsRootSignature(pipelineStateCache.GetRootSignature());
             cmdList->SetPipelineState(useD16Dsv
-                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get() : pipelineStateCache.GetShadowD16PipelineState())
-                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState().Get() : pipelineStateCache.GetShadowPipelineState()));
+                ? (useTessellationPath ? pipelineStateCache.GetTessellationShadowD16PipelineState() : pipelineStateCache.GetShadowD16PipelineState())
+                : (useTessellationPath ? pipelineStateCache.GetTessellationShadowPipelineState() : pipelineStateCache.GetShadowPipelineState()));
             cmdList->SetGraphicsRootDescriptorTable(1, m_shadowMapManager.GetShadowSrv());
             cmdList->SetGraphicsRootDescriptorTable(4, frame.lightSrvTable);
             cmdList->SetGraphicsRootConstantBufferView(3, frame.GetLightCBGpuAddress());
@@ -1340,36 +1567,38 @@ namespace SasamiEngine::Renderer::Scene
                 : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         };
 
-        // --- ステップ7: シャドウ枠を得たスポットライトのシャドウパス ---
-        // shadowIndex は UpdateFrameLighting が選んだ m_spotShadowLights のスロット番号。
-        if (!m_spotShadowLights.empty() && m_shadowMapManager.EnsureSpotShadowResources())
+        // --- ステップ7: シャドウ枠を得たスポット / ポイントライトをアトラスのタイルへ描く ---
+        // shadowIndex は PlanLocalShadows が選んだスロット番号、タイルは m_spotShadowTiles / m_pointShadowTiles。
+        if ((!m_spotShadowLights.empty() || !m_pointShadowLights.empty()) && m_shadowMapManager.EnsureLocalShadowAtlas())
         {
-            const size_t spotShadowLightCount = m_spotShadowLights.size();
+            Resource& atlas = m_shadowMapManager.GetLocalShadowAtlas();
+            auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(atlas.Get(), kShadowReadState, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            cmdList->ResourceBarrier(1, &barrier);
 
-            auto spotBarrier = CD3DX12_RESOURCE_BARRIER::Transition(m_shadowMapManager.GetSpotShadowMap().Get(),
-                kShadowReadState,
-                D3D12_RESOURCE_STATE_DEPTH_WRITE);
-            cmdList->ResourceBarrier(1, &spotBarrier);
-
-            const UINT spotShadowMapSize = m_shadowMapManager.GetSpotShadowMapSize();
-            Viewport spotVp = { 0.0f, 0.0f,
-                static_cast<float>(spotShadowMapSize),
-                static_cast<float>(spotShadowMapSize),
-                0.0f, 1.0f };
-            Rect spotScissor = { 0, 0,
-                static_cast<LONG>(spotShadowMapSize),
-                static_cast<LONG>(spotShadowMapSize) };
-
-            cmdList->RSSetViewports(1, &spotVp);
-            cmdList->RSSetScissorRects(1, &spotScissor);
-
-            // スポットシャドウマップは D16_UNORM DSV(EnsureSpotShadowResources 参照)のため、
+            // アトラスは D16_UNORM DSV(EnsureLocalShadowAtlas 参照)のため、
             // D32_FLOAT 前提の通常 Shadow PSO のままでは DSVフォーマット不一致になる。専用 D16 版へ切り替える。
             cmdList->SetPipelineState(useTessellationPath
-                ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get()
+                ? pipelineStateCache.GetTessellationShadowD16PipelineState()
                 : pipelineStateCache.GetShadowD16PipelineState());
+            const CpuDescriptorHandle atlasDsv = m_shadowMapManager.GetLocalShadowAtlasDsv();
+            cmdList->OMSetRenderTargets(0, nullptr, FALSE, &atlasDsv);
 
-            for (size_t shadowIndex = 0; shadowIndex < spotShadowLightCount; ++shadowIndex) {
+            // Clears and draws one square tile; the viewport maps the light's NDC onto it.
+            const auto renderTile = [&](uint32_t x, uint32_t y, uint32_t size, const ShadowPassContext& ctx) {
+                const Viewport vp = { static_cast<float>(x), static_cast<float>(y),
+                                      static_cast<float>(size), static_cast<float>(size), 0.0f, 1.0f };
+                const Rect rect = { static_cast<LONG>(x), static_cast<LONG>(y),
+                                    static_cast<LONG>(x + size), static_cast<LONG>(y + size) };
+                cmdList->RSSetViewports(1, &vp);
+                cmdList->RSSetScissorRects(1, &rect);
+                cmdList->ClearDepthStencilView(atlasDsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 1, &rect);
+                if (drawCallback) {
+                    drawCallback(ctx);
+                    invokeSkinnedShadowDraw(ctx, true);
+                }
+            };
+
+            for (size_t shadowIndex = 0; shadowIndex < m_spotShadowLights.size() && shadowIndex < m_spotShadowTiles.size(); ++shadowIndex) {
                 // The list can change between UpdateFrameLighting and here only by a bug, but an
                 // out-of-range index would read freed memory; skip rather than trust it.
                 if (m_spotShadowLights[shadowIndex] >= m_spotLights.size()) {
@@ -1383,80 +1612,31 @@ namespace SasamiEngine::Renderer::Scene
                                                    spotContext.lightViewProjection);
                 spotContext.d16Target = true;
                 spotContext.allowAlphaMaskPipeline = !useTessellationPath;
-
-                auto spotDsv = m_shadowMapManager.GetSpotDsv(static_cast<uint32_t>(shadowIndex));
-                cmdList->OMSetRenderTargets(0, nullptr, FALSE, &spotDsv);
-                cmdList->ClearDepthStencilView(spotDsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
-
-                if (drawCallback) {
-                    drawCallback(spotContext);
-                    invokeSkinnedShadowDraw(spotContext, true);
-                }
+                const LocalShadowAtlas::Placement& tile = m_spotShadowTiles[shadowIndex];
+                renderTile(tile.x, tile.y, tile.tileSize, spotContext);
             }
 
-            spotBarrier = CD3DX12_RESOURCE_BARRIER::Transition(m_shadowMapManager.GetSpotShadowMap().Get(),
-                D3D12_RESOURCE_STATE_DEPTH_WRITE,
-                kShadowReadState);
-            cmdList->ResourceBarrier(1, &spotBarrier);
-        }
-
-        // --- ステップ8: シャドウ枠を得たポイントライトのキューブシャドウパス(6面) ---
-        // shadowIndex は UpdateFrameLighting が選んだ m_pointShadowLights のスロット番号。
-        if (!m_pointShadowLights.empty() && m_shadowMapManager.EnsurePointShadowResources())
-        {
-            const size_t pointShadowLightCount = m_pointShadowLights.size();
-
-            auto pointBarrierToWrite = CD3DX12_RESOURCE_BARRIER::Transition(m_shadowMapManager.GetPointShadowMap().Get(),
-                kShadowReadState,
-                D3D12_RESOURCE_STATE_DEPTH_WRITE);
-            cmdList->ResourceBarrier(1, &pointBarrierToWrite);
-
-            const UINT pointShadowMapSize = m_shadowMapManager.GetPointShadowMapSize();
-            Viewport pointVp = { 0.0f, 0.0f,
-                static_cast<float>(pointShadowMapSize),
-                static_cast<float>(pointShadowMapSize),
-                0.0f, 1.0f };
-            Rect pointScissor = { 0, 0,
-                static_cast<LONG>(pointShadowMapSize),
-                static_cast<LONG>(pointShadowMapSize) };
-
-            cmdList->RSSetViewports(1, &pointVp);
-            cmdList->RSSetScissorRects(1, &pointScissor);
-
-            // ポイントシャドウマップも D16_UNORM DSV(EnsurePointShadowResources 参照)のため、
-            // スポットシャドウと同様に専用 D16 版 PSO へ切り替える。
-            cmdList->SetPipelineState(useTessellationPath
-                ? pipelineStateCache.GetTessellationShadowD16PipelineState().Get()
-                : pipelineStateCache.GetShadowD16PipelineState());
-
-            for (size_t shadowIndex = 0; shadowIndex < pointShadowLightCount; ++shadowIndex) {
+            for (size_t shadowIndex = 0; shadowIndex < m_pointShadowLights.size() && shadowIndex < m_pointShadowTiles.size(); ++shadowIndex) {
                 if (m_pointShadowLights[shadowIndex] >= m_pointLights.size()) {
                     continue;
                 }
                 const auto& pl = m_pointLights[m_pointShadowLights[shadowIndex]];
                 const float pointPos[3] = { pl.pos[0], pl.pos[1], pl.pos[2] };
-
+                const LocalShadowAtlas::Placement& block = m_pointShadowTiles[shadowIndex];
                 for (uint32_t face = 0; face < ShadowMapManager::kPointShadowFaceCount; ++face) {
                     ShadowPassContext pointContext{};
                     Math::BuildCubeFaceViewProjection(pointPos, face, 0.1f, pl.range, pointContext.lightViewProjection);
                     pointContext.d16Target = true;
                     pointContext.allowAlphaMaskPipeline = !useTessellationPath;
-
-                    auto pointFaceDsv = m_shadowMapManager.GetPointFaceDsv(static_cast<uint32_t>(shadowIndex), face);
-                    cmdList->OMSetRenderTargets(0, nullptr, FALSE, &pointFaceDsv);
-                    cmdList->ClearDepthStencilView(pointFaceDsv, D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
-
-                    if (drawCallback) {
-                        drawCallback(pointContext);
-                        invokeSkinnedShadowDraw(pointContext, true);
-                    }
+                    // Face f sits at (f % 3, f / 3) in the 3 x 2 block (LightCB.hlsli LocalShadowAtlasTexCoord).
+                    renderTile(block.x + (face % LocalShadowAtlas::kPointBlockColumns) * block.tileSize,
+                               block.y + (face / LocalShadowAtlas::kPointBlockColumns) * block.tileSize,
+                               block.tileSize, pointContext);
                 }
             }
 
-            auto pointBarrierToRead = CD3DX12_RESOURCE_BARRIER::Transition(m_shadowMapManager.GetPointShadowMap().Get(),
-                D3D12_RESOURCE_STATE_DEPTH_WRITE,
-                kShadowReadState);
-            cmdList->ResourceBarrier(1, &pointBarrierToRead);
+            barrier = CD3DX12_RESOURCE_BARRIER::Transition(atlas.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, kShadowReadState);
+            cmdList->ResourceBarrier(1, &barrier);
         }
     }
 

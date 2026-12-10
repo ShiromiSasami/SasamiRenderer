@@ -3,9 +3,9 @@
 #include <functional>
 #include <memory>
 
-namespace SasamiEngine::Renderer::RHI { class IRHIDevice; }
+namespace SasamiEngine::inline Renderer::RHI { class IRHIDevice; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class DebugProbeGridRenderPass;
     class IrradianceProbeGrid;
@@ -32,7 +32,3 @@ namespace SasamiEngine::Renderer
         EnsureInsertedCallback m_onEnable;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

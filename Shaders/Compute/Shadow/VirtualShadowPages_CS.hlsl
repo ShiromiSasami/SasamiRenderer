@@ -10,10 +10,14 @@
 // Bindings (inline root descriptors, see GpuVirtualShadowPageBuilder):
 //   t0 : g_params     one VsmPageParams element
 //   t1 : g_levels     per clipmap level: centre xyz, 0.5 / radius
-//   t2 : g_depth      width * height reverse-Z depths, row 0 = top
-//   u0 : g_flags      levelCount * 128 * 128 request flags (0/1), cleared by the caller
+//   t2 : g_depth      width * height reverse-Z depths, row 0 = top (CSMark)
+//   u0 : g_flags      levelCount * 128 * 128 request flags (0/1), cleared by the caller or CSClear
 //   u1 : g_pageTable  physical page per entry or 0xFFFFFFFF
-//   u2 : g_counters   [0] geometry pixels, [1] out-of-range pixels, [2] requested, [3] mapped
+//   u2 : g_counters   COUNTER_COUNT uints: [0] geometry pixels, [1] out-of-range pixels,
+//                     [2] requested, [3] mapped, [4 + level] requested pages of that level
+// Frame path only (VirtualShadowFrameRenderer, stage VSM-V3b):
+//   t3 : g_sceneDepth the scene depth texture (descriptor table), read by CSMarkScene
+//   u3 : g_pool       (poolPagesPerAxis * 128)^2 depths as uint, CSClearPool zeroes the mapped pages
 //
 
 #define PAGE_SIZE 128u
@@ -22,6 +26,8 @@
 #define VIRTUAL_SIZE (PAGE_SIZE * PAGES_PER_AXIS)
 #define UNMAPPED_PAGE 0xFFFFFFFFu
 #define ALLOCATE_THREADS 1024u
+#define MAX_LEVELS 32u
+#define COUNTER_COUNT (4u + MAX_LEVELS)
 
 struct VsmPageParams
 {
@@ -37,15 +43,17 @@ struct VsmPageParams
     int firstLevel;
     int lastLevel;
     uint poolPageCount;
-    uint pad0;
+    uint poolPagesPerAxis;
 };
 
 StructuredBuffer<VsmPageParams> g_params : register(t0);
 StructuredBuffer<float4> g_levels : register(t1);
 StructuredBuffer<float> g_depth : register(t2);
+Texture2D<float> g_sceneDepth : register(t3);
 RWStructuredBuffer<uint> g_flags : register(u0);
 RWStructuredBuffer<uint> g_pageTable : register(u1);
 RWStructuredBuffer<uint> g_counters : register(u2);
+RWStructuredBuffer<uint> g_pool : register(u3);
 
 int CeilLog2Exact(float x)
 {
@@ -79,17 +87,9 @@ int SelectLevel(VsmPageParams p, float distanceSq)
     return max(level, p.firstLevel) - p.firstLevel;
 }
 
-[numthreads(8, 8, 1)]
-void CSMark(uint3 dtid : SV_DispatchThreadID)
+// MarkVisiblePages for one pixel.
+void MarkPixel(VsmPageParams p, uint x, uint y, float depth)
 {
-    const VsmPageParams p = g_params[0];
-    const uint x = dtid.x;
-    const uint y = dtid.y;
-    if (x >= p.width || y >= p.height)
-    {
-        return;
-    }
-    const float depth = g_depth[y * p.width + x];
     if (depth <= 0.0f)
     {
         return;
@@ -166,6 +166,67 @@ void CSMark(uint3 dtid : SV_DispatchThreadID)
     }
 }
 
+[numthreads(8, 8, 1)]
+void CSMark(uint3 dtid : SV_DispatchThreadID)
+{
+    const VsmPageParams p = g_params[0];
+    if (dtid.x >= p.width || dtid.y >= p.height)
+    {
+        return;
+    }
+    MarkPixel(p, dtid.x, dtid.y, g_depth[dtid.y * p.width + dtid.x]);
+}
+
+// Frame path: the same marking straight from the scene depth texture.
+[numthreads(8, 8, 1)]
+void CSMarkScene(uint3 dtid : SV_DispatchThreadID)
+{
+    const VsmPageParams p = g_params[0];
+    if (dtid.x >= p.width || dtid.y >= p.height)
+    {
+        return;
+    }
+    MarkPixel(p, dtid.x, dtid.y, g_sceneDepth.Load(int3(dtid.xy, 0)));
+}
+
+// Frame path: zeroes the request flags of every level and the counters before CSMarkScene.
+[numthreads(64, 1, 1)]
+void CSClear(uint3 dtid : SV_DispatchThreadID)
+{
+    const VsmPageParams p = g_params[0];
+    const uint i = dtid.x;
+    if (i < p.levelCount * PAGES_PER_LEVEL)
+    {
+        g_flags[i] = 0u;
+    }
+    if (i < COUNTER_COUNT)
+    {
+        g_counters[i] = 0u;
+    }
+}
+
+// Frame path: one group per physical page; CSAllocate hands out pages 0 .. mapped - 1, so only
+// those are zeroed (0 = farthest in reverse-Z, the value InterlockedMax starts from).
+[numthreads(256, 1, 1)]
+void CSClearPool(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID)
+{
+    const VsmPageParams p = g_params[0];
+    const uint page = gid.x;
+    if (page >= g_counters[3])
+    {
+        return;
+    }
+    const uint poolSize = p.poolPagesPerAxis * PAGE_SIZE;
+    const uint2 origin = uint2(page % p.poolPagesPerAxis, page / p.poolPagesPerAxis) * PAGE_SIZE;
+    const uint texelsPerThread = (PAGE_SIZE * PAGE_SIZE) / 256u;
+    for (uint k = 0u; k < texelsPerThread; ++k)
+    {
+        const uint index = gtid.x * texelsPerThread + k;
+        const uint2 texel = origin + uint2(index % PAGE_SIZE, index / PAGE_SIZE);
+        g_pool[texel.y * poolSize + texel.x] = 0u;
+    }
+}
+
 groupshared uint gs_scan[ALLOCATE_THREADS];
 
 // VirtualShadowPageTable::Allocate: requested entries get physical pages in index order
@@ -197,15 +258,33 @@ void CSAllocate(uint3 gtid : SV_GroupThreadID)
     }
 
     uint next = gs_scan[t] - count;
+    // Requested pages per level for counters[4 + level], flushed whenever the chunk crosses a level.
+    uint runLevel = begin / PAGES_PER_LEVEL;
+    uint runCount = 0u;
     for (uint j = begin; j < end; ++j)
     {
+        const uint level = j / PAGES_PER_LEVEL;
+        if (level != runLevel)
+        {
+            if (runCount != 0u)
+            {
+                InterlockedAdd(g_counters[4u + runLevel], runCount);
+            }
+            runLevel = level;
+            runCount = 0u;
+        }
         uint physical = UNMAPPED_PAGE;
         if (g_flags[j] != 0u)
         {
             physical = next < p.poolPageCount ? next : UNMAPPED_PAGE;
             ++next;
+            ++runCount;
         }
         g_pageTable[j] = physical;
+    }
+    if (runCount != 0u)
+    {
+        InterlockedAdd(g_counters[4u + runLevel], runCount);
     }
     if (t == ALLOCATE_THREADS - 1u)
     {

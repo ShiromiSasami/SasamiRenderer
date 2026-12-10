@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/Scene/Skybox.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void ShadowRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

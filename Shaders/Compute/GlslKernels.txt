@@ -1,0 +1,4 @@
+# HLSL compute kernels converted to GLSL 430 for the OpenGL backend.
+# One "<path under Shaders/> <entry>" per line. After editing one of these HLSL files, run
+#   python -I Source/NativeTools/Compile/ShaderGen/compute_glsl_gen.py
+Compute/RhiComputeSelfTest_CS.hlsl CSMain

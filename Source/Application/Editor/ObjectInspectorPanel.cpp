@@ -12,6 +12,8 @@
 #include "Application/Object/SkinnedModel.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
+#include "Application/Internal/RendererAccess.h"
+#include "Renderer/Runtime/Renderer.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -21,7 +23,7 @@
 #include "Application/UI/UIText.h"
 #include "Application/UI/UILayout.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -59,6 +61,25 @@ namespace SasamiEngine::Application::Editor
             changed |= UI::DragFloat("Range", &range, 0.05f, 0.01f, 1000.0f);
             return changed;
         }
+
+        // Visible and Update are independent (SObject): hiding keeps updates running, pausing keeps it drawn.
+        void DrawActiveFlags(ApplicationCore& app, SObject& object)
+        {
+            bool visible = object.IsVisible();
+            if (UI::Checkbox("Visible", &visible))
+            {
+                object.SetVisible(visible);
+                app.InvalidateRenderObjects();
+            }
+            ImGui::SameLine();
+            bool update = object.IsUpdateEnabled();
+            if (UI::Checkbox("Update", &update))
+            {
+                object.SetUpdateEnabled(update);
+            }
+            ImGui::SetItemTooltip("Per-frame update (skinned animation). Off keeps the object drawn as it is.");
+            UI::Separator();
+        }
     }
 
     void ObjectInspectorPanel::Draw(ApplicationCore& app, const EditorSelection& selection, bool* open)
@@ -78,6 +99,12 @@ namespace SasamiEngine::Application::Editor
         m_editing = false;
         UI::Text("%s", EditorObjectKindName(selection.kind));
         UI::Separator();
+        const bool hasFlags = selection.object != nullptr && selection.kind != EditorObjectKind::Camera
+            && selection.kind != EditorObjectKind::DirectionalLight;
+        if (hasFlags)
+        {
+            DrawActiveFlags(app, *selection.object);
+        }
         switch (selection.kind)
         {
         case EditorObjectKind::StaticModel:
@@ -95,6 +122,15 @@ namespace SasamiEngine::Application::Editor
             break;
         case EditorObjectKind::Camera:
             DrawCamera(app, selection);
+            break;
+        case EditorObjectKind::GIProbe:
+            DrawGIProbe(app, selection);
+            break;
+        case EditorObjectKind::WindSource:
+            DrawWindSource(app, selection);
+            break;
+        case EditorObjectKind::SmokeSource:
+            DrawSmokeSource(app);
             break;
         case EditorObjectKind::None:
         default:
@@ -325,6 +361,40 @@ namespace SasamiEngine::Application::Editor
         DirectionalLightDetails::Draw(app);
     }
 
+    void ObjectInspectorPanel::DrawWindSource(ApplicationCore& app, const EditorSelection& selection)
+    {
+        Renderer::Simulation::DynamicWindSource* source = app.GetDynamicWind().Find(selection.index);
+        if (source == nullptr)
+        {
+            return;
+        }
+        UI::Text("Wind #%u", source->id);
+        UI::DragFloat3("Position", source->position, 0.05f);
+        UI::DragFloat("Radius", &source->radius, 0.05f, 0.05f, 100.0f);
+        UI::DragFloat3("Velocity (m/s)", source->velocity, 0.05f);
+        UI::DragFloat("Lifetime (s)", &source->lifetime, 0.05f, 0.0f, 600.0f);
+        ImGui::SetItemTooltip("0 = stays until removed. At or below Age it expires next frame (undo cannot bring it back).");
+        UI::TextDisabled("Age %.2f s", source->age);
+    }
+
+    void ObjectInspectorPanel::DrawSmokeSource(ApplicationCore& app)
+    {
+        float position[3];
+        float radius = 0.0f;
+        app.GetSmokeEmitter(position, radius);
+        bool changed = UI::DragFloat3("Position", position, 0.05f);
+        changed |= UI::DragFloat("Radius", &radius, 0.01f, 0.0f, 20.0f);
+        if (changed)
+        {
+            app.SetSmokeEmitter(position[0], position[1], position[2], radius);
+        }
+        bool active = app.GetSmokeEmitterActive();
+        if (UI::Checkbox("Emitting", &active))
+        {
+            app.SetSmokeEmitterActive(active);
+        }
+    }
+
     void ObjectInspectorPanel::DrawCamera(ApplicationCore& app, const EditorSelection& selection)
     {
         Camera* camera = static_cast<Camera*>(selection.object);
@@ -384,6 +454,104 @@ namespace SasamiEngine::Application::Editor
         else
         {
             UI::TextDisabled("Exposure / lens flare: select the main camera.");
+        }
+    }
+
+    void ObjectInspectorPanel::DrawGIProbe(ApplicationCore& app, const EditorSelection& selection)
+    {
+        auto& renderer = Internal::RendererAccess::Get(app);
+        const IrradianceProbeGrid& grid = renderer.GetProbeGrid();
+        const int32_t stored = grid.FindStoredProbe(selection.index);
+        if (stored < 0)
+        {
+            UI::TextDisabled("The probe layout no longer keeps this grid point.");
+            return;
+        }
+
+        const uint32_t countX = grid.GetCountX();
+        const uint32_t countY = grid.GetCountY();
+        float position[3];
+        grid.GetGridPointPosition(selection.index, position);
+        UI::Text("Grid %u (%u, %u, %u)  stored %d", selection.index, selection.index % countX,
+            (selection.index / countX) % countY, selection.index / (countX * countY), stored);
+        UI::Text("Position %.3f %.3f %.3f", position[0], position[1], position[2]);
+
+        // Read back on a new selection, when a bake starts or ends (a layout change rebakes, and may keep the grid index
+        // while the buffer is rebuilt), when the probe moved or was renumbered, and on request.
+        const bool baking = renderer.IsGIBaking();
+        bool read = m_probeShRevision != selection.revision || baking != m_probeWasBaking || stored != m_probeShStored
+            || position[0] != m_probeShPosition[0] || position[1] != m_probeShPosition[1] || position[2] != m_probeShPosition[2];
+        m_probeWasBaking = baking;
+        m_probeShStored = stored;
+        std::copy(position, position + 3, m_probeShPosition);
+        if (UI::Button("Read again"))
+        {
+            read = true;
+        }
+        if (read)
+        {
+            m_probeShRevision = selection.revision;
+            Renderer::RHI::IRHIDevice* device = renderer.GetRhiDevice();
+            m_probeShValid = device != nullptr && grid.ReadProbeSh(*device, static_cast<uint32_t>(stored), m_probeSh);
+        }
+        if (!grid.HasEverBaked())
+        {
+            UI::TextDisabled("Not baked yet: the buffer holds zeros.");
+        }
+        if (!m_probeShValid)
+        {
+            UI::TextDisabled("Readback failed (D3D12 only; or a layout change is pending).");
+            return;
+        }
+
+        // Equirect unwrap of the irradiance: +Y up, +Z in the middle, longitude across, gamma 1/2.2 as DebugProbeGrid_PS.
+        constexpr int CELLS_X = 64;
+        constexpr int CELLS_Y = 32;
+        constexpr float PI = 3.14159265f;
+        const float width = std::max(64.0f, ImGui::GetContentRegionAvail().x);
+        const float cell = width / CELLS_X;
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        for (int y = 0; y < CELLS_Y; ++y)
+        {
+            const float theta = (y + 0.5f) / CELLS_Y * PI;
+            for (int x = 0; x < CELLS_X; ++x)
+            {
+                const float phi = ((x + 0.5f) / CELLS_X - 0.5f) * 2.0f * PI;
+                const float n[3] = { std::sin(theta) * std::sin(phi), std::cos(theta), std::sin(theta) * std::cos(phi) };
+                float rgb[3];
+                IrradianceProbeGrid::EvaluateIrradianceSh(m_probeSh, n, rgb);
+                // A NaN from a corrupt probe cache would reach ImGui's float -> int8 conversion: draw it black.
+                const auto encode = [](float v) { return std::isfinite(v) ? std::pow(std::min(v, 1.0f), 1.0f / 2.2f) : 0.0f; };
+                const ImU32 color = ImGui::ColorConvertFloat4ToU32(ImVec4(encode(rgb[0]), encode(rgb[1]), encode(rgb[2]), 1.0f));
+                const ImVec2 cellMin(origin.x + x * cell, origin.y + y * cell);
+                drawList->AddRectFilled(cellMin, ImVec2(cellMin.x + cell, cellMin.y + cell), color);
+            }
+        }
+        ImGui::Dummy(ImVec2(width, cell * CELLS_Y));
+        UI::TextDisabled("-Z      -X      +Z      +X      -Z");
+
+        // .w: back-face share on coefficient 0, relocation offset on 1..3 (GI_Common.hlsli).
+        UI::Text("Back-face %.3f  offset %.3f %.3f %.3f", m_probeSh[0][3], m_probeSh[1][3], m_probeSh[2][3], m_probeSh[3][3]);
+        if (ImGui::BeginTable("ProbeSh", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame))
+        {
+            ImGui::TableSetupColumn("SH");
+            ImGui::TableSetupColumn("R");
+            ImGui::TableSetupColumn("G");
+            ImGui::TableSetupColumn("B");
+            ImGui::TableHeadersRow();
+            for (uint32_t i = 0; i < IrradianceProbeGrid::kShCoefficientCount; ++i)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                UI::Text("%u", i);
+                for (int c = 0; c < 3; ++c)
+                {
+                    ImGui::TableNextColumn();
+                    UI::Text("%.4f", m_probeSh[i][c]);
+                }
+            }
+            ImGui::EndTable();
         }
     }
 }

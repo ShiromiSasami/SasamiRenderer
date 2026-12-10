@@ -5,7 +5,7 @@ module;
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::Boot
+namespace SasamiEngine::inline Common::Boot
 {
     void MainThreadTaskPump::Enqueue(StepFn step, FinishedFn onFinished)
     {

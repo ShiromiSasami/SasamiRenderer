@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Renders the water surface as an indexed grid mesh whose vertices are
     // displaced in the vertex shader by sampling FluidHeightfieldSim's current
@@ -59,7 +59,3 @@ namespace SasamiEngine::Renderer
         bool m_enabled     = false; // Off by default
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

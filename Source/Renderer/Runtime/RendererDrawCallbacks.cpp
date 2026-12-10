@@ -31,7 +31,7 @@ import Sasami.Common;
 #endif
 
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     namespace
     {
@@ -227,11 +227,11 @@ namespace SasamiEngine::Renderer::Runtime
                                          m_pipelineStateCache.IsDepthPrepassAvailable();
             const bool perItemPso = vertexGBuffer &&
                                     (useDepthPrepass || m_pipelineStateCache.GetGBufferCull() == RasterCullSelection::Material);
-            const PipelineState* boundPso = vertexGBuffer ? &m_pipelineStateCache.GetGBufferPipelineState() : nullptr;
-            const auto bindPso = [&](PipelineState& pso) {
-                if (&pso != boundPso) {
-                    enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso));
-                    boundPso = &pso;
+            RhiPipelineHandle boundPso = vertexGBuffer ? m_pipelineStateCache.GetGBufferPipeline() : RhiPipelineHandle{};
+            const auto bindPso = [&](RhiPipelineHandle pso) {
+                if (pso.id != boundPso.id) {
+                    enc->SetGraphicsPipeline(pso);
+                    boundPso = pso;
                 }
             };
 
@@ -241,7 +241,7 @@ namespace SasamiEngine::Renderer::Runtime
                     if (GetGBufferAlphaCutoff(item.material) > 0.0f) {
                         continue;
                     }
-                    bindPso(m_pipelineStateCache.GetGBufferPrepassPipelineStateFor(IsTwoSidedMaterial(item.material)));
+                    bindPso(m_pipelineStateCache.GetGBufferPrepassPipelineFor(IsTwoSidedMaterial(item.material)));
                     // Same camera CB contents as the main loop: the VS must see identical inputs.
                     const MaterialConstants mc = PackMaterialConstants(item, GetEffectiveAmbientOcclusionMode());
                     float objMVP[16];
@@ -276,8 +276,8 @@ namespace SasamiEngine::Renderer::Runtime
                 if (perItemPso) {
                     const bool twoSided = IsTwoSidedMaterial(item.material);
                     const bool equalTest = useDepthPrepass && GetGBufferAlphaCutoff(item.material) <= 0.0f;
-                    bindPso(equalTest ? m_pipelineStateCache.GetGBufferEqualPipelineStateFor(twoSided)
-                                      : m_pipelineStateCache.GetGBufferPipelineStateFor(twoSided));
+                    bindPso(equalTest ? m_pipelineStateCache.GetGBufferEqualPipelineFor(twoSided)
+                                      : m_pipelineStateCache.GetGBufferPipelineFor(twoSided));
                 }
 
                 const RendererEnums::AmbientOcclusionMode effectiveAoMode =
@@ -378,6 +378,10 @@ namespace SasamiEngine::Renderer::Runtime
             swrtReadyForFrame &&
             (m_settings.renderPathMode == RenderPathMode::Raster) &&
             m_settings.rasterSoftwareRayTracedReSTIRLightingEnabled;
+        context.useSoftwareRayTracedReSTIRGI =
+            swrtReadyForFrame &&
+            (m_settings.renderPathMode == RenderPathMode::Raster) &&
+            m_settings.rasterSoftwareRayTracedReSTIRGIEnabled;
         const bool useSoftwareRayTracedReflections = context.useSoftwareRayTracedReflections;
         const bool useSoftwareRayTracedAmbientOcclusion = context.useSoftwareRayTracedAmbientOcclusion;
         const bool useSoftwareRayTracedReSTIRLighting = context.useSoftwareRayTracedReSTIRLighting;
@@ -385,6 +389,20 @@ namespace SasamiEngine::Renderer::Runtime
             // Not traced this frame: forget the old result so turning it back on never shades
             // with lights picked for another camera / scene (BuildRenderPassExecutionPolicy reads this).
             m_rayTracing.Executor().OnReSTIRLightingTextureReallocated();
+        }
+        if (context.useSoftwareRayTracedReSTIRGI) {
+            // (Re)allocate before BuildRenderPassExecutionPolicy decides whether Lighting reads t24, so a
+            // resize never lets Lighting read a fresh or released texture (same order as SWRT reflections).
+            const uint32_t giWidth = static_cast<uint32_t>(m_viewport.Width);
+            const uint32_t giHeight = static_cast<uint32_t>(m_viewport.Height);
+            if (m_renderTargetPool.GetReSTIRGIWidth() != giWidth || m_renderTargetPool.GetReSTIRGIHeight() != giHeight) {
+                m_rayTracing.Executor().OnReSTIRGITextureReallocated();
+                if (!m_renderTargetPool.EnsureReSTIRGI(*m_device, giWidth, giHeight)) {
+                    DebugLog("Renderer::Render: failed to prepare ReSTIR GI resources. Lighting keeps its indirect diffuse.\n");
+                }
+            }
+        } else {
+            m_rayTracing.Executor().OnReSTIRGITextureReallocated();
         }
         if (useSoftwareRayTracedDirectionalShadow) {
             bool cacheInvalidated = false;
@@ -424,7 +442,7 @@ namespace SasamiEngine::Renderer::Runtime
             }
         }
         if (useSoftwareRayTracedDirectionalShadow || useSoftwareRayTracedReflections || useSoftwareRayTracedAmbientOcclusion ||
-            useSoftwareRayTracedReSTIRLighting) {
+            useSoftwareRayTracedReSTIRLighting || context.useSoftwareRayTracedReSTIRGI) {
             m_rayTracing.Stats() = {};
             m_rayTracing.Stats().hardwareSupported     = IsHardwareRayTracingSupported();
             m_rayTracing.Stats().instanceCount         = static_cast<uint32_t>(m_rayTracing.Scene().instances.size());
@@ -544,7 +562,8 @@ namespace SasamiEngine::Renderer::Runtime
                     continue;
                 }
                 ++shadowDrawn;
-                if (shadowContext.allowAlphaMaskPipeline && GetGBufferAlphaCutoff(item.material) > 0.0f) {
+                if (shadowContext.allowAlphaMaskPipeline && m_shadowAlphaMask &&
+                    GetGBufferAlphaCutoff(item.material) > 0.0f) {
                     alphaMaskItems.push_back(&item);
                     continue;
                 }
@@ -566,11 +585,13 @@ namespace SasamiEngine::Renderer::Runtime
                 auto& psoCache = m_pipelineStateCache;
                 cmdList->SetPipelineState(shadowContext.d16Target ? psoCache.GetShadowAlphaMaskD16PipelineState()
                                                                   : psoCache.GetShadowAlphaMaskPipelineState());
+                const uint64_t drawsBeforeMask = shadowRecordStats.draws;
                 for (const SceneSubmitter::DrawItem* maskItem : alphaMaskItems) {
                     const float extra6[4] = { 0.0f, 0.0f, GetGBufferAlphaCutoff(maskItem->material), 0.0f };
                     BindShadowAlphaMaskAlbedo(*enc, maskItem->texture);
                     drawShadowMesh(*maskItem, maskItem->material.baseColor, extra6);
                 }
+                shadowRecordStats.alphaMaskDraws += shadowRecordStats.draws - drawsBeforeMask;
                 // The shadow pass set the plain depth-only PSO and expects it back for the next callback.
                 cmdList->SetPipelineState(shadowContext.d16Target ? psoCache.GetShadowD16PipelineState()
                                                                   : psoCache.GetShadowPipelineState());
@@ -585,9 +606,10 @@ namespace SasamiEngine::Renderer::Runtime
                 if ((s_shadowStatSample++ % 240u) == 0u) {
                     char statLine[224];
                     std::snprintf(statLine, sizeof(statLine),
-                                  "[ShadowRecord] cpuRecord=%.2fms draws=%llu tris=%llu (cpuPerDraw=%.2fus)\n",
+                                  "[ShadowRecord] cpuRecord=%.2fms draws=%llu mask=%llu tris=%llu (cpuPerDraw=%.2fus)\n",
                                   shadowRecordStats.recordMicroseconds / 1000.0,
                                   static_cast<unsigned long long>(shadowRecordStats.draws),
+                                  static_cast<unsigned long long>(shadowRecordStats.alphaMaskDraws),
                                   static_cast<unsigned long long>(shadowRecordStats.triangles),
                                   shadowRecordStats.draws > 0
                                       ? (shadowRecordStats.recordMicroseconds / static_cast<double>(shadowRecordStats.draws))

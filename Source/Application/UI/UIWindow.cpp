@@ -2,7 +2,7 @@
 
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     Window::Window(const char* title, bool* isOpen)
     {

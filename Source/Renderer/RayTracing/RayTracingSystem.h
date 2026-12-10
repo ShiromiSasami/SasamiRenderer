@@ -6,7 +6,7 @@
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/RayTracing/SWRTExecutor.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // The ray-tracing objects the renderer drives: the scene both tracers read, the compute BVH tracer (SWRT),
     // the DXR tracer and its descriptor slots, the executor that schedules the SWRT / DXR passes, and the stats
@@ -39,5 +39,3 @@ namespace SasamiEngine::Renderer
         RayTracingStats m_stats{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

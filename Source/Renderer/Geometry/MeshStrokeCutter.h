@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Geometry
+namespace SasamiEngine::inline Renderer::Geometry
 {
     // The cutting surface of a stroke drawn on a view, extruded away from the eye ("cookie cutter"):
     // every point eye + (right * x + up * y + forward) * s, s > 0, for (x, y) on a closed polygon in
@@ -72,5 +72,3 @@ namespace SasamiEngine::Renderer::Geometry
     bool CutMeshesByStroke(const std::vector<const Mesh*>& meshes, const StrokeCutter& cutter,
                            const StrokeCutSettings& settings, StrokeCutResult& out);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

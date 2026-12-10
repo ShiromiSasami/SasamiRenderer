@@ -4,7 +4,7 @@
 #include <functional>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using SrvAllocFn = std::function<bool(UINT count, CpuDescriptorHandle& outCpu, GpuDescriptorHandle& outGpu)>;
 
@@ -36,6 +36,7 @@ namespace SasamiEngine::Renderer::Resources
         bool EnsureSceneColor(IRHIDevice& device, UINT width, UINT height);
         Resource& GetSceneColorTexture() { return m_sceneColor; }
         const Resource& GetSceneColorTexture() const { return m_sceneColor; }
+        RhiTextureHandle GetSceneColorHandle() const { return m_sceneColorHandle; }
         CpuDescriptorHandle GetSceneColorRtv() const { return m_sceneColorRtv; }
         CpuDescriptorHandle GetSceneColorSrvCpu() const { return m_sceneColorSrvCpu; }
         GpuDescriptorHandle GetSceneColorSrv() const { return m_sceneColorSrv; }
@@ -45,6 +46,7 @@ namespace SasamiEngine::Renderer::Resources
         // Depth
         Resource& GetDepth() { return m_depth; }
         const Resource& GetDepth() const { return m_depth; }
+        RhiTextureHandle GetDepthHandle() const { return m_depthHandle; }
         CpuDescriptorHandle GetDepthDsv() const;
         // D3D12_DSV_FLAG_READ_ONLY_DEPTH view of the same depth buffer.
         CpuDescriptorHandle GetDepthReadOnlyDsv() const;
@@ -58,6 +60,11 @@ namespace SasamiEngine::Renderer::Resources
         Resource& GetGBufferMaterial() { return m_gbufferMaterial; }
         Resource& GetGBufferEmissive() { return m_gbufferEmissive; }
         Resource& GetGBufferSpecularWorkflow() { return m_gbufferSpecularWorkflow; }
+        RhiTextureHandle GetGBufferAlbedoHandle()   const { return m_gbufferAlbedoHandle; }
+        RhiTextureHandle GetGBufferNormalHandle()   const { return m_gbufferNormalHandle; }
+        RhiTextureHandle GetGBufferMaterialHandle() const { return m_gbufferMaterialHandle; }
+        RhiTextureHandle GetGBufferEmissiveHandle() const { return m_gbufferEmissiveHandle; }
+        RhiTextureHandle GetGBufferSpecularWorkflowHandle() const { return m_gbufferSpecularWorkflowHandle; }
         CpuDescriptorHandle GetGBufferAlbedoRtv()   const { return m_gbufferAlbedoRtv; }
         CpuDescriptorHandle GetGBufferNormalRtv()   const { return m_gbufferNormalRtv; }
         CpuDescriptorHandle GetGBufferMaterialRtv() const { return m_gbufferMaterialRtv; }
@@ -75,6 +82,8 @@ namespace SasamiEngine::Renderer::Resources
         bool EnsureSSAO(IRHIDevice& device, UINT width, UINT height);
         Resource& GetSSAOTexture()     { return m_ssaoTexture; }
         Resource& GetSSAOBlurTexture() { return m_ssaoBlurTexture; }
+        RhiTextureHandle GetSSAOHandle()     const { return m_ssaoTextureHandle; }
+        RhiTextureHandle GetSSAOBlurHandle() const { return m_ssaoBlurTextureHandle; }
         CpuDescriptorHandle GetSSAORtv()        const { return m_ssaoRtvCpu; }
         CpuDescriptorHandle GetSSAOSrvCpu()     const { return m_ssaoSrvCpu; }
         GpuDescriptorHandle GetSSAOSrv()        const { return m_ssaoSrv; }
@@ -86,8 +95,17 @@ namespace SasamiEngine::Renderer::Resources
         bool EnsureSSAOTemporal(IRHIDevice& device, UINT width, UINT height);
         bool HasSSAOTemporal() const { return m_ssaoTemporalTexture[0].IsValid() && m_ssaoTemporalTexture[1].IsValid(); }
         Resource& GetSSAOTemporalTexture(uint32_t i)           { return m_ssaoTemporalTexture[i & 1u]; }
+        RhiTextureHandle GetSSAOTemporalHandle(uint32_t i) const { return m_ssaoTemporalTextureHandle[i & 1u]; }
         CpuDescriptorHandle GetSSAOTemporalRtv(uint32_t i) const { return m_ssaoTemporalRtvCpu[i & 1u]; }
         GpuDescriptorHandle GetSSAOTemporalSrv(uint32_t i) const { return m_ssaoTemporalSrv[i & 1u]; }
+        // GTAO depth mip atlas (R32F, GetGtaoDepthMipAtlasSize of the SSAO size). Allocated on demand while GTAO
+        // reads it; EnsureSSAO's size change releases it. Not graph-imported: SSAORenderPass moves it between
+        // PIXEL_SHADER_RESOURCE and RENDER_TARGET itself and leaves it in PIXEL_SHADER_RESOURCE.
+        bool EnsureSSAODepthMips(IRHIDevice& device, UINT width, UINT height);
+        bool HasSSAODepthMips() const { return m_ssaoDepthMipsTexture.IsValid(); }
+        Resource& GetSSAODepthMipsTexture()           { return m_ssaoDepthMipsTexture; }
+        CpuDescriptorHandle GetSSAODepthMipsRtv() const { return m_ssaoDepthMipsRtvCpu; }
+        GpuDescriptorHandle GetSSAODepthMipsSrv() const { return m_ssaoDepthMipsSrv; }
         UINT GetSSAOWidth()  const { return m_ssaoWidth; }
         UINT GetSSAOHeight() const { return m_ssaoHeight; }
 
@@ -109,6 +127,8 @@ namespace SasamiEngine::Renderer::Resources
         // Screen-space reflection
         bool EnsureScreenSpaceReflection(IRHIDevice& device, uint32_t width, uint32_t height);
         Resource& GetSSRSceneColorCopyTexture()          { return m_ssrSceneColorCopyTexture; }
+        RhiTextureHandle GetSSRSceneColorCopyHandle()    const { return m_ssrSceneColorCopyTextureHandle; }
+        RhiTextureHandle GetSSRReflectionHandle()        const { return m_ssrReflectionTextureHandle; }
         CpuDescriptorHandle GetSSRSceneColorCopySrvCpu() const { return m_ssrSceneColorCopySrvCpu; }
         GpuDescriptorHandle GetSSRSceneColorCopySrv()    const { return m_ssrSceneColorCopySrv; }
         Resource& GetSSRReflectionTexture()              { return m_ssrReflectionTexture; }
@@ -130,6 +150,7 @@ namespace SasamiEngine::Renderer::Resources
         // Current-frame HDR scene color copy for transparent transmission.
         bool EnsureTransmissionSceneColorCopy(IRHIDevice& device, uint32_t width, uint32_t height);
         Resource& GetTransmissionSceneColorCopyTexture()          { return m_transmissionSceneColorCopyTexture; }
+        RhiTextureHandle GetTransmissionSceneColorCopyHandle()    const { return m_transmissionSceneColorCopyTextureHandle; }
         CpuDescriptorHandle GetTransmissionSceneColorCopySrvCpu() const { return m_transmissionSceneColorCopySrvCpu; }
         GpuDescriptorHandle GetTransmissionSceneColorCopySrv()    const { return m_transmissionSceneColorCopySrv; }
         uint32_t GetTransmissionSceneColorCopyWidth()  const { return m_transmissionSceneColorCopyWidth; }
@@ -138,6 +159,7 @@ namespace SasamiEngine::Renderer::Resources
         // Transparent backface camera distance for screen-space thickness estimation.
         bool EnsureTransparentBackfaceDistance(IRHIDevice& device, uint32_t width, uint32_t height);
         Resource& GetTransparentBackfaceDistanceTexture()          { return m_transparentBackfaceDistanceTexture; }
+        RhiTextureHandle GetTransparentBackfaceDistanceHandle()    const { return m_transparentBackfaceDistanceTextureHandle; }
         CpuDescriptorHandle GetTransparentBackfaceDistanceRtv()    const { return m_transparentBackfaceDistanceRtv; }
         CpuDescriptorHandle GetTransparentBackfaceDistanceSrvCpu() const { return m_transparentBackfaceDistanceSrvCpu; }
         GpuDescriptorHandle GetTransparentBackfaceDistanceSrv()    const { return m_transparentBackfaceDistanceSrv; }
@@ -146,6 +168,7 @@ namespace SasamiEngine::Renderer::Resources
         // Whitewater foam thickness (R16F, summed sprite coverage; FoamThicknessRenderPass). Allocated on demand.
         bool EnsureFoamThickness(IRHIDevice& device, uint32_t width, uint32_t height);
         Resource& GetFoamThicknessTexture()          { return m_foamThicknessTexture; }
+        RhiTextureHandle GetFoamThicknessHandle()    const { return m_foamThicknessTextureHandle; }
         CpuDescriptorHandle GetFoamThicknessRtv()    const { return m_foamThicknessRtv; }
         GpuDescriptorHandle GetFoamThicknessSrv()    const { return m_foamThicknessSrv; }
 
@@ -154,13 +177,30 @@ namespace SasamiEngine::Renderer::Resources
         bool EnsureContactShadow(IRHIDevice& device, uint32_t width, uint32_t height);
         bool HasContactShadow() const { return m_contactShadowTexture[2].IsValid(); }
         Resource& GetContactShadowTexture(uint32_t i)          { return m_contactShadowTexture[i]; }
+        RhiTextureHandle GetContactShadowHandle(uint32_t i)    const { return m_contactShadowTextureHandle[i]; }
         CpuDescriptorHandle GetContactShadowRtv(uint32_t i)    const { return m_contactShadowRtv[i]; }
         GpuDescriptorHandle GetContactShadowSrv(uint32_t i)    const { return m_contactShadowSrv[i]; }
+        // Screen-space subsurface scattering (RGBA16F, DeferredLighting PSMainSubsurface -> SubsurfaceScattering
+        // passes): [0] diffuse of Subsurface pixels (a = 1 marks them), [1] horizontal blur. Allocated on demand.
+        static constexpr uint32_t SUBSURFACE_TARGET_COUNT = 2;
+        bool EnsureSubsurface(IRHIDevice& device, uint32_t width, uint32_t height);
+        Resource& GetSubsurfaceTexture(uint32_t i)             { return m_subsurfaceTexture[i]; }
+        RhiTextureHandle GetSubsurfaceHandle(uint32_t i)       const { return m_subsurfaceTextureHandle[i]; }
+        CpuDescriptorHandle GetSubsurfaceRtv(uint32_t i)       const { return m_subsurfaceRtv[i]; }
+        GpuDescriptorHandle GetSubsurfaceSrv(uint32_t i)       const { return m_subsurfaceSrv[i]; }
+        // Lightmap L2 screen resolve (RGBA8, LightmapResolveRenderPass -> DeferredLighting t28). Allocated on demand.
+        bool EnsureLightmapScreen(IRHIDevice& device, uint32_t width, uint32_t height);
+        Resource& GetLightmapScreenTexture()                   { return m_lightmapScreenTexture; }
+        RhiTextureHandle GetLightmapScreenHandle()             const { return m_lightmapScreenTextureHandle; }
+        CpuDescriptorHandle GetLightmapScreenRtv()             const { return m_lightmapScreenRtv; }
+        GpuDescriptorHandle GetLightmapScreenSrv()             const { return m_lightmapScreenSrv; }
 
         // Weighted blended OIT buffers for transparent lighting.
         bool EnsureTransparentOit(IRHIDevice& device, uint32_t width, uint32_t height);
         Resource& GetTransparentOitAccumTexture()       { return m_transparentOitAccumTexture; }
         Resource& GetTransparentOitRevealageTexture()   { return m_transparentOitRevealageTexture; }
+        RhiTextureHandle GetTransparentOitAccumHandle()     const { return m_transparentOitAccumTextureHandle; }
+        RhiTextureHandle GetTransparentOitRevealageHandle() const { return m_transparentOitRevealageTextureHandle; }
         CpuDescriptorHandle GetTransparentOitAccumRtv() const { return m_transparentOitAccumRtv; }
         CpuDescriptorHandle GetTransparentOitRevealageRtv() const { return m_transparentOitRevealageRtv; }
         CpuDescriptorHandle GetTransparentOitAccumSrvCpu() const { return m_transparentOitAccumSrvCpu; }
@@ -185,6 +225,12 @@ namespace SasamiEngine::Renderer::Resources
         GpuDescriptorHandle GetReSTIRShadowSrv()    const { return m_softwareShadowReSTIRSrv; }
         uint32_t GetReSTIRShadowWidth()  const { return m_softwareShadowReSTIRWidth; }
         uint32_t GetReSTIRShadowHeight() const { return m_softwareShadowReSTIRHeight; }
+        // ReSTIR GI output (RGBA16F: indirect irradiance E/pi, M), SWRTExecutor::ExecuteReSTIRGI.
+        bool EnsureReSTIRGI(IRHIDevice& device, uint32_t width, uint32_t height);
+        Resource& GetReSTIRGITexture()          { return m_restirGITexture; }
+        GpuDescriptorHandle GetReSTIRGISrv()    const { return m_restirGISrv; }
+        uint32_t GetReSTIRGIWidth()  const { return m_restirGIWidth; }
+        uint32_t GetReSTIRGIHeight() const { return m_restirGIHeight; }
 
         // HW RT output
         bool EnsureRayTracingOutput(IRHIDevice& device, UINT width, UINT height);
@@ -262,6 +308,14 @@ namespace SasamiEngine::Renderer::Resources
         CpuDescriptorHandle m_ssaoTemporalSrvCpu[2]{};
         GpuDescriptorHandle m_ssaoTemporalSrv[2]{};
         void ReleaseSSAOTemporal(IRHIDevice* device);
+
+        Resource m_ssaoDepthMipsTexture;
+        RhiTextureHandle m_ssaoDepthMipsTextureHandle{};
+        DescriptorHeap m_ssaoDepthMipsRtvHeap;
+        CpuDescriptorHandle m_ssaoDepthMipsRtvCpu{};
+        CpuDescriptorHandle m_ssaoDepthMipsSrvCpu{};
+        GpuDescriptorHandle m_ssaoDepthMipsSrv{};
+        void ReleaseSSAODepthMips(IRHIDevice* device);
 
         // GBuffer
         Resource m_gbufferAlbedo, m_gbufferNormal, m_gbufferMaterial, m_gbufferEmissive, m_gbufferSpecularWorkflow;
@@ -345,6 +399,22 @@ namespace SasamiEngine::Renderer::Resources
         GpuDescriptorHandle m_contactShadowSrv[CONTACT_SHADOW_TARGET_COUNT]{};
         uint32_t m_contactShadowWidth = 0, m_contactShadowHeight = 0;
 
+        Resource m_subsurfaceTexture[SUBSURFACE_TARGET_COUNT];
+        RhiTextureHandle m_subsurfaceTextureHandle[SUBSURFACE_TARGET_COUNT]{};
+        DescriptorHeap m_subsurfaceRtvHeap;
+        CpuDescriptorHandle m_subsurfaceRtv[SUBSURFACE_TARGET_COUNT]{};
+        CpuDescriptorHandle m_subsurfaceSrvCpu[SUBSURFACE_TARGET_COUNT]{};
+        GpuDescriptorHandle m_subsurfaceSrv[SUBSURFACE_TARGET_COUNT]{};
+        uint32_t m_subsurfaceWidth = 0, m_subsurfaceHeight = 0;
+
+        Resource m_lightmapScreenTexture;
+        RhiTextureHandle m_lightmapScreenTextureHandle{};
+        DescriptorHeap m_lightmapScreenRtvHeap;
+        CpuDescriptorHandle m_lightmapScreenRtv{};
+        CpuDescriptorHandle m_lightmapScreenSrvCpu{};
+        GpuDescriptorHandle m_lightmapScreenSrv{};
+        uint32_t m_lightmapScreenWidth = 0, m_lightmapScreenHeight = 0;
+
         Resource m_transparentOitAccumTexture;
         Resource m_transparentOitRevealageTexture;
         RhiTextureHandle m_transparentOitAccumTextureHandle{};
@@ -365,6 +435,11 @@ namespace SasamiEngine::Renderer::Resources
         CpuDescriptorHandle m_softwareShadowReSTIRSrvCpu{};
         GpuDescriptorHandle m_softwareShadowReSTIRSrv{};
         uint32_t m_softwareShadowReSTIRWidth = 0, m_softwareShadowReSTIRHeight = 0;
+        Resource m_restirGITexture;
+        RhiTextureHandle m_restirGITextureHandle{};
+        CpuDescriptorHandle m_restirGISrvCpu{};
+        GpuDescriptorHandle m_restirGISrv{};
+        uint32_t m_restirGIWidth = 0, m_restirGIHeight = 0;
 
         // HW RT output
         Resource m_rayTracingOutput;
@@ -377,8 +452,4 @@ namespace SasamiEngine::Renderer::Resources
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Resources; }
+namespace SasamiEngine::inline Renderer { using namespace Resources; }

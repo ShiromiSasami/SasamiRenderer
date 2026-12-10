@@ -8,7 +8,7 @@
 
 #include <cmath>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool IntVolume(const char* label, int* value, int min, int max, const char* format)
     {

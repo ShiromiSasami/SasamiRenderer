@@ -3,7 +3,7 @@
 #include "ApplicationCore.h"
 #include "ApplicationResourcePaths.h"
 #include "Object/StaticModel.h"
-#include "SkinPoseBaker.h"
+#include "Gameplay/SkinPoseBaker.h"
 
 import Sasami.Common;
 
@@ -15,7 +15,7 @@ import Sasami.Common;
 #include <cstring>
 #include <limits>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace
     {
@@ -74,6 +74,27 @@ namespace SasamiEngine::Application
             m_rig = std::move(rig);
             m_bind = std::move(meshes);
             m_assetsLoaded = true;
+
+            // Spring bones: the VRM data when present, else chains found by bone name. The rest pose only fixes
+            // each joint's tail offset in its own space, so the placement does not matter here.
+            std::vector<int> parents(m_rig.nodes.size());
+            std::vector<std::string> names(m_rig.nodes.size());
+            for (size_t i = 0; i < m_rig.nodes.size(); ++i)
+            {
+                parents[i] = m_rig.nodes[i].parent;
+                names[i] = m_rig.nodes[i].name;
+            }
+            m_springFromVrm = !m_rig.springs.groups.empty();
+            const Gameplay::SpringBoneSetup setup = m_springFromVrm ? m_rig.springs
+                : Gameplay::BuildSpringBoneSetupFromNames(names, parents);
+            std::vector<std::array<float, 16>> rest;
+            ComputePosedGlobals(m_rig, {}, rest);
+            std::vector<Gameplay::Mat4> restWorld(rest.size());
+            for (size_t i = 0; i < rest.size(); ++i)
+            {
+                std::memcpy(restWorld[i].m, rest[i].data(), sizeof(restWorld[i].m));
+            }
+            m_springs.Init(setup, parents, restWorld);
         }
 
         std::vector<Gameplay::RetargetNode> target(m_rig.nodes.size());
@@ -128,6 +149,7 @@ namespace SasamiEngine::Application
             m_vertices += m_bind[i].mesh.vertices.size();
         }
         EvaluatePose(0.0f, m_globals);
+        ApplySprings(0.0f, true);
         if (!SkinAll(error))
         {
             return false;
@@ -178,26 +200,49 @@ namespace SasamiEngine::Application
         }
     }
 
+    void CinemaMotionActor::ApplySprings(float dt, bool reset)
+    {
+        if (!m_springOn || m_springs.JointCount() == 0)
+        {
+            return;
+        }
+        const double start = NowMs();
+        // GltfRigNode's row-vector row-major matrices have the same bytes as the solver's column-major Mat4.
+        m_springWorld.resize(m_globals.size());
+        for (size_t i = 0; i < m_globals.size(); ++i)
+        {
+            std::memcpy(m_springWorld[i].m, m_globals[i].data(), sizeof(m_springWorld[i].m));
+        }
+        if (reset)
+        {
+            m_springs.Reset(m_springWorld);
+        }
+        m_springs.Update(m_springWorld, dt);
+        for (size_t i = 0; i < m_globals.size(); ++i)
+        {
+            std::memcpy(m_globals[i].data(), m_springWorld[i].m, sizeof(m_springWorld[i].m));
+        }
+        m_springMs = static_cast<float>(NowMs() - start);
+    }
+
+    void CinemaMotionActor::SetSprings(bool on)
+    {
+        m_springOn = on;
+        if (m_motion.IsLoaded())
+        {
+            EvaluatePose(m_time, m_globals);
+            ApplySprings(0.0f, true);
+            std::string error;
+            m_dirty = SkinAll(error);
+        }
+    }
+
     bool CinemaMotionActor::SkinAll(std::string& error)
     {
         const double start = NowMs();
-        std::vector<std::string> errors(m_skinned.size());
-        Common::JobSystem::ParallelFor(static_cast<uint32_t>(m_skinned.size()), [&](uint32_t i) {
-            Mesh& mesh = m_skinned[i];
-            const std::vector<Vertex>& bind = m_bind[i].mesh.vertices;
-            std::copy(bind.begin(), bind.end(), mesh.vertices.begin());
-            SkinPrimitiveToPose(m_rig, i, m_globals, mesh, errors[i]);
-        });
+        const bool ok = SkinAllPrimitives(m_rig, m_bind, m_globals, m_skinned, error);
         m_skinMs = static_cast<float>(NowMs() - start);
-        for (size_t i = 0; i < errors.size(); ++i)
-        {
-            if (!errors[i].empty())
-            {
-                error = "skin " + std::to_string(i) + ": " + errors[i];
-                return false;
-            }
-        }
-        return true;
+        return ok;
     }
 
     void CinemaMotionActor::SetTime(float seconds)
@@ -207,6 +252,7 @@ namespace SasamiEngine::Application
         if (m_motion.IsLoaded())
         {
             EvaluatePose(m_time, m_globals);
+            ApplySprings(0.0f, true);
             std::string error;
             m_dirty = SkinAll(error);
         }
@@ -227,6 +273,7 @@ namespace SasamiEngine::Application
                 m_time += duration;
             }
             EvaluatePose(m_time, m_globals);
+            ApplySprings(deltaTime * std::fabs(m_speed), false);
             std::string error;
             m_dirty = SkinAll(error);
             if (!m_dirty)
@@ -241,29 +288,7 @@ namespace SasamiEngine::Application
         }
 
         const double start = NowMs();
-        size_t found = 0;
-        size_t duplicates = 0;
-        bool allWritten = true;
-        for (size_t i = 0; i < m_skinned.size(); ++i)
-        {
-            const Mesh& mesh = m_skinned[i];
-            if (!app.SubmittedMeshHasVertexCount(m_meshIndex[i], mesh.vertices.size()))
-            {
-                m_meshIndex[i] = app.FindSubmittedMesh(mesh);
-            }
-            if (m_meshIndex[i] == SIZE_MAX)
-            {
-                allWritten = false;
-                continue;
-            }
-            ++found;
-            duplicates += std::count(m_meshIndex.begin(), m_meshIndex.begin() + i, m_meshIndex[i]) > 0 ? 1u : 0u;
-            allWritten &= app.UpdateStaticMeshDynamicVertices(m_meshIndex[i], mesh.vertices.data(), mesh.vertices.size(),
-                                                              0, mesh.vertices.size());
-        }
-        m_found = found;
-        m_duplicates = duplicates;
-        m_dirty = !allWritten;
+        m_dirty = !PushDynamicMeshes(app, m_skinned, m_meshIndex, m_found, m_duplicates);
         m_pushMs = static_cast<float>(NowMs() - start);
     }
 
@@ -309,17 +334,20 @@ namespace SasamiEngine::Application
             }
         }
 
-        char line[768];
+        char line[1024];
         std::snprintf(line, sizeof(line),
             "shown=%d path=%s frames=%u fps=%.1f duration=%.3f time=%.3f playing=%d speed=%.2f root=%d mapped=%zu "
             "scale=%.3f found=%zu/%zu dup=%zu verts=%zu skinMs=%.2f pushMs=%.2f hips=%.3f,%.3f,%.3f "
-            "leftHandSide=%.3f footAboveGround=%.3f bounds=%.2f,%.2f,%.2f..%.2f,%.2f,%.2f",
+            "leftHandSide=%.3f footAboveGround=%.3f bounds=%.2f,%.2f,%.2f..%.2f,%.2f,%.2f "
+            "spring=%d springSrc=%s springJoints=%zu springSpheres=%zu springResets=%d springMs=%.3f",
             m_model ? 1 : 0, m_path.c_str(), m_motion.FrameCount(),
             m_motion.FrameTime() > 0.0f ? 1.0f / m_motion.FrameTime() : 0.0f, m_motion.Duration(), m_time,
             m_playing ? 1 : 0, m_speed, m_rootMotion ? 1 : 0, m_motion.MappedCount(), m_motion.Scale(), m_found,
             m_skinned.size(), m_duplicates, m_vertices, m_skinMs, m_pushMs, hips ? hips[0] : 0.0f, hips ? hips[1] : 0.0f,
             hips ? hips[2] : 0.0f, leftHandSide, lowestFoot - m_placement.position[1], m_boundsMin[0], m_boundsMin[1],
-            m_boundsMin[2], m_boundsMax[0], m_boundsMax[1], m_boundsMax[2]);
+            m_boundsMin[2], m_boundsMax[0], m_boundsMax[1], m_boundsMax[2], m_springOn ? 1 : 0,
+            m_springFromVrm ? "vrm" : "names", m_springs.JointCount(), m_springs.SphereCount(), m_springs.ResetCount(),
+            m_springMs);
         return line;
     }
 }

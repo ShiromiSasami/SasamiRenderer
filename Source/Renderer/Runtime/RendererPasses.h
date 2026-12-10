@@ -28,6 +28,8 @@
 #include "Renderer/Passes/PostProcess/MotionVectorRenderPass.h"
 #include "Renderer/Passes/PostProcess/TemporalUpscaler.h"
 #include "Renderer/Passes/Lighting/ContactShadowRenderPass.h"
+#include "Renderer/Passes/Lighting/SubsurfaceScatteringRenderPass.h"
+#include "Renderer/Passes/Lighting/LightmapResolveRenderPass.h"
 #include "Renderer/Passes/Lighting/SwrtAmbientOcclusionRenderPass.h"
 #include "Renderer/Passes/Lighting/SwrtReSTIRLightingRenderPass.h"
 #include "Renderer/Passes/Geometry/ToonEdgeRenderPass.h"
@@ -42,3 +44,4 @@
 #include "Renderer/Passes/Geometry/CrowdRenderPass.h"
 #include "Renderer/Passes/Geometry/WireframeOverlayRenderPass.h"
 #include "Renderer/Passes/Geometry/DeferredDecalRenderPass.h"
+#include "Renderer/VirtualShadow/VirtualShadowRenderPass.h"

@@ -3,7 +3,7 @@
 #include "Application/Input/CameraInputBinding.h"
 #include "Application/Object/Camera.h"
 
-namespace SasamiEngine::Application::Viewport
+namespace SasamiEngine::inline Application::Viewport
 {
     ViewportManager::ViewportManager() : m_editorCamera(std::make_unique<Camera>())
     {

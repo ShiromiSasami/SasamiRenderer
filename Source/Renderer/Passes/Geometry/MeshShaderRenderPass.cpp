@@ -3,7 +3,7 @@
 #include "Renderer/RenderGraph/RenderGraph.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void MeshShaderRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

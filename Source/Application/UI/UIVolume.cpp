@@ -6,7 +6,7 @@
 #include "UIRemote.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool Volume(const char* label, float* value, float min, float max,
                 const char* format, bool logarithmic)

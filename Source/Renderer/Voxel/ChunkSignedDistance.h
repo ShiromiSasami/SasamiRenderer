@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class OccupancyBitGrid;
     class SignedDistanceGrid;
@@ -28,5 +28,3 @@ namespace SasamiEngine::Renderer::Voxel
     void CopyOccupancyRegion(const OccupancyBitGrid& src, const uint32_t offset[3], const uint32_t size[3],
                              OccupancyBitGrid& dst);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

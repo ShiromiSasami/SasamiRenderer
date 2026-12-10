@@ -3,7 +3,7 @@
 // Each pipeline has its own layout (single CBV at b0, plus the cloud noise table) and is fully
 // independent from the main PBR root signature.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <d3dcompiler.h>
@@ -15,7 +15,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 

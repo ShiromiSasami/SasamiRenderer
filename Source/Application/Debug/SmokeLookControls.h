@@ -1,11 +1,11 @@
 #pragma once
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class SmokeVolumeSim;
 }
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Size and density of the grid smoke (SmokeVolumeSim): render opacity, emitter strength and
     // radius, dissipation, and the simulation box (edge length + cells per axis). Shared by the
@@ -29,6 +29,14 @@ namespace SasamiEngine::Application::Debug
     // box's xz centre and its bottom y. Changing either clears the smoke (SmokeVolumeSim rule).
     void SetSmokeBox(Renderer::SmokeVolumeSim& sim, float size, unsigned cells);
 
-    // Puts every value this file controls back to the SmokeVolumeSim defaults (box size, too).
+    // Puts every value this file controls back to the SmokeVolumeSim defaults (box size, too), and
+    // undoes ApplyGroundFogPreset (emitter height, buoyancy mode, temperature coefficients,
+    // vorticity, fog look). The emitter's xz stays where it is.
     void ResetSmokeLook(Renderer::SmokeVolumeSim& sim);
+
+    // Heavy fog that sinks and spreads over the floor (dry ice, valley fog): temperature-mode
+    // buoyancy with no heat (Fedkiw 2001 eq. 8 leaves only -alpha * rho, so density pulls itself
+    // down), no upward emitter push, slow dissipation, an 8 m box with the emitter at its xz centre
+    // just above the floor, and the white fog look. Always clears the smoke.
+    void ApplyGroundFogPreset(Renderer::SmokeVolumeSim& sim);
 }

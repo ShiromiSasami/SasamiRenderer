@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <utility>
 
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     namespace
     {
@@ -24,13 +24,16 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             case RhiFormat::B8G8R8A8UNorm: return DXGI_FORMAT_B8G8R8A8_UNORM;
             case RhiFormat::R10G10B10A2UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
             case RhiFormat::R16G16B16A16Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+            case RhiFormat::R32G32B32A32Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
             case RhiFormat::R32G32B32Float: return DXGI_FORMAT_R32G32B32_FLOAT;
+            case RhiFormat::R16G16B16A16UNorm: return DXGI_FORMAT_R16G16B16A16_UNORM;
             case RhiFormat::R32G32Float: return DXGI_FORMAT_R32G32_FLOAT;
             case RhiFormat::R16Float: return DXGI_FORMAT_R16_FLOAT;
             case RhiFormat::R16Typeless: return DXGI_FORMAT_R16_TYPELESS;
             case RhiFormat::R16UNorm: return DXGI_FORMAT_R16_UNORM;
             case RhiFormat::R32Float: return DXGI_FORMAT_R32_FLOAT;
             case RhiFormat::R32UInt: return DXGI_FORMAT_R32_UINT;
+            case RhiFormat::R8G8B8A8UInt: return DXGI_FORMAT_R8G8B8A8_UINT;
             case RhiFormat::R32Typeless: return DXGI_FORMAT_R32_TYPELESS;
             case RhiFormat::D16UNorm: return DXGI_FORMAT_D16_UNORM;
             case RhiFormat::D32Float: return DXGI_FORMAT_D32_FLOAT;
@@ -542,15 +545,20 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         if (!m_device || (desc.staticSamplerCount > 0 && !desc.staticSamplers)) return {};
         RhiPipelineLayoutState layout{};
         layout.bindingCount = desc.bindingCount;
+        if (desc.bindings) {
+            for (uint32_t i = 0; i < desc.bindingCount; ++i) {
+                layout.bindingRegisters.push_back(desc.bindings[i].baseRegister);
+            }
+        }
         layout.staticSamplers.reserve(desc.staticSamplerCount);
         for (uint32_t i = 0; i < desc.staticSamplerCount; ++i) {
             const auto& source = desc.staticSamplers[i];
             if (source.registerSpace != 0 || source.shaderRegister >= D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT) return {};
             D3D11_SAMPLER_DESC samplerDesc{};
             samplerDesc.Filter = source.linearFilter ? D3D11_FILTER_MIN_MAG_MIP_LINEAR : D3D11_FILTER_MIN_MAG_MIP_POINT;
-            samplerDesc.AddressU = source.clamp ? D3D11_TEXTURE_ADDRESS_CLAMP : D3D11_TEXTURE_ADDRESS_WRAP;
-            samplerDesc.AddressV = samplerDesc.AddressU;
-            samplerDesc.AddressW = samplerDesc.AddressU;
+            samplerDesc.AddressV = source.clamp ? D3D11_TEXTURE_ADDRESS_CLAMP : D3D11_TEXTURE_ADDRESS_WRAP;
+            samplerDesc.AddressW = samplerDesc.AddressV;
+            samplerDesc.AddressU = source.wrapU ? D3D11_TEXTURE_ADDRESS_WRAP : samplerDesc.AddressV;
             if (source.comparison) {
                 samplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
                 samplerDesc.ComparisonFunc = ToDx11CompareOp(source.compareOp);

@@ -9,7 +9,7 @@ import Sasami.Common;
 #include <map>
 #include <string>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

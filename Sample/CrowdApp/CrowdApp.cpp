@@ -89,7 +89,6 @@ namespace SasamiEngine::Sample::Crowd
 
         ImGuiCoordinator& ui = ImGuiCoordinator::Instance();
         ui.RegisterTab("Crowd", "Crowd", "Crowd", [this]() {
-            UI::Text("FPS: %.1f", ImGui::GetIO().Framerate);
             if (m_camera) {
                 float speed = m_camera->MoveSpeed();
                 if (UI::Volume("Move Speed", &speed, 0.5f, 60.0f)) {

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class ClusterPageStore;
 
@@ -91,7 +91,6 @@ namespace SasamiEngine::Renderer
         // to compare against (the same 2558-page fill measured 3.5-5.8 ms across launches).
         // Reset after the scene settles to time a swap on its own.
         void ResetPeakLoadStats();
-
 
         // "pool=..MB used=..MB (xx.x%) pages=.. loads=..(+total) evictions=..(+total) deferred=..(ring/full/pending/frag)
         //  ring=..MB free=..MB in .. blocks (largest ..KB) pending=..MB cpu=..ms"
@@ -205,5 +204,3 @@ namespace SasamiEngine::Renderer
         ClusterPagePoolStats m_stats{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

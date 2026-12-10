@@ -1,8 +1,9 @@
 #include "Application/Debug/RemoteControl/DebugCommandRegistry.h"
+#include "Renderer/Diagnostics/GpuDumpFile.h"
 
 #include <algorithm>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -41,6 +42,7 @@ namespace SasamiEngine::Application::Debug
 
     std::string DebugCommandRegistry::Execute(std::string_view requestLine) const
     {
+        ::SasamiEngine::Renderer::Diagnostics::GpuDumpFile::NoteDebugCommand(requestLine);
         const std::vector<std::string> tokens = Tokenize(requestLine);
         if (tokens.empty())
             return "ERR empty command";

@@ -10,7 +10,7 @@
 
 // AppFramework layer type: declared in its own namespace so this stays the same entity as the
 // definition rather than a new SasamiEngine:: type that happens to share the name.
-namespace SasamiEngine::Application { class StaticModel; }
+namespace SasamiEngine::inline Application { class StaticModel; }
 
 namespace SasamiEngine::Sample::PBR
 {

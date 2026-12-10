@@ -6,7 +6,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using namespace Renderer::Anim;
     using Math::Mul4x4;

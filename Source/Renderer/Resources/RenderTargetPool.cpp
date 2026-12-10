@@ -2,7 +2,7 @@
 #include "Renderer/Scene/LightSystem.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     bool RenderTargetPool::CreateOrResizeDepthBuffer(IRHIDevice& device, UINT width, UINT height)
     {
@@ -238,6 +238,34 @@ namespace SasamiEngine::Renderer::Resources
             device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_contactShadowSrvCpu[i]);
         }
 
+        // Subsurface scattering (diffuse, horizontal blur)
+        for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+            Resource nullResource;
+            if (!m_srvAllocFn(1, m_subsurfaceSrvCpu[i], m_subsurfaceSrv[i])) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc = {};
+            nullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            nullSrvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            nullSrvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_subsurfaceSrvCpu[i]);
+        }
+
+        // Lightmap L2 screen resolve
+        {
+            Resource nullResource;
+            if (!m_srvAllocFn(1, m_lightmapScreenSrvCpu, m_lightmapScreenSrv)) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc = {};
+            nullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            nullSrvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            nullSrvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_lightmapScreenSrvCpu);
+        }
+
         // Transparent weighted blended OIT buffers
         {
             Resource nullResource;
@@ -270,6 +298,20 @@ namespace SasamiEngine::Renderer::Resources
             nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
             nullSrvDesc.Texture2D.MipLevels = 1;
             device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_softwareShadowReSTIRSrvCpu);
+        }
+
+        // ReSTIR GI
+        {
+            Resource nullResource;
+            if (!m_srvAllocFn(1, m_restirGISrvCpu, m_restirGISrv)) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc = {};
+            nullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            nullSrvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            nullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            nullSrvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(nullResource, &nullSrvDesc, m_restirGISrvCpu);
         }
 
         // Depth SRV
@@ -345,6 +387,26 @@ namespace SasamiEngine::Renderer::Resources
             m_ssaoTemporalRtvCpu[0] = m_ssaoTemporalRtvHeap->GetCPUDescriptorHandleForHeapStart();
             m_ssaoTemporalRtvCpu[1] = m_ssaoTemporalRtvCpu[0];
             m_ssaoTemporalRtvCpu[1].ptr += rtvStride;
+
+            // GTAO depth mip atlas (one SRV, one RTV)
+            Resource depthMipsNullResource;
+            if (!m_srvAllocFn(1, m_ssaoDepthMipsSrvCpu, m_ssaoDepthMipsSrv)) {
+                return false;
+            }
+            D3D12_SHADER_RESOURCE_VIEW_DESC depthMipsNullSrvDesc = {};
+            depthMipsNullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            depthMipsNullSrvDesc.Format = DXGI_FORMAT_R32_FLOAT;
+            depthMipsNullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            depthMipsNullSrvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(depthMipsNullResource, &depthMipsNullSrvDesc, m_ssaoDepthMipsSrvCpu);
+            D3D12_DESCRIPTOR_HEAP_DESC depthMipsRtvHeapDesc = {};
+            depthMipsRtvHeapDesc.NumDescriptors = 1;
+            depthMipsRtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            depthMipsRtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            if (FAILED(device.CreateDescriptorHeap(depthMipsRtvHeapDesc, m_ssaoDepthMipsRtvHeap))) {
+                return false;
+            }
+            m_ssaoDepthMipsRtvCpu = m_ssaoDepthMipsRtvHeap->GetCPUDescriptorHandleForHeapStart();
         }
 
         // GBuffer RTV heap (5 descriptors: Albedo, Normal, Material, Emissive, SpecularWorkflow)
@@ -454,6 +516,7 @@ namespace SasamiEngine::Renderer::Resources
 
         // Reset SSAO so EnsureSSAO recreates at new size
         ReleaseSSAOTemporal(&device);
+        ReleaseSSAODepthMips(&device);
         m_ssaoTexture.Reset();
         m_ssaoBlurTexture.Reset();
         if (m_ssaoTextureHandle.IsValid()) {
@@ -547,6 +610,14 @@ namespace SasamiEngine::Renderer::Resources
         }
         m_contactShadowWidth = 0u;
         m_contactShadowHeight = 0u;
+        for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+            ReleaseCompatibleRhiTexture(device, m_subsurfaceTexture[i], m_subsurfaceTextureHandle[i]);
+        }
+        m_subsurfaceWidth = 0u;
+        m_subsurfaceHeight = 0u;
+        ReleaseCompatibleRhiTexture(device, m_lightmapScreenTexture, m_lightmapScreenTextureHandle);
+        m_lightmapScreenWidth = 0u;
+        m_lightmapScreenHeight = 0u;
         m_transparentOitAccumTexture.Reset();
         m_transparentOitRevealageTexture.Reset();
         if (m_transparentOitAccumTextureHandle.IsValid()) {
@@ -583,6 +654,8 @@ namespace SasamiEngine::Renderer::Resources
         m_ssaoBlurTextureHandle = {};
         ReleaseSSAOTemporal(m_device);
         m_ssaoTemporalRtvHeap.Reset();
+        ReleaseSSAODepthMips(m_device);
+        m_ssaoDepthMipsRtvHeap.Reset();
         m_ssaoRtvHeap.Reset();
         m_ssaoBlurRtvHeap.Reset();
         m_gbufferAlbedo.Reset();
@@ -632,11 +705,16 @@ namespace SasamiEngine::Renderer::Resources
             m_contactShadowTexture[i].Reset();
         }
         m_contactShadowRtvHeap.Reset();
+        for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+            m_subsurfaceTexture[i].Reset();
+        }
+        m_subsurfaceRtvHeap.Reset();
         m_transparentOitAccumTexture.Reset();
         m_transparentOitRevealageTexture.Reset();
         m_transparentOitAccumRtvHeap.Reset();
         m_transparentOitRevealageRtvHeap.Reset();
         m_softwareShadowReSTIRTexture.Reset();
+        m_restirGITexture.Reset();
         m_rayTracingOutput.Reset();
         if (m_device && m_softwareDirectionalShadowTextureHandle.IsValid()) {
             m_device->DestroyRhiResource(m_softwareDirectionalShadowTextureHandle);
@@ -673,6 +751,22 @@ namespace SasamiEngine::Renderer::Resources
         }
         m_contactShadowWidth = 0u;
         m_contactShadowHeight = 0u;
+        for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+            if (m_device && m_subsurfaceTextureHandle[i].IsValid()) {
+                m_device->DestroyRhiResource(m_subsurfaceTextureHandle[i]);
+            }
+            m_subsurfaceTextureHandle[i] = {};
+        }
+        m_subsurfaceWidth = 0u;
+        m_subsurfaceHeight = 0u;
+        m_lightmapScreenTexture.Reset();
+        m_lightmapScreenRtvHeap.Reset();
+        if (m_device && m_lightmapScreenTextureHandle.IsValid()) {
+            m_device->DestroyRhiResource(m_lightmapScreenTextureHandle);
+        }
+        m_lightmapScreenTextureHandle = {};
+        m_lightmapScreenWidth = 0u;
+        m_lightmapScreenHeight = 0u;
         if (m_device && m_transparentOitAccumTextureHandle.IsValid()) {
             m_device->DestroyRhiResource(m_transparentOitAccumTextureHandle);
         }
@@ -681,6 +775,9 @@ namespace SasamiEngine::Renderer::Resources
         }
         if (m_device && m_softwareShadowReSTIRTextureHandle.IsValid()) {
             m_device->DestroyRhiResource(m_softwareShadowReSTIRTextureHandle);
+        }
+        if (m_device && m_restirGITextureHandle.IsValid()) {
+            m_device->DestroyRhiResource(m_restirGITextureHandle);
         }
         if (m_device && m_rayTracingOutputHandle.IsValid()) {
             m_device->DestroyRhiResource(m_rayTracingOutputHandle);
@@ -697,6 +794,8 @@ namespace SasamiEngine::Renderer::Resources
         m_transparentOitAccumTextureHandle = {};
         m_transparentOitRevealageTextureHandle = {};
         m_softwareShadowReSTIRTextureHandle = {};
+        m_restirGITextureHandle = {};
+        m_restirGIWidth = m_restirGIHeight = 0u;
         m_rayTracingOutputHandle = {};
         m_device = nullptr;
         m_initialized = false;
@@ -1002,6 +1101,7 @@ namespace SasamiEngine::Renderer::Resources
         }
 
         ReleaseSSAOTemporal(&device);
+        ReleaseSSAODepthMips(&device);
         m_ssaoTexture.Reset();
         m_ssaoBlurTexture.Reset();
         if (m_ssaoTextureHandle.IsValid()) {
@@ -1121,6 +1221,58 @@ namespace SasamiEngine::Renderer::Resources
             srvDesc.Texture2D.MipLevels = 1;
             device.CreateShaderResourceView(m_ssaoTemporalTexture[i], &srvDesc, m_ssaoTemporalSrvCpu[i]);
         }
+        return true;
+    }
+
+    void RenderTargetPool::ReleaseSSAODepthMips(IRHIDevice* device)
+    {
+        m_ssaoDepthMipsTexture.Reset();
+        if (device && m_ssaoDepthMipsTextureHandle.IsValid()) {
+            device->DestroyRhiResource(m_ssaoDepthMipsTextureHandle);
+        }
+        m_ssaoDepthMipsTextureHandle = {};
+    }
+
+    bool RenderTargetPool::EnsureSSAODepthMips(IRHIDevice& device, UINT width, UINT height)
+    {
+        if (width == 0u || height == 0u || m_ssaoDepthMipsSrvCpu.ptr == 0 || m_ssaoDepthMipsRtvCpu.ptr == 0) {
+            return false;
+        }
+        // Sized with the SSAO targets (EnsureSSAO releases it when it resizes).
+        if (HasSSAODepthMips()) {
+            return true;
+        }
+        ReleaseSSAODepthMips(&device);
+
+        uint32_t atlasWidth = 0u;
+        uint32_t atlasHeight = 0u;
+        GetGtaoDepthMipAtlasSize(width, height, atlasWidth, atlasHeight);
+        D3D12_CLEAR_VALUE clear{};
+        clear.Format = DXGI_FORMAT_R32_FLOAT;
+        // Both creation paths start in PIXEL | NON_PIXEL (what RhiResourceState::ShaderResource maps to), the state
+        // SSAORenderPass transitions the atlas from and back to.
+        if (!CreateCompatibleTexture(device, atlasWidth, atlasHeight, 1,
+                                     DXGI_FORMAT_R32_FLOAT, RhiFormat::R32Float,
+                                     RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::RenderTarget,
+                                     D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                                     static_cast<D3D12_RESOURCE_STATES>(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
+                                                                        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+                                     RhiResourceState::ShaderResource,
+                                     &clear, m_ssaoDepthMipsTexture, m_ssaoDepthMipsTextureHandle)) {
+            ReleaseSSAODepthMips(&device);
+            return false;
+        }
+        D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+        rtvDesc.Format = DXGI_FORMAT_R32_FLOAT;
+        rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+        device.CreateRenderTargetView(m_ssaoDepthMipsTexture, &rtvDesc, m_ssaoDepthMipsRtvCpu);
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+        srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srvDesc.Format = DXGI_FORMAT_R32_FLOAT;
+        srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srvDesc.Texture2D.MipLevels = 1;
+        device.CreateShaderResourceView(m_ssaoDepthMipsTexture, &srvDesc, m_ssaoDepthMipsSrvCpu);
         return true;
     }
 

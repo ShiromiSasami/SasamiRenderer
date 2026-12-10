@@ -7,7 +7,7 @@ import Sasami.Common;
 #include <cmath>
 #include <limits>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {

@@ -2,14 +2,13 @@
 
 #include "Renderer/Simulation/DynamicWindSources.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     enum class WindTapHit
     {

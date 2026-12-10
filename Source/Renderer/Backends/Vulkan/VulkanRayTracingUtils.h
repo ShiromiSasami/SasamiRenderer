@@ -17,7 +17,7 @@ import Sasami.Common;
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     // Helper: allocate a VkBuffer + VkDeviceMemory without going through the
     // normal RHI resource path (used for internal scratch / AS storage).

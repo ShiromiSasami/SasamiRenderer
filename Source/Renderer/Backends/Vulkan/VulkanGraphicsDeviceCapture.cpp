@@ -24,7 +24,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     bool VulkanGraphicsDevice::EnsureCaptureBuffer(uint32_t width, uint32_t height)
     {

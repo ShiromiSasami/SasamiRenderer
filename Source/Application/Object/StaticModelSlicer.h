@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -104,5 +104,3 @@ namespace SasamiEngine::Application
     bool BuildStrokeCutFromViewPixels(const Renderer::RenderCameraProxy& camera, float width, float height,
                                       const std::vector<float>& pixels, bool closed, StaticModelStrokeCut& out);
 }
-
-namespace SasamiEngine { using namespace Application; }

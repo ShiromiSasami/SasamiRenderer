@@ -4,7 +4,7 @@
 
 #include "Application/EditorMode.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     class ApplicationCore;
 
@@ -26,5 +26,4 @@ namespace SasamiEngine::Application::Runtime
         }
     };
 }
-namespace SasamiEngine::Application { using namespace Runtime; }
-namespace SasamiEngine { using namespace Application; }
+namespace SasamiEngine::inline Application { using namespace Runtime; }

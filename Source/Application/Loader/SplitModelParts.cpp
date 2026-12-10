@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <system_error>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     std::vector<std::filesystem::path> ResolveModelSourceFiles(const std::string& path)
     {

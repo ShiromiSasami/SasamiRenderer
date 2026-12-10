@@ -3,7 +3,7 @@
 #include "Renderer/Materials/SurfaceMaterial.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Materials
+namespace SasamiEngine::inline Renderer::Materials
 {
     // Untextured opaque metallic-roughness material, as the sample scenes build their primitives.
     inline SurfaceMaterial MakeOpaqueSurfaceMaterial(float r, float g, float b, float roughness, float metallic)

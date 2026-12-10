@@ -11,7 +11,7 @@ Texture2D ReflectionTex              : register(t11);
 // Shares the deferred lighting root signature (psoGBufferDebug = psoDeferredLighting),
 // so t12 carries the spot shadow map here exactly as it does in DeferredLighting_PS.
 Texture2DArray SpotShadowMapTex      : register(t12);
-Texture2DArray<float2> ShadowVSMTex  : register(t13);
+Texture2DArray<float4> ShadowVSMTex  : register(t13);
 // Root table 13 = GBuffer SpecularWorkflow (rgb = F0 / toon face lit factor, a = shading selector),
 // as in DeferredLighting_PS.
 Texture2D<float4> GBufferSpecularWorkflowTex : register(t15);
@@ -98,10 +98,16 @@ float4 PSMain(PSInput input) : SV_TARGET
         if (debugMode == 22) return float4(saturate(specularWorkflow.rgb), 1.0);
         float selector = specularWorkflow.a;
         float3 modelColor = float3(0.5, 0.5, 0.5);                                // metal-rough
-        if (IsSpecularGlossinessWorkflow(selector)) modelColor = float3(0.0, 0.8, 0.9);  // spec-gloss
+        if (IsStylizedPbrShading(selector)) modelColor = float3(0.7, 0.3, 1.0);          // stylized PBR (either workflow)
+        else if (IsSpecularGlossinessWorkflow(selector)) modelColor = float3(0.0, 0.8, 0.9);  // spec-gloss
         else if (IsToonFaceShading(selector)) modelColor = float3(1.0, 0.45, 0.7);       // toon face
         else if (IsToonHairShading(selector)) modelColor = float3(0.3, 0.9, 0.3);        // toon hair
         else if (IsToonShading(selector)) modelColor = float3(1.0, 0.6, 0.1);            // toon
+        else if (IsSubsurfaceShading(selector)) modelColor = float3(0.9, 0.2, 0.2);      // subsurface
+        else if (IsClearCoatShading(selector)) modelColor = float3(0.2, 0.4, 1.0);       // clear coat
+        else if (IsSheenShading(selector)) modelColor = float3(0.6, 1.0, 0.8);           // sheen
+        else if (IsAnisotropicShading(selector)) modelColor = float3(1.0, 0.9, 0.2);     // anisotropic
+        else if (IsIridescenceShading(selector)) modelColor = float3(0.9, 0.9, 1.0);     // iridescence
         return float4(modelColor * lerp(0.4, 1.0, NdotL), 1.0);
     }
 

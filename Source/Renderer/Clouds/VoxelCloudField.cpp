@@ -8,7 +8,7 @@ import Sasami.Common;
 #include <chrono>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     namespace
     {

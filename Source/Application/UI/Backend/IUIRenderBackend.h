@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // What the UI layer needs to stand up an ImGui renderer backend.
     //
@@ -66,9 +66,4 @@ namespace SasamiEngine::Application::UI
 
     // Creates the backend compiled into this binary. Null when the build has none.
     std::unique_ptr<IUIRenderBackend> CreateUIRenderBackend();
-}
-
-namespace SasamiEngine
-{
-    using namespace Application;
 }

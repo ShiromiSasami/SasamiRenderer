@@ -33,7 +33,7 @@ import Sasami.Common;
 #include <system_error>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -49,7 +49,10 @@ namespace SasamiEngine::Renderer
         // v6 (2026-11-18): miss rays see the sky x giSkyRadianceScale (default 4, SA-3c)
         // v7 (2026-12-04): hit-point flat ambient = sky ambient average instead of 0.1 grey (todo185)
         // v8 (2026-12-05): sparse probe layout, index maps after the visibility block (todo111)
-        constexpr uint32_t kGIProbeCacheVersion = 8u;
+        // v9 (2026-12-05): SH coefficients 1..3 .w hold the probe relocation offset (todo114)
+        // v10 (2026-12-05): SH coefficient 0 .w = 0 for probes that see open space (gi-classify-open-sky)
+        // v11 (2026-12-09): SH coefficients 4..7 .w hold the L1 SH of the sky visibility (GI_ProbeSkyVisibility)
+        constexpr uint32_t kGIProbeCacheVersion = 11u;
 
         constexpr uint32_t kGIProbeCacheCoeffCount = 9u;
 
@@ -274,7 +277,10 @@ namespace SasamiEngine::Renderer
     {
         m_probeGrid.ResetBakeState();
         m_bakeFrameIndex = 0u;
+        m_bakeJitterPass = 0u;
         m_bakePass = 0u;
+        m_relocatePass = 0u;
+        m_bakeRelocationPasses = m_relocationPasses;
         m_lastLoggedMissingMask = 0xFFFFFFFFu;
         m_lastLoggedCompletedProbes = 0xFFFFFFFFu;
         SetBakePhase("Request queued");
@@ -292,7 +298,10 @@ namespace SasamiEngine::Renderer
     {
         m_probeGrid.ResetBakeState();
         m_bakeFrameIndex   = 0u;
+        m_bakeJitterPass   = 0u;
         m_bakePass         = 0u;
+        m_relocatePass     = 0u;
+        m_bakeRelocationPasses = m_relocationPasses;
         m_lastLoggedMissingMask = 0xFFFFFFFFu;
         m_lastLoggedCompletedProbes = 0xFFFFFFFFu;
         // Do not reallocate the probe buffer here. The current frame may already
@@ -441,7 +450,9 @@ namespace SasamiEngine::Renderer
 
         m_bakeRequested = false;
         m_bakeFrameIndex = 0u;
+        m_bakeJitterPass = 0u;
         m_bakePass = 0u;
+        m_relocatePass = 0u;
         SetBakePhase("Loaded GI probe cache");
         RefreshBakeStatus(GIBakeState::Completed);
         AddBakeLog("Cache", "Loaded GI probe cache. probes=%u/%u",
@@ -651,13 +662,26 @@ namespace SasamiEngine::Renderer
                         giDesc.skyRadianceScale   = inputs.skyRadianceScale;
                         giDesc.shadowBias         = 0.005f;
                         giDesc.punctualLightFalloff = inputs.punctualLightFalloff;
-                        giDesc.frameIndex         = m_bakeFrameIndex++;
                         giDesc.blendWithHistory   = m_continuousMode && m_probeGrid.HasEverBaked();
                         giDesc.bounceGain         = m_bounceGain;
                         giDesc.backfaceMode       = m_backfaceMode;
                         // Visibility moments describe geometry: a new bake starts them over, its
                         // bounce passes keep adding rays, continuous refreshes blend at the EMA alpha.
-                        giDesc.resetVisibility    = m_bakePass == 0u && !giDesc.blendWithHistory;
+                        // Probe relocation passes come first and only move probes; the first of them,
+                        // or the first bake pass when relocation is off, puts the probes back on the grid.
+                        const bool newBake = m_bakePass == 0u && !giDesc.blendWithHistory;
+                        giDesc.relocatePass       = newBake && m_relocatePass < m_bakeRelocationPasses;
+                        giDesc.resetProbeOffset   = newBake && m_relocatePass == 0u;
+                        giDesc.resetVisibility    = newBake && !giDesc.relocatePass;
+                        // The ray jitter advances once per finished bake pass, not per dispatch: a probe's
+                        // dispatch frame depends on how many probes come before it, so a per-dispatch seed
+                        // gave the sparse and the dense layout different rays (todo111: start view 12 %
+                        // apart). Relocation passes do not advance it, so the bake passes trace the same
+                        // rays with relocation on or off (an A/B differs by the probe offsets only).
+                        giDesc.frameIndex         = m_bakeJitterPass;
+                        if (!giDesc.relocatePass) {
+                            ++m_bakeFrameIndex;
+                        }
 
                         const uint32_t beforeProbes = m_probeGrid.GetBakedProbeCount();
                         if (!m_probeGrid.UpdateProbes(giDesc, bvhAddrs, *device, *cmdList)) {
@@ -668,7 +692,17 @@ namespace SasamiEngine::Renderer
                                        beforeProbes,
                                        m_probeGrid.GetTotalProbeCount());
                         } else if (m_probeGrid.IsBaked()) {
-                            if (m_continuousMode) {
+                            if (!giDesc.relocatePass) {
+                                ++m_bakeJitterPass;
+                            }
+                            if (giDesc.relocatePass) {
+                                ++m_relocatePass;
+                                m_probeGrid.ResetBakeState();
+                                SetBakePhase("Render tail: probe relocation");
+                                RefreshBakeStatus(GIBakeState::Baking);
+                                AddBakeLog("Relocate", "Relocation pass %u/%u complete.",
+                                           m_relocatePass, m_bakeRelocationPasses);
+                            } else if (m_continuousMode) {
                                 const uint32_t total = m_probeGrid.GetTotalProbeCount();
                                 m_probeGrid.ResetBakeState();
                                 SetBakePhase("Render tail: continuous refresh");

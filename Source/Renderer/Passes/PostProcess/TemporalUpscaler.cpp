@@ -5,7 +5,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <iterator>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -13,6 +13,7 @@ namespace SasamiEngine::Renderer
         {
             switch (kind) {
             case TemporalUpscalerKind::Fsr: return "fsr";
+            case TemporalUpscalerKind::Taa: return "taa";
             default: return "none";
             }
         }
@@ -96,7 +97,8 @@ namespace SasamiEngine::Renderer
 
         if (!m_contextReady) {
             if (!m_backend) {
-                m_backend = CreateFsrTemporalUpscalerBackend();
+                m_backend = kind == TemporalUpscalerKind::Taa ? CreateTaaTemporalUpscalerBackend()
+                                                              : CreateFsrTemporalUpscalerBackend();
             }
             SetStatus(std::string("creating ") + KindName(kind) + " context render " + std::to_string(renderWidth) +
                       "x" + std::to_string(renderHeight) + " output " + std::to_string(outputWidth) + "x" +

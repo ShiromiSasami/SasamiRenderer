@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     struct RenderPassLightingData;
 
@@ -79,5 +79,3 @@ namespace SasamiEngine::Renderer
         uint32_t m_waitFrames = 0;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

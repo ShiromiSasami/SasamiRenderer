@@ -6,9 +6,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     inline bool HasExtension(const std::vector<VkExtensionProperties>& extensions, const char* name)
     {
@@ -38,13 +39,16 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         case RhiFormat::B8G8R8A8UNorm: return VK_FORMAT_B8G8R8A8_UNORM;
         case RhiFormat::R10G10B10A2UNorm: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
         case RhiFormat::R16G16B16A16Float: return VK_FORMAT_R16G16B16A16_SFLOAT;
+        case RhiFormat::R32G32B32A32Float: return VK_FORMAT_R32G32B32A32_SFLOAT;
         case RhiFormat::R32G32B32Float: return VK_FORMAT_R32G32B32_SFLOAT;
+        case RhiFormat::R16G16B16A16UNorm: return VK_FORMAT_R16G16B16A16_UNORM;
         case RhiFormat::R32G32Float: return VK_FORMAT_R32G32_SFLOAT;
         case RhiFormat::R16Float: return VK_FORMAT_R16_SFLOAT;
         case RhiFormat::R16Typeless: return VK_FORMAT_D16_UNORM;
         case RhiFormat::R16UNorm: return VK_FORMAT_R16_UNORM;
         case RhiFormat::R32Float: return VK_FORMAT_R32_SFLOAT;
         case RhiFormat::R32UInt: return VK_FORMAT_R32_UINT;
+        case RhiFormat::R8G8B8A8UInt: return VK_FORMAT_R8G8B8A8_UINT;
         case RhiFormat::R32Typeless: return VK_FORMAT_D32_SFLOAT;
         case RhiFormat::D16UNorm: return VK_FORMAT_D16_UNORM;
         case RhiFormat::D32Float: return VK_FORMAT_D32_SFLOAT;
@@ -200,7 +204,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         case RhiResourceState::RenderTarget: return VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         case RhiResourceState::DepthWrite: return VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         case RhiResourceState::DepthRead: return VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-        case RhiResourceState::ShaderResource: return VK_ACCESS_SHADER_READ_BIT;
+        case RhiResourceState::ShaderResource:
+        case RhiResourceState::PixelShaderResource:
+        case RhiResourceState::NonPixelShaderResource:
+            return VK_ACCESS_SHADER_READ_BIT;
+        case RhiResourceState::DepthReadShaderResource: return VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
         case RhiResourceState::UnorderedAccess: return VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
         case RhiResourceState::CopySource: return VK_ACCESS_TRANSFER_READ_BIT;
         case RhiResourceState::CopyDest: return VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -222,6 +230,12 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         case RhiResourceState::ShaderResource:
         case RhiResourceState::UnorderedAccess:
             return VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        case RhiResourceState::PixelShaderResource: return VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        case RhiResourceState::NonPixelShaderResource:
+            return VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        case RhiResourceState::DepthReadShaderResource:
+            return VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT |
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
         case RhiResourceState::CopySource:
         case RhiResourceState::CopyDest:
             return VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -351,10 +365,13 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         cmdTraceRays(cmd, &raygen, &miss, &hit, &callable, width, height, depth);
     }
 
+    // SPIR-V for one entry point of an HLSL file given relative to the Shaders folder. Windows compiles
+    // it with DXC (ShaderCompilationService, -spirv). Android has no runtime shader compiler and fails
+    // until the prebuilt SPIR-V ships in the APK (todo104 step 5).
+    bool LoadVulkanShaderSpirv(const std::filesystem::path& relativeShaderPath,
+                               const char* entry,
+                               const char* target,
+                               std::vector<uint32_t>& outSpirv);
 }
 
 #endif
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

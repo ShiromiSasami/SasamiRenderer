@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // One model file under Assets/. relPath is Assets/-relative with '/' separators, the form
     // StaticModel::LoadModel takes (e.g. "Models/Bunny.obj").
@@ -55,4 +55,4 @@ namespace SasamiEngine::Application::Editor
     int RunContentAssetCatalogSelfTest(int& checks);
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

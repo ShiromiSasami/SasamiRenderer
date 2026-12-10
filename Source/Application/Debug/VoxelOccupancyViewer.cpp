@@ -22,7 +22,7 @@
 #include "Application/UI/UIParts.h"
 #include "Application/UI/UILayout.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     void VoxelOccupancyViewer::SetView(Renderer::Voxel::VoxelAxis axis,
                                        Renderer::Voxel::OccupancyImageMode mode,
@@ -96,7 +96,9 @@ namespace SasamiEngine::Application::Debug
         bool windOn = windOverlay.IsEnabled();
         if (UI::Checkbox("Wind overlay (voxel.wind.overlay)", &windOn)) {
             if (windOn) {
-                const std::string result = windOverlay.Enable(app, WindFlowOverlaySettings{});
+                WindFlowOverlaySettings settings;
+                windOverlay.CopyTracerSettings(settings);
+                const std::string result = windOverlay.Enable(app, settings);
                 if (result.rfind("ERR", 0) == 0) {
                     m_lastError = result;
                 }

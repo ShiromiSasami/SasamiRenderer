@@ -28,7 +28,7 @@ cbuffer SmokeCameraCB : register(b0)
 {
     row_major float4x4 u_invViewProj;
     row_major float4x4 u_viewProj;
-    float4             u_camPos;  // xyz = camera world position
+    float4             u_camPos;  // xyz = camera world position, w = fog look (0 = smoke, 1 = fog)
     float4             u_extra1;  // xyz = directional light direction (light-to-surface), w = intensity
     float4             u_extra2;  // rgb = directional light colour, w = opacity multiplier (1 = default)
 };
@@ -235,10 +235,14 @@ PSOutput PSMain(PSInput input)
 
     // Smoke's own albedo. Soot is dark; what makes a plume look bright is scattered sunlight, not
     // a bright body colour, so this stays low and the light term does the work.
-    const float3 kSmokeAlbedo = float3(0.62f, 0.62f, 0.65f);
+    // Fog look (u_camPos.w, SmokeVolumeSim::SetRenderFogLook): water droplets barely absorb, so
+    // fog's single-scatter albedo is close to 1 and multiple scattering lights it from every side.
+    // Both are approximated by a near-white albedo and a stronger ambient term. 0 = the smoke look.
+    const float  fogLook = saturate(u_camPos.w);
+    const float3 kSmokeAlbedo = lerp(float3(0.62f, 0.62f, 0.65f), float3(0.95f, 0.95f, 0.96f), fogLook);
     // Ambient stands in for the sky lighting the plume from every direction; without it the
     // shadowed side goes to pure black, which no real smoke does.
-    const float3 kAmbient = float3(0.22f, 0.25f, 0.30f);
+    const float3 kAmbient = lerp(float3(0.22f, 0.25f, 0.30f), float3(0.55f, 0.58f, 0.62f), fogLook);
 
     const float3 toLight = normalize(-u_extra1.xyz);
     const float  sunIntensity = u_extra1.w;

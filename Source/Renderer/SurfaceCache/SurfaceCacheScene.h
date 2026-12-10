@@ -7,7 +7,7 @@
 
 #include "Renderer/SurfaceCache/MeshCards.h"
 
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     // Surface cache stage S2: the renderer-side owner of a card build (S1) and of the sun light
     // baked into its texels. `Renderer` holds the latest one (SetSurfaceCacheScene); the
@@ -78,5 +78,3 @@ namespace SasamiEngine::Renderer::SurfaceCache
     bool CpuRayReachesSky(const std::vector<MeshCardInput>& inputs, const float origin[3], const float dir[3],
                           float maxDistance);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     // CPU reference for Position Based Fluids (Macklin & Mueller 2013, ACM TOG 32(4)).
     // Single threaded and deterministic: the same setup gives bit-identical results.

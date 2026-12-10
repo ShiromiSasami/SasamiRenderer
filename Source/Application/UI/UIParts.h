@@ -2,7 +2,7 @@
 
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // ImGui-compatible parts: the same names, arguments and return values as the ImGui widgets they
     // wrap, so moving a call site is a rename (ImGui::SliderFloat -> UI::SliderFloat). What the rename
@@ -53,4 +53,3 @@ namespace SasamiEngine::Application::UI
     void BulletText(const char* fmt, ...) IM_FMTARGS(1);
     void SeparatorText(const char* label);
 }
-namespace SasamiEngine { using namespace Application; }

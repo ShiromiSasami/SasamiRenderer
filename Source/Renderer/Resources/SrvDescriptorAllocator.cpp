@@ -4,7 +4,7 @@ import Sasami.Common;
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     bool SrvDescriptorAllocator::Initialize(IRHIDevice& device, UINT capacity)
     {

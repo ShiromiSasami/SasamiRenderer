@@ -15,7 +15,7 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     // Owns the ImGui context and the Win32 platform backend (Win32 is identical across every
     // graphics backend, so it lives here rather than in IUIRenderBackend). The renderer-specific
@@ -100,4 +100,3 @@ namespace SasamiEngine::Application
         bool m_frameEnded = true;
     };
 }
-namespace SasamiEngine { using namespace Application; }

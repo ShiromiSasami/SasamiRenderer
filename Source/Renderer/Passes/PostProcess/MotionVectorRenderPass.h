@@ -7,7 +7,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Camera motion vectors at render size for temporal upscaling (Docs/Notes/temporal-upscaling-prereqs.md).
     // One fullscreen draw (MotionVector_PS) after the scene, before "PostProcess", into a private
@@ -62,7 +62,3 @@ namespace SasamiEngine::Renderer
         float m_params[4] = {};
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

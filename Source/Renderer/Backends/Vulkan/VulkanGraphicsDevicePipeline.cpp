@@ -7,6 +7,10 @@
 
 import Sasami.Common;
 
+#if defined(_WIN32)
+#include "Renderer/Resources/ShaderCompilationService.h"
+#endif
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -14,8 +18,33 @@ import Sasami.Common;
 #include <vector>
 
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
+
+    bool LoadVulkanShaderSpirv(const std::filesystem::path& relativeShaderPath,
+                               const char* entry,
+                               const char* target,
+                               std::vector<uint32_t>& outSpirv)
+    {
+        outSpirv.clear();
+#if defined(_WIN32)
+        Microsoft::WRL::ComPtr<ID3DBlob> blob;
+        const std::filesystem::path shaderPath = ShaderCompilationService::GetShaderSourceRoot() / relativeShaderPath;
+        if (!ShaderCompilationService::CompileShader(shaderPath, entry, target, blob, true) ||
+            (blob->GetBufferSize() % sizeof(uint32_t)) != 0) {
+            return false;
+        }
+        const auto* words = static_cast<const uint32_t*>(blob->GetBufferPointer());
+        outSpirv.assign(words, words + blob->GetBufferSize() / sizeof(uint32_t));
+        return true;
+#else
+        DebugLog(("LoadVulkanShaderSpirv: no prebuilt SPIR-V for " + relativeShaderPath.generic_string() + " " + entry +
+                  " (todo104 step 5).\n").c_str());
+        (void)target;
+        return false;
+#endif
+    }
+
 
     RhiShaderHandle VulkanGraphicsDevice::CreateRhiShaderModule(const RhiShaderModuleDesc& desc)
     {
@@ -108,11 +137,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             samplerInfo.mipmapMode = source.linearFilter
                 ? VK_SAMPLER_MIPMAP_MODE_LINEAR
                 : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-            samplerInfo.addressModeU = source.clamp
+            samplerInfo.addressModeV = source.clamp
                 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
                 : VK_SAMPLER_ADDRESS_MODE_REPEAT;
-            samplerInfo.addressModeV = samplerInfo.addressModeU;
-            samplerInfo.addressModeW = samplerInfo.addressModeU;
+            samplerInfo.addressModeW = samplerInfo.addressModeV;
+            samplerInfo.addressModeU = source.wrapU ? VK_SAMPLER_ADDRESS_MODE_REPEAT : samplerInfo.addressModeV;
             if (source.comparison) {
                 samplerInfo.magFilter = VK_FILTER_LINEAR;
                 samplerInfo.minFilter = VK_FILTER_LINEAR;

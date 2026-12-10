@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     // One clipmap level: an orthographic reverse-Z light view centred on the camera, snapped to
     // whole pages in light space so a camera move shifts the level by whole pages only.
@@ -74,5 +74,3 @@ namespace SasamiEngine::Renderer::VirtualShadow
     void TransformPoint(const float m[16], const float p[3], float out[4]);
     bool InvertMatrix4(const float m[16], float out[16]);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

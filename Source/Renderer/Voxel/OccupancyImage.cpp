@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {

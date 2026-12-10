@@ -11,7 +11,7 @@
 
 // Argument helpers shared by the debug command handlers. Every parser takes the whole token:
 // trailing characters ("1.5x") fail instead of being ignored.
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     inline std::optional<float> ParseFloat(const std::string& text)
     {
@@ -100,6 +100,10 @@ namespace SasamiEngine::Application::Debug
     // "x,y,z": exactly three finite floats.
     inline bool ParseFloat3(const std::string& text, float out[3])
     {
+        // getline eats a trailing ',' with the third value, so "1,2,3," would pass the loop below.
+        if (std::count(text.begin(), text.end(), ',') != 2) {
+            return false;
+        }
         std::istringstream in(text);
         std::string part;
         for (int k = 0; k < 3; ++k) {
@@ -153,6 +157,32 @@ namespace SasamiEngine::Application::Debug
         std::transform(text.begin(), text.end(), text.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return text;
+    }
+
+    // One reply line for the pipe: "OK|ERR <summary> | <check> | <check> ...". The text has one
+    // summary line starting with summaryPrefix and one line per check ("ok ..." or "FAIL ...").
+    inline std::string JoinSelfTestReply(const std::string& text, const char* summaryPrefix)
+    {
+        std::istringstream lines(text);
+        std::vector<std::string> checks;
+        std::string summary;
+        bool allPassed = true;
+        for (std::string line; std::getline(lines, line);) {
+            if (line.empty()) {
+                continue;
+            }
+            if (line.rfind(summaryPrefix, 0) == 0) {
+                summary = line;
+            } else {
+                allPassed &= line.rfind("ok ", 0) == 0;
+                checks.push_back(line);
+            }
+        }
+        std::string out = (allPassed && !summary.empty() ? "OK " : "ERR ") + summary;
+        for (const std::string& check : checks) {
+            out += " | " + check;
+        }
+        return out;
     }
 
     // Joins the remaining tokens back with single spaces, so a path may contain spaces

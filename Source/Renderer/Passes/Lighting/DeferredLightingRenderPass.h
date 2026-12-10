@@ -37,7 +37,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // =========================================================================
     // DeferredLightingRenderPass
@@ -61,9 +61,12 @@ namespace SasamiEngine::Renderer
         // Fullscreen deferred lighting combine. GBufferRenderPass owns
         // the mesh GBuffer/depth draw; this pass reads those resources and
         // writes SceneColor.
+
+        // Set by the Renderer each frame before the graph is built (render.sss on, final lit view, targets
+        // imported): the pass then runs PSMainSubsurface and also writes "SubsurfaceDiffuse" as target 1.
+        void SetSubsurfaceActive(bool active) { m_subsurfaceActive = active; }
+
+    private:
+        bool m_subsurfaceActive = false;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

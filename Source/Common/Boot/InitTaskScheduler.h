@@ -13,7 +13,7 @@
 #include "Common/Boot/MainThreadTaskPump.h"
 #include "Common/Jobs/JobCounter.h"
 
-namespace SasamiEngine::Common::Boot
+namespace SasamiEngine::inline Common::Boot
 {
     // Dependency-ordered dispatcher for initialization tasks. Worker-affinity tasks run
     // on the JobSystem pool; main-thread-affinity tasks are handed to a MainThreadTaskPump
@@ -100,5 +100,4 @@ namespace SasamiEngine::Common::Boot
 // The SasamiRenderer -> SasamiEngine::<layer> namespace migration it was written for is finished; what
 // is left is deciding whether the layers should qualify Common:: explicitly instead. That is not a
 // mechanical change (roughly 76 files name these types unqualified), so the directive stays until then.
-namespace SasamiEngine::Common { using namespace Boot; }
-namespace SasamiEngine { using namespace Common; }
+namespace SasamiEngine::inline Common { using namespace Boot; }

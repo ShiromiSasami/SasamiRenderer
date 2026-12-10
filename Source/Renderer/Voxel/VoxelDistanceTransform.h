@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class OccupancyBitGrid;
     class SignedDistanceGrid;
@@ -23,5 +23,3 @@ namespace SasamiEngine::Renderer::Voxel
     // SignedDistanceGrid (two transforms: to the occupied set and to the empty set).
     void BuildSignedDistanceField(const OccupancyBitGrid& occupancy, SignedDistanceGrid& out);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

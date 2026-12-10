@@ -4,7 +4,7 @@ import Sasami.Common;
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     namespace
     {

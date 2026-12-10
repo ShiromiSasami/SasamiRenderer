@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Passive tracer particles advected through an IWindVelocityField (midpoint / RK2). A particle is
     // respawned at a random free point of the grid box when it leaves the box, ends a step inside
@@ -58,5 +58,3 @@ namespace SasamiEngine::Renderer::Voxel
         float m_trailSpacing = 0.0f;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

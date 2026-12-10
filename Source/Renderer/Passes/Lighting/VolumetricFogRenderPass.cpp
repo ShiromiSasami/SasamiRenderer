@@ -6,13 +6,14 @@ import Sasami.Common;
 #include "Renderer/Fog/FroxelFogVolume.h"
 #include "Renderer/Fluid/FluidHeightfieldSim.h"
 #include "Renderer/Fluid/WaterFogSheet.h"
+#include "Renderer/Fluid/WindHazeField.h"
 #include "Renderer/Scene/LightSystem.h"
 #include "d3dx12.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -97,6 +98,9 @@ namespace SasamiEngine::Renderer
             }
         }
         const bool waterFog = sheetCbGpu != 0 && sheetStateGpu != 0;
+        // FG-2: wind haze (t9, a table; the shader reads it only with bit 2 of g_fogExtra.z).
+        const bool windHaze = m_windHaze && m_windHaze->IsActive();
+        const float extraMedia = (waterFog ? 1.0f : 0.0f) + (windHaze ? 2.0f : 0.0f);
 
         // FogCB layout: see VolumetricFog_Common.hlsli. g_fogView.xy is overwritten for the inject draw.
         const VolumetricFogSettings& s = m_settings;
@@ -105,7 +109,7 @@ namespace SasamiEngine::Renderer
             s.anisotropy, s.maxDistance, s.steps, s.sunScale,
             s.ambient[0], s.ambient[1], s.ambient[2], s.shadows ? 1.0f : 0.0f,
             viewport.Width, viewport.Height, froxel ? 1.0f : 0.0f, s.noise,
-            inputs.sceneTimeSec, localLights, waterFog ? 1.0f : 0.0f, localShadows ? 1.0f : 0.0f,
+            inputs.sceneTimeSec, localLights, extraMedia, localShadows ? 1.0f : 0.0f,
         };
         if (temporal) {
             std::copy(m_prevPV, m_prevPV + 16, constants + 20);
@@ -132,6 +136,8 @@ namespace SasamiEngine::Renderer
             cmdList->SetGraphicsRootShaderResourceView(12, waterHeightGpu);
         }
         cmdList->SetGraphicsRootDescriptorTable(13, localShadows ? localShadowSrv : inputs.shadow.shadowSrv);
+        // Unused while the haze is off, but every table must hold a valid handle (as tables 4 / 6 in march mode).
+        cmdList->SetGraphicsRootDescriptorTable(14, windHaze ? m_windHaze->GetStateSrv() : inputs.gbuffer.depthSrv);
         cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         cmdList->IASetVertexBuffers(0, 0, nullptr);
         cmdList->IASetIndexBuffer(nullptr);

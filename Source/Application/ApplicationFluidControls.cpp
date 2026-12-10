@@ -1,19 +1,39 @@
 #include "Application/ApplicationCore.h"
+#include "Renderer/Passes/Lighting/VolumetricFogRenderPass.h"
 #include "Renderer/Runtime/Renderer.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     Renderer::Simulation::DynamicWindSources& ApplicationCore::GetDynamicWind()
     {
         return m_renderer->GetDynamicWind();
     }
 
-    Renderer::Graphics::SmokeBuoyancyMode ApplicationCore::GetSmokeBuoyancyMode() const
+    const Renderer::Simulation::DynamicWindSources& ApplicationCore::GetDynamicWind() const
+    {
+        return m_renderer->GetDynamicWind();
+    }
+
+    void ApplicationCore::GetSmokeEmitter(float position[3], float& radius) const
+    {
+        const auto& smoke = m_renderer->GetSmokeSim();
+        position[0] = smoke.GetEmitterX();
+        position[1] = smoke.GetEmitterY();
+        position[2] = smoke.GetEmitterZ();
+        radius = smoke.GetEmitterRadius();
+    }
+
+    void ApplicationCore::SetSmokeEmitter(float x, float y, float z, float radius)
+    {
+        m_renderer->SetSmokeEmitter(x, y, z, radius);
+    }
+
+    Renderer::Settings::SmokeBuoyancyMode ApplicationCore::GetSmokeBuoyancyMode() const
     {
         return m_renderer->GetSmokeBuoyancyMode();
     }
 
-    void ApplicationCore::SetSmokeBuoyancyMode(Renderer::Graphics::SmokeBuoyancyMode mode)
+    void ApplicationCore::SetSmokeBuoyancyMode(Renderer::Settings::SmokeBuoyancyMode mode)
     {
         m_renderer->SetSmokeBuoyancyMode(mode);
     }
@@ -113,34 +133,54 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->IsSmokeSolidActive();
     }
 
-    Renderer::Graphics::FluidCurrentSettings ApplicationCore::GetFluidCurrentSettings() const
+    Renderer::Settings::FluidCurrentSettings ApplicationCore::GetFluidCurrentSettings() const
     {
         return m_renderer->GetFluidCurrentSettings();
     }
 
-    void ApplicationCore::SetFluidCurrentSettings(const Renderer::Graphics::FluidCurrentSettings& settings)
+    void ApplicationCore::SetFluidCurrentSettings(const Renderer::Settings::FluidCurrentSettings& settings)
     {
         m_renderer->SetFluidCurrentSettings(settings);
     }
 
-    Renderer::Graphics::FluidWindWaveSettings ApplicationCore::GetFluidWindWaveSettings() const
+    Renderer::Settings::FluidWindWaveSettings ApplicationCore::GetFluidWindWaveSettings() const
     {
         return m_renderer->GetFluidWindWaveSettings();
     }
 
-    void ApplicationCore::SetFluidWindWaveSettings(const Renderer::Graphics::FluidWindWaveSettings& settings)
+    void ApplicationCore::SetFluidWindWaveSettings(const Renderer::Settings::FluidWindWaveSettings& settings)
     {
         m_renderer->SetFluidWindWaveSettings(settings);
     }
 
-    Renderer::Graphics::WaterFogSettings ApplicationCore::GetWaterFogSettings() const
+    Renderer::Settings::WaterFogSettings ApplicationCore::GetWaterFogSettings() const
     {
         return m_renderer->GetWaterFogSettings();
     }
 
-    void ApplicationCore::SetWaterFogSettings(const Renderer::Graphics::WaterFogSettings& settings)
+    void ApplicationCore::SetWaterFogSettings(const Renderer::Settings::WaterFogSettings& settings)
     {
         m_renderer->SetWaterFogSettings(settings);
+    }
+
+    Renderer::Settings::WaterFogStats ApplicationCore::GetWaterFogStats() const
+    {
+        return m_renderer->GetWaterFogStats();
+    }
+
+    std::string ApplicationCore::GetWaterFogError() const
+    {
+        return m_renderer->GetWaterFogError();
+    }
+
+    Renderer::VolumetricFogSettings ApplicationCore::GetVolumetricFogSettings() const
+    {
+        return m_renderer->GetVolumetricFogSettings();
+    }
+
+    void ApplicationCore::SetVolumetricFogSettings(const Renderer::VolumetricFogSettings& settings)
+    {
+        m_renderer->SetVolumetricFogSettings(settings);
     }
 
     float ApplicationCore::GetFluidCurrentScale() const

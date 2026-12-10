@@ -20,7 +20,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -30,7 +30,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         uint32_t UploadBytesPerPixel(RhiFormat format)
         {
             switch (format) {
-            case RhiFormat::R16G16B16A16Float: return 8u;
+            case RhiFormat::R16G16B16A16Float:
+            case RhiFormat::R16G16B16A16UNorm: return 8u;
+            case RhiFormat::R32G32B32A32Float: return 16u;
             case RhiFormat::R16Float: return 2u;
             default: return 4u;
             }

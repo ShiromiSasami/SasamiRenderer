@@ -1,7 +1,12 @@
 module;
 
+#if defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <chrono>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -14,7 +19,7 @@ module;
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::Profiler
+namespace SasamiEngine::inline Common::Profiler
 {
     namespace
     {
@@ -43,6 +48,7 @@ namespace SasamiEngine::Common::Profiler
         uint64_t g_nextFrameIndex = 0;
         std::deque<CpuFrameCapture> g_frames;
 
+#if defined(_WIN32)
         int64_t NowTicks()
         {
             LARGE_INTEGER value{};
@@ -60,12 +66,25 @@ namespace SasamiEngine::Common::Profiler
             return ticksPerMs;
         }
 
+        unsigned long CurrentThreadId() { return GetCurrentThreadId(); }
+#else
+        int64_t NowTicks()
+        {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
+        double TicksPerMs() { return 1.0e6; }
+
+        long CurrentThreadId() { return static_cast<long>(gettid()); }
+#endif
+
         // Caller holds g_mutex.
         uint32_t ThreadIndexLocked()
         {
             if (t_state.threadIndex == kNoThread) {
                 t_state.threadIndex = static_cast<uint32_t>(g_threadNames.size());
-                g_threadNames.push_back("Thread " + std::to_string(GetCurrentThreadId()));
+                g_threadNames.push_back("Thread " + std::to_string(CurrentThreadId()));
             }
             return t_state.threadIndex;
         }

@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void TransparentCompositeRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -38,7 +38,7 @@ namespace SasamiEngine::Renderer
         RenderPipelineStateCache& pipelineStateCache = *inputs.execution.pipelineStateCache;
 
         enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTransparentOitCompositePipelineState()));
+        enc->SetGraphicsPipeline(pipelineStateCache.GetTransparentOitCompositePipeline());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(inputs.execution.scissorRect), 1);
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);

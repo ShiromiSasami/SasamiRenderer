@@ -3,12 +3,12 @@
 #include <vector>
 #include <boost/signals2/connection.hpp>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class Camera;
 }
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     // Forwards InputSystem key/mouse events to whichever camera `getCamera` returns at event time
     // (null = ignored). The returned connections disconnect when destroyed.
@@ -18,4 +18,4 @@ namespace SasamiEngine::Application::Input
     void SetCameraInputRedirect(Camera* camera);
 }
 
-namespace SasamiEngine::Application { using namespace Input; }
+namespace SasamiEngine::inline Application { using namespace Input; }

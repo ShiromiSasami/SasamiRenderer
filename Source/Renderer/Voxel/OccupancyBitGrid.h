@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Dense 1-bit-per-voxel occupancy grid. 32 voxels are packed into one uint32_t.
     // The layout is the one the GPU voxelizer writes, so a CPU grid and a GPU readback can be
@@ -50,5 +50,3 @@ namespace SasamiEngine::Renderer::Voxel
         std::vector<uint32_t> m_words;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

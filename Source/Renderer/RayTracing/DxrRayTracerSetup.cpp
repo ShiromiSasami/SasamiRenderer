@@ -25,10 +25,11 @@
 
 import Sasami.Common;
 #include "Renderer/RayTracing/DxrRayTracerUtility.h"
+#include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Microsoft::WRL::ComPtr;
 
@@ -219,7 +220,7 @@ namespace SasamiEngine::Renderer
         }
 
         ComPtr<IDxcBlob> shaderLibrary;
-        if (!DxrRayTracerUtility::CompileShaderLibrary(DxrRayTracerUtility::GetShaderSourceRoot() / L"RayTracing" / L"DXR" / L"RayTracing.hlsl", shaderLibrary)) {
+        if (!DxrRayTracerUtility::CompileShaderLibrary(ShaderCompilationService::GetShaderSourceRoot() / L"RayTracing" / L"DXR" / L"RayTracing.hlsl", shaderLibrary)) {
             return false;
         }
 

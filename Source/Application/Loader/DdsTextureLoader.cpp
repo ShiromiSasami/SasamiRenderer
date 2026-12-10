@@ -9,7 +9,7 @@ import Sasami.Common;
 #define BCDEC_IMPLEMENTATION
 #include "bcdec/bcdec.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace
     {

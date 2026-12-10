@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     static constexpr uint32_t kMinRayTracingBounceCount = 1u;
     static constexpr uint32_t kDefaultRayTracingBounceCount = 2u;

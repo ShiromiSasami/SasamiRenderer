@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Graphics
 {
     // Stage TD-3e: the Yale Bright Star Catalogue (BSC5, 9110 entries, Hoffleit & Warren 1991) as distributed in
     // binary by the Harvard TDC (http://tdc-www.harvard.edu/catalogs/bsc5.html): a 28-byte header of seven int32

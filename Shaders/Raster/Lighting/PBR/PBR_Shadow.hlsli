@@ -17,6 +17,51 @@ static const float2 kPoisson16[16] =
     float2( 0.19984126f,  0.78641367f), float2( 0.14383161f, -0.14100790f),
 };
 
+// PCSS (Fernando 2005) for a directional light with angular diameter theta: a caster at light
+// distance dz above the receiver widens the penumbra to dz * 2 tan(theta / 2), so the PCF disk
+// radius is dz * tan(theta / 2) (u_shadowSoftParams.x). The cascades are orthographic, so NDC z
+// is linear in light distance and 1 / |dz/dworld| (column 2 of u_lightVP) gives metres per unit z.
+// Blocker search: the same rotated Poisson taps over the widest disk any caster between the
+// receiver and the light plane (reverse-Z depth 1) could need, averaging raw depths that are
+// nearer the light than the biased receiver. Returns the PCF radius in this cascade's texels,
+// never below the fixed-radius PCF's baseRadius and never above u_shadowSoftParams.y.
+float ShadowPcssRadius(float2 suv, float receiverDepth, int cascadeIndex, float2 texel, float texelWorld,
+                       float baseRadius, float sa, float ca)
+{
+    const float3 dzdw = float3(u_lightVP[cascadeIndex]._13, u_lightVP[cascadeIndex]._23, u_lightVP[cascadeIndex]._33);
+    const float texelsPerDepth = u_shadowSoftParams.x / (max(length(dzdw), 1e-8) * texelWorld);
+    const float maxRadius = max(u_shadowSoftParams.y, baseRadius);
+    const float searchRadius = clamp((1.0 - receiverDepth) * texelsPerDepth, baseRadius, maxRadius);
+
+    uint width, height, slices;
+    ShadowMapTex.GetDimensions(width, height, slices);
+    const int2 lastTexel = int2(width, height) - 1;
+
+    float blockerSum = 0.0;
+    float blockerCount = 0.0;
+    [unroll]
+    for (int k = 0; k < 16; ++k)
+    {
+        float2 d  = kPoisson16[k];
+        float2 rd = float2(ca * d.x - sa * d.y, sa * d.x + ca * d.y) * searchRadius;
+        float3 tc = ShadowCascadeTexCoord(saturate(suv + rd * texel), cascadeIndex);
+        int2   p  = clamp(int2(tc.xy * float2(width, height)), int2(0, 0), lastTexel);
+        float  z  = ShadowMapTex.Load(int4(p, (int)tc.z, 0)).r;
+        // Reverse-Z: a caster is nearer the light, so its depth is larger than the receiver's.
+        if (z > receiverDepth) {
+            blockerSum += z;
+            blockerCount += 1.0;
+        }
+    }
+    // No caster found: keep the fixed-radius PCF rather than call it lit, so a thin caster the
+    // 16 search taps stepped over still shades as it did without PCSS.
+    if (blockerCount <= 0.0) {
+        return baseRadius;
+    }
+    const float blockerDepth = blockerSum / blockerCount;
+    return clamp((blockerDepth - receiverDepth) * texelsPerDepth, baseRadius, maxRadius);
+}
+
 // beyondLastSplit: the pixel lies past the last cascade split and borrows the last cascade (see
 // ShadowVisibility). Inside the splits the cascade's depth slab encloses the receiver by
 // construction (LightSystem::BuildDirectionalShadowPassContext), but past them a receiver can
@@ -40,7 +85,7 @@ float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int c
     if (any(suv < 0.0) || any(suv > 1.0)) return 1.0;
     if (beyondLastSplit && (sdepth < 0.0 || sdepth > 1.0)) return 1.0;
 
-    const float bias  = u_shadowCascadeTexelSize[cascadeIndex].z +
+    float bias  = u_shadowCascadeTexelSize[cascadeIndex].z +
                         u_shadowCascadeTexelSize[cascadeIndex].w * (1.0 - saturate(NdotL));
     // Atlas cascades smaller than cascade 0 have larger texels in their own UV (info.y, 1 otherwise).
     float2 texel  = max(u_shadowParams.xy, float2(1e-5, 1e-5)) * u_shadowCascadeAtlasInfo[cascadeIndex].y;
@@ -56,6 +101,18 @@ float SampleShadowCascade(float3 worldPos, float3 normal, float3 lightDir, int c
     float2 cascadeSalt = float2(37.0f, 17.0f) * float(cascadeIndex + 1);
     float  angle = frac(sin(dot(shadowTexel + cascadeSalt, float2(12.9898f, 78.233f))) * 43758.5453f) * 6.28318f;
     float  sa = sin(angle), ca = cos(angle);
+    if (u_shadowSoftParams.x > 0.0) {
+        const float pcssRadius = ShadowPcssRadius(suv, sdepth + bias, cascadeIndex, texel, texelWorld, radius, sa, ca);
+        // The bias above covers the fixed disk only. A wider disk reaches further up a receiver
+        // tilted toward the light, whose own depth rises by (extra texels) * texelWorld *
+        // tan(incline) metres there, so add that much (in depth units) or the receiver shadows
+        // itself. It stays far below the caster's gap (radius / tan(angle / 2) texels of depth).
+        const float nl = saturate(NdotL);
+        const float tanIncline = min(sqrt(max(1.0 - nl * nl, 0.0)) / max(nl, 0.1), 10.0);
+        const float3 dzdw = float3(u_lightVP[cascadeIndex]._13, u_lightVP[cascadeIndex]._23, u_lightVP[cascadeIndex]._33);
+        bias += (pcssRadius - radius) * texelWorld * tanIncline * length(dzdw);
+        radius = pcssRadius;
+    }
 
     float acc = 0.0;
     [unroll]
@@ -89,10 +146,21 @@ float SampleShadowVSMCascade(float3 worldPos, float3 normal, int cascadeIdx, boo
     if (any(uv < 0.0) || any(uv > 1.0)) return 1.0;
     if (beyondLastSplit && (depth < 0.0 || depth > 1.0)) return 1.0;
 
-    float2 moments = ShadowVSMTex.SampleLevel(LinearWrap, float3(uv, cascadeIdx), 0);
+    float4 stored = ShadowVSMTex.SampleLevel(LinearWrap, float3(uv, cascadeIdx), 0);
+    float2 moments = stored.xy;
+    float minVariance = u_vsmParams.z;
+    if (u_vsmParams.w >= 0.5) {
+        // Layered VSM (see ShadowVSM_PS.hlsl): test the receiver in the layer its depth falls in,
+        // with the depth warped the same way. The warp stretches depth by 2, so the minimum
+        // variance (given in unwarped depth units) scales by 4.
+        const float layer = (depth >= 0.5) ? 1.0 : 0.0;
+        moments = (layer > 0.5) ? stored.zw : stored.xy;
+        depth = saturate(depth * 2.0 - layer);
+        minVariance *= 4.0;
+    }
     // Reverse-Z: lit when the receiver is at or in front of the stored mean depth.
     float p = (depth >= moments.x) ? 1.0 : 0.0;
-    float variance = max(moments.y - moments.x * moments.x, u_vsmParams.z);
+    float variance = max(moments.y - moments.x * moments.x, minVariance);
     float d = depth - moments.x;
     float pMax = variance / (variance + d * d);
     float lbr = u_vsmParams.y;
@@ -241,6 +309,46 @@ float ShadowVisibility(float3 worldPos, float3 normal, float3 lightDir, float Nd
     return lerp(visibility, nextVisibility, t);
 }
 
+// Distance in metres the directional light travels inside the surface before reaching worldPos, read
+// from the raster CSM as in Jimenez et al. 2010 "Real-Time Realistic Skin Translucency": the map holds
+// the light-side surface (the shadow pass culls nothing), so (its depth - this point's depth) / |dz/dworld|
+// is the thickness. Jimenez first moves the point into the surface; that is left out here because half a
+// cascade texel (about 1 cm) is more than a thin part is thick. A lit pixel then reads -1 (its own depth
+// is biased away from the light) or, near a silhouette, a small thickness from the next texel; the caller's
+// wrap term is 0 for N.L above 0.3, so only grazing pixels can pick that up. One texel, no filtering and
+// no blend across cascade borders, so the thickness can step there. The stored depth carries the shadow
+// raster's depth bias (ShadowRasterizerState.h, pushed away from the light), so parts read that much thinner.
+// Returns -1 where there is nothing to compare: SWRT or VSM shadows, outside the cascade square or depth
+// slab, or nothing nearer the light than the point (shadows cleared, or the object casts no shadow).
+float DirectionalShadowThickness(float3 worldPos)
+{
+    // Unlike ShadowVisibility, mode 1 (trustworthy SWRT) is skipped too: its single slice is not the raster depth.
+    if (u_dirColor.w > 0.5 || u_vsmParams.x > 1.5) {
+        return -1.0;
+    }
+    int cascadeIndex = SelectShadowCascade(worldPos);
+    if (cascadeIndex < 0) {
+        cascadeIndex = min(max((int)(u_shadowCascadeParams.w + 0.5), 1), DIRECTIONAL_SHADOW_CASCADE_COUNT) - 1;
+    }
+    const float4 lightPos = mul(float4(worldPos, 1.0), u_lightVP[cascadeIndex]);
+    const float3 sc = lightPos.xyz / max(lightPos.w, 1e-6);
+    const float2 suv = float2(sc.x * 0.5 + 0.5, -sc.y * 0.5 + 0.5);
+    if (any(suv < 0.0) || any(suv > 1.0) || sc.z < 0.0 || sc.z > 1.0) {
+        return -1.0;
+    }
+    uint width, height, slices;
+    ShadowMapTex.GetDimensions(width, height, slices);
+    const float3 tc = ShadowCascadeTexCoord(suv, cascadeIndex);
+    const int2 p = clamp(int2(tc.xy * float2(width, height)), int2(0, 0), int2(width, height) - 1);
+    // Reverse-Z: the light-side surface is nearer the light, so its depth is larger.
+    const float casterDepth = ShadowMapTex.Load(int4(p, (int)tc.z, 0)).r;
+    if (casterDepth <= sc.z) {
+        return -1.0;
+    }
+    const float3 dzdw = float3(u_lightVP[cascadeIndex]._13, u_lightVP[cascadeIndex]._23, u_lightVP[cascadeIndex]._33);
+    return (casterDepth - sc.z) / max(length(dzdw), 1e-8);
+}
+
 float SamplePointShadow(float3 worldPos, float3 normal, float3 lightPos, int shadowIndex)
 {
     if (u_pointShadowParams.z <= 0.5 || shadowIndex < 0) {
@@ -272,8 +380,12 @@ float SamplePointShadow(float3 worldPos, float3 normal, float3 lightPos, int sha
         return 1.0;
     }
 
-    float sliceIndex = float(clampedIndex * 6 + faceIndex);
-    float texelSize = 1.0 / u_pointShadowParams.w;
+    // The six faces are tiles of the local shadow atlas (LightCB u_pointShadowAtlasRect).
+    const float4 atlasRect = u_pointShadowAtlasRect[clampedIndex];
+    if (atlasRect.w <= 0.0) {
+        return 1.0;
+    }
+    float texelSize = 1.0 / atlasRect.w;
     float shadowSum = 0.0;
     [unroll] for (int sy = -1; sy <= 1; ++sy)
     [unroll] for (int sx = -1; sx <= 1; ++sx)
@@ -282,11 +394,11 @@ float SamplePointShadow(float3 worldPos, float3 normal, float3 lightPos, int sha
         // returns the filtered *occlusion*. Sampling the depth map with a plain linear
         // sampler and thresholding afterwards would interpolate depth values instead,
         // which is not PCF and cannot produce a correct penumbra.
-        // The ShadowCmp sampler clamps, so an edge tap stays on this cube face rather
-        // than folding around to the opposite side (the range test above only guards
-        // the centre tap, not these eight neighbours).
+        // LocalShadowAtlasTexCoord clamps each tap inside this face's tile, so an edge tap
+        // stays on this cube face rather than reading a neighbouring tile (the range test
+        // above only guards the centre tap, not these eight neighbours).
         float2 tapUV = shadowUV + float2(sx, sy) * texelSize;
-        shadowSum += PointShadowMapTex.SampleCmpLevelZero(ShadowCmp, float3(tapUV, sliceIndex), shadowDepth).r;
+        shadowSum += PointShadowMapTex.SampleCmpLevelZero(ShadowCmp, LocalShadowAtlasTexCoord(tapUV, atlasRect, (int)faceIndex), shadowDepth).r;
     }
     return shadowSum / 9.0;
 }
@@ -313,15 +425,19 @@ float SampleSpotShadow(float3 worldPos, float3 normal, float distToLight, int sh
         return 1.0;
     }
 
-    float texelSize = 1.0 / u_spotShadowParams.w;
+    const float4 atlasRect = u_spotShadowAtlasRect[clampedIndex];
+    if (atlasRect.w <= 0.0) {
+        return 1.0;
+    }
+    float texelSize = 1.0 / atlasRect.w;
     float shadowSum = 0.0;
     [unroll] for (int sy = -1; sy <= 1; ++sy)
     [unroll] for (int sx = -1; sx <= 1; ++sx)
     {
-        // Compare-then-average via the clamped comparison sampler; see SamplePointShadow
+        // Compare-then-average, clamped inside the light's atlas tile; see SamplePointShadow
         // above for why thresholding a linearly-filtered depth is not PCF.
         float2 tapUV = shadowUV + float2(sx, sy) * texelSize;
-        shadowSum += SpotShadowMapTex.SampleCmpLevelZero(ShadowCmp, float3(tapUV, clampedIndex), shadowDepth).r;
+        shadowSum += SpotShadowMapTex.SampleCmpLevelZero(ShadowCmp, LocalShadowAtlasTexCoord(tapUV, atlasRect, 0), shadowDepth).r;
     }
     return shadowSum / 9.0;
 }

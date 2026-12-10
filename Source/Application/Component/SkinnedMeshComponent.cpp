@@ -11,7 +11,7 @@
 import Sasami.Common;
 #include "Loader/ModelLoader.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace
     {
@@ -200,6 +200,15 @@ namespace SasamiEngine::Application
     const SurfaceMaterial* SkinnedMeshComponent::GetMaterial(size_t meshIndex) const
     {
         return meshIndex < m_meshes.size() ? &m_meshes[meshIndex].material : nullptr;
+    }
+
+    bool SkinnedMeshComponent::SetOcclusionTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture)
+    {
+        if (meshIndex >= m_meshes.size()) {
+            return false;
+        }
+        m_meshes[meshIndex].occlusionTexture = std::move(texture);
+        return true;
     }
 
     void SkinnedMeshComponent::Clear()

@@ -8,7 +8,7 @@ import Sasami.Common;
 
 #include <cstring>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool ReflectionProbeConstantRing::Initialize(IRHIDevice& device)
     {

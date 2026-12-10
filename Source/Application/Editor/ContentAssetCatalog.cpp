@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

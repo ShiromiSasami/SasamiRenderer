@@ -16,7 +16,7 @@
 import Sasami.Common;
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     namespace
     {
@@ -37,8 +37,8 @@ namespace SasamiEngine::Renderer::Scene
         if (m_device && m_shadowMapHandle.IsValid()) {
             m_device->DestroyRhiResource(m_shadowMapHandle);
         }
-        if (m_device && m_spotShadowMapHandle.IsValid()) {
-            m_device->DestroyRhiResource(m_spotShadowMapHandle);
+        if (m_device && m_localShadowAtlasHandle.IsValid()) {
+            m_device->DestroyRhiResource(m_localShadowAtlasHandle);
         }
         if (m_device && m_vsmMapHandle.IsValid()) {
             m_device->DestroyRhiResource(m_vsmMapHandle);
@@ -46,14 +46,10 @@ namespace SasamiEngine::Renderer::Scene
         if (m_device && m_vsmMapTempHandle.IsValid()) {
             m_device->DestroyRhiResource(m_vsmMapTempHandle);
         }
-        if (m_device && m_pointShadowMapHandle.IsValid()) {
-            m_device->DestroyRhiResource(m_pointShadowMapHandle);
-        }
         m_shadowMapHandle = {};
-        m_spotShadowMapHandle = {};
+        m_localShadowAtlasHandle = {};
         m_vsmMapHandle = {};
         m_vsmMapTempHandle = {};
-        m_pointShadowMapHandle = {};
     }
 
     Resource* ShadowMapManager::GetShadowMapResource() const
@@ -61,9 +57,9 @@ namespace SasamiEngine::Renderer::Scene
         return m_shadowMapCompat ? m_shadowMapCompat : const_cast<Resource*>(&m_shadowMap);
     }
 
-    Resource* ShadowMapManager::GetSpotShadowMapResource() const
+    Resource* ShadowMapManager::GetLocalShadowAtlasResource() const
     {
-        return m_spotShadowMapCompat ? m_spotShadowMapCompat : const_cast<Resource*>(&m_spotShadowMap);
+        return m_localShadowAtlasCompat ? m_localShadowAtlasCompat : const_cast<Resource*>(&m_localShadowAtlas);
     }
 
     Resource* ShadowMapManager::GetVsmMapResource() const
@@ -74,11 +70,6 @@ namespace SasamiEngine::Renderer::Scene
     Resource* ShadowMapManager::GetVsmMapTempResource() const
     {
         return m_vsmMapTempCompat ? m_vsmMapTempCompat : const_cast<Resource*>(&m_vsmMapTemp);
-    }
-
-    Resource* ShadowMapManager::GetPointShadowMapResource() const
-    {
-        return m_pointShadowMapCompat ? m_pointShadowMapCompat : const_cast<Resource*>(&m_pointShadowMap);
     }
 
     // =========================================================================
@@ -125,16 +116,16 @@ namespace SasamiEngine::Renderer::Scene
         m_spotShadowSrvCpu = spotShadowCpu;
         m_spotShadowSrv = spotShadowGpu;
 
-        // Null SRV で仮登録（R16_UNORM Texture2DArray、kMaxSpotShadows スライス分）
-        // 実体のスポットシャドウマップは R16_TYPELESS/D16_UNORM で作られ SRV は R16_UNORM
-        // （下の CreateSpotShadowMap を参照）。ここが R32_FLOAT だと、シャドウマップ未生成時の
+        // Null SRV で仮登録（R16_UNORM Texture2DArray、1 スライス）
+        // 実体のアトラスは R16_TYPELESS/D16_UNORM で作られ SRV は R16_UNORM
+        // （EnsureLocalShadowAtlas を参照）。ここが R32_FLOAT だと、アトラス未生成時の
         // プレースホルダと実体とでフォーマットが食い違う。
         D3D12_SHADER_RESOURCE_VIEW_DESC spotNullSrvDesc = {};
         spotNullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         spotNullSrvDesc.Format = DXGI_FORMAT_R16_UNORM;
         spotNullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
         spotNullSrvDesc.Texture2DArray.MipLevels = 1;
-        spotNullSrvDesc.Texture2DArray.ArraySize = kMaxSpotShadows;
+        spotNullSrvDesc.Texture2DArray.ArraySize = 1;
         spotNullSrvDesc.Texture2DArray.FirstArraySlice = 0;
         Resource spotNullResource;
         m_device->CreateShaderResourceView(spotNullResource, &spotNullSrvDesc, spotShadowCpu);
@@ -149,13 +140,13 @@ namespace SasamiEngine::Renderer::Scene
         m_pointShadowSrvCpu = pointShadowCpu;
         m_pointShadowSrv = pointShadowGpu;
 
-        // Null SRV で仮登録（R16_UNORM Texture2DArray、kMaxPointShadows * 6 面分）
+        // Null SRV で仮登録（R16_UNORM Texture2DArray、1 スライス。実体はスポットと同じアトラス）
         D3D12_SHADER_RESOURCE_VIEW_DESC pointNullSrvDesc = {};
         pointNullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         pointNullSrvDesc.Format = DXGI_FORMAT_R16_UNORM;
         pointNullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
         pointNullSrvDesc.Texture2DArray.MipLevels = 1;
-        pointNullSrvDesc.Texture2DArray.ArraySize = kMaxPointShadows * kPointShadowFaceCount;
+        pointNullSrvDesc.Texture2DArray.ArraySize = 1;
         pointNullSrvDesc.Texture2DArray.FirstArraySlice = 0;
         Resource pointNullResource;
         m_device->CreateShaderResourceView(pointNullResource, &pointNullSrvDesc, pointShadowCpu);
@@ -170,10 +161,10 @@ namespace SasamiEngine::Renderer::Scene
         m_vsmSrvCpu = vsmSrvCpu;
         m_vsmSrv = vsmSrvGpu;
 
-        // Null SRV で仮登録（R32G32_FLOAT Texture2DArray）
+        // Null SRV で仮登録（R16G16B16A16_UNORM Texture2DArray）
         D3D12_SHADER_RESOURCE_VIEW_DESC vsmNullSrvDesc = {};
         vsmNullSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        vsmNullSrvDesc.Format = DXGI_FORMAT_R32G32_FLOAT;
+        vsmNullSrvDesc.Format = DXGI_FORMAT_R16G16B16A16_UNORM;
         vsmNullSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
         vsmNullSrvDesc.Texture2DArray.MipLevels = 1;
         vsmNullSrvDesc.Texture2DArray.ArraySize = kDirectionalCascadeCount;
@@ -433,27 +424,33 @@ namespace SasamiEngine::Renderer::Scene
     }
 
     // =========================================================================
-    // EnsureSpotShadowResources
-    // スポットライトシャドウマップ（Texture2DArray, kMaxSpotShadows スライス）を
-    // 初回使用時に遅延生成する。ライト i のシャドウはスライス i に描画される。
+    // EnsureLocalShadowAtlas
+    // Spot / point shadow atlas (LocalShadowAtlas::kAtlasSize^2 D16, one DSV), created on first use.
+    // LightSystem packs the tiles; both the spot (t12) and point SRV slots view this texture as a
+    // one-slice Texture2DArray, so the shader declarations stay as they were.
     // =========================================================================
-    bool ShadowMapManager::EnsureSpotShadowResources()
+    bool ShadowMapManager::EnsureLocalShadowAtlas()
     {
         if (!m_device) {
             return false;
         }
-        if (m_spotShadowResourcesReady) {
+        if (m_localShadowAtlasReady) {
             return true;
         }
+        if (m_localShadowAtlasFailed) {
+            return false;
+        }
+        // Every failure below returns false; clearing this is the last step of the success path.
+        m_localShadowAtlasFailed = true;
 
-        ScopedPerfTimer perfTimer("ShadowMapManager::EnsureSpotShadowResources");
+        ScopedPerfTimer perfTimer("ShadowMapManager::EnsureLocalShadowAtlas");
 
         // R16_TYPELESS: DSV は D16_UNORM、SRV は R16_UNORM として使う
         D3D12_RESOURCE_DESC smDesc = {};
         smDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        smDesc.Width  = m_spotShadowMapSize;
-        smDesc.Height = m_spotShadowMapSize;
-        smDesc.DepthOrArraySize = static_cast<UINT16>(kMaxSpotShadows);
+        smDesc.Width  = kLocalShadowAtlasSize;
+        smDesc.Height = kLocalShadowAtlasSize;
+        smDesc.DepthOrArraySize = 1;
         smDesc.MipLevels = 1;
         smDesc.Format = DXGI_FORMAT_R16_TYPELESS;
         smDesc.SampleDesc.Count = 1;
@@ -466,242 +463,86 @@ namespace SasamiEngine::Renderer::Scene
 
         CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_DEFAULT);
         HRESULT hr = S_OK;
-        m_spotShadowMapHandle = {};
-        m_spotShadowMapCompat = nullptr;
+        m_localShadowAtlasHandle = {};
+        m_localShadowAtlasCompat = nullptr;
         if (m_device->GetCapabilities().supportsRhiResourceCreation) {
             RhiTextureDesc rhiDesc{};
             rhiDesc.dimension = RhiResourceDimension::Texture2D;
-            rhiDesc.extent = { m_spotShadowMapSize, m_spotShadowMapSize, 1u };
+            rhiDesc.extent = { kLocalShadowAtlasSize, kLocalShadowAtlasSize, 1u };
             rhiDesc.mipLevels = 1u;
-            rhiDesc.arrayLayers = kMaxSpotShadows;
+            rhiDesc.arrayLayers = 1u;
             rhiDesc.format = RhiFormat::R16Typeless;
             rhiDesc.usage = RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::DepthStencil;
             rhiDesc.memoryUsage = RhiMemoryUsage::GpuOnly;
             rhiDesc.initialState = RhiResourceState::ShaderResource;
-            m_spotShadowMapHandle = m_device->CreateRhiTexture(rhiDesc);
-            m_spotShadowMapCompat = m_device->GetD3D12CompatibilityResource(m_spotShadowMapHandle);
+            m_localShadowAtlasHandle = m_device->CreateRhiTexture(rhiDesc);
+            m_localShadowAtlasCompat = m_device->GetD3D12CompatibilityResource(m_localShadowAtlasHandle);
         }
-        if (!m_spotShadowMapCompat) {
-            if (m_spotShadowMapHandle.IsValid()) {
-                m_device->DestroyRhiResource(m_spotShadowMapHandle);
-                m_spotShadowMapHandle = {};
+        if (!m_localShadowAtlasCompat) {
+            if (m_localShadowAtlasHandle.IsValid()) {
+                m_device->DestroyRhiResource(m_localShadowAtlasHandle);
+                m_localShadowAtlasHandle = {};
             }
             hr = m_device->CreateCommittedResource(&heap,
                                                    D3D12_HEAP_FLAG_NONE,
                                                    &smDesc,
-                                                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                                   // Same combined read state as the RHI path (ShaderResource) and
+                                                   // the first barrier in ExecuteLocalLightShadowPasses (kShadowReadState).
+                                                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                                                    &clear,
-                                                   m_spotShadowMap);
+                                                   m_localShadowAtlas);
             if (FAILED(hr)) {
-                DebugLogDialog("ShadowMapManager::EnsureSpotShadowResources: texture creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
+                DebugLogDialog("ShadowMapManager::EnsureLocalShadowAtlas: texture creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
                 return false;
             }
         }
 
-        Resource* spotShadowMap = GetSpotShadowMapResource();
-        if (!spotShadowMap || !spotShadowMap->IsValid()) {
-            DebugLogDialog("ShadowMapManager::EnsureSpotShadowResources: texture compatibility resource lookup failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
-            m_spotShadowMap.Reset();
-            if (m_spotShadowMapHandle.IsValid()) {
-                m_device->DestroyRhiResource(m_spotShadowMapHandle);
+        Resource* atlas = GetLocalShadowAtlasResource();
+        auto releaseAtlas = [&]() {
+            m_localShadowAtlas.Reset();
+            if (m_localShadowAtlasHandle.IsValid()) {
+                m_device->DestroyRhiResource(m_localShadowAtlasHandle);
             }
-            m_spotShadowMapHandle = {};
-            m_spotShadowMapCompat = nullptr;
+            m_localShadowAtlasHandle = {};
+            m_localShadowAtlasCompat = nullptr;
+        };
+        if (!atlas || !atlas->IsValid()) {
+            DebugLogDialog("ShadowMapManager::EnsureLocalShadowAtlas: texture compatibility resource lookup failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
+            releaseAtlas();
             return false;
         }
 
-        D3D12_DESCRIPTOR_HEAP_DESC dsvDesc = MakeDsvHeapDesc(kMaxSpotShadows);
-        hr = m_device->CreateDescriptorHeap(dsvDesc, m_spotDsvHeap);
+        hr = m_device->CreateDescriptorHeap(MakeDsvHeapDesc(1), m_localShadowAtlasDsvHeap);
         if (FAILED(hr)) {
-            m_spotShadowMap.Reset();
-            if (m_spotShadowMapHandle.IsValid()) {
-                m_device->DestroyRhiResource(m_spotShadowMapHandle);
-            }
-            m_spotShadowMapHandle = {};
-            m_spotShadowMapCompat = nullptr;
-            DebugLogDialog("ShadowMapManager::EnsureSpotShadowResources: DSV heap creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
+            releaseAtlas();
+            DebugLogDialog("ShadowMapManager::EnsureLocalShadowAtlas: DSV heap creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
             return false;
         }
 
-        // スライスごとに DSV を作成（ライト i のシャドウはスライス i に対応）
         D3D12_DEPTH_STENCIL_VIEW_DESC dsv = {};
         dsv.Format = DXGI_FORMAT_D16_UNORM;
-        dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+        dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
         dsv.Flags = D3D12_DSV_FLAG_NONE;
-        dsv.Texture2DArray.ArraySize = 1;
-        const UINT spotDsvInc = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-        auto spotDsvHandle = m_spotDsvHeap->GetCPUDescriptorHandleForHeapStart();
-        for (uint32_t shadowIndex = 0; shadowIndex < kMaxSpotShadows; ++shadowIndex) {
-            dsv.Texture2DArray.FirstArraySlice = shadowIndex;
-            m_device->CreateDepthStencilView(*spotShadowMap, &dsv, spotDsvHandle);
-            spotDsvHandle.ptr += spotDsvInc;
-        }
+        m_device->CreateDepthStencilView(*atlas, &dsv, m_localShadowAtlasDsvHeap->GetCPUDescriptorHandleForHeapStart());
 
-        // SRV はすべてのスライスをまとめて 1 つの Texture2DArray として公開する
         D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
         srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         srvDesc.Format = DXGI_FORMAT_R16_UNORM;
         srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
         srvDesc.Texture2DArray.MipLevels = 1;
-        srvDesc.Texture2DArray.ArraySize = kMaxSpotShadows;
+        srvDesc.Texture2DArray.ArraySize = 1;
         srvDesc.Texture2DArray.FirstArraySlice = 0;
-        m_device->CreateShaderResourceView(*spotShadowMap, &srvDesc, m_spotShadowSrvCpu);
+        m_device->CreateShaderResourceView(*atlas, &srvDesc, m_spotShadowSrvCpu);
+        m_device->CreateShaderResourceView(*atlas, &srvDesc, m_pointShadowSrvCpu);
 
-        m_spotShadowResourcesReady = true;
+        m_localShadowAtlasReady = true;
+        m_localShadowAtlasFailed = false;
         return true;
     }
 
-    CpuDescriptorHandle ShadowMapManager::GetSpotDsv(uint32_t shadowIndex) const
+    CpuDescriptorHandle ShadowMapManager::GetLocalShadowAtlasDsv() const
     {
-        if (shadowIndex >= kMaxSpotShadows) {
-            return CpuDescriptorHandle{};
-        }
-        CpuDescriptorHandle handle = m_spotDsvHeap->GetCPUDescriptorHandleForHeapStart();
-        if (!m_device) {
-            return handle;
-        }
-        const UINT inc = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-        handle.ptr += static_cast<SIZE_T>(inc) * static_cast<SIZE_T>(shadowIndex);
-        return handle;
-    }
-
-    // =========================================================================
-    // EnsurePointShadowResources
-    // ポイントライトのキューブシャドウマップ（Texture2DArray、
-    // kMaxPointShadows * kPointShadowFaceCount スライス）を初回使用時に遅延生成する。
-    // ライト単位でスライスをまとめ、ライト i は面インデックス i*6 〜 i*6+5 を占有する。
-    // =========================================================================
-    bool ShadowMapManager::EnsurePointShadowResources()
-    {
-        if (!m_device) {
-            return false;
-        }
-        if (m_pointShadowResourcesReady) {
-            return true;
-        }
-
-        ScopedPerfTimer perfTimer("ShadowMapManager::EnsurePointShadowResources");
-
-        // R16_TYPELESS: DSV は D16_UNORM、SRV は R16_UNORM として使う
-        D3D12_RESOURCE_DESC smDesc = {};
-        smDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        smDesc.Width  = m_pointShadowMapSize;
-        smDesc.Height = m_pointShadowMapSize;
-        smDesc.DepthOrArraySize = static_cast<UINT16>(kMaxPointShadows * kPointShadowFaceCount);
-        smDesc.MipLevels = 1;
-        smDesc.Format = DXGI_FORMAT_R16_TYPELESS;
-        smDesc.SampleDesc.Count = 1;
-        smDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-        smDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-
-        D3D12_CLEAR_VALUE clear = {};
-        clear.Format = DXGI_FORMAT_D16_UNORM;
-        clear.DepthStencil.Depth = 0.0f; // Reverse-Z: far plane clears to 0.0, near plane is 1.0
-
-        CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_DEFAULT);
-        HRESULT hr = S_OK;
-        m_pointShadowMapHandle = {};
-        m_pointShadowMapCompat = nullptr;
-        if (m_device->GetCapabilities().supportsRhiResourceCreation) {
-            RhiTextureDesc rhiDesc{};
-            rhiDesc.dimension = RhiResourceDimension::Texture2D;
-            rhiDesc.extent = { m_pointShadowMapSize, m_pointShadowMapSize, 1u };
-            rhiDesc.mipLevels = 1u;
-            rhiDesc.arrayLayers = kMaxPointShadows * kPointShadowFaceCount;
-            rhiDesc.format = RhiFormat::R16Typeless;
-            rhiDesc.usage = RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::DepthStencil;
-            rhiDesc.memoryUsage = RhiMemoryUsage::GpuOnly;
-            rhiDesc.initialState = RhiResourceState::ShaderResource;
-            m_pointShadowMapHandle = m_device->CreateRhiTexture(rhiDesc);
-            m_pointShadowMapCompat = m_device->GetD3D12CompatibilityResource(m_pointShadowMapHandle);
-        }
-        if (!m_pointShadowMapCompat) {
-            if (m_pointShadowMapHandle.IsValid()) {
-                m_device->DestroyRhiResource(m_pointShadowMapHandle);
-                m_pointShadowMapHandle = {};
-            }
-            hr = m_device->CreateCommittedResource(&heap,
-                                                   D3D12_HEAP_FLAG_NONE,
-                                                   &smDesc,
-                                                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
-                                                   &clear,
-                                                   m_pointShadowMap);
-            if (FAILED(hr)) {
-                DebugLogDialog("ShadowMapManager::EnsurePointShadowResources: texture creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
-                return false;
-            }
-        }
-
-        Resource* pointShadowMap = GetPointShadowMapResource();
-        if (!pointShadowMap || !pointShadowMap->IsValid()) {
-            DebugLogDialog("ShadowMapManager::EnsurePointShadowResources: texture compatibility resource lookup failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
-            m_pointShadowMap.Reset();
-            if (m_pointShadowMapHandle.IsValid()) {
-                m_device->DestroyRhiResource(m_pointShadowMapHandle);
-            }
-            m_pointShadowMapHandle = {};
-            m_pointShadowMapCompat = nullptr;
-            return false;
-        }
-
-        D3D12_DESCRIPTOR_HEAP_DESC dsvDesc = MakeDsvHeapDesc(kMaxPointShadows * kPointShadowFaceCount);
-        hr = m_device->CreateDescriptorHeap(dsvDesc, m_pointDsvHeap);
-        if (FAILED(hr)) {
-            m_pointShadowMap.Reset();
-            if (m_pointShadowMapHandle.IsValid()) {
-                m_device->DestroyRhiResource(m_pointShadowMapHandle);
-            }
-            m_pointShadowMapHandle = {};
-            m_pointShadowMapCompat = nullptr;
-            DebugLogDialog("ShadowMapManager::EnsurePointShadowResources: DSV heap creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
-            return false;
-        }
-
-        // スライスごとに DSV を作成（ライト i の面 face はスライス i*6+face に対応）
-        D3D12_DEPTH_STENCIL_VIEW_DESC dsv = {};
-        dsv.Format = DXGI_FORMAT_D16_UNORM;
-        dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
-        dsv.Flags = D3D12_DSV_FLAG_NONE;
-        dsv.Texture2DArray.ArraySize = 1;
-        dsv.Texture2DArray.MipSlice = 0;
-        const UINT dsvInc = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-        auto dsvHandle = m_pointDsvHeap->GetCPUDescriptorHandleForHeapStart();
-        for (uint32_t slice = 0; slice < kMaxPointShadows * kPointShadowFaceCount; ++slice) {
-            dsv.Texture2DArray.FirstArraySlice = slice;
-            m_device->CreateDepthStencilView(*pointShadowMap, &dsv, dsvHandle);
-            dsvHandle.ptr += dsvInc;
-        }
-
-        // SRV はすべてのライト・面のスライスをまとめて 1 つの Texture2DArray として公開する
-        D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-        srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        srvDesc.Format = DXGI_FORMAT_R16_UNORM;
-        srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
-        srvDesc.Texture2DArray.MostDetailedMip = 0;
-        srvDesc.Texture2DArray.MipLevels = 1;
-        srvDesc.Texture2DArray.FirstArraySlice = 0;
-        srvDesc.Texture2DArray.ArraySize = kMaxPointShadows * kPointShadowFaceCount;
-        srvDesc.Texture2DArray.PlaneSlice = 0;
-        srvDesc.Texture2DArray.ResourceMinLODClamp = 0.0f;
-        m_device->CreateShaderResourceView(*pointShadowMap, &srvDesc, m_pointShadowSrvCpu);
-
-        m_pointShadowResourcesReady = true;
-        return true;
-    }
-
-    CpuDescriptorHandle ShadowMapManager::GetPointFaceDsv(uint32_t shadowIndex, uint32_t face) const
-    {
-        if (shadowIndex >= kMaxPointShadows || face >= kPointShadowFaceCount) {
-            return CpuDescriptorHandle{};
-        }
-        CpuDescriptorHandle handle = m_pointDsvHeap->GetCPUDescriptorHandleForHeapStart();
-        if (!m_device) {
-            return handle;
-        }
-        const UINT inc = m_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-        const uint32_t slice = shadowIndex * kPointShadowFaceCount + face;
-        handle.ptr += static_cast<SIZE_T>(inc) * static_cast<SIZE_T>(slice);
-        return handle;
+        return m_localShadowAtlasDsvHeap->GetCPUDescriptorHandleForHeapStart();
     }
 
     // =========================================================================
@@ -717,25 +558,26 @@ namespace SasamiEngine::Renderer::Scene
         ID3D12Device* dev = m_device->GetDevice();
         if (!dev) return false;
 
-        // --- vsmMap: R32G32_FLOAT, 4 スライス, RTV + UAV 可 ---
+        // --- vsmMap: R16G16B16A16_UNORM (2 層の LVSM モーメント), 4 スライス, RTV + UAV 可 ---
         D3D12_RESOURCE_DESC vsmDesc = {};
         vsmDesc.Dimension        = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
         vsmDesc.Width            = m_shadowMapSize;
         vsmDesc.Height           = m_shadowMapSize;
         vsmDesc.DepthOrArraySize = static_cast<UINT16>(kDirectionalCascadeCount);
         vsmDesc.MipLevels        = 1;
-        vsmDesc.Format           = DXGI_FORMAT_R32G32_FLOAT;
+        vsmDesc.Format           = DXGI_FORMAT_R16G16B16A16_UNORM;
         vsmDesc.SampleDesc.Count = 1;
         vsmDesc.Layout           = D3D12_TEXTURE_LAYOUT_UNKNOWN;
         vsmDesc.Flags            = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET |
                                    D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 
         D3D12_CLEAR_VALUE vsmClear = {};
-        vsmClear.Format     = DXGI_FORMAT_R32G32_FLOAT;
-        vsmClear.Color[0]   = 1.0f;
-        vsmClear.Color[1]   = 1.0f;
-        vsmClear.Color[2]   = 1.0f;
-        vsmClear.Color[3]   = 1.0f;
+        vsmClear.Format     = DXGI_FORMAT_R16G16B16A16_UNORM;
+        // Matches the VSM pass clear (0 = reverse-Z far plane in every layer).
+        vsmClear.Color[0]   = 0.0f;
+        vsmClear.Color[1]   = 0.0f;
+        vsmClear.Color[2]   = 0.0f;
+        vsmClear.Color[3]   = 0.0f;
 
         CD3DX12_HEAP_PROPERTIES heap(D3D12_HEAP_TYPE_DEFAULT);
         HRESULT hr = S_OK;
@@ -747,7 +589,7 @@ namespace SasamiEngine::Renderer::Scene
             rhiDesc.extent = { m_shadowMapSize, m_shadowMapSize, 1u };
             rhiDesc.mipLevels = 1u;
             rhiDesc.arrayLayers = kDirectionalCascadeCount;
-            rhiDesc.format = RhiFormat::R32G32Float;
+            rhiDesc.format = RhiFormat::R16G16B16A16UNorm;
             rhiDesc.usage = RhiTextureUsageFlags::ShaderResource |
                             RhiTextureUsageFlags::RenderTarget |
                             RhiTextureUsageFlags::UnorderedAccess;
@@ -781,7 +623,7 @@ namespace SasamiEngine::Renderer::Scene
             rhiTempDesc.extent = { m_shadowMapSize, m_shadowMapSize, 1u };
             rhiTempDesc.mipLevels = 1u;
             rhiTempDesc.arrayLayers = kDirectionalCascadeCount;
-            rhiTempDesc.format = RhiFormat::R32G32Float;
+            rhiTempDesc.format = RhiFormat::R16G16B16A16UNorm;
             rhiTempDesc.usage = RhiTextureUsageFlags::ShaderResource |
                                 RhiTextureUsageFlags::UnorderedAccess;
             rhiTempDesc.memoryUsage = RhiMemoryUsage::GpuOnly;
@@ -835,7 +677,7 @@ namespace SasamiEngine::Renderer::Scene
         }
 
         D3D12_RENDER_TARGET_VIEW_DESC rtvDesc = {};
-        rtvDesc.Format                     = DXGI_FORMAT_R32G32_FLOAT;
+        rtvDesc.Format                     = DXGI_FORMAT_R16G16B16A16_UNORM;
         rtvDesc.ViewDimension              = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
         rtvDesc.Texture2DArray.MipSlice    = 0;
         rtvDesc.Texture2DArray.ArraySize   = 1;
@@ -893,13 +735,13 @@ namespace SasamiEngine::Renderer::Scene
 
         D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
         srvDesc.Shader4ComponentMapping         = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        srvDesc.Format                          = DXGI_FORMAT_R32G32_FLOAT;
+        srvDesc.Format                          = DXGI_FORMAT_R16G16B16A16_UNORM;
         srvDesc.ViewDimension                   = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
         srvDesc.Texture2DArray.MipLevels        = 1;
         srvDesc.Texture2DArray.ArraySize        = kDirectionalCascadeCount;
 
         D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
-        uavDesc.Format                            = DXGI_FORMAT_R32G32_FLOAT;
+        uavDesc.Format                            = DXGI_FORMAT_R16G16B16A16_UNORM;
         uavDesc.ViewDimension                     = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
         uavDesc.Texture2DArray.ArraySize          = kDirectionalCascadeCount;
 

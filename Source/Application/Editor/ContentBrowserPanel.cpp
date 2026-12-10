@@ -14,7 +14,7 @@
 #include "Application/UI/UIText.h"
 #include "Application/UI/UILayout.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

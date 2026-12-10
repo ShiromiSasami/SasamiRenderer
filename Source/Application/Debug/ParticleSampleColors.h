@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     struct ParticleSampleColorStats
     {
@@ -23,5 +23,3 @@ namespace SasamiEngine::Application::Debug
     void BuildParticleSampleColors(const SkinnedModelData& model, const Renderer::ParticleCharacter::SurfaceSampleSet& set,
                                    std::vector<uint32_t>& outColors, ParticleSampleColorStats& outStats);
 }
-
-namespace SasamiEngine { using namespace Application; }

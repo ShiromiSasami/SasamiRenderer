@@ -8,7 +8,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using namespace Renderer::Anim;
     using namespace XpbdDetail;
@@ -46,15 +46,6 @@ namespace SasamiEngine::Application::Gameplay
         Vec3 MinV(const Vec3& a, const Vec3& b) { return { std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z) }; }
         Vec3 MaxV(const Vec3& a, const Vec3& b) { return { std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z) }; }
 
-        Vec3 ClosestPointSegment(const Vec3& p, const Vec3& a, const Vec3& b)
-        {
-            const Vec3 ab = b - a;
-            const float len2 = LengthSq(ab);
-            if (len2 < 1e-12f)
-                return a;
-            return a + ab * std::clamp(Dot(p - a, ab) / len2, 0.0f, 1.0f);
-        }
-
         Vec3 AnyPerpendicular(const Vec3& v)
         {
             return Normalize(Cross(v, std::fabs(v.x) < 0.9f ? Vec3{ 1.0f, 0.0f, 0.0f } : Vec3{ 0.0f, 1.0f, 0.0f }));
@@ -80,9 +71,9 @@ namespace SasamiEngine::Application::Gameplay
             const float dl = (-theta - alpha * lambda) / (w + alpha);
             lambda += dl;
             const Vec3 p = n * dl;
-            if (b0 && b0->invMass > 0.0f)
+            if (Moves(b0))
                 RotateBody(*b0, InvInertiaWorld(b0, p));
-            if (b1 && b1->invMass > 0.0f)
+            if (Moves(b1))
                 RotateBody(*b1, -InvInertiaWorld(b1, p));
         }
 
@@ -260,7 +251,7 @@ namespace SasamiEngine::Application::Gameplay
         for (size_t i = 0; i < m_bodies.size(); ++i)
         {
             XpbdBody& b = m_bodies[i];
-            if (b.invMass <= 0.0f || b.hull >= 0)
+            if (!Moves(&b) || b.hull >= 0)
                 continue;
             // Contacts are inequalities with compliance 0, so lambda is not carried over.
             const auto push = [&](const Vec3& onBody, const Vec3& error, const Vec3& normal)
@@ -437,9 +428,18 @@ namespace SasamiEngine::Application::Gameplay
         const float alphaScale = 1.0f / (h * h);
         const bool useBvh = bvh && !bvh->Empty();
         const float keep = 1.0f - std::clamp(m_settings.friction, 0.0f, 1.0f);
+        for (XpbdBody& b : m_bodies)
+            if (b.asleep && (m_settings.sleepTime <= 0.0f || LengthSq(b.velocity) > 0.0f || LengthSq(b.angularVelocity) > 0.0f))
+            {
+                b.asleep = false;
+                b.stillTime = 0.0f;
+            }
 
         for (int s = 0; s < substeps; ++s)
         {
+            // A body woken before the step or by a contact wakes its joint partners (UpdateSleep repeats this
+            // for a contact in the last sub-step).
+            WakeJointPartners(m_bodies, m_joints);
             for (XpbdParticle& p : m_particles)
             {
                 p.prev = p.position;
@@ -457,7 +457,7 @@ namespace SasamiEngine::Application::Gameplay
                 b.prevPosition = b.position;
                 b.prevRotation = b.rotation;
                 b.contact = false;
-                if (b.invMass <= 0.0f)
+                if (!Moves(&b))
                 {
                     b.velocity = {};
                     b.angularVelocity = {};
@@ -503,8 +503,15 @@ namespace SasamiEngine::Application::Gameplay
                 for (const XpbdBody& b : m_bodies)
                 {
                     m_candidateOffsets.push_back(static_cast<uint32_t>(m_candidates.size()));
-                    if (b.invMass <= 0.0f || b.hull >= 0)
+                    if (!Moves(&b))
                         continue;
+                    if (b.hull >= 0)
+                    {
+                        const float br = m_hulls[b.hull].boundRadius;
+                        const Vec3 r{ br, br, br };
+                        query(MinV(b.prevPosition, b.position) - r, MaxV(b.prevPosition, b.position) + r);
+                        continue;
+                    }
                     Vec3 a0, a1, c0, c1;
                     CapsuleSegment(b.prevPosition, b.prevRotation, b.halfHeight, a0, a1);
                     CapsuleSegment(b.position, b.rotation, b.halfHeight, c0, c1);
@@ -522,7 +529,7 @@ namespace SasamiEngine::Application::Gameplay
                 SolveJoints(alphaScale);
                 SolveCollisions(useBvh ? bvh : nullptr, stats);
                 SolveBodyCollisions(useBvh ? bvh : nullptr, stats);
-                SolveHullContacts(stats);
+                SolveHullContacts(useBvh ? bvh : nullptr, stats);
             }
 
             for (XpbdParticle& p : m_particles)
@@ -538,7 +545,7 @@ namespace SasamiEngine::Application::Gameplay
             }
             for (XpbdBody& b : m_bodies)
             {
-                if (b.invMass <= 0.0f)
+                if (!Moves(&b))
                     continue;
                 b.velocity = (b.position - b.prevPosition) * (1.0f / h);
                 const Quat dq = QuatMul(b.rotation, QuatConjugate(b.prevRotation));
@@ -553,6 +560,7 @@ namespace SasamiEngine::Application::Gameplay
             SolveHullFriction(h);
             ++stats.subSteps;
         }
+        UpdateSleep(dt, stats);
 
         for (const XpbdDistanceConstraint& c : m_distances)
         {

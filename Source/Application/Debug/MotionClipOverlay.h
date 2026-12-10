@@ -6,13 +6,13 @@
 #include <memory>
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Plays one imported clip (BVH, e.g. a Kimodo text-to-motion result) on its own skeleton and draws
     // it as a stick figure over the frame (ImGui background lines, no depth test). There is no mesh:

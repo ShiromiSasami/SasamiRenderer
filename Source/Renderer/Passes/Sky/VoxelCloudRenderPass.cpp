@@ -8,7 +8,7 @@ import Sasami.Common;
 #include <iterator>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void VoxelCloudRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

@@ -9,7 +9,7 @@
 #include <vector>
 #include <wrl.h>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // =========================================================================
     // IrradianceProbeGrid
@@ -50,7 +50,8 @@ namespace SasamiEngine::Renderer
             uint32_t probeTotalCount;
             float    probeBackfaceThreshold; // probe classification (GI_ProbeClassWeight), >= 1 = off
             float    probeNormalBias;   // shading-point offset along the normal, x min(spacing)
-            float    probeGridPad[2];
+            float    probeDataValid;    // 1.0f = a finished bake is in the buffer, also while GI is off (sky visibility)
+            float    probeGridPad;
         };
         static_assert(sizeof(GIProbeGridCBData) == 256u); // alignas(256) pads to 256; raw data is 64 bytes
 
@@ -89,8 +90,12 @@ namespace SasamiEngine::Renderer
             float    visibilityMinAlpha;   // lower bound of the per-pass visibility blend weight
             float    probeBackfaceThreshold; // probe classification in the bounce lookup, >= 1 = off
             float    skyRadianceScale;     // miss rays only (SA-3c); the hit-side flat ambient keeps ambientIntensity
+
+            uint32_t relocatePass;         // 1 = the dispatch only moves the probes (GI_RelocateProbe)
+            uint32_t resetProbeOffset;     // 1 = start from the grid points (offset 0)
+            float    relocationPad[2];
         };
-        static_assert(sizeof(GIUpdateCBData) == 256u); // alignas(256) pads to 256; raw data is 144 bytes
+        static_assert(sizeof(GIUpdateCBData) == 256u); // alignas(256) pads to 256; raw data is 160 bytes
 
         // Per probe in the probe buffer: kShCoefficientCount float4 of irradiance SH, and after
         // every probe's SH, kVisibilityTexels float4 of octahedral distance moments (DDGI visibility,
@@ -138,6 +143,11 @@ namespace SasamiEngine::Renderer
             // First pass of a new bake: the stored visibility moments are dropped instead of
             // blended (they describe the geometry, so later passes of the same bake add rays).
             bool resetVisibility = false;
+            // Probe relocation (RTXGI DDGIProbeRelocationCS): this pass only moves probes out of
+            // geometry, and does not count as baked data (m_everBaked stays as it was).
+            bool relocatePass = false;
+            // Start from the grid points instead of the offsets stored by an earlier bake.
+            bool resetProbeOffset = false;
         };
 
         IrradianceProbeGrid();
@@ -253,6 +263,21 @@ namespace SasamiEngine::Renderer
         float GetSpacingY() const { return m_spacingY; }
         float GetSpacingZ() const { return m_spacingZ; }
 
+        // Editor probe inspection (task 20261031-todo227 V5).
+        // Stored probe -> grid point, ascending: walk this to visit only the probes the buffer holds.
+        const std::vector<uint32_t>& GetStoredGridIndices() const { return m_probeGridIndex; }
+        // Stored probe index of a grid point, or -1 when the sparse layout keeps no probe there.
+        int32_t FindStoredProbe(uint32_t gridIndex) const;
+        // World position of a grid point (where DebugProbeGrid_VS draws it; the relocation offset is not added).
+        void GetGridPointPosition(uint32_t gridIndex, float outPosition[3]) const;
+        // Copies one stored probe's SH (kShCoefficientCount float4: .rgb irradiance SH, .w as in GI_Common.hlsli)
+        // back from the GPU with a one-shot copy and a wait, like ExportProbeData. False while the buffer does not
+        // match the current layout (a reallocation is pending) or when the backend has no D3D12 resource
+        // (D3D12 only: DX11 / Vulkan / OpenGL readback is not written, debt).
+        bool ReadProbeSh(IRHIDevice& device, uint32_t storedIndex, float outSh[kShCoefficientCount][4]) const;
+        // CPU twin of GI_EvaluateProbeSH (GI_Common.hlsli): irradiance for the unit normal n, clamped at 0.
+        static void EvaluateIrradianceSh(const float sh[kShCoefficientCount][4], const float n[3], float outRgb[3]);
+
         // Writes current grid parameters (origin, spacing, counts) to the persistently-mapped
         // GPU constant buffer immediately.  Call after any parameter change to ensure the
         // debug visualization reflects the new layout without waiting for UpdateProbes().
@@ -270,6 +295,9 @@ namespace SasamiEngine::Renderer
         // Copies BuildProbeMapData into a freshly zeroed probe buffer (one-shot submit + wait).
         bool UploadProbeMaps(IRHIDevice& device);
         Resource* GetProbeBufferResource() const;
+        // Copies byteSize bytes at byteOffset of the probe buffer (in PIXEL_SHADER_RESOURCE) to out:
+        // one-shot command list on the direct queue, waits for the GPU before and after.
+        bool ReadProbeBufferBytes(IRHIDevice& device, uint64_t byteOffset, uint64_t byteSize, void* out) const;
         Resource* GetConstantBufferResource() const;
         void FillProbeGridCB(GIProbeGridCBData& out) const;
         void FillUpdateCB(const UpdateDesc& desc, uint32_t baseIdx,
@@ -322,9 +350,9 @@ namespace SasamiEngine::Renderer
         static constexpr uint32_t kMaxPointLights = 256u;
         static constexpr uint32_t kMaxSpotLights  = 128u;
 
-        // Compute pipeline
-        Microsoft::WRL::ComPtr<ID3D12RootSignature> m_rootSig;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_pso;
+        // Compute pipeline. Owned by the device (CreateRhiPipelineLayout / CreateRhiComputePipeline); borrowed here.
+        ID3D12RootSignature* m_rootSig = nullptr;
+        ID3D12PipelineState* m_pso = nullptr;
 
         // Round-robin update state
         uint32_t m_nextProbeIdx = 0u;
@@ -350,7 +378,3 @@ namespace SasamiEngine::Renderer
     };
 
 } // namespace SasamiEngine::Renderer
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

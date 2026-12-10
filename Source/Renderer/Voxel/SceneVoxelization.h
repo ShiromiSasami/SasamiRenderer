@@ -13,13 +13,13 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Scene { class SceneSubmitter; }
     using Scene::SceneSubmitter;
 }
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     enum class VoxelFillMode : uint8_t
     {
@@ -168,5 +168,3 @@ namespace SasamiEngine::Renderer::Voxel
         uint64_t m_cellsGeneration = 0;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

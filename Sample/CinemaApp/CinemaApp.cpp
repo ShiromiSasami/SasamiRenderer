@@ -160,6 +160,7 @@ namespace SasamiEngine::Sample::Cinema
         {
             StepOcean(deltaTime);
         }
+        m_character.Update(app, m_time, m_shot.loopSeconds);
         m_surfFoam.WriteVertices(app);
         if (m_forwardWater)
         {
@@ -370,8 +371,14 @@ namespace SasamiEngine::Sample::Cinema
 
     std::string CinemaApp::CharacterCommand(ApplicationCore& app, const std::vector<std::string>& args)
     {
-        const char* usage = "ERR usage: cinema.character on|off|status | ground|bench | [at=x,z] [yaw=DEG] [hip=DEG] [knee=DEG] [arm=DEG] [fwd=DEG] [elbow=DEG] [wrap=DEG] [lean=DEG] [head=DEG]";
+        const char* usage = "ERR usage: cinema.character on|off|status | ground|bench | idlecheck | [at=x,z] [yaw=DEG] [hip=DEG] [knee=DEG] [arm=DEG] [fwd=DEG] [elbow=DEG] [wrap=DEG] [lean=DEG] [head=DEG] [breath=DEG] [hair=DEG]";
+        if (args.size() == 1 && args[0] == "idlecheck")
+        {
+            return m_character.IdleCheck(m_shot.loopSeconds);
+        }
         bool rebuild = false;
+        IdleMotionParams idle = m_character.Idle();
+        bool idleChanged = false;
         for (const std::string& arg : args)
         {
             if (arg == "status")
@@ -398,7 +405,7 @@ namespace SasamiEngine::Sample::Cinema
                 continue;
             }
             std::map<std::string, std::string> values;
-            if (!Debug::ParseKeyValues({ arg }, { "at", "yaw", "hip", "knee", "arm", "fwd", "elbow", "wrap", "lean", "head" }, values))
+            if (!Debug::ParseKeyValues({ arg }, { "at", "yaw", "hip", "knee", "arm", "fwd", "elbow", "wrap", "lean", "head", "breath", "hair" }, values))
             {
                 return usage;
             }
@@ -422,6 +429,18 @@ namespace SasamiEngine::Sample::Cinema
                 {
                     return "ERR bad " + key;
                 }
+                if (key == "breath" || key == "hair")
+                {
+                    // Idle motion amplitude: re-posed in place, no rebuild. NaN would reach every vertex.
+                    const std::optional<float> finite = Debug::ParseFiniteFloat(text);
+                    if (!finite)
+                    {
+                        return "ERR bad " + key;
+                    }
+                    (key == "breath" ? idle.breathDeg : idle.hairDeg) = *finite;
+                    idleChanged = true;
+                    continue;
+                }
                 float& target = key == "yaw" ? m_characterYawDeg
                     : key == "hip" ? m_sitPose.hipFlex
                     : key == "knee" ? m_sitPose.kneeFlex
@@ -434,6 +453,10 @@ namespace SasamiEngine::Sample::Cinema
                 target = *parsed;
                 rebuild = true;
             }
+        }
+        if (idleChanged)
+        {
+            m_character.SetIdle(idle);
         }
         if (rebuild)
         {
@@ -456,7 +479,7 @@ namespace SasamiEngine::Sample::Cinema
 
     std::string CinemaApp::MotionCommand(ApplicationCore& app, const std::vector<std::string>& args)
     {
-        const char* usage = "ERR usage: cinema.motion load <bvh> [at=x,z] [yaw=DEG] [root=0|1] | play | pause | time <s> | speed <x> | off | status | selftest";
+        const char* usage = "ERR usage: cinema.motion load <bvh> [at=x,z] [yaw=DEG] [root=0|1] | play | pause | time <s> | speed <x> | spring on|off|selftest | off | status | selftest";
         if (args.empty() || args[0] == "status")
         {
             return "OK " + m_motion.Status();
@@ -474,6 +497,19 @@ namespace SasamiEngine::Sample::Cinema
         if (verb == "off")
         {
             m_motion.Remove(app);
+            return "OK " + m_motion.Status();
+        }
+        if (verb == "spring")
+        {
+            if (args.size() == 2 && args[1] == "selftest")
+            {
+                return Gameplay::RunSpringBoneSelfTest();
+            }
+            if (args.size() != 2 || (args[1] != "on" && args[1] != "off"))
+            {
+                return usage;
+            }
+            m_motion.SetSprings(args[1] == "on");
             return "OK " + m_motion.Status();
         }
         if (verb == "time" || verb == "speed")
@@ -612,7 +648,7 @@ namespace SasamiEngine::Sample::Cinema
             });
 
         registry->Register("cinema.motion",
-            "cinema.motion load <bvh> [at=x,z] [yaw=DEG] [root=0|1] | play | pause | time <s> | speed <x> | off | status | selftest",
+            "cinema.motion load <bvh> [at=x,z] [yaw=DEG] [root=0|1] | play | pause | time <s> | speed <x> | spring on|off|selftest | off | status | selftest",
             [this, &app](const std::vector<std::string>& args) -> std::string
             {
                 return MotionCommand(app, args);
@@ -762,6 +798,8 @@ namespace SasamiEngine::Sample::Cinema
         m_surfFoam.WriteVertices(app);
         // Same for the camera: OnUpdate placed it at the pre-warm-up loop time.
         m_cameraPath.Follow(app, m_camera, m_time, m_shot.loopSeconds);
+        // And the seated character's idle pose.
+        m_character.Update(app, m_time, m_shot.loopSeconds);
         WriteWaterVertices(app);
         if (m_forwardWater)
         {
@@ -1329,6 +1367,13 @@ namespace SasamiEngine::Sample::Cinema
             if (UI::Button("Rebake character") && m_characterOn)
             {
                 BuildCharacter(app, m_characterError);
+            }
+            IdleMotionParams idle = m_character.Idle();
+            bool idleChanged = UI::SliderFloat("Breath (deg)", &idle.breathDeg, 0.0f, 6.0f, "%.1f");
+            idleChanged |= UI::SliderFloat("Hair sway (deg/joint)", &idle.hairDeg, 0.0f, 8.0f, "%.1f");
+            if (idleChanged)
+            {
+                m_character.SetIdle(idle);
             }
             ImGui::TextUnformatted(m_character.Status().c_str());
             if (!m_characterError.empty())

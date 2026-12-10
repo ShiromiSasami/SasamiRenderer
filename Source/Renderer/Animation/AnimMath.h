@@ -9,7 +9,7 @@
 //   - Mat4 is column-major, m[col * 4 + row], translation in m[12..14]. This is the layout that
 //     AnimationController::TrsToMatrix and Skeleton::inverseBindPose use.
 //   - "Scaled angle axis" is axis * angle (radians), i.e. 2 * log(q) (Holden, "Spring-It-On").
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     constexpr float ANIM_PI = 3.14159265358979323846f;
     constexpr float ANIM_EPS = 1e-6f;

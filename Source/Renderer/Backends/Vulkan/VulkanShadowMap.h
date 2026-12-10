@@ -16,11 +16,15 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #if RHI_VULKAN
+#if defined(__ANDROID__)
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#else
 #define VK_USE_PLATFORM_WIN32_KHR 1
+#endif
 #include <vulkan/vulkan.h>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     // Mirrors Dx11ShadowCaster: one draw call's worth of geometry to render into the shadow map.
     // Pointers are caller-owned for the duration of the synchronous Render() call, same contract

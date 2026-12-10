@@ -2,7 +2,7 @@
 #include "InputSystem.h"
 #include "Object/Camera.h"
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     namespace
     {

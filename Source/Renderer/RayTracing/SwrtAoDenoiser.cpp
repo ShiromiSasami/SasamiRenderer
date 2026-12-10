@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -56,47 +56,60 @@ namespace SasamiEngine::Renderer
 
     bool SwrtAoDenoiser::EnsurePipelines(IRHIDevice& device)
     {
-        if (m_temporalPso.Get() != nullptr) return true;
+        // Failure first: a temporal PSO left over from a run that failed later must not count as ready.
         if (m_pipelinesFailed) return false;
+        if (m_temporalPso != nullptr) return true;
         m_pipelinesFailed = true;
         ID3D12Device* dev = device.GetDevice();
         if (dev == nullptr) return false;
 
         // [0] CBV b0 (temporal), [1] 5 constants b1 (blur), [2] SRV t0-t3, [3] UAV u0-u1.
-        D3D12_DESCRIPTOR_RANGE srvRange{ D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 0, 0, 0 };
-        D3D12_DESCRIPTOR_RANGE uavRange{ D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 2, 0, 0, 0 };
-        D3D12_ROOT_PARAMETER params[4]{};
-        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[1].Constants.ShaderRegister = 1;
-        params[1].Constants.Num32BitValues = kBlurConstantCount;
-        params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[2].DescriptorTable = { 1, &srvRange };
-        params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[3].DescriptorTable = { 1, &uavRange };
-        for (auto& p : params) p.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rs{};
-        rs.NumParameters = 4;
-        rs.pParameters = params;
-        ComPtr<ID3DBlob> blob, error;
-        if (FAILED(D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error))) {
-            if (error) DebugLog(static_cast<const char*>(error->GetBufferPointer()));
+        // Built through IRhiDevice; the device owns the root signature and PSOs, this class borrows them.
+        RhiBindingRangeDesc bindings[4]{};
+        bindings[0].type = RhiBindingType::ConstantBuffer;
+        bindings[0].inlineRootDescriptor = true;
+        bindings[0].bufferResource = true;
+        bindings[1].type = RhiBindingType::RootConstants;
+        bindings[1].baseRegister = 1;
+        bindings[1].rootConstantCount = kBlurConstantCount;
+        bindings[2].type = RhiBindingType::ShaderResource;
+        bindings[2].descriptorCount = 4;
+        bindings[3].type = RhiBindingType::UnorderedAccess;
+        bindings[3].descriptorCount = 2;
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 4;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            DebugLog("SwrtAoDenoiser: CreateRhiPipelineLayout failed.\n");
             return false;
         }
-        if (FAILED(device.CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), m_rootSignature))) return false;
+        m_rootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
 
-        auto makePso = [&](const wchar_t* path, const char* entry, PipelineState& out) {
+        auto makePso = [&](const wchar_t* path, const char* entry, ID3D12PipelineState*& out) {
             std::vector<uint8_t> cs;
             if (!CompileCs(dev, path, entry, cs)) {
                 DebugLog("SwrtAoDenoiser: shader compile failed.\n");
                 return false;
             }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-            pso.pRootSignature = m_rootSignature.Get();
-            pso.CS = { cs.data(), cs.size() };
-            return SUCCEEDED(device.CreateComputePipelineState(pso, out));
+            RhiComputePipelineDesc desc{};
+            desc.layout = layout;
+            desc.shader.bytecode = cs.data();
+            desc.shader.bytecodeSize = cs.size();
+            desc.shader.entryPoint = entry;
+            desc.shader.stage = RhiShaderStageFlags::Compute;
+            const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog("SwrtAoDenoiser: CreateRhiComputePipeline failed.\n");
+                return false;
+            }
+            out = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+            return true;
         };
         if (!makePso(L"RayTracing/SWRT/SWRT_AO_Temporal_CS.hlsl", "CS_AoTemporal", m_temporalPso)) return false;
         if (!makePso(L"RayTracing/SWRT/SWRT_AO_Blur_CS.hlsl", "CS_AoBlur", m_blurPso)) return false;
@@ -202,7 +215,7 @@ namespace SasamiEngine::Renderer
 
         ID3D12DescriptorHeap* heaps[] = { m_heap.Get() };
         cl->SetDescriptorHeaps(1, heaps);
-        cl->SetComputeRootSignature(m_rootSignature.Get());
+        cl->SetComputeRootSignature(m_rootSignature);
         cl->SetComputeRootConstantBufferView(0, m_constants.GetGPUVirtualAddress() + ring * sizeof(TemporalConstants));
         const UINT gx = (in.width + 15u) / 16u;
         const UINT gy = (in.height + 15u) / 16u;
@@ -222,7 +235,7 @@ namespace SasamiEngine::Renderer
             const DXGI_FORMAT uavFmt[2] = { kHistoryFormat, kSurfaceFormat };
             GpuDescriptorHandle srvTable{}, uavTable{};
             writeTables(srv, srvFmt, uav, uavFmt, srvTable, uavTable);
-            cl->SetPipelineState(m_temporalPso.Get());
+            cl->SetPipelineState(m_temporalPso);
             cl->SetComputeRootDescriptorTable(2, srvTable);
             cl->SetComputeRootDescriptorTable(3, uavTable);
             cl->Dispatch(gx, gy, 1);
@@ -242,7 +255,7 @@ namespace SasamiEngine::Renderer
         const uint32_t iterations = std::min(settings.blurIterations, 3u);
         const uint32_t passes = std::max(iterations, 1u);
         ID3D12Resource* source = m_history[write].Get();
-        cl->SetPipelineState(m_blurPso.Get());
+        cl->SetPipelineState(m_blurPso);
         for (uint32_t i = 0; i < passes; ++i) {
             const bool last = (i + 1u == passes);
             ID3D12Resource* dest = last ? nullptr : m_scratch[i & 1u].Get();

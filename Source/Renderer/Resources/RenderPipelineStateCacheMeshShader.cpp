@@ -11,7 +11,7 @@
 // Non-fatal: initialisation is skipped silently when the hardware tier is not supported.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Resources/ShadowRasterizerState.h"
 
@@ -26,7 +26,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -304,7 +304,7 @@ namespace SasamiEngine::Renderer::Resources
         dsState.StencilEnable = FALSE;
         stream.depthStencil.inner = dsState;
 
-        // Must match psoGBuffer (RenderPipelineStateCache.cpp) — the pass writes the same GBuffer targets.
+        // Must match gbufferFormats (RenderPipelineStateCache.cpp) — the pass writes the same GBuffer targets.
         D3D12_RT_FORMAT_ARRAY rtFormats{};
         rtFormats.NumRenderTargets = 5;
         rtFormats.RTFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo (PS writes linear; _SRGB view encodes on write/decodes on read to preserve dark precision in 8-bit)
@@ -401,7 +401,7 @@ namespace SasamiEngine::Renderer::Resources
         auto shadowDsState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
         shadowDsState.DepthEnable    = TRUE;
         shadowDsState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
-        // Reverse-Z shadow depth pass, matches psoShadow (RenderPipelineStateCache.cpp).
+        // Reverse-Z shadow depth pass, matches shadowDesc (RenderPipelineStateCache.cpp).
         shadowDsState.DepthFunc      = D3D12_COMPARISON_FUNC_GREATER;
         shadowDsState.StencilEnable  = FALSE;
         shadowStream.depthStencil.inner = shadowDsState;
@@ -509,7 +509,7 @@ namespace SasamiEngine::Renderer::Resources
         auto indirectDsState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
         indirectDsState.DepthEnable    = TRUE;
         indirectDsState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
-        // Reverse-Z shadow depth pass, matches psoShadow (RenderPipelineStateCache.cpp).
+        // Reverse-Z shadow depth pass, matches shadowDesc (RenderPipelineStateCache.cpp).
         indirectDsState.DepthFunc      = D3D12_COMPARISON_FUNC_GREATER;
         indirectDsState.StencilEnable  = FALSE;
         indirectStream.depthStencil.inner = indirectDsState;

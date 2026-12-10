@@ -9,7 +9,7 @@
 
 #include <cmath>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Debug
     {

@@ -5,7 +5,7 @@
 
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     void UIPanelRegistry::AddWindow(const std::string& name, const std::string& category,
                                     std::function<void()> drawFn)

@@ -6,7 +6,7 @@
 #include "Renderer/Passes/Geometry/CrowdRenderPass.h"
 #include "Renderer/Runtime/Renderer.h"
 
-namespace SasamiEngine::Application::Crowd
+namespace SasamiEngine::inline Application::Crowd
 {
     bool CrowdControls::IsInitialized() const
     {

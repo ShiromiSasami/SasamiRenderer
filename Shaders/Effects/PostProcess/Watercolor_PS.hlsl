@@ -19,6 +19,14 @@
 // dry-brush application): where the paper height lies under a threshold the pigment does not reach
 // the sheet, so the paper colour shows through; the threshold grows toward edges (stroke borders).
 // Both are skipped at 0, which leaves the W1 image.
+//
+// Kuwahara wash (W3): with a radius > 0 the disc bleed is replaced by a generalized Kuwahara filter
+// (Papari, Petkov & Campisi, "Artistic edge and corner enhancing smoothing", IEEE TIP 2007: 8 sectors,
+// mean weighted by 1 / (1 + s^q) of the sector deviation) with the polynomial sector weights of
+// Kyprianidis et al., "Anisotropic Kuwahara filtering with polynomial weighting
+// functions", TPCG 2010. It flattens areas into washes while keeping edges sharp. Ours is the
+// isotropic variant in one pass (no structure tensor, so no stroke direction); the sector zero
+// crossing pi/4 and the 2 px centre overlap are look values. The edge term still reads the input image.
 
 Texture2D InputTex      : register(t0);
 Texture2D SceneDepthTex : register(t11);
@@ -31,8 +39,8 @@ cbuffer WatercolorCB : register(b0)
     float4 u_wc0;                 // xy 1/size, z density, w edge darkening
     float4 u_wc1;                 // x edge width px, y granulation, z bleed mix, w bleed radius px
     float4 u_wc2;                 // x bleed depth step, y paper cell px, z paper shade
-    float4 u_wc3;                 // rgb paper colour
-    float4 u_wc4;                 // W2: x wobble px, y wobble cell px, z dry brush 0..1
+    float4 u_wc3;                 // rgb paper colour, w Kuwahara sharpness q
+    float4 u_wc4;                 // W2: x wobble px, y wobble cell px, z dry brush 0..1; W3: w Kuwahara radius px (0 = off)
 };
 
 struct PSInput
@@ -49,6 +57,11 @@ static const float kGoldenAngle = 2.39996323f;
 static const float kDryHeightMean   = 0.500f;
 static const float kDryHeightSd     = 0.127f;
 static const float kDryMaxBareShare = 0.127f;
+// W3 Kuwahara. The tap grid is at most (2 x 4 + 1)^2; a radius above 4 px spreads the same taps
+// (spacing radius / 4 px). The full 25 x 25 grid at radius 12 took 29 ms in ToonApp (2026-12-06).
+static const int   kKuwaharaSectors   = 8;
+static const int   kKuwaharaMaxHalfTaps = 4;
+static const float kKuwaharaMaxRadius = 12.0f;
 
 float Luma(float3 c)
 {
@@ -126,6 +139,98 @@ float2 WobbleOffset(float2 pixel, float cellPx)
     return o;
 }
 
+float Square(float x)
+{
+    return x * x;
+}
+
+// W3 generalized Kuwahara (see the header). Sector k's weight is the square of the positive part of
+// a polynomial that is 1 + zeta on the sector axis at the disc rim and crosses zero at +-pi/4 from it,
+// so neighbouring sectors overlap and every pixel of the disc belongs to at least one sector (the
+// sum is never 0). zeta = 2 / radius lets each sector reach 2 px behind the centre. The weights are
+// normalized to sum to a gaussian (sigma 0.4 radius).
+float3 KuwaharaColor(float2 uv, float radiusPx, float sharpness)
+{
+    const float radius = clamp(radiusPx, 2.0f, kKuwaharaMaxRadius);
+    const int n = min(int(ceil(radius)), kKuwaharaMaxHalfTaps);
+    const float tapPx = radius / float(n);
+    const float zeta = 2.0f / radius;
+    const float zeroCross = 0.7853982f;
+    const float sinZero = sin(zeroCross);
+    const float eta = (zeta + cos(zeroCross)) / (sinZero * sinZero);
+
+    float4 sum[kKuwaharaSectors];   // rgb weighted colour, a weight
+    float3 sumSq[kKuwaharaSectors];
+    [unroll]
+    for (int k = 0; k < kKuwaharaSectors; ++k) {
+        sum[k] = 0.0f;
+        sumSq[k] = 0.0f;
+    }
+    [loop]
+    for (int y = -n; y <= n; ++y) {
+        [loop]
+        for (int x = -n; x <= n; ++x) {
+            const float2 v = float2(x, y) / float(n);
+            const float d2 = dot(v, v);
+            if (d2 > 1.0f) {
+                continue;
+            }
+            float w[kKuwaharaSectors];
+            float vxx = zeta - eta * v.x * v.x;
+            float vyy = zeta - eta * v.y * v.y;
+            w[0] = Square(max(0.0f, v.y + vxx));
+            w[2] = Square(max(0.0f, -v.x + vyy));
+            w[4] = Square(max(0.0f, -v.y + vxx));
+            w[6] = Square(max(0.0f, v.x + vyy));
+            const float2 d = 0.70710678f * float2(v.x - v.y, v.x + v.y);   // rotated by 45 degrees
+            vxx = zeta - eta * d.x * d.x;
+            vyy = zeta - eta * d.y * d.y;
+            w[1] = Square(max(0.0f, d.y + vxx));
+            w[3] = Square(max(0.0f, -d.x + vyy));
+            w[5] = Square(max(0.0f, -d.y + vxx));
+            w[7] = Square(max(0.0f, d.x + vyy));
+            float wSum = 0.0f;
+            [unroll]
+            for (int s = 0; s < kKuwaharaSectors; ++s) {
+                wSum += w[s];
+            }
+            const float g = exp(-3.125f * d2) / max(wSum, 1e-6f);
+            const float3 c = SampleColor(uv + float2(x, y) * tapPx * u_wc0.xy);
+            [unroll]
+            for (int s2 = 0; s2 < kKuwaharaSectors; ++s2) {
+                const float wk = w[s2] * g;
+                sum[s2] += float4(c * wk, wk);
+                sumSq[s2] += c * c * wk;
+            }
+        }
+    }
+
+    // Papari 2007: sector means weighted by 1 / (1 + s^q), s the deviation in 8-bit units (square root
+    // of the summed channel variances). s is capped at 200 so s^q stays finite up to q 16 (6.5e36),
+    // and the weights are taken relative to the smoothest sector so the total cannot underflow to 0.
+    float3 mean[kKuwaharaSectors];
+    float spreadQ[kKuwaharaSectors];
+    float spreadQMin = 1e38f;
+    [unroll]
+    for (int m = 0; m < kKuwaharaSectors; ++m) {
+        // The centre tap has weight in every sector, so sum[m].a > 0.
+        mean[m] = sum[m].rgb / sum[m].a;
+        const float3 var = abs(sumSq[m] / sum[m].a - mean[m] * mean[m]);
+        const float deviation = min(sqrt(var.r + var.g + var.b) * 255.0f, 200.0f);
+        spreadQ[m] = pow(deviation, sharpness);
+        spreadQMin = min(spreadQMin, spreadQ[m]);
+    }
+    float3 colour = 0.0f;
+    float total = 0.0f;
+    [unroll]
+    for (int j = 0; j < kKuwaharaSectors; ++j) {
+        const float a = (1.0f + spreadQMin) / (1.0f + spreadQ[j]);
+        colour += mean[j] * a;
+        total += a;
+    }
+    return colour / total;
+}
+
 float4 PSMain(PSInput input) : SV_TARGET
 {
     const float2 texel = u_wc0.xy;
@@ -142,27 +247,34 @@ float4 PSMain(PSInput input) : SV_TARGET
     const float3 base = SampleColor(uv);
     const float depth0 = LoadDepth(uv, size);
 
-    // --- Colour bleeding: depth-aware disc blur. A tap may bleed onto this pixel unless it lies
-    // behind it by more than the depth step, so near colours run out over far ones (soft
-    // silhouettes) but the background never leaks into the foreground (Montesdeoca 2017).
-    float3 bleedSum = base;
-    float bleedWeight = 1.0f;
-    const float radius = max(u_wc1.w, 0.0f);
-    [loop]
-    for (int i = 0; i < kBleedTaps; ++i) {
-        const float t = (float(i) + 0.5f) / float(kBleedTaps);
-        const float r = radius * sqrt(t);
-        const float a = float(i) * kGoldenAngle;
-        const float2 tapUv = uv + float2(cos(a), sin(a)) * r * texel;
-        const float tapDepth = LoadDepth(tapUv, size);
-        // Farther tap (smaller reverse-Z depth): rejected beyond the relative step.
-        const float behind = (depth0 - tapDepth) / max(depth0, 1e-6f);
-        const float accept = behind > u_wc2.x ? 0.0f : 1.0f;
-        const float w = exp(-2.0f * t) * accept;   // gaussian in r (sigma ~ radius / 2)
-        bleedSum += SampleColor(tapUv) * w;
-        bleedWeight += w;
+    float3 bled;
+    if (u_wc4.w > 0.0f) {
+        // --- W3 Kuwahara wash instead of the bleed: a disc blur over the filtered colour would
+        // smear the edges the Kuwahara filter keeps, and only the centre tap would be filtered.
+        bled = KuwaharaColor(uv, u_wc4.w, max(u_wc3.w, 1.0f));
+    } else {
+        // --- Colour bleeding: depth-aware disc blur. A tap may bleed onto this pixel unless it lies
+        // behind it by more than the depth step, so near colours run out over far ones (soft
+        // silhouettes) but the background never leaks into the foreground (Montesdeoca 2017).
+        float3 bleedSum = base;
+        float bleedWeight = 1.0f;
+        const float radius = max(u_wc1.w, 0.0f);
+        [loop]
+        for (int i = 0; i < kBleedTaps; ++i) {
+            const float t = (float(i) + 0.5f) / float(kBleedTaps);
+            const float r = radius * sqrt(t);
+            const float a = float(i) * kGoldenAngle;
+            const float2 tapUv = uv + float2(cos(a), sin(a)) * r * texel;
+            const float tapDepth = LoadDepth(tapUv, size);
+            // Farther tap (smaller reverse-Z depth): rejected beyond the relative step.
+            const float behind = (depth0 - tapDepth) / max(depth0, 1e-6f);
+            const float accept = behind > u_wc2.x ? 0.0f : 1.0f;
+            const float w = exp(-2.0f * t) * accept;   // gaussian in r (sigma ~ radius / 2)
+            bleedSum += SampleColor(tapUv) * w;
+            bleedWeight += w;
+        }
+        bled = lerp(base, bleedSum / bleedWeight, saturate(u_wc1.z));
     }
-    const float3 bled = lerp(base, bleedSum / bleedWeight, saturate(u_wc1.z));
 
     // --- Edge strength: colour and depth differences on two rings (r and 2r), a cheap
     // stand-in for MNPR's blurred RGBD edge image.

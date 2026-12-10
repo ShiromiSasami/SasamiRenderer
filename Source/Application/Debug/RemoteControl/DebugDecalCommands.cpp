@@ -15,13 +15,13 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
         constexpr float kDegToRad = 3.14159265f / 180.0f;
         const char* const kUsage =
-            "ERR usage: render.decal [off|deferred|list|clear] | render.decal add pos=x,y,z size=x,y,z "
+            "ERR usage: render.decal [off|deferred|clustered|list|clear] | render.decal add pos=x,y,z size=x,y,z "
             "[yaw=deg pitch=deg shape=paint|dent color=r,g,b opacity=0..1 rough=0..1 metal=0..1 normal=>=0]";
 
         std::string FormatVec3(const float v[3])
@@ -37,6 +37,10 @@ namespace SasamiEngine::Application::Debug
             out << "OK mode=" << renderer.GetDecalMode() << " count=" << (pass ? pass->GetDecals().size() : 0u)
                 << " max=" << DeferredDecalRenderPass::kMaxDecals
                 << " inGraph=" << (std::find(tags.begin(), tags.end(), "DeferredDecal") != tags.end() ? 1 : 0);
+            // Clustered binning of the last frame: decals on screen, summed screen tiles and depth bins.
+            const ClusteredDecalStats stats = renderer.GetClusteredDecalStats();
+            out << " clusteredDecals=" << stats.decals << " clusteredTiles=" << stats.tiles
+                << " clusteredBins=" << stats.bins;
             if (list && pass) {
                 const std::vector<DecalDesc>& decals = pass->GetDecals();
                 for (size_t i = 0; i < decals.size(); ++i) {
@@ -112,8 +116,9 @@ namespace SasamiEngine::Application::Debug
     void RegisterDecalCommands(DebugCommandRegistry& registry, ApplicationCore& app)
     {
         registry.Register("render.decal",
-            "[off|deferred|list|clear] | add pos=x,y,z size=x,y,z [yaw= pitch= (deg) shape=paint|dent color=r,g,b opacity= rough= metal= normal=] - "
-            "decals projected along the box's local +Y (deferred: GBuffer, DX12 only; clustered forward: not implemented)",
+            "[off|deferred|clustered|list|clear] | add pos=x,y,z size=x,y,z [yaw= pitch= (deg) shape=paint|dent color=r,g,b opacity= rough= metal= normal=] - "
+            "decals projected along the box's local +Y (deferred: GBuffer only; clustered: blended in the vertex-path "
+            "GBuffer and forward / OIT shaders, so it reaches translucent surfaces; both DX12 only)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 if (args.empty()) {
@@ -131,7 +136,7 @@ namespace SasamiEngine::Application::Debug
                 } else if (sub == "deferred" || sub == "1") {
                     renderer.SetDecalMode(1);
                 } else if (sub == "clustered" || sub == "2") {
-                    return "ERR clustered forward decals are not implemented yet";
+                    renderer.SetDecalMode(2);
                 } else if (sub == "clear") {
                     if (DeferredDecalRenderPass* pass = renderer.GetDeferredDecalRenderPass()) {
                         pass->ClearDecals();

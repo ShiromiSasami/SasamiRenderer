@@ -1,6 +1,6 @@
 #include "Renderer/Scene/MaterialConstants.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     MaterialConstants PackMaterialConstants(const SceneSubmitter::DrawItem& item,
                                             RendererEnums::AmbientOcclusionMode effectiveAoMode)
@@ -22,9 +22,9 @@ namespace SasamiEngine::Renderer::Scene
         mc.extra[2][2] = static_cast<float>(effectiveAoMode);
         mc.extra[2][3] = item.usesMetallicRoughnessTexture ? 1.0f : 0.0f;
 
-        mc.extra[3][0] = item.material.specularColor[0];
-        mc.extra[3][1] = item.material.specularColor[1];
-        mc.extra[3][2] = item.material.specularColor[2];
+        mc.extra[3][0] = EncodeSpecularWorkflowChannel(item.material, 0);
+        mc.extra[3][1] = EncodeSpecularWorkflowChannel(item.material, 1);
+        mc.extra[3][2] = EncodeSpecularWorkflowChannel(item.material, 2);
         mc.extra[3][3] = EncodeShadingSelector(item.material);
 
         mc.extra[4][0] = item.material.reflectionStrength;

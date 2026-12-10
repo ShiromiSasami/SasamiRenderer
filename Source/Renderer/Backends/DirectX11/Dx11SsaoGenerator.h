@@ -8,7 +8,7 @@
 #include <d3d11.h>
 #endif
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     // Screen-space ambient occlusion for the DirectX 11 native path: the runtimeAo term the native
@@ -40,6 +40,9 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             float thickness = 0.15f;
             uint32_t quality = 1u;  // clamped to 0..2 by SSAO_PS.hlsl's ResolveSampleCount
             bool gtao = false;      // u_ssaoStability2.y: GtaoVisibility instead of the SSAO kernel
+            bool cortao = false;    // with gtao: CortaoVisibility instead (u_ssaoStability2.y = 2)
+            bool gtaoDepthMips = false;  // u_ssaoStability2.z: GTAO's far taps read the depth mip atlas
+            bool gtaoBentNormal = false; // u_ssaoStability2.w: GTAO writes its bent normal to .gba
         };
 
         // Runs the SSAO pass and its bilateral blur. Binds its own targets, viewport and states
@@ -81,10 +84,17 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_blurTexture;
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_blurRtv;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_blurSrv;
+        // GTAO depth mip atlas (SSAO_DepthMips_PS, GetGtaoDepthMipAtlasSize), sized with the targets above.
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> m_depthMipsTexture;
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_depthMipsRtv;
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_depthMipsSrv;
+        uint32_t m_depthMipsWidth = 0;
+        uint32_t m_depthMipsHeight = 0;
 
         Microsoft::WRL::ComPtr<ID3D11VertexShader> m_fullscreenVertexShader;
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_ssaoPixelShader;
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_blurPixelShader;
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> m_depthMipsPixelShader;
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_debugPixelShader;
 
         Microsoft::WRL::ComPtr<ID3D11SamplerState> m_pointClampSampler;
@@ -100,5 +110,3 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
     };
 #endif
 }
-
-namespace SasamiEngine { using namespace Renderer; }

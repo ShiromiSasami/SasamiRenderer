@@ -12,11 +12,13 @@ OITOutput PSMain(PSInput input)
 {
     PSOutput lit = CookTorranceGGX_EvaluateForOIT(input);
     float alpha = saturate(lit.color.a);
-    float4 albedoSample = AlbedoTex.Sample(LinearWrap, input.uv);
-    float3 baseColor = saturate(albedoSample.rgb * input.color.rgb * u_materialBaseColor.rgb);
-    float transmission = saturate(u_materialReflectionParams.y);
+    // lit.albedo is the material albedo with any clustered decal already blended in; painted areas are
+    // opaque (alpha 1 from PSMain), so they lose the transmission shell too.
+    float3 baseColor = lit.albedo.rgb;
+    float transmission = saturate(u_materialReflectionParams.y) * (1.0 - g_decalCoverage);
     float shellStrength = max(u_materialTransparencyParams.x, 0.0);
-    float metallic = saturate(u_materialParams.x);
+    // Under paint, the decal's metallic (lit.material.g) instead of the material's.
+    float metallic = saturate(lerp(u_materialParams.x, lit.material.g, g_decalCoverage));
     float3 Vvec = u_cameraPos.xyz - input.worldPos;
     float vLen = length(Vvec);
     float3 V = (vLen > 1e-5) ? (Vvec / vLen) : float3(0.0, 0.0, 1.0);
@@ -32,6 +34,12 @@ OITOutput PSMain(PSInput input)
     float transmissionShell = transmission * shellStrength * (0.22 + 0.42 * fresnelEdge);
     float surfaceVisibility = saturate(max(alphaBlendSurface, transmissionShell) * (1.0 - metallic));
     float3 shellTint = baseColor * transmission * shellStrength * (0.08 + 0.35 * fresnelEdge) * (1.0 - metallic);
+    // `render.transmission rough` (bit 512): PSMain already adds the scene behind for the transmitted share, so the
+    // floor applies only to the rest; a clear glass would otherwise turn milky white.
+    if ((((int)(u_lightCounts.w + 0.5)) & 512) != 0) {
+        surfaceVisibility *= 1.0 - transmission;
+        shellTint = 0.0;
+    }
     float3 transparentRadiance = max(lit.color.rgb, baseColor * surfaceVisibility + shellTint);
 
     // Coverage alpha controls revealage in weighted blended OIT. For

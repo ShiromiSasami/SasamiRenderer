@@ -8,7 +8,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     namespace
     {

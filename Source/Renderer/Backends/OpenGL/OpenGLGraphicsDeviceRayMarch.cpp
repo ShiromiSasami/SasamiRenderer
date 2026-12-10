@@ -8,7 +8,7 @@ import Sasami.Common;
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     // The ray-march background. It shares kOpenGLSkyFunctionGLSL with the native sky pass, which
     // is why that constant is a separate shared symbol rather than living in either file.

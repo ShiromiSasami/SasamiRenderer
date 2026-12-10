@@ -4,7 +4,7 @@ import Sasami.Common;
 #include "Renderer/Passes/Geometry/SkinnedOpaqueDrawUtility.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void GBufferRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -61,7 +61,7 @@ namespace SasamiEngine::Renderer
         if (services.drawSkinnedOpaqueItems) {
             SkinnedOpaqueDrawUtility::ExecuteSkinnedOpaqueDraw(inputs.execution.commandEncoder,
                                             *inputs.execution.pipelineStateCache,
-                                            inputs.execution.pipelineStateCache->GetSkinnedGBufferPipelineState(),
+                                            inputs.execution.pipelineStateCache->GetSkinnedGBufferPipeline(),
                                             *inputs.execution.srvHeap,
                                             services.drawSkinnedOpaqueItems);
         }
@@ -90,16 +90,16 @@ namespace SasamiEngine::Renderer
         // Wireframe wins over the patch colours. The patch colours use
         // the GBuffer-output debug PSO (Tessellation_Debug_GBuffer_PS), lit by the Lighting pass.
         if (useTessellation && useTessellationWireframe) {
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTessellationGBufferWireframePipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetTessellationGBufferWireframePipeline());
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::PatchList);
         } else if (useTessellation && useTessellationDebugColors) {
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTessellationGBufferDebugPipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetTessellationGBufferDebugPipeline());
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::PatchList);
         } else if (useTessellation) {
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTessellationGBufferPipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetTessellationGBufferPipeline());
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::PatchList);
         } else {
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetGBufferPipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetGBufferPipeline());
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
         }
 

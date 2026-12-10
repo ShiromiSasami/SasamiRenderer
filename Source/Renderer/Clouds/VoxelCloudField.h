@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // Voxel clouds after Nubis^3 (Schneider, SIGGRAPH 2023 Advances, "Nubis Cubed"; read from a secondary
     // summary only, the primary slides were not read). Each voxel carries a density and a cloud type;
@@ -107,5 +107,3 @@ namespace SasamiEngine::Renderer::Clouds
     float SampleVoxelScalarTrilinear(const std::vector<float>& values, uint32_t dimX, uint32_t dimY, uint32_t dimZ,
                                      float vx, float vy, float vz);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // "Vector3" part: an unbounded 3-component drag control (an ImGui drag
     // float3 under the hood). Returns true only when the edit is committed
@@ -8,4 +8,3 @@ namespace SasamiEngine::Application::UI
     // while dragging so callers don't rebuild state every frame during a drag.
     bool Vector3(const char* label, float* xyz, float speed = 0.05f);
 }
-namespace SasamiEngine { using namespace Application; }

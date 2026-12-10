@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void ToonOutlineRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -41,11 +41,11 @@ namespace SasamiEngine::Renderer
         // Skinned characters: same pass state on the skinned root signature (its first 16 parameters
         // match the main one, so LightCB is root 3 again; switching layouts drops the root arguments).
         // DX12 only, like the static hull above.
-        PipelineState& skinnedPso = inputs.execution.pipelineStateCache->GetSkinnedToonOutlinePipelineState();
-        if (services.drawSkinnedOutlineItems && skinnedPso.Get() && inputs.execution.commandEncoder) {
+        const RhiPipelineHandle skinnedPipeline = inputs.execution.pipelineStateCache->GetSkinnedToonOutlinePipeline();
+        if (services.drawSkinnedOutlineItems && skinnedPipeline.IsValid() && inputs.execution.commandEncoder) {
             IRhiCommandEncoder* enc = inputs.execution.commandEncoder;
             enc->SetGraphicsPipelineLayout(inputs.execution.pipelineStateCache->GetSkinnedRootLayout());
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(skinnedPso));
+            enc->SetGraphicsPipeline(skinnedPipeline);
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
             if (inputs.lighting.lightCbGpu != 0) {
                 enc->SetGraphicsConstantBufferView(3, inputs.lighting.lightCbGpu);
@@ -71,7 +71,7 @@ namespace SasamiEngine::Renderer
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(&scissorRect), 1);
 
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetToonOutlinePipelineState()));
+        enc->SetGraphicsPipeline(pipelineStateCache.GetToonOutlinePipeline());
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
 
         // The outline width and colour live in LightCB (b1), which nothing else binds during an

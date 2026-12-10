@@ -2,7 +2,7 @@
 // IBL texture upload entry point — delegates to IblSystem.
 #include "Renderer/Scene/Skybox.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     void Skybox::EnsureIblTexturesUploaded(CommandList* cmdList)
     {

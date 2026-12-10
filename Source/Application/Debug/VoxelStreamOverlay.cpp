@@ -17,7 +17,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

@@ -9,16 +9,11 @@
 
 #include <dxcapi.h>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace DxrRayTracerUtility
     {
-        std::filesystem::path GetExecutableDir();
-        std::filesystem::path FindProjectRootWithShaders(const std::filesystem::path& startDir);
-        const std::filesystem::path& GetShaderSourceRoot();
-        std::filesystem::path GetBundledDxcRoot();
-
-        HRESULT CreateDxcInstance(REFCLSID clsid, REFIID iid, void** outObject);
+        // shaderPath is absolute under ShaderCompilationService::GetShaderSourceRoot().
         bool CompileShaderLibrary(const std::filesystem::path& shaderPath, Microsoft::WRL::ComPtr<IDxcBlob>& outLibraryBlob);
 
         UINT AlignUp(UINT value, UINT alignment);
@@ -42,7 +37,3 @@ namespace SasamiEngine::Renderer
         void ConvertToDxrTransform(const float rowMajorRowVector[16], float outTransform[3][4]);
     }
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

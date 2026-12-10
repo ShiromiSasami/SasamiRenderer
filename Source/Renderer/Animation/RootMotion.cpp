@@ -5,7 +5,7 @@
 
 // Root motion extraction in the heading frame (UE "Root Motion" / Unity "Apply Root Motion" style).
 // Yaw is a rotation about +Y; translation is expressed in the heading frame at the window start.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {

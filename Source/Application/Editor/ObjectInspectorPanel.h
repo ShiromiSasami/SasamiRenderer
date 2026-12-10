@@ -6,17 +6,17 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
     class StaticModel;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // "Details" window (UE's name for Unity's Inspector): edits the selected object in place (transform, light colour / intensity /
-    // range / cone, directional light angles, camera target / orbit / clip planes).
+    // range / cone, directional light angles, camera target / orbit / clip planes, GI probe SH, wind / smoke sources).
     class ObjectInspectorPanel
     {
     public:
@@ -34,6 +34,11 @@ namespace SasamiEngine::Application::Editor
         void DrawSpotLight(const EditorSelection& selection);
         void DrawDirectionalLight(ApplicationCore& app);
         void DrawCamera(ApplicationCore& app, const EditorSelection& selection);
+        // A GI probe: its L2 SH read back from the GPU, as an equirect preview and a coefficient table.
+        void DrawGIProbe(ApplicationCore& app, const EditorSelection& selection);
+        // A DynamicWindSources entry (position / radius / velocity / lifetime) and the smoke emitter.
+        void DrawWindSource(ApplicationCore& app, const EditorSelection& selection);
+        void DrawSmokeSource(ApplicationCore& app);
         // "Slice / Fracture" section of a static model (EditorWindows::SliceModel / FractureModel).
         void DrawSlice(ApplicationCore& app, StaticModel& model);
 
@@ -56,7 +61,17 @@ namespace SasamiEngine::Application::Editor
         float m_fractureExplode = 0.05f;
         int m_strokeClosing = 0;  // EditorStrokeCutTool::Closing
         std::string m_sliceResult;
+
+        // The selected probe's SH (IrradianceProbeGrid::kShCoefficientCount float4). Read back when the selection
+        // changes, when a bake starts or ends, when the probe moves or is renumbered, and on "Read again" only: each
+        // read waits for the GPU.
+        uint32_t m_probeShRevision = UINT32_MAX;
+        bool m_probeShValid = false;
+        bool m_probeWasBaking = false;
+        int32_t m_probeShStored = -1;
+        float m_probeShPosition[3] = {};
+        float m_probeSh[9][4] = {};
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

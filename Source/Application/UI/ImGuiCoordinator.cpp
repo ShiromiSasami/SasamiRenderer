@@ -6,7 +6,7 @@ import Sasami.Common;
 
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace {
         // Dear ImGui's error recovery (1.91.5+) reports a mismatched Begin/End or Push/Pop through a

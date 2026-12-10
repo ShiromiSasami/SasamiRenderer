@@ -1,8 +1,10 @@
 #include "Renderer/Passes/Lighting/SSAORenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
+#include "Renderer/Resources/RenderPipelineStateCache.h"
 import Sasami.Common;
+#include "d3dx12.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void SSAORenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -40,13 +42,58 @@ namespace SasamiEngine::Renderer
             return true;
         }
 
+        // Pass 0: GTAO's depth mip atlas (SSAO_DepthMips_PS), only when GTAO reads it this frame. The atlas is
+        // not graph-imported, so this pass moves it to RENDER_TARGET and back to its resting read state itself,
+        // then restores the SSAO target that PreparePassResources bound. The resting state is PIXEL | NON_PIXEL,
+        // the D3D12 form of RhiResourceState::ShaderResource that EnsureSSAODepthMips creates it in.
+        CommandList* cmdList = inputs.execution.cmdList;
+        if (inputs.ao.ssaoDepthMipsResource && inputs.ao.ssaoDepthMipsRtv.ptr != 0 && cmdList)
+        {
+            constexpr D3D12_RESOURCE_STATES atlasReadState = static_cast<D3D12_RESOURCE_STATES>(
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            const D3D12_RESOURCE_BARRIER toTarget = CD3DX12_RESOURCE_BARRIER::Transition(
+                inputs.ao.ssaoDepthMipsResource, atlasReadState, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            cmdList->ResourceBarrier(1, &toTarget);
+            cmdList->OMSetRenderTargets(1, &inputs.ao.ssaoDepthMipsRtv, FALSE, nullptr);
+
+            RenderPipelineStateCache& cache = *inputs.execution.pipelineStateCache;
+            cmdList->SetGraphicsRootSignature(cache.GetSsaoRootSignature());
+            cmdList->SetPipelineState(cache.GetSsaoDepthMipsPipelineState());
+            DescriptorHeap* heaps[] = { inputs.execution.srvHeap };
+            cmdList->SetDescriptorHeaps(1, heaps);
+            cmdList->SetGraphicsRootDescriptorTable(0, inputs.gbuffer.depthSrv);
+            cmdList->SetGraphicsRootDescriptorTable(1, inputs.gbuffer.normalSrv);
+            cmdList->SetGraphicsRootDescriptorTable(2, inputs.gbuffer.depthSrv);   // unused by this shader
+            cmdList->SetGraphicsRootConstantBufferView(3, inputs.ao.ssaoCbGpu);
+
+            const Viewport atlasViewport = { 0.0f, 0.0f, static_cast<float>(inputs.ao.ssaoDepthMipsWidth),
+                                             static_cast<float>(inputs.ao.ssaoDepthMipsHeight), 0.0f, 1.0f };
+            const D3D12_RECT atlasScissor = { 0, 0, static_cast<LONG>(inputs.ao.ssaoDepthMipsWidth),
+                                              static_cast<LONG>(inputs.ao.ssaoDepthMipsHeight) };
+            cmdList->RSSetViewports(1, &atlasViewport);
+            cmdList->RSSetScissorRects(1, &atlasScissor);
+            cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            cmdList->IASetVertexBuffers(0, 0, nullptr);
+            cmdList->IASetIndexBuffer(nullptr);
+#if defined(_DEBUG)
+            DebugIncrementDrawCount();
+#endif
+            cmdList->DrawInstanced(3, 1, 0, 0);
+
+            const D3D12_RESOURCE_BARRIER toRead = CD3DX12_RESOURCE_BARRIER::Transition(
+                inputs.ao.ssaoDepthMipsResource, D3D12_RESOURCE_STATE_RENDER_TARGET, atlasReadState);
+            cmdList->ResourceBarrier(1, &toRead);
+            cmdList->OMSetRenderTargets(1, &inputs.ao.ssaoRtv, FALSE, nullptr);
+        }
+
         // Pass 1: raw SSAO
-        Execute(inputs.execution.cmdList,
+        Execute(cmdList,
                 *inputs.execution.pipelineStateCache,
                 *inputs.execution.srvHeap,
                 *inputs.execution.viewport,
                 inputs.gbuffer.depthSrv,
                 inputs.gbuffer.normalSrv,
+                inputs.ao.ssaoDepthMipsSrv.ptr != 0 ? inputs.ao.ssaoDepthMipsSrv : inputs.gbuffer.depthSrv,
                 inputs.ao.ssaoRtv,
                 inputs.ao.ssaoResource,
                 inputs.ao.ssaoCbGpu);
@@ -60,6 +107,7 @@ namespace SasamiEngine::Renderer
                                   const Viewport&           viewport,
                                   GpuDescriptorHandle       depthSrv,
                                   GpuDescriptorHandle       normalSrv,
+                                  GpuDescriptorHandle       depthMipsSrv,
                                   CpuDescriptorHandle       ssaoRtv,
                                   ID3D12Resource*           ssaoResource,
                                   D3D12_GPU_VIRTUAL_ADDRESS ssaoCbGpu) const
@@ -87,10 +135,11 @@ namespace SasamiEngine::Renderer
         DescriptorHeap* heaps[] = { &srvHeap };
         cmdList->SetDescriptorHeaps(1, heaps);
 
-        // Bind: [0] depth SRV (t0), [1] normal SRV (t1), [2] SSAO CB (b0)
+        // Bind: [0] depth SRV (t0), [1] normal SRV (t1), [2] GTAO depth mip atlas (t2), [3] SSAO CB (b0)
         cmdList->SetGraphicsRootDescriptorTable(0, depthSrv);
         cmdList->SetGraphicsRootDescriptorTable(1, normalSrv);
-        cmdList->SetGraphicsRootConstantBufferView(2, ssaoCbGpu);
+        cmdList->SetGraphicsRootDescriptorTable(2, depthMipsSrv);
+        cmdList->SetGraphicsRootConstantBufferView(3, ssaoCbGpu);
 
         // --- Viewport and scissor ---
         cmdList->RSSetViewports(1, &viewport);

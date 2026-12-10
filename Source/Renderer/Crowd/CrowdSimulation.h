@@ -2,7 +2,7 @@
 
 #include "Renderer/Crowd/CrowdStore.h"
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     enum class CrowdUpdateBackend
     {
@@ -27,5 +27,3 @@ namespace SasamiEngine::Renderer::Crowd
     // One step over every agent. backend must be CpuSerial or CpuParallel.
     void StepCrowdCpu(CrowdStore& store, const CrowdSimParams& params, CrowdUpdateBackend backend);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

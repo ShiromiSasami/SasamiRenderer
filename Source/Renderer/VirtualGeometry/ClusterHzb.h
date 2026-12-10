@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // VG-a: reverse-Z min pyramid of the scene depth for the two-pass cluster occlusion (Karis 2021,
     // "Nanite: A Deep Dive"; Unity Japan VMesh, CEDEC 2024). One StructuredBuffer<float> with every
@@ -64,10 +64,14 @@ namespace SasamiEngine::Renderer
                                        const float viewProj[16]);
 
         GraphicsDevice* m_device = nullptr;
-        ComPtr<ID3D12RootSignature> m_rootSignature;
-        ComPtr<ID3D12PipelineState> m_copyPso;
-        ComPtr<ID3D12PipelineState> m_copyArrayPso;
-        ComPtr<ID3D12PipelineState> m_downsamplePso;
+        // Borrowed from the device (created through IRhiDevice, released with it). Kept across
+        // Release() so a later Initialize on the same device reuses them instead of creating more.
+        GraphicsDevice* m_pipelineDevice = nullptr;
+        RhiPipelineLayoutHandle m_layout{};
+        ID3D12RootSignature* m_rootSignature = nullptr;
+        ID3D12PipelineState* m_copyPso = nullptr;
+        ID3D12PipelineState* m_copyArrayPso = nullptr;
+        ID3D12PipelineState* m_downsamplePso = nullptr;
 
         RhiBufferHandle m_pyramidHandle{};
         Resource* m_pyramidCompat = nullptr;

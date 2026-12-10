@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     bool AssembleStreamedVoxelWindow(const VoxelChunkStreamer& streamer, const int32_t centreChunk[3], uint32_t radius,
                                      StreamedVoxelWindow& outWindow, uint32_t& outMissing, std::string& outError)

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     namespace
     {

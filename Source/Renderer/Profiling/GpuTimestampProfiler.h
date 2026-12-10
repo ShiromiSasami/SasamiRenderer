@@ -10,7 +10,7 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Per-pass GPU timing via D3D12 timestamp queries.
     //
@@ -121,7 +121,3 @@ namespace SasamiEngine::Renderer
         std::vector<ScopeResult> m_detailResults;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     // Settings of the automatic exposure (RenderSettings::autoExposureSettings, AutoExposure).
     struct AutoExposureSettings
@@ -13,4 +13,5 @@ namespace SasamiEngine::Renderer::Graphics
     };
 }
 
-namespace SasamiEngine { using namespace Renderer::Graphics; }
+namespace SasamiEngine { using namespace Renderer::Settings; }
+namespace SasamiEngine::inline Renderer { using namespace Settings; }

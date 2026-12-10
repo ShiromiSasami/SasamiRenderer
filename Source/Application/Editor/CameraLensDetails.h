@@ -1,13 +1,13 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
     class Camera;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Details sections for exposure and lens flare. Both are renderer-wide settings, not per camera;
     // ObjectInspectorPanel draws this for the main camera (in any view) and for the camera on screen,
@@ -20,4 +20,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

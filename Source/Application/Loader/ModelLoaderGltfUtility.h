@@ -8,7 +8,7 @@
 
 #include <rapidjson/document.h>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace ModelLoaderGltfUtility
     {
@@ -69,6 +69,5 @@ namespace SasamiEngine::Application::Loader
                           std::vector<uint32_t>& out);
     }
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

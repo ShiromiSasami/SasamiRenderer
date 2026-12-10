@@ -12,8 +12,9 @@
 // =============================================================================
 
 #include <cstddef>
+#include <cstdint>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     namespace LightCBLayout
     {
@@ -21,13 +22,24 @@ namespace SasamiEngine::Renderer::Scene
         // L0 + L1 の 1+3=4 本ではなく L2 まで含む 9 本（SH2 次）を使用。
         constexpr size_t kDirectionalCascadeCount = 4u;
 
-        // How many spot/point lights can cast shadows at once. Lights beyond these
-        // counts still light the scene, they just do not occlude. Raising them costs
-        // shadow-map memory (spot: 1024^2 D16 each; point: 512^2 D16 x 6 faces each)
-        // and constant-buffer space, and must be mirrored in Shaders/Shared/Common/LightCB.hlsli.
-        constexpr size_t kMaxSpotShadows = 8u;
-        constexpr size_t kMaxPointShadows = 4u;
+        // How many spot/point lights can cast shadows at once. They all share one shadow atlas
+        // (LocalShadowAtlas.h), so the limit is constant-buffer space: each spot costs one matrix,
+        // each point six. Lights beyond these counts still light the scene without occluding, and
+        // LightSystem logs them. Must be mirrored in Shaders/Shared/Common/LightCB.hlsli.
+        constexpr size_t kMaxSpotShadows = 32u;
+        constexpr size_t kMaxPointShadows = 16u;
+        // The cap before the atlas (`render.localshadowatlas off` keeps it for comparisons).
+        constexpr size_t kLegacySpotShadows = 8u;
+        constexpr size_t kLegacyPointShadows = 4u;
         constexpr size_t kDiffuseShCoefficientCount = 9u;
+
+        // Clustered forward decals: one bit per decal in a uint mask, so at most 32. Mirrored in
+        // Shaders/Shared/Common/LightCB.hlsli (CLUSTERED_DECAL_*).
+        constexpr size_t kMaxClusteredDecals = 32u;
+        constexpr size_t kDecalRowsPerDecal = 5u;
+        constexpr size_t kDecalTilesX = 32u;
+        constexpr size_t kDecalTilesY = 18u;
+        constexpr size_t kDecalDepthBins = 32u;
 
         // =============================================================================
         // LightCBData
@@ -117,7 +129,7 @@ namespace SasamiEngine::Renderer::Scene
             // x: 深度バイアス（セルフシャドウ防止）
             // y: ニアプレーン（参照用）
             // z: 有効フラグ（1.0 = シャドウ有効）
-            // w: シャドウマップの一辺のサイズ（テクセルサイズ計算用）
+            // w: 未使用（タイルの大きさは spotShadowAtlasRect.w）
             float spotShadowParams[4];
 
             // シャドウを持つポイントライトのキューブ用ビュープロジェクション行列（行優先 4x4 × 6面）。
@@ -129,14 +141,14 @@ namespace SasamiEngine::Renderer::Scene
             // x: 深度バイアス（セルフシャドウ防止）
             // y: ニアプレーン（参照用）
             // z: 有効フラグ（1.0 = シャドウ有効）
-            // w: シャドウマップの一辺のサイズ（テクセルサイズ計算用）
+            // w: 未使用（タイルの大きさは pointShadowAtlasRect.w）
             float pointShadowParams[4];
 
             // VSM シャドウのパラメータ。
             // x: シャドウモード（0/1=CSM系, 2=VSM 1cascade, 3=VSM 4cascade）
             // y: ライトブリーディング低減値 [0,1]（デフォルト 0.2）
             // z: 最小バリアンス（デフォルト 0.00002）
-            // w: ブラー有効フラグ（1.0 = 有効）
+            // w: Layered VSM（1.0 = 深度を 2 層に分ける, 0.0 = 層なし）
             float vsmParams[4];
 
             // Cel shading controls, global rather than per-material: the GBuffer has no spare
@@ -176,7 +188,8 @@ namespace SasamiEngine::Renderer::Scene
             // Screen-space toon outline (ToonEdge_PS, LightSystem::ToonEdgeSettings):
             // x depth threshold, y normal threshold, z width (px), w inner band (px).
             float toonEdge[4];
-            // x Fresnel power, y Fresnel strength, z mode (0 hull, 1 Laplacian, 2 both), w unused.
+            // x Fresnel power, y Fresnel strength, z mode (0 hull, 1 Laplacian, 2 both),
+            // w 1 = lines on StylizedPbr pixels too (StylizedPbrSettings::outline).
             float toonEdge2[4];
             // Hull outline width scaling (LightSystem::ToonOutlineScaleSettings): x width in pixels
             // (0 = fixed world width toonOutline.x), y max world width (m, 0 = no cap), zw unused.
@@ -197,12 +210,42 @@ namespace SasamiEngine::Renderer::Scene
             // for the array layout and for the SWRT texture.
             float shadowCascadeAtlasRect[kDirectionalCascadeCount][4];
             float shadowCascadeAtlasInfo[kDirectionalCascadeCount][4];
+            // ShadingModel::StylizedPbr (LightSystem::StylizedPbrSettings), global like the toon controls.
+            // x terminator threshold, y terminator softness, z ramp blend (0 = Lambert), w rim strength.
+            float stylizedPbrParams[4];
+            // xyz shadow-side colour (fraction of the key light, 0 = none), w rim power.
+            float stylizedPbrShadow[4];
+            // Directional PCSS (LightSystem::SetDirectionalSourceAngleDegrees, `render.shadowsourceangle`).
+            // x tan(half the light's angular diameter), 0 = fixed-radius PCF; y radius cap in the
+            // cascade's texels; zw unused.
+            float shadowSoftParams[4];
+            // x 1 = the runtime AO texture carries the GTAO bent normal in .gba (Hi-Z tracker H4c;
+            // LightSystem::SetRuntimeAoBentNormalActive, set each frame in EnsureAndImportFrameTargets);
+            // y floor on the GI probe sky visibility of the sky ambient, lerp(y, 1, vis) (`render.skyambient min=`); zw unused.
+            float runtimeAoParams[4];
+            // Clustered forward decals (ClusteredDecals.h, `render.decal clustered`). x decal count (0 = off),
+            // y depth-bin scale (bins / log(far / zNear)), z zNear of bin 0, w unused.
+            float decalParams[4];
+            // Per decal kDecalRowsPerDecal rows: world-to-decal X / Y / Z (xyz axis / size, w offset),
+            // colour (rgb, a opacity), material (x roughness, y metallic, z normal strength, w shape).
+            float decalRows[kMaxClusteredDecals * kDecalRowsPerDecal][4];
+            // Bit i = decal i touches the screen tile (row-major, kDecalTilesX x kDecalTilesY, y down) /
+            // the log-depth bin. A pixel evaluates tileMask[tile] & binMask[bin].
+            uint32_t decalTileMask[kDecalTilesX * kDecalTilesY];
+            uint32_t decalBinMask[kDecalDepthBins];
+            // Area lights (PBR_AreaLight.hlsli, `light.area`): x light count in t25 (0 = off), yzw unused.
+            float areaLightParams[4];
+            // Screen-space subsurface scattering (`render.sss`, SubsurfaceBlur_PS.hlsl): x 1 = on, y largest
+            // scattering radius in metres, z 1 = sun transmission through thin parts, w unused.
+            float subsurfaceParams[4];
+            // Where each shadowed light sits in the local shadow atlas (LocalShadowAtlas.h), indexed by
+            // shadowIndex: x/y offset of the tile (spot) or of face 0 of the 3 x 2 face block (point) in atlas
+            // UV, z tile edge / atlas edge, w tile edge in texels (PCF texel size). Point face f adds
+            // (f % 3, f / 3) * z.
+            float spotShadowAtlasRect[kMaxSpotShadows][4];
+            float pointShadowAtlasRect[kMaxPointShadows][4];
         };
     }
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

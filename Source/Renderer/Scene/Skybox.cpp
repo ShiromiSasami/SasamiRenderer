@@ -36,7 +36,7 @@ namespace
 
 }
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     using Math::Mul4x4;
 
@@ -912,9 +912,9 @@ namespace SasamiEngine::Renderer::Scene
         }
 
         if (useHdrShader) {
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetSkyboxHdrPipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetSkyboxHdrPipeline());
         } else {
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetSkyboxLdrPipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetSkyboxLdrPipeline());
         }
 
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(&viewport), 1);
@@ -1000,11 +1000,22 @@ namespace SasamiEngine::Renderer::Scene
                 azimuthElevation(atmosphere.toMoon, starParams[12], starParams[13]);
                 azimuthElevation(atmosphere.toSun, starParams[14], starParams[15]);
             }
+            // Stylized sky gradient (Skybox_HDR_PS SkyGradient): extra3 = zenith.rgb, blend (0 = off);
+            // extra4 = horizon.rgb; extra5 = ground.rgb.
+            const Effects::SkyGradientSettings& gradient = m_skyGradient;
+            const float skyGradientZenith[4] = {
+                gradient.zenith[0], gradient.zenith[1], gradient.zenith[2], gradient.enabled ? gradient.blend : 0.0f
+            };
+            const float skyGradientHorizon[4] = { gradient.horizon[0], gradient.horizon[1], gradient.horizon[2], 0.0f };
+            const float skyGradientGround[4] = { gradient.ground[0], gradient.ground[1], gradient.ground[2], 0.0f };
             const D3D12_GPU_VIRTUAL_ADDRESS cameraCbGpu = pushCameraCb(skyboxMVP,
                                                                        starParams,
                                                                        directionalLightDir,
                                                                        directionalLightColor,
-                                                                       directionalLightMarkerParams);
+                                                                       directionalLightMarkerParams,
+                                                                       skyGradientZenith,
+                                                                       skyGradientHorizon,
+                                                                       skyGradientGround);
             if (cameraCbGpu != 0) {
                 enc->SetGraphicsConstantBufferView(2, cameraCbGpu);
             }

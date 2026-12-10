@@ -1,6 +1,6 @@
 #include "Renderer/Fluid/IsoSurfaceRenderMesh.h"
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     Mesh BuildIsoSurfaceRenderMesh(const IsoSurfaceMesh& iso, const float rgba[4])
     {

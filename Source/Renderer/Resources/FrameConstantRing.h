@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     // One frame slot's constant-buffer rings: the camera CB (mvp, world, extra0..extra6 per slot) and
     // the bone CB (Skeleton::kMaxBones float4x4 per slot). Both are persistently mapped upload
@@ -47,6 +47,4 @@ namespace SasamiEngine::Renderer::Resources
     };
 }
 
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Resources; }
+namespace SasamiEngine::inline Renderer { using namespace Resources; }

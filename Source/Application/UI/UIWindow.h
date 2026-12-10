@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // RAII scope guard around a top-level ImGui window (Begin/End).
     // ImGui::End() must always be called after ImGui::Begin(), regardless
@@ -30,4 +30,3 @@ namespace SasamiEngine::Application::UI
         bool m_visible = false;
     };
 }
-namespace SasamiEngine { using namespace Application; }

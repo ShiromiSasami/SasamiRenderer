@@ -2,7 +2,7 @@
 
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     bool ViewOutputTarget::Ensure(ID3D12Device* device, UINT width, UINT height, DXGI_FORMAT format)
     {

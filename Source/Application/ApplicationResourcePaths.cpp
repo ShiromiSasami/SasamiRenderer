@@ -8,7 +8,7 @@
 #include <system_error>
 #include <vector>
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     namespace
     {

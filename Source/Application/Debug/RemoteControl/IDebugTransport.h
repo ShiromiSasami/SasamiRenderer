@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Handles one request line and returns the line to send back. Invoked on the
     // transport's own thread; implementations of this callback are responsible for
@@ -32,4 +32,3 @@ namespace SasamiEngine::Application::Debug
         virtual const std::string& EndpointName() const = 0;
     };
 }
-namespace SasamiEngine { using namespace Application; }

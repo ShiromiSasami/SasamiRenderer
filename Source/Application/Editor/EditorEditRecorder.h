@@ -3,13 +3,13 @@
 #include "Application/Editor/EditorSceneSnapshot.h"
 #include "Application/Editor/EditorSelection.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     class EditorUndoHistory;
 
@@ -30,8 +30,9 @@ namespace SasamiEngine::Application::Editor
         EditorSceneSnapshot m_idle;
         EditorObjectKind m_idleKind = EditorObjectKind::None;
         const void* m_idleObject = nullptr;
+        uint32_t m_idleIndex = 0;  // WindSource id
         bool m_wasInteracting = false;
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

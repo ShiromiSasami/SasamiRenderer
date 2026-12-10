@@ -10,7 +10,7 @@
 #include <span>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class ClusterDagSerializer
     {
@@ -24,5 +24,3 @@ namespace SasamiEngine::Renderer
         static bool Deserialize(std::span<const std::byte> bytes, ClusterDag& outDag);
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

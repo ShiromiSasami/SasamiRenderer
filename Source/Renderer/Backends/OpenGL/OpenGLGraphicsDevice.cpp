@@ -7,6 +7,7 @@
 import Sasami.Common;
 #include "Renderer/Capture/PngWriter.h"
 #include "Renderer/Structures/Skeleton.h"
+#include "Renderer/RHI/RhiComputeShaderSource.h"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +19,7 @@ import Sasami.Common;
 #include <vector>
 #include <GL/gl.h>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     namespace
     {
@@ -291,17 +292,47 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
         void SetComputeDescriptorTable(uint32_t slot, RhiGpuDescriptorHandle table) override
         {
+            // Bind by the layout's register rather than the slot, following the GLSL that
+            // compute_glsl_gen.py writes: tN -> binding N, buffer uN -> SSBO binding 16 + N.
+            // Without a layout entry for the slot the slot itself is the binding point.
+            uint32_t binding = slot;
+            const auto layoutIt = m_device.m_rhiPipelineLayouts.find(m_computeLayoutId);
+            if (layoutIt != m_device.m_rhiPipelineLayouts.end() && slot < layoutIt->second.bindings.size()) {
+                const auto& range = layoutIt->second.bindings[slot];
+                binding = range.baseRegister;
+                if (range.type == RhiBindingType::UnorderedAccess && range.bufferResource) {
+                    binding += GLSL_UAV_BINDING_OFFSET;
+                }
+            }
             const auto uavIt = m_device.m_rhiTextureUavs.find(table.ptr);
             const auto textureIt = m_device.m_rhiTextureViews.find(table.ptr);
             if (MakeCurrent() && uavIt != m_device.m_rhiTextureUavs.end() && textureIt != m_device.m_rhiTextureViews.end()) {
                 auto bindImageTexture = LoadGlProc<GlBindImageTextureFn>("glBindImageTexture");
                 if (bindImageTexture) {
-                    bindImageTexture(slot, textureIt->second.texture, 0, GL_FALSE, 0, GL_READ_WRITE,
+                    bindImageTexture(binding, textureIt->second.texture, 0, GL_FALSE, 0, GL_READ_WRITE,
                                      static_cast<GLenum>(ToGlInternalFormat(uavIt->second)));
                     return;
                 }
             }
-            SetGraphicsDescriptorTable(slot, table);
+            SetGraphicsDescriptorTable(binding, table);
+        }
+
+        void TransitionResources(const RhiResourceTransitionDesc* transitions, uint32_t count) override
+        {
+            // GL tracks no resource states, but compute writes still need a barrier before a copy,
+            // a vertex fetch or glGetBufferSubData reads them. UavBarrier only covers shader reads.
+            if (!transitions || !MakeCurrent()) {
+                return;
+            }
+            for (uint32_t i = 0; i < count; ++i) {
+                if (transitions[i].before == RhiResourceState::UnorderedAccess) {
+                    auto memoryBarrier = LoadGlProc<GlMemoryBarrierFn>("glMemoryBarrier");
+                    if (memoryBarrier) {
+                        memoryBarrier(GL_ALL_BARRIER_BITS);
+                    }
+                    return;
+                }
+            }
         }
 
         void SetRenderTargets(uint32_t numRtvs,
@@ -485,6 +516,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
         void SetComputePipelineLayout(RhiPipelineLayoutHandle handle) override
         {
+            m_computeLayoutId = handle.id;
             if (!MakeCurrent()) return;
             const auto it = m_device.m_rhiPipelineLayouts.find(handle.id);
             auto bindSampler = LoadGlProc<GlBindSamplerFn>("glBindSampler");
@@ -529,6 +561,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         GLuint m_framebuffer = 0;
         uint32_t m_colorAttachmentCount = 0;
         bool m_renderPassActive = false;
+        uint64_t m_computeLayoutId = 0;
     };
 
     OpenGLGraphicsDevice::~OpenGLGraphicsDevice()

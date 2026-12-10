@@ -3,9 +3,9 @@
 #include <memory>
 #include <optional>
 
-namespace SasamiEngine::Renderer { class RayMarchRenderPass; }
+namespace SasamiEngine::inline Renderer { class RayMarchRenderPass; }
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     class ApplicationCore;
 

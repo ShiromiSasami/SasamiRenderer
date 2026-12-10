@@ -1,12 +1,12 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Editor viewport modes after Unreal's View Mode menu ("Viewport Modes in Unreal Engine"):
     // Lit = the final image, Unlit = base colour only, Wireframe = polygon edges. Unlit reuses the
@@ -31,4 +31,4 @@ namespace SasamiEngine::Application::Editor
     int RunEditorViewModeSelfTest(int& checks);
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

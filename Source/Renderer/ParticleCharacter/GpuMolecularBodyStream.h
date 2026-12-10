@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     // The HLSL ExpandParams of MolecularBodyExpand_CS.hlsl (16 bytes).
     struct MolecularExpandParamsGpu
@@ -141,5 +141,3 @@ namespace SasamiEngine::Renderer::ParticleCharacter
         bool m_pendingChunked = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

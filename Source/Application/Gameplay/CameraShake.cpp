@@ -5,7 +5,7 @@
 
 // Reference: Squirrel Eiserloh, "Math for Game Programmers: Juicing Your Cameras With Math", GDC 2016
 // (trauma, shake = trauma^2, smooth noise instead of random()).
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     namespace
     {

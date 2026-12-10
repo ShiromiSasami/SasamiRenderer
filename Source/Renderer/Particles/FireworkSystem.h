@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Fireworks, kept apart from ParticleSystem (GPU emitter) on purpose: a CPU simulation whose stars are drawn
     // one by one as additive sprites (FireworkSpriteRenderPass), while their light reaches the scene and the GI
@@ -116,5 +116,3 @@ namespace SasamiEngine::Renderer
         float m_autoTimer = 0.0f;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

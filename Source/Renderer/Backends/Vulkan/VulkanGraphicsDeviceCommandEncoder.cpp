@@ -14,7 +14,7 @@ import Sasami.Common;
 #include <vector>
 
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -38,7 +38,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             case RhiResourceState::RenderTarget: return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             case RhiResourceState::DepthWrite: return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
             case RhiResourceState::DepthRead: return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-            case RhiResourceState::ShaderResource: return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            case RhiResourceState::ShaderResource:
+            case RhiResourceState::PixelShaderResource:
+            case RhiResourceState::NonPixelShaderResource:
+                return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            case RhiResourceState::DepthReadShaderResource: return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
             case RhiResourceState::UnorderedAccess: return VK_IMAGE_LAYOUT_GENERAL;
             case RhiResourceState::CopySource: return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
             case RhiResourceState::CopyDest: return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -809,15 +813,15 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         Cleanup();
     }
 
-    bool VulkanGraphicsDevice::Initialize(HWND hWnd, UINT width, UINT height, UINT bufferCount)
+    bool VulkanGraphicsDevice::Initialize(NativeWindowHandle window, uint32_t width, uint32_t height, uint32_t bufferCount)
     {
         Cleanup();
         if (!CreateInstance() ||
-            !CreateSurface(hWnd) ||
+            !CreateSurface(window) ||
             !PickPhysicalDevice() ||
             !CreateDevice() ||
             !CreateSwapChain(width, height, bufferCount) ||
-            !CreateFrameResources(static_cast<UINT>(m_swapchainImages.size()))) {
+            !CreateFrameResources(static_cast<uint32_t>(m_swapchainImages.size()))) {
             Cleanup();
             return false;
         }
@@ -860,16 +864,6 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return m_graphicsQueue;
     }
 
-    ID3D12Device* VulkanGraphicsDevice::GetDevice() const
-    {
-        return nullptr;
-    }
-
-    ID3D12Device5* VulkanGraphicsDevice::GetRayTracingDevice() const
-    {
-        return nullptr;
-    }
-
     const RhiBackendCapabilities& VulkanGraphicsDevice::GetCapabilities() const
     {
         return m_capabilities;
@@ -878,26 +872,6 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
     bool VulkanGraphicsDevice::SupportsHardwareRayTracing() const
     {
         return m_capabilities.supportsRayTracingPipeline || m_capabilities.supportsRayQuery;
-    }
-
-    CommandQueue& VulkanGraphicsDevice::GetCommandQueue()
-    {
-        return m_emptyGraphicsQueue;
-    }
-
-    CommandQueue& VulkanGraphicsDevice::GetComputeQueue()
-    {
-        return m_emptyComputeQueue;
-    }
-
-    SwapChain& VulkanGraphicsDevice::GetSwapChain()
-    {
-        return m_emptySwapChain;
-    }
-
-    UINT VulkanGraphicsDevice::GetDescriptorHandleIncrementSize(DescriptorHeapType) const
-    {
-        return 0;
     }
 
     void VulkanGraphicsDevice::WaitForGPU()
@@ -917,7 +891,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return ExecuteBackendFrame(frameDesc);
     }
 
-    bool VulkanGraphicsDevice::ResizeBackendSwapChain(UINT width, UINT height)
+    bool VulkanGraphicsDevice::ResizeBackendSwapChain(uint32_t width, uint32_t height)
     {
         if (m_device == VK_NULL_HANDLE || width == 0 || height == 0) {
             return false;
@@ -926,9 +900,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             return false;
         }
 
-        const UINT bufferCount = std::max<UINT>(
+        const uint32_t bufferCount = std::max<uint32_t>(
             1u,
-            static_cast<UINT>(m_commandBuffers.size()));
+            static_cast<uint32_t>(m_commandBuffers.size()));
         if (!CreateSwapChain(width, height, bufferCount)) {
             return false;
         }
@@ -937,6 +911,37 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return true;
     }
 
+#if SASAMI_RHI_D3D12_COMPAT
+    ID3D12Device* VulkanGraphicsDevice::GetDevice() const
+    {
+        return nullptr;
+    }
+
+    ID3D12Device5* VulkanGraphicsDevice::GetRayTracingDevice() const
+    {
+        return nullptr;
+    }
+
+    CommandQueue& VulkanGraphicsDevice::GetCommandQueue()
+    {
+        return m_emptyGraphicsQueue;
+    }
+
+    CommandQueue& VulkanGraphicsDevice::GetComputeQueue()
+    {
+        return m_emptyComputeQueue;
+    }
+
+    SwapChain& VulkanGraphicsDevice::GetSwapChain()
+    {
+        return m_emptySwapChain;
+    }
+
+    uint32_t VulkanGraphicsDevice::GetDescriptorHandleIncrementSize(DescriptorHeapType) const
+    {
+        return 0;
+    }
+#endif // SASAMI_RHI_D3D12_COMPAT
 
 } // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

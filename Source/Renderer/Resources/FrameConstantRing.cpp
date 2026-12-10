@@ -39,7 +39,7 @@ namespace
     }
 }
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     bool FrameConstantRing::Initialize(IRHIDevice& device)
     {

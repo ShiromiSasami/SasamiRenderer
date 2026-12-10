@@ -21,7 +21,7 @@ import Sasami.Common;
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -31,26 +31,12 @@ namespace SasamiEngine::Renderer
         // as a plain non-pixel-shader resource), so a single flag is enough here.
         constexpr D3D12_RESOURCE_STATES kReadState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
-        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, ComPtr<ID3DBlob>& outBlob,
-                       std::string& outError)
+        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, std::vector<uint8_t>& out)
         {
             const std::string profileNarrow =
                 "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-
-            std::vector<uint8_t> bytecode;
-            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                    "Fluid", relPath, entry, profileNarrow.c_str(), bytecode)) {
-                outError = "ShaderCompilationService: failed to compile shader";
-                return false;
-            }
-
-            ID3DBlob* blob = nullptr;
-            if (FAILED(D3DCreateBlob(bytecode.size(), &blob)) || !blob) {
-                return false;
-            }
-            memcpy(blob->GetBufferPointer(), bytecode.data(), bytecode.size());
-            outBlob.Attach(blob);
-            return true;
+            return ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                "Fluid", relPath, entry, profileNarrow.c_str(), out);
         }
 
     } // anonymous namespace
@@ -89,11 +75,13 @@ namespace SasamiEngine::Renderer
         m_readIndex = 0;
         m_temperatureReadIndex = 0;
 
-        m_rootSig.Reset();
-        m_advectPso.Reset();
-        m_divergencePso.Reset();
-        m_jacobiPso.Reset();
-        m_projectPso.Reset();
+        // Borrowed from the device, which releases them.
+        m_rootSig = nullptr;
+        m_clearPso = nullptr;
+        m_advectPso = nullptr;
+        m_divergencePso = nullptr;
+        m_jacobiPso = nullptr;
+        m_projectPso = nullptr;
 
         m_device = nullptr;
         m_initialized = false;
@@ -528,83 +516,45 @@ namespace SasamiEngine::Renderer
         // strict subset of the root signature it is created with, so the same
         // signature serves Advect/Divergence/Jacobi/Project without four
         // separate signatures, matching SmokeVolume_CS.hlsl's binding comment.
-        D3D12_ROOT_PARAMETER params[13]{};
-
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].Descriptor.RegisterSpace  = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[1].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[1].Descriptor.ShaderRegister = 0;
-        params[1].Descriptor.RegisterSpace  = 0;
-        params[1].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[2].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[2].Descriptor.ShaderRegister = 1;
-        params[2].Descriptor.RegisterSpace  = 0;
-        params[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[3].Descriptor.ShaderRegister = 0;
-        params[3].Descriptor.RegisterSpace  = 0;
-        params[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[4].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[4].Descriptor.ShaderRegister = 1;
-        params[4].Descriptor.RegisterSpace  = 0;
-        params[4].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[5].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[5].Descriptor.ShaderRegister = 2;
-        params[5].Descriptor.RegisterSpace  = 0;
-        params[5].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[6].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[6].Descriptor.ShaderRegister = 3;
-        params[6].Descriptor.RegisterSpace  = 0;
-        params[6].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[7].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[7].Descriptor.ShaderRegister = 2;
-        params[7].Descriptor.RegisterSpace  = 0;
-        params[7].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        // b1: LocalWindCBData (run-time wind sources).
-        params[8].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[8].Descriptor.ShaderRegister = 1;
-        params[8].Descriptor.RegisterSpace  = 0;
-        params[8].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        // 9-12 = t4-t7: voxel wind SDF and MAC u / v / w (VoxelWindSampling.hlsli).
-        for (UINT i = 0; i < 4; ++i) {
-            params[9 + i].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-            params[9 + i].Descriptor.ShaderRegister = 4 + i;
-            params[9 + i].Descriptor.RegisterSpace  = 0;
-            params[9 + i].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-        }
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 13;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError) OutputDebugStringA((char*)rsError->GetBufferPointer());
+        //  [8] Root CBV (b1): LocalWindCBData (run-time wind sources)
+        //  [9-12] Root SRV (t4-t7): voxel wind SDF and MAC u / v / w (VoxelWindSampling.hlsli)
+        // Built through IRhiDevice; the device owns the root signature and PSOs, this class borrows them.
+        // CreateRhiPipelineLayout makes one root parameter per binding, in this order.
+        auto rootDescriptor = [](RhiBindingType type, uint32_t reg) {
+            RhiBindingRangeDesc b{};
+            b.type = type;
+            b.baseRegister = reg;
+            b.inlineRootDescriptor = true;
+            b.bufferResource = true;
+            return b;
+        };
+        constexpr RhiBindingType kCbv = RhiBindingType::ConstantBuffer;
+        constexpr RhiBindingType kSrv = RhiBindingType::ShaderResource;
+        constexpr RhiBindingType kUav = RhiBindingType::UnorderedAccess;
+        const RhiBindingRangeDesc bindings[13] = {
+            rootDescriptor(kCbv, 0), rootDescriptor(kSrv, 0), rootDescriptor(kSrv, 1),
+            rootDescriptor(kUav, 0), rootDescriptor(kUav, 1), rootDescriptor(kSrv, 2),
+            rootDescriptor(kSrv, 3), rootDescriptor(kUav, 2), rootDescriptor(kCbv, 1),
+            rootDescriptor(kSrv, 4), rootDescriptor(kSrv, 5), rootDescriptor(kSrv, 6),
+            rootDescriptor(kSrv, 7),
+        };
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 13;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            DebugLog("SmokeVolumeSim: CreateRhiPipelineLayout failed.\n");
             return false;
         }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSig.ReleaseAndGetAddressOf())))) {
-            return false;
-        }
+        m_rootSig = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
 
         struct StageEntry
         {
             const char* entry;
-            ComPtr<ID3D12PipelineState>* pso;
+            ID3D12PipelineState** pso;
         };
         const StageEntry stages[] = {
             { "AdvectMain",     &m_advectPso },
@@ -615,23 +565,31 @@ namespace SasamiEngine::Renderer
         };
 
         for (const StageEntry& stage : stages) {
-            ComPtr<ID3DBlob> cs;
-            std::string compileError;
-            if (!CompileCS(dev, L"Compute/Fluid/SmokeVolume_CS.hlsl", stage.entry, cs, compileError)) {
+            std::vector<uint8_t> cs;
+            if (!CompileCS(dev, L"Compute/Fluid/SmokeVolume_CS.hlsl", stage.entry, cs)) {
                 std::string msg = "SmokeVolumeSim: shader compile failed for ";
                 msg += stage.entry;
-                msg += ": ";
-                msg += compileError;
                 msg += "\n";
-                OutputDebugStringA(msg.c_str());
+                DebugLog(msg.c_str());
                 return false;
             }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-            pso.pRootSignature = m_rootSig.Get();
-            pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-            if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(stage.pso->ReleaseAndGetAddressOf())))) {
+            RhiComputePipelineDesc desc{};
+            desc.layout = layout;
+            desc.shader.bytecode = cs.data();
+            desc.shader.bytecodeSize = cs.size();
+            desc.shader.entryPoint = stage.entry;
+            desc.shader.stage = RhiShaderStageFlags::Compute;
+            const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                std::string msg = "SmokeVolumeSim: CreateRhiComputePipeline failed for ";
+                msg += stage.entry;
+                msg += "\n";
+                DebugLog(msg.c_str());
                 return false;
             }
+            *stage.pso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
         }
 
         return true;
@@ -723,7 +681,7 @@ namespace SasamiEngine::Renderer
         const uint32_t groupsY = (m_pending.countY + 7u) / 8u;
         const uint32_t groupsZ = (m_pending.countZ + 7u) / 8u;
 
-        cl->SetComputeRootSignature(m_rootSig.Get());
+        cl->SetComputeRootSignature(m_rootSig);
         // Root descriptors persist across SetPipelineState with the same root signature, so the
         // mask is bound once for every stage below.
         cl->SetComputeRootShaderResourceView(5, m_solidMask.GetGPUVirtualAddress());
@@ -759,7 +717,7 @@ namespace SasamiEngine::Renderer
                 };
                 cl->ResourceBarrier(_countof(toUAV), toUAV);
 
-                cl->SetPipelineState(m_clearPso.Get());
+                cl->SetPipelineState(m_clearPso);
                 cl->SetComputeRootConstantBufferView(0, cbVA);
                 cl->SetComputeRootUnorderedAccessView(3, state->GetGPUVirtualAddress());
                 cl->SetComputeRootUnorderedAccessView(4, pressure->GetGPUVirtualAddress());
@@ -787,7 +745,7 @@ namespace SasamiEngine::Renderer
             };
             cl->ResourceBarrier(_countof(toUAV), toUAV);
 
-            cl->SetPipelineState(m_advectPso.Get());
+            cl->SetPipelineState(m_advectPso);
             cl->SetComputeRootConstantBufferView(0, cbVA);
             cl->SetComputeRootShaderResourceView(1, stateRead->GetGPUVirtualAddress());
             cl->SetComputeRootUnorderedAccessView(3, stateWrite->GetGPUVirtualAddress());
@@ -822,7 +780,7 @@ namespace SasamiEngine::Renderer
                 pressureA->Get(), kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             cl->ResourceBarrier(1, &toUAV);
 
-            cl->SetPipelineState(m_divergencePso.Get());
+            cl->SetPipelineState(m_divergencePso);
             cl->SetComputeRootConstantBufferView(0, cbVA);
             cl->SetComputeRootShaderResourceView(1, stateWrite->GetGPUVirtualAddress());
             cl->SetComputeRootUnorderedAccessView(4, pressureA->GetGPUVirtualAddress());
@@ -852,7 +810,7 @@ namespace SasamiEngine::Renderer
                 pOut->Get(), kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             cl->ResourceBarrier(1, &toUAV);
 
-            cl->SetPipelineState(m_jacobiPso.Get());
+            cl->SetPipelineState(m_jacobiPso);
             cl->SetComputeRootConstantBufferView(0, cbVA);
             cl->SetComputeRootShaderResourceView(2, pIn->GetGPUVirtualAddress());
             cl->SetComputeRootUnorderedAccessView(4, pOut->GetGPUVirtualAddress());
@@ -887,7 +845,7 @@ namespace SasamiEngine::Renderer
                 stateRead->Get(), kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             cl->ResourceBarrier(1, &toUAV);
 
-            cl->SetPipelineState(m_projectPso.Get());
+            cl->SetPipelineState(m_projectPso);
             cl->SetComputeRootConstantBufferView(0, cbVA);
             cl->SetComputeRootShaderResourceView(1, stateWrite->GetGPUVirtualAddress());
             cl->SetComputeRootShaderResourceView(2, finalPressure->GetGPUVirtualAddress());

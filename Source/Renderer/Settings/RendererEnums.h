@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     namespace RendererEnums
     {
@@ -98,7 +98,16 @@ namespace SasamiEngine::Renderer::Graphics
             RayTraced = 1,
             // Horizon-based AO in the SSAO pass (GtaoVisibility in SSAO.sir, u_ssaoStability2.y = 1), every backend.
             GTAO = 2,
+            // Circular-occluder ray-traced AO in the SSAO pass (CortaoVisibility in SSAO.sir, u_ssaoStability2.y = 2),
+            // every backend. Shares GTAO's depth mip atlas and bent-normal output.
+            CORTAO = 3,
         };
+
+        // GTAO and CORTAO: the SSAO pass runs one of these kernels, reads the depth mip atlas and can write a bent normal.
+        inline bool IsGtaoOrCortao(RuntimeAmbientOcclusionMethod method)
+        {
+            return method == RuntimeAmbientOcclusionMethod::GTAO || method == RuntimeAmbientOcclusionMethod::CORTAO;
+        }
 
         // Point/spot distance attenuation, shared by every lighting path. Values match
         // PUNCTUAL_FALLOFF_* in Shaders/Shared/Common/PunctualLightFalloff.hlsli.
@@ -152,4 +161,5 @@ namespace SasamiEngine::Renderer::Graphics
     }
 }
 
-namespace SasamiEngine { using namespace Renderer::Graphics; }
+namespace SasamiEngine { using namespace Renderer::Settings; }
+namespace SasamiEngine::inline Renderer { using namespace Settings; }

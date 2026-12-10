@@ -6,13 +6,13 @@
 #include <future>
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Resources { class SrvDescriptorAllocator; }
     using Resources::SrvDescriptorAllocator;
 }
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // GPU side of the cloud noise: one descriptor table of three SRVs in the renderer's main
     // heap (t0 shape 3D R16F, t1 detail 3D R16F, t2 weather 2D RGBA8). The table is filled with

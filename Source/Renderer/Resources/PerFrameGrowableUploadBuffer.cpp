@@ -6,7 +6,7 @@ import Sasami.Common;
 
 #include <cstdio>
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     PerFrameGrowableUploadBuffer::~PerFrameGrowableUploadBuffer()
     {

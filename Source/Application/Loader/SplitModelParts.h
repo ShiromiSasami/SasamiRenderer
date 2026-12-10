@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // A model file too large for the repository is stored as numbered parts next to where the
     // whole file would be: Models/X.fbx becomes Models/X.part00.fbx, X.part01.fbx, ... (written by

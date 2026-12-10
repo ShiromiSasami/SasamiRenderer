@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // One-shot GPU twin of RenderVoxelCloudImage for the CPU comparison (cloud.voxel compare): VoxelCloudImage_CS
     // marches the same camera rays as the CPU through a VoxelCloudGpuVolume and the result is read back as
@@ -30,5 +30,3 @@ namespace SasamiEngine::Renderer::Clouds
         RhiDescriptorAllocation m_descriptors{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

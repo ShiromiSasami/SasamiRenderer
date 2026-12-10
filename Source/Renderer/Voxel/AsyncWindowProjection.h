@@ -7,7 +7,7 @@
 #include <memory>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // A streamed window together with the wind projected on it. field references window->sdf, so
     // both live on the heap and move together.
@@ -66,5 +66,3 @@ namespace SasamiEngine::Renderer::Voxel
         std::unique_ptr<Job> m_job;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

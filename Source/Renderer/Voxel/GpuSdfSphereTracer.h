@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Per-pixel result of the GPU tracer, mirrors TraceResult in SdfSphereTrace_CS.hlsl.
     struct GpuSdfTracePixel

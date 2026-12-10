@@ -2,7 +2,7 @@
 
 #include "Renderer/Voxel/WindVelocityField.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Steady base wind plus curl-noise gusts (6a-4a). base routes the flow around solids (ProjectedWindField),
     // gusts is an SdfWindField with laminar = false, so it only holds the ramped noise of Bridson et al. 2007.
@@ -24,5 +24,3 @@ namespace SasamiEngine::Renderer::Voxel
         const IWindVelocityField& m_gusts;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

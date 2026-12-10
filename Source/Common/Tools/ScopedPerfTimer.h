@@ -8,7 +8,7 @@
 
 #include "Common/Tools/DebugOutput.h"
 
-namespace SasamiEngine::Common::Performance
+namespace SasamiEngine::inline Common::Performance
 {
     class ScopedPerfTimer
     {

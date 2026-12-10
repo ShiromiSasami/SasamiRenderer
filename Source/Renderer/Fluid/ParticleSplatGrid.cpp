@@ -5,7 +5,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     namespace
     {

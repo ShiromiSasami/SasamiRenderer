@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -33,6 +33,21 @@ namespace SasamiEngine::Application::Debug
         Renderer::RHI::IRHIDevice* g_stepperDevice = nullptr;
         uint64_t g_uploadedGeneration = 0;
         bool g_hasUploadedGeneration = false;
+        // What the uploaded field was built with (a different request re-uploads).
+        bool g_uploadedSparse = false;
+        Renderer::Voxel::SparseWindFieldOptions g_uploadedSparseOptions;
+        Renderer::Voxel::SparseLatticeStats g_sparseStats[Renderer::Voxel::GpuWindFieldBuffers::BUFFER_COUNT];
+        // GPU result of the last dense run without gusts; a sparse run from the same start compares against it
+        // particle by particle (vsDenseMismatch), since its exact / maxPosErr only compare each side with the CPU.
+        struct DenseGpuRun
+        {
+            bool petals = false;
+            uint32_t steps = 0;
+            uint64_t generation = 0;
+            std::vector<Renderer::Voxel::WindParticleState> initial;
+            std::vector<Renderer::Voxel::WindParticleState> gpu;
+        };
+        DenseGpuRun g_lastDense;
 
         class XorShift32
         {
@@ -50,7 +65,8 @@ namespace SasamiEngine::Application::Debug
         };
     }
 
-    std::string RunWindParticleGpuCheck(ApplicationCore& app, bool petals, uint32_t count, uint32_t steps)
+    std::string RunWindParticleGpuCheck(ApplicationCore& app, bool petals, uint32_t count, uint32_t steps,
+                                        const Renderer::Voxel::SparseWindFieldOptions* sparse)
     {
         using namespace Renderer::Voxel;
 
@@ -156,12 +172,19 @@ namespace SasamiEngine::Application::Debug
         if (!g_stepper->Initialize(*device, error)) {
             return "ERR " + error;
         }
-        if (!g_stepper->HasField() || !g_hasUploadedGeneration || g_uploadedGeneration != overlay.Generation()) {
-            if (!g_stepper->UploadField(*sdf, field->Grid(), desc, error)) {
+        const bool sameSparse = (sparse != nullptr) == g_uploadedSparse
+            && (sparse == nullptr || (sparse->velocityTolerance == g_uploadedSparseOptions.velocityTolerance
+                                      && sparse->sdfTolerance == g_uploadedSparseOptions.sdfTolerance));
+        if (!g_stepper->HasField() || !g_hasUploadedGeneration || g_uploadedGeneration != overlay.Generation()
+            || !sameSparse) {
+            g_hasUploadedGeneration = false;
+            if (!g_stepper->UploadField(*sdf, field->Grid(), desc, error, sparse, g_sparseStats)) {
                 return "ERR " + error;
             }
             g_uploadedGeneration = overlay.Generation();
             g_hasUploadedGeneration = true;
+            g_uploadedSparse = sparse != nullptr;
+            g_uploadedSparseOptions = sparse != nullptr ? *sparse : SparseWindFieldOptions{};
         }
 
         std::vector<WindParticleState> gpu = initial;
@@ -170,6 +193,22 @@ namespace SasamiEngine::Application::Debug
             return "ERR " + error;
         }
         const double gpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gpuStart).count();
+
+        int64_t vsDenseMismatch = -1;
+        if (gustSettings == nullptr) {
+            if (sparse == nullptr) {
+                g_lastDense = { petals, steps, overlay.Generation(), initial, gpu };
+            } else if (g_lastDense.petals == petals && g_lastDense.steps == steps
+                       && g_lastDense.generation == overlay.Generation() && g_lastDense.initial.size() == initial.size()
+                       && g_lastDense.gpu.size() == gpu.size()
+                       && std::memcmp(g_lastDense.initial.data(), initial.data(),
+                                      initial.size() * sizeof(WindParticleState)) == 0) {
+                vsDenseMismatch = 0;
+                for (size_t i = 0; i < gpu.size(); ++i) {
+                    vsDenseMismatch += std::memcmp(&g_lastDense.gpu[i], &gpu[i], sizeof(WindParticleState)) != 0 ? 1 : 0;
+                }
+            }
+        }
 
         const size_t n = (std::min)(cpu.size(), gpu.size());
         uint32_t cpuAlive = 0;
@@ -328,7 +367,29 @@ namespace SasamiEngine::Application::Debug
             << " exact=" << exact << " maxPosErr=" << maxPosErr << " maxVelErr=" << maxVelErr
             << " posOver1mm=" << posOver << " cpuWallHits=" << cpuWallHits << " gpuWallHits=" << gpuWallHits
             << " cpuMs=" << cpuMs << " gpuMs=" << gpuMs << " gusts=" << (gustSettings != nullptr ? 1 : 0)
-            << " wallHitMismatch=" << wallHitMismatch << trace.str();
+            << " wallHitMismatch=" << wallHitMismatch;
+        if (g_uploadedSparse) {
+            uint64_t denseBytes = 0;
+            uint64_t sparseBytes = 0;
+            uint64_t leaves = 0;
+            uint64_t tiles = 0;
+            float latticeMaxErr = 0.0f;
+            double buildMs = 0.0;
+            for (const SparseLatticeStats& s : g_sparseStats) {
+                denseBytes += s.denseBytes;
+                sparseBytes += s.sparseBytes;
+                leaves += s.leafCount;
+                tiles += s.tileCount;
+                latticeMaxErr = (std::max)(latticeMaxErr, s.maxAbsError);
+                buildMs += s.buildMs;
+            }
+            out << " sparse=1 tol=" << g_uploadedSparseOptions.velocityTolerance
+                << " sdftol=" << g_uploadedSparseOptions.sdfTolerance << " denseKB=" << denseBytes / 1024
+                << " sparseKB=" << sparseBytes / 1024 << " leaves=" << leaves << " tiles=" << tiles
+                << " latticeMaxErr=" << latticeMaxErr << " sparseBuildMs=" << buildMs
+                << " vsDenseMismatch=" << vsDenseMismatch;
+        }
+        out << trace.str();
         return out.str();
     }
 }

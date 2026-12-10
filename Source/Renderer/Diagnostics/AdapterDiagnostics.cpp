@@ -12,7 +12,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Diagnostics
+namespace SasamiEngine::inline Renderer::Diagnostics
 {
     namespace
     {

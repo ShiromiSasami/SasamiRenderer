@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     void TransformNormalToWorld(const float objectToWorld[16], const float localNormal[3], float out[3])
     {

@@ -1,9 +1,11 @@
 #include "Renderer/Resources/RenderPipelineStateCache.h"
+#include "Renderer/Meshes/Vertex.h"
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Resources/ShadowRasterizerState.h"
 
 #include <array>
+#include <cstddef>
 #include <d3dcompiler.h>
 #include <cstdio>
 #include <filesystem>
@@ -14,7 +16,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -30,21 +32,57 @@ namespace SasamiEngine::Renderer::Resources
 
     }
 
-    void RenderPipelineStateCache::CreateCullVariants(GraphicsDevice& device, const char* label,
-                                                      const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
-                                                      PipelineState (&variants)[2])
+    bool RenderPipelineStateCache::CreateBorrowedPipeline(GraphicsDevice& device, const char* label,
+                                                          const RhiGraphicsPipelineDesc& desc,
+                                                          ID3D12PipelineState*& outBorrowed)
     {
-        static constexpr D3D12_CULL_MODE kModes[2] = { D3D12_CULL_MODE_BACK, D3D12_CULL_MODE_FRONT };
+        RhiPipelineHandle bindable{};
+        if (!CreateBindablePipeline(device, label, desc, bindable)) {
+            return false;
+        }
+        outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+        return true;
+    }
+
+    bool RenderPipelineStateCache::CreateBindablePipeline(GraphicsDevice& device, const char* label,
+                                                          const RhiGraphicsPipelineDesc& desc,
+                                                          RhiPipelineHandle& outBindable)
+    {
+        const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+        outBindable = pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+        if (!outBindable.IsValid()) {
+            std::string msg = "RenderPipelineStateCache::Initialize: ";
+            msg += label;
+            msg += " CreateRhiGraphicsPipeline failed\n";
+            DebugLog(msg.c_str());
+            return false;
+        }
+        return true;
+    }
+
+    void RenderPipelineStateCache::CreateBindableCullVariants(GraphicsDevice& device, const char* label,
+                                                              const RhiGraphicsPipelineDesc& desc,
+                                                              RhiPipelineHandle (&variants)[2])
+    {
+        static constexpr RhiCullMode kModes[2] = { RhiCullMode::Back, RhiCullMode::Front };
         for (int i = 0; i < 2; ++i) {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC variantDesc = desc;
-            variantDesc.RasterizerState.CullMode = kModes[i];
-            const HRESULT hr = device.CreateGraphicsPipelineState(variantDesc, variants[i]);
-            if (FAILED(hr)) {
-                // Optional A/B variant: the getter falls back to the cull-none base.
-                std::string context = "RenderPipelineStateCache::CreateCullVariants(";
-                context += label;
-                context += i == 0 ? ", back)" : ", front)";
-                LogFail(context.c_str(), hr);
+            RhiGraphicsPipelineDesc variantDesc = desc;
+            variantDesc.raster.cullMode = kModes[i];
+            std::string variantLabel = label;
+            variantLabel += i == 0 ? " (cull back)" : " (cull front)";
+            CreateBindablePipeline(device, variantLabel.c_str(), variantDesc, variants[i]);
+        }
+    }
+
+    void RenderPipelineStateCache::CreateBorrowedCullVariants(GraphicsDevice& device, const char* label,
+                                                              const RhiGraphicsPipelineDesc& desc,
+                                                              ID3D12PipelineState* (&variants)[2])
+    {
+        RhiPipelineHandle bindable[2]{};
+        CreateBindableCullVariants(device, label, desc, bindable);
+        for (int i = 0; i < 2; ++i) {
+            if (bindable[i].IsValid()) {
+                variants[i] = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable[i].id));
             }
         }
     }
@@ -125,6 +163,7 @@ namespace SasamiEngine::Renderer::Resources
         // fill pass no longer carries the main layout's light / shadow / IBL / GI parameters. Indices
         // are GBUFFER_MATERIAL_SLOTS; b0 and b1 are visible to every stage like in the main layout
         // (the tessellation HS/DS read both; b1 carries the GBuffer PS's mip bias, u_temporalParams).
+        RhiPipelineLayoutHandle gbufferLayout{};
         {
             RhiBindingRangeDesc gbufferBindings[GBUFFER_BINDING_COUNT]{};
             auto table = [&](uint32_t index, uint32_t baseRegister) {
@@ -152,7 +191,7 @@ namespace SasamiEngine::Renderer::Resources
             gbufferLayoutDesc.staticSamplers = mainSamplers;
             gbufferLayoutDesc.staticSamplerCount = 2;
             gbufferLayoutDesc.allowInputAssembler = true;
-            const RhiPipelineLayoutHandle gbufferLayout = device.CreateRhiPipelineLayout(gbufferLayoutDesc);
+            gbufferLayout = device.CreateRhiPipelineLayout(gbufferLayoutDesc);
             m_gbufferLayout = gbufferLayout.IsValid() ? device.GetBindablePipelineLayoutHandle(gbufferLayout) : RhiPipelineLayoutHandle{};
             if (!m_gbufferLayout.IsValid()) {
                 DebugLog("RenderPipelineStateCache::Initialize: GBuffer CreateRhiPipelineLayout failed\n");
@@ -167,12 +206,12 @@ namespace SasamiEngine::Renderer::Resources
         ComPtr<ID3DBlob> gbufferPixelShader;
         ComPtr<ID3DBlob> forwardColorOnlyPS;
         ComPtr<ID3DBlob> deferredLightingPixelShader;
+        ComPtr<ID3DBlob> deferredLightingSubsurfacePixelShader;
         ComPtr<ID3DBlob> gbufferDebugPixelShader;
         ComPtr<ID3DBlob> skyboxVS;
         ComPtr<ID3DBlob> skyboxHdrPS;
         ComPtr<ID3DBlob> skyboxLdrPS;
         ComPtr<ID3DBlob> tessVS, tessHS, tessDS, tessGS, tessDebugDS;
-        ComPtr<ID3DBlob> tessDebugPS;
         ComPtr<ID3DBlob> tessDebugGBufferPS;
         ComPtr<ID3DBlob> ssaoVS;
         ComPtr<ID3DBlob> ssaoPS;
@@ -187,6 +226,7 @@ namespace SasamiEngine::Renderer::Resources
         ComPtr<ID3DBlob> fxaaPS;
         ComPtr<ID3DBlob> lightShaftPS;
         ComPtr<ID3DBlob> watercolorPS;
+        ComPtr<ID3DBlob> depthSplitPS;
         ComPtr<ID3DBlob> motionVectorPS;
         ComPtr<ID3DBlob> bloomDownsamplePS;
         ComPtr<ID3DBlob> bloomUpsamplePS;
@@ -288,6 +328,7 @@ namespace SasamiEngine::Renderer::Resources
             { L"Raster/Geometry/OpaqueGBuffer/OpaqueGBuffer_PS.hlsl", "PSMain", pixelProfile.c_str(), &gbufferPixelShader },
             { L"Raster/Lighting/PBR/CookTorranceGGX_PS.hlsl", "PSMainColorOnly", pixelProfile.c_str(), &forwardColorOnlyPS },
             { L"Raster/Lighting/Deferred/DeferredLighting_PS.hlsl", "PSMain", pixelProfile.c_str(), &deferredLightingPixelShader },
+            { L"Raster/Lighting/Deferred/DeferredLighting_PS.hlsl", "PSMainSubsurface", pixelProfile.c_str(), &deferredLightingSubsurfacePixelShader },
             { L"Debug/GBuffer/GBufferDebug_PS.hlsl", "PSMain", pixelProfile.c_str(), &gbufferDebugPixelShader },
             { L"Effects/Sky/Skybox/Skybox_VS.hlsl", "VSMain", vertexProfile.c_str(), &skyboxVS },
             { L"Effects/Sky/Skybox/Skybox_HDR_PS.hlsl", "PSMain", pixelProfile.c_str(), &skyboxHdrPS },
@@ -297,7 +338,6 @@ namespace SasamiEngine::Renderer::Resources
             { L"Raster/Geometry/Tessellation/Tessellation_DS.hlsl", "DSMain", domainProfile.c_str(), &tessDS },
             { L"Raster/Geometry/Tessellation/Tessellation_GS.hlsl", "GSMain", geometryProfile.c_str(), &tessGS },
             { L"Raster/Geometry/Tessellation/Tessellation_Debug_DS.hlsl", "DSMain", domainProfile.c_str(), &tessDebugDS },
-            { L"Raster/Geometry/Tessellation/Tessellation_Debug_PS.hlsl", "PSMain", pixelProfile.c_str(), &tessDebugPS },
             { L"Raster/Geometry/Tessellation/Tessellation_Debug_GBuffer_PS.hlsl", "PSMain", pixelProfile.c_str(), &tessDebugGBufferPS },
             { L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl", "VSMain", vertexProfile.c_str(), &ssaoVS },
             { L"Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl", "PSMain", pixelProfile.c_str(), &ssaoPS },
@@ -310,6 +350,7 @@ namespace SasamiEngine::Renderer::Resources
             { L"Effects/PostProcess/FXAA_PS.hlsl", "PSMain", pixelProfile.c_str(), &fxaaPS },
             { L"Effects/PostProcess/LightShaft_PS.hlsl", "PSMain", pixelProfile.c_str(), &lightShaftPS },
             { L"Effects/PostProcess/Watercolor_PS.hlsl", "PSMain", pixelProfile.c_str(), &watercolorPS },
+            { L"Effects/PostProcess/DepthSplit_PS.hlsl", "PSMain", pixelProfile.c_str(), &depthSplitPS },
             { L"Effects/PostProcess/MotionVector_PS.hlsl", "PSMain", pixelProfile.c_str(), &motionVectorPS },
             { L"Effects/PostProcess/BloomDownsample_PS.hlsl", "PSMain", pixelProfile.c_str(), &bloomDownsamplePS },
             { L"Effects/PostProcess/BloomUpsample_PS.hlsl", "PSMain", pixelProfile.c_str(), &bloomUpsamplePS },
@@ -346,9 +387,6 @@ namespace SasamiEngine::Renderer::Resources
             { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0, 40, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
-        };
-        D3D12_INPUT_ELEMENT_DESC skyboxInputElementDescs[] = {
-            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         };
 
         auto blendDesc = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
@@ -416,97 +454,165 @@ namespace SasamiEngine::Renderer::Resources
             return true;
         };
 
-        if (!createPipelineState("CookTorranceGGX", psoDesc, m_pipelineState)) { return false; }
+        // psoDesc is not built into a PSO of its own: command lists reset with no initial PSO and every
+        // pass binds its own. It stays as the base the decal / OIT / skinned descs copy.
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoGBuffer = psoDesc;
-        psoGBuffer.pRootSignature = GetGBufferRootSignature(); // prepass / EQUAL / cull variants inherit it
-        psoGBuffer.PS ={ gbufferPixelShader->GetBufferPointer(), gbufferPixelShader->GetBufferSize() };
-        psoGBuffer.NumRenderTargets = 5;
-        psoGBuffer.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo (PS writes linear; _SRGB view encodes on write/decodes on read to preserve dark precision in 8-bit)
-        psoGBuffer.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_FLOAT; // GBufferNormal
-        psoGBuffer.RTVFormats[2] = DXGI_FORMAT_R8G8B8A8_UNORM;     // GBufferMaterial
-        psoGBuffer.RTVFormats[3] = DXGI_FORMAT_R16G16B16A16_FLOAT; // GBufferEmissive
-        psoGBuffer.RTVFormats[4] = DXGI_FORMAT_R8G8B8A8_UNORM;     // GBufferSpecularWorkflow
-        for (UINT rtIndex = 5; rtIndex < _countof(psoGBuffer.RTVFormats); ++rtIndex) {
-            psoGBuffer.RTVFormats[rtIndex] = DXGI_FORMAT_UNKNOWN;
-        }
-        if (!createPipelineState("OpaqueGBuffer", psoGBuffer, m_gbufferPipelineState)) { return false; }
-        CreateCullVariants(device, "OpaqueGBuffer", psoGBuffer, m_gbufferCullVariants);
-
-        // `render.prepass 1`: a depth-only pass with the SAME vertex shader (PS null, no colour
-        // writes), then the GBuffer with DepthFunc EQUAL and no depth writes, so each pixel runs the
-        // GBuffer PS once. The identical VS bytecode keeps both passes' depth bit-equal (UE's
-        // "DepthPass + EarlyZPassOnlyMaterialMasking off" setup; Wihlidal 2016 / AMD GPUOpen notes).
-        // Optional: creation failures leave the handles null and the prepass off.
-        {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoPrepass = psoGBuffer;
-            psoPrepass.PS = { nullptr, 0 };
-            for (UINT rtIndex = 0; rtIndex < 8; ++rtIndex) {
-                psoPrepass.BlendState.RenderTarget[rtIndex].RenderTargetWriteMask = 0;
-            }
-            if (SUCCEEDED(device.CreateGraphicsPipelineState(psoPrepass, m_gbufferPrepassPipelineState))) {
-                CreateCullVariants(device, "OpaqueGBufferPrepass", psoPrepass, m_gbufferPrepassCullVariants);
-            } else {
-                LogFail("RenderPipelineStateCache::Initialize: CreateGraphicsPipelineState(OpaqueGBufferPrepass)", E_FAIL);
-            }
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoEqual = psoGBuffer;
-            psoEqual.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
-            psoEqual.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-            if (SUCCEEDED(device.CreateGraphicsPipelineState(psoEqual, m_gbufferEqualPipelineState))) {
-                CreateCullVariants(device, "OpaqueGBufferEqual", psoEqual, m_gbufferEqualCullVariants);
-            } else {
-                LogFail("RenderPipelineStateCache::Initialize: CreateGraphicsPipelineState(OpaqueGBufferEqual)", E_FAIL);
-            }
-        }
-
-        // Toon outline pass (inverted-hull technique): the same vertex layout and root
-        // signature as OpaqueGBuffer, but only front faces are culled so the back faces --
-        // pushed outward along the normal in the VS -- remain and draw as a silhouette rim
-        // around the model. Renders straight into SceneColor with the shared GBuffer depth
-        // test/state so the rim is properly occluded by nearer geometry.
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoToonOutline = psoDesc;
-        // Stream 1 = smoothed outline normals (MeshBuffer::BindOutlineStream).
-        static const D3D12_INPUT_ELEMENT_DESC toonOutlineInputElementDescs[] = {
-            { "POSITION",      0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,  D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "NORMAL",        0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "COLOR",         0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "TEXCOORD",      0, DXGI_FORMAT_R32G32_FLOAT,       0, 40, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "OUTLINENORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT,    1, 0,  D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        // Vertex-path GBuffer pipelines, built through IRhiDevice (todo083 phase 1) on the GBuffer-fill
+        // layout: the mesh Vertex in, cull none, GREATER_EQUAL depth with writes (reverse-Z), no blend,
+        // the five GBuffer targets (albedo sRGB, normal, material, emissive, specular workflow) and D32.
+        // The device owns them; the members hold the encoder-bindable handles. gbufferDesc stays in
+        // scope as the base of the skinned GBuffer pipeline (InitializeSkinnedPipelines).
+        RhiShaderModuleDesc gbufferShaders[2]{};
+        gbufferShaders[0].bytecode = vertexShader->GetBufferPointer();
+        gbufferShaders[0].bytecodeSize = vertexShader->GetBufferSize();
+        gbufferShaders[0].entryPoint = "VSMain";
+        gbufferShaders[0].stage = RhiShaderStageFlags::Vertex;
+        gbufferShaders[1].bytecode = gbufferPixelShader->GetBufferPointer();
+        gbufferShaders[1].bytecodeSize = gbufferPixelShader->GetBufferSize();
+        gbufferShaders[1].entryPoint = "PSMain";
+        gbufferShaders[1].stage = RhiShaderStageFlags::Pixel;
+        RhiVertexAttributeDesc gbufferAttributes[4]{};
+        gbufferAttributes[0] = { "POSITION", 0, RhiFormat::R32G32B32Float, 0, offsetof(Vertex, position) };
+        gbufferAttributes[1] = { "NORMAL", 0, RhiFormat::R32G32B32Float, 0, offsetof(Vertex, normal) };
+        gbufferAttributes[2] = { "COLOR", 0, RhiFormat::R32G32B32A32Float, 0, offsetof(Vertex, color) };
+        gbufferAttributes[3] = { "TEXCOORD", 0, RhiFormat::R32G32Float, 0, offsetof(Vertex, uv) };
+        RhiVertexBindingDesc gbufferBinding{};
+        gbufferBinding.stride = sizeof(Vertex);
+        const RhiFormat gbufferFormats[5] = {
+            RhiFormat::R8G8B8A8UNormSrgb,  // GBufferAlbedo (PS writes linear; the sRGB view encodes on write)
+            RhiFormat::R16G16B16A16Float,  // GBufferNormal
+            RhiFormat::R8G8B8A8UNorm,      // GBufferMaterial
+            RhiFormat::R16G16B16A16Float,  // GBufferEmissive
+            RhiFormat::R8G8B8A8UNorm,      // GBufferSpecularWorkflow
         };
-        psoToonOutline.InputLayout = { toonOutlineInputElementDescs, _countof(toonOutlineInputElementDescs) };
-        psoToonOutline.VS = { toonOutlineVS->GetBufferPointer(), toonOutlineVS->GetBufferSize() };
-        psoToonOutline.PS = { toonOutlinePS->GetBufferPointer(), toonOutlinePS->GetBufferSize() };
-        auto toonOutlineRast = rast;
-        toonOutlineRast.CullMode = D3D12_CULL_MODE_FRONT;
-        psoToonOutline.RasterizerState = toonOutlineRast;
-        psoToonOutline.NumRenderTargets = 1;
-        psoToonOutline.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT; // SceneColor
-        for (UINT rtIndex = 1; rtIndex < _countof(psoToonOutline.RTVFormats); ++rtIndex) {
-            psoToonOutline.RTVFormats[rtIndex] = DXGI_FORMAT_UNKNOWN;
-        }
-        if (!createPipelineState("ToonOutline", psoToonOutline, m_toonOutlinePipelineState)) { return false; }
 
-        // Editor wireframe overlay (view mode "Wireframe"): the opaque vertex layout drawn with
-        // wireframe fill into SceneColor. It tests against the scene depth without writing it; the
-        // positive bias pulls the lines toward the camera in reverse-Z (GREATER_EQUAL), so edges of
-        // the visible surface win against the surface they were rasterized from.
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoWireframe = psoDesc;
-        psoWireframe.VS = { wireframeVS->GetBufferPointer(), wireframeVS->GetBufferSize() };
-        psoWireframe.PS = { wireframePS->GetBufferPointer(), wireframePS->GetBufferSize() };
-        auto wireframeRast = rast;
-        wireframeRast.FillMode = D3D12_FILL_MODE_WIREFRAME;
-        wireframeRast.CullMode = D3D12_CULL_MODE_NONE;
-        wireframeRast.DepthBias = 64;
-        wireframeRast.DepthBiasClamp = 0.0f;
-        wireframeRast.SlopeScaledDepthBias = 1.0f;
-        psoWireframe.RasterizerState = wireframeRast;
-        psoWireframe.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-        psoWireframe.NumRenderTargets = 1;
-        psoWireframe.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT; // SceneColor
-        for (UINT rtIndex = 1; rtIndex < _countof(psoWireframe.RTVFormats); ++rtIndex) {
-            psoWireframe.RTVFormats[rtIndex] = DXGI_FORMAT_UNKNOWN;
+        RhiGraphicsPipelineDesc gbufferDesc{};
+        gbufferDesc.layout = gbufferLayout;
+        gbufferDesc.shaders = gbufferShaders;
+        gbufferDesc.shaderCount = 2;
+        gbufferDesc.vertexAttributes = gbufferAttributes;
+        gbufferDesc.vertexAttributeCount = 4;
+        gbufferDesc.vertexBindings = &gbufferBinding;
+        gbufferDesc.vertexBindingCount = 1;
+        gbufferDesc.raster.cullMode = RhiCullMode::None;
+        gbufferDesc.depthStencil.depthCompare = RhiCompareOp::GreaterEqual;
+        gbufferDesc.colorFormats = gbufferFormats;
+        gbufferDesc.colorFormatCount = 5;
+        gbufferDesc.depthStencilFormat = RhiFormat::D32Float;
+        {
+            // Back / front variants for `render.cull`: optional, a failed one stays invalid and
+            // SelectCull falls back to the cull-none base.
+            if (!CreateBindablePipeline(device, "OpaqueGBuffer", gbufferDesc, m_gbufferPipeline)) { return false; }
+            CreateBindableCullVariants(device, "OpaqueGBuffer", gbufferDesc, m_gbufferCullVariants);
+
+            // `render.prepass 1`: a depth-only pass with the SAME vertex shader (no PS, no colour
+            // writes), then the GBuffer with depth EQUAL and no depth writes, so each pixel runs the
+            // GBuffer PS once. The identical VS bytecode keeps both passes' depth bit-equal (UE's
+            // "DepthPass + EarlyZPassOnlyMaterialMasking off" setup; Wihlidal 2016 / AMD GPUOpen notes).
+            // Optional: creation failures leave the handles invalid and the prepass off. The prepass
+            // keeps the five target formats so it runs inside the same GBuffer render pass.
+            RhiGraphicsPipelineDesc prepassDesc = gbufferDesc;
+            prepassDesc.shaderCount = 1;
+            prepassDesc.blend.colorWriteEnabled = false;
+            if (CreateBindablePipeline(device, "OpaqueGBufferPrepass", prepassDesc, m_gbufferPrepassPipeline)) {
+                CreateBindableCullVariants(device, "OpaqueGBufferPrepass", prepassDesc, m_gbufferPrepassCullVariants);
+            }
+            RhiGraphicsPipelineDesc equalDesc = gbufferDesc;
+            equalDesc.depthStencil.depthCompare = RhiCompareOp::Equal;
+            equalDesc.depthStencil.depthWriteEnabled = false;
+            if (CreateBindablePipeline(device, "OpaqueGBufferEqual", equalDesc, m_gbufferEqualPipeline)) {
+                CreateBindableCullVariants(device, "OpaqueGBufferEqual", equalDesc, m_gbufferEqualCullVariants);
+            }
         }
-        if (!createPipelineState("Wireframe", psoWireframe, m_wireframePipelineState)) { return false; }
+
+        // Toon outline, editor wireframe and transparent backface distance pipelines, built through
+        // IRhiDevice (todo083 phase 1) on the main layout. All read the mesh Vertex (POSITION / NORMAL /
+        // COLOR / TEXCOORD, offsets from Meshes::Vertex) and draw one colour target against the D32 scene
+        // depth with GREATER_EQUAL (reverse-Z), no blend. The device owns them; the members hold the
+        // encoder-bindable handles.
+        {
+            RhiVertexAttributeDesc meshAttributes[5]{};
+            meshAttributes[0] = { "POSITION", 0, RhiFormat::R32G32B32Float, 0, offsetof(Vertex, position) };
+            meshAttributes[1] = { "NORMAL", 0, RhiFormat::R32G32B32Float, 0, offsetof(Vertex, normal) };
+            meshAttributes[2] = { "COLOR", 0, RhiFormat::R32G32B32A32Float, 0, offsetof(Vertex, color) };
+            meshAttributes[3] = { "TEXCOORD", 0, RhiFormat::R32G32Float, 0, offsetof(Vertex, uv) };
+            // Stream 1 = smoothed outline normals (MeshBuffer::BindOutlineStream), toon outline only.
+            meshAttributes[4] = { "OUTLINENORMAL", 0, RhiFormat::R32G32B32Float, 1, 0 };
+            RhiVertexBindingDesc meshBindings[2]{};
+            meshBindings[0].binding = 0;
+            meshBindings[0].stride = sizeof(Vertex);
+            meshBindings[1].binding = 1;
+            meshBindings[1].stride = sizeof(float) * 3u;
+            auto createMeshOverlayPso = [&](const char* label, const ComPtr<ID3DBlob>& vs, const ComPtr<ID3DBlob>& ps,
+                                            uint32_t streamCount, const RhiRasterStateDesc& raster,
+                                            bool depthWrite, RhiFormat colorFormat,
+                                            RhiPipelineHandle& outBindable) -> bool {
+                RhiShaderModuleDesc shaders[2]{};
+                shaders[0].bytecode = vs->GetBufferPointer();
+                shaders[0].bytecodeSize = vs->GetBufferSize();
+                shaders[0].entryPoint = "VSMain";
+                shaders[0].stage = RhiShaderStageFlags::Vertex;
+                shaders[1].bytecode = ps->GetBufferPointer();
+                shaders[1].bytecodeSize = ps->GetBufferSize();
+                shaders[1].entryPoint = "PSMain";
+                shaders[1].stage = RhiShaderStageFlags::Pixel;
+
+                RhiGraphicsPipelineDesc desc{};
+                desc.layout = mainLayout;
+                desc.shaders = shaders;
+                desc.shaderCount = 2;
+                desc.vertexAttributes = meshAttributes;
+                desc.vertexAttributeCount = streamCount == 2 ? 5u : 4u;
+                desc.vertexBindings = meshBindings;
+                desc.vertexBindingCount = streamCount;
+                desc.raster = raster;
+                desc.depthStencil.depthWriteEnabled = depthWrite;
+                desc.depthStencil.depthCompare = RhiCompareOp::GreaterEqual;
+                desc.colorFormats = &colorFormat;
+                desc.colorFormatCount = 1;
+                desc.depthStencilFormat = RhiFormat::D32Float;
+                const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+                outBindable = pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+                if (!outBindable.IsValid()) {
+                    std::string msg = "RenderPipelineStateCache::Initialize: ";
+                    msg += label;
+                    msg += " CreateRhiGraphicsPipeline failed\n";
+                    DebugLog(msg.c_str());
+                    return false;
+                }
+                return true;
+            };
+
+            // Toon outline pass (inverted-hull technique): only front faces are culled so the back
+            // faces -- pushed outward along the normal in the VS -- remain and draw as a silhouette rim
+            // around the model. Writes depth like the opaque pass so the rim is properly occluded by
+            // nearer geometry.
+            RhiRasterStateDesc toonOutlineRaster{};
+            toonOutlineRaster.cullMode = RhiCullMode::Front;
+            if (!createMeshOverlayPso("ToonOutline", toonOutlineVS, toonOutlinePS, 2, toonOutlineRaster, true,
+                                      RhiFormat::R16G16B16A16Float, m_toonOutlinePipeline)) { return false; }
+
+            // Editor wireframe overlay (view mode "Wireframe"): wireframe fill, cull none. It tests
+            // against the scene depth without writing it; the positive bias pulls the lines toward the
+            // camera in reverse-Z (GREATER_EQUAL), so edges of the visible surface win against the
+            // surface they were rasterized from.
+            RhiRasterStateDesc wireframeRaster{};
+            wireframeRaster.fillMode = RhiFillMode::Wireframe;
+            wireframeRaster.cullMode = RhiCullMode::None;
+            wireframeRaster.depthBias = 64;
+            wireframeRaster.depthBiasClamp = 0.0f;
+            wireframeRaster.slopeScaledDepthBias = 1.0f;
+            if (!createMeshOverlayPso("Wireframe", wireframeVS, wireframePS, 1, wireframeRaster, false,
+                                      RhiFormat::R16G16B16A16Float, m_wireframePipeline)) { return false; }
+
+            // Transparent backface distance (TransparentBackfaceDistanceRenderPass): back faces only,
+            // depth tested without writes, R32_FLOAT distance target read by the transparent lighting.
+            RhiRasterStateDesc backfaceDistanceRaster{};
+            backfaceDistanceRaster.cullMode = RhiCullMode::Front;
+            if (!createMeshOverlayPso("TransparentBackfaceDistance", vertexShader, transparentBackfaceDistancePS, 1,
+                                      backfaceDistanceRaster, false, RhiFormat::R32Float,
+                                      m_transparentBackfaceDistancePipeline)) { return false; }
+        }
 
         // Deferred decal (DeferredDecalRenderPass): the decal box from SV_VertexID, back faces only and no depth
         // test so it still covers its pixels with the camera inside the box. Blends over albedo (rgb), normal
@@ -564,9 +670,15 @@ namespace SasamiEngine::Renderer::Resources
         // [23] t22 - RP-1 reflection probe prefilter cube (TextureCube, a null cube until captured)
         // [24] b4 - ReflectionProbeCB (PBR_ReflectionProbe.hlsli), always bound (boxMin.w = 0 means off)
         // [25] t23 - SWRT ReSTIR DI lighting (light index + 1, W * visibility; null SRV while off)
+        // [26] t24 - SWRT ReSTIR GI indirect diffuse (irradiance / pi, M; null SRV while off)
+        // [27] t25 - LTC area lights (root SRV, PBR_AreaLight.hlsli; read only while u_areaLightParams.x > 0)
+        // [28] t26 - LTC GGX tables (root SRV, Libraries/ltc; same condition)
+        // [29] t27 - IES profiles (root SRV, LightSystem::LoadIesProfile; read only for lights with an IES slot)
+        // [30] t28 - lightmap L2 screen resolve (LightmapResolveRenderPass; read only while LightCB
+        //      u_lightCounts.w has bit 128 or 256; some Texture2D SRV is always bound)
         // Static samplers: mainSamplers above (s0 8x anisotropic linear-wrap, s1 shadow comparison).
         {
-            RhiBindingRangeDesc deferredBindings[26]{};
+            RhiBindingRangeDesc deferredBindings[31]{};
             auto table = [&](uint32_t index, uint32_t baseRegister, uint32_t count) {
                 deferredBindings[index].type = RhiBindingType::ShaderResource;
                 deferredBindings[index].baseRegister = baseRegister;
@@ -609,13 +721,18 @@ namespace SasamiEngine::Renderer::Resources
             table(23, 22, 1);
             rootDescriptor(24, RhiBindingType::ConstantBuffer, 4);
             table(25, 23, 1);
+            table(26, 24, 1);
+            rootDescriptor(27, RhiBindingType::ShaderResource, 25);
+            rootDescriptor(28, RhiBindingType::ShaderResource, 26);
+            rootDescriptor(29, RhiBindingType::ShaderResource, 27);
+            table(30, 28, 1);
             for (RhiBindingRangeDesc& binding : deferredBindings) {
                 binding.visibility = RhiShaderStageFlags::Pixel;
             }
 
             RhiPipelineLayoutDesc deferredLayoutDesc{};
             deferredLayoutDesc.bindings = deferredBindings;
-            deferredLayoutDesc.bindingCount = 26;
+            deferredLayoutDesc.bindingCount = 31;
             deferredLayoutDesc.staticSamplers = mainSamplers;
             deferredLayoutDesc.staticSamplerCount = 2;
             deferredLayoutDesc.allowInputAssembler = false;
@@ -628,7 +745,9 @@ namespace SasamiEngine::Renderer::Resources
             }
 
             // Fullscreen triangle from SV_VertexID into SceneColor: no input layout, cull none, depth off, no blend.
-            auto createDeferredPso = [&](const char* label, const ComPtr<ID3DBlob>& ps, RhiPipelineHandle& outBindable) -> bool {
+            // The subsurface variant also writes the split diffuse to "SubsurfaceDiffuse" (RGBA16F, target 1).
+            auto createDeferredPso = [&](const char* label, const ComPtr<ID3DBlob>& ps, const char* entryPoint,
+                                         uint32_t colorFormatCount, RhiPipelineHandle& outBindable) -> bool {
                 RhiShaderModuleDesc shaders[2]{};
                 shaders[0].bytecode = ssaoVS->GetBufferPointer();
                 shaders[0].bytecodeSize = ssaoVS->GetBufferSize();
@@ -636,10 +755,10 @@ namespace SasamiEngine::Renderer::Resources
                 shaders[0].stage = RhiShaderStageFlags::Vertex;
                 shaders[1].bytecode = ps->GetBufferPointer();
                 shaders[1].bytecodeSize = ps->GetBufferSize();
-                shaders[1].entryPoint = "PSMain";
+                shaders[1].entryPoint = entryPoint;
                 shaders[1].stage = RhiShaderStageFlags::Pixel;
 
-                const RhiFormat sceneColorFormat = RhiFormat::R16G16B16A16Float;
+                const RhiFormat colorFormats[2] = { RhiFormat::R16G16B16A16Float, RhiFormat::R16G16B16A16Float };
                 RhiGraphicsPipelineDesc desc{};
                 desc.layout = deferredLayout;
                 desc.shaders = shaders;
@@ -647,8 +766,8 @@ namespace SasamiEngine::Renderer::Resources
                 desc.raster.cullMode = RhiCullMode::None;
                 desc.depthStencil.depthTestEnabled = false;
                 desc.depthStencil.depthWriteEnabled = false;
-                desc.colorFormats = &sceneColorFormat;
-                desc.colorFormatCount = 1;
+                desc.colorFormats = colorFormats;
+                desc.colorFormatCount = colorFormatCount;
                 const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
                 outBindable = pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
                 if (!outBindable.IsValid()) {
@@ -660,8 +779,10 @@ namespace SasamiEngine::Renderer::Resources
                 }
                 return true;
             };
-            if (!createDeferredPso("DeferredLighting", deferredLightingPixelShader, m_deferredLightingPipeline)) { return false; }
-            if (!createDeferredPso("GBufferDebug", gbufferDebugPixelShader, m_gbufferDebugPipeline)) { return false; }
+            if (!createDeferredPso("DeferredLighting", deferredLightingPixelShader, "PSMain", 1, m_deferredLightingPipeline)) { return false; }
+            if (!createDeferredPso("DeferredLightingSubsurface", deferredLightingSubsurfacePixelShader, "PSMainSubsurface", 2,
+                                   m_deferredLightingSubsurfacePipeline)) { return false; }
+            if (!createDeferredPso("GBufferDebug", gbufferDebugPixelShader, "PSMain", 1, m_gbufferDebugPipeline)) { return false; }
         }
 
         D3D12_BLEND_DESC transparentBlend = blendDesc;
@@ -676,19 +797,6 @@ namespace SasamiEngine::Renderer::Resources
             rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
             rt.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
         }
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTransparent = psoDesc;
-        psoTransparent.BlendState = transparentBlend;
-        psoTransparent.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-        // Colour-only PS: this PSO binds SceneColor alone, so PSMain's GBuffer targets would
-        // be discarded and the runtime would warn about the four unbound RTV slots.
-        psoTransparent.PS = { forwardColorOnlyPS->GetBufferPointer(), forwardColorOnlyPS->GetBufferSize() };
-        psoTransparent.NumRenderTargets = 1;
-        psoTransparent.RTVFormats[1] = DXGI_FORMAT_UNKNOWN;
-        psoTransparent.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-        psoTransparent.RTVFormats[3] = DXGI_FORMAT_UNKNOWN;
-        psoTransparent.RTVFormats[4] = DXGI_FORMAT_UNKNOWN;
-        if (!createPipelineState("CookTorranceGGXTransparent", psoTransparent, m_transparentPipelineState)) { return false; }
 
         D3D12_BLEND_DESC oitBlend = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
         oitBlend.IndependentBlendEnable = TRUE;
@@ -709,7 +817,8 @@ namespace SasamiEngine::Renderer::Resources
         oitBlend.RenderTarget[1].BlendOpAlpha = D3D12_BLEND_OP_ADD;
         oitBlend.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTransparentOit = psoTransparent;
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTransparentOit = psoDesc;
+        psoTransparentOit.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
         psoTransparentOit.PS = { transparentOitPS->GetBufferPointer(), transparentOitPS->GetBufferSize() };
         psoTransparentOit.BlendState = oitBlend;
         psoTransparentOit.NumRenderTargets = 2;
@@ -720,48 +829,15 @@ namespace SasamiEngine::Renderer::Resources
         psoTransparentOit.RTVFormats[4] = DXGI_FORMAT_UNKNOWN;
         if (!createPipelineState("CookTorranceGGXTransparentOIT", psoTransparentOit, m_transparentOitPipelineState)) { return false; }
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTransparentBackfaceDistance = psoTransparent;
-        auto backfaceDistanceRast = rast;
-        backfaceDistanceRast.CullMode = D3D12_CULL_MODE_FRONT;
-        psoTransparentBackfaceDistance.PS = { transparentBackfaceDistancePS->GetBufferPointer(), transparentBackfaceDistancePS->GetBufferSize() };
-        psoTransparentBackfaceDistance.RasterizerState = backfaceDistanceRast;
-        psoTransparentBackfaceDistance.BlendState = blendDesc;
-        psoTransparentBackfaceDistance.RTVFormats[0] = DXGI_FORMAT_R32_FLOAT;
-        if (!createPipelineState("TransparentBackfaceDistance", psoTransparentBackfaceDistance, m_transparentBackfaceDistancePipelineState)) { return false; }
-
-        // Shared base desc for the fullscreen composite/tonemap passes below Esingle RTV only
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoBasic = psoDesc;
-        psoBasic.PS = { forwardColorOnlyPS->GetBufferPointer(), forwardColorOnlyPS->GetBufferSize() };
-        psoBasic.NumRenderTargets = 1;
-        psoBasic.RTVFormats[1] = DXGI_FORMAT_UNKNOWN;
-        psoBasic.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-        psoBasic.RTVFormats[3] = DXGI_FORMAT_UNKNOWN;
-        psoBasic.RTVFormats[4] = DXGI_FORMAT_UNKNOWN;
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTransparentOitComposite = psoBasic;
-        psoTransparentOitComposite.InputLayout = { nullptr, 0 };
-        psoTransparentOitComposite.VS = { ssaoVS->GetBufferPointer(), ssaoVS->GetBufferSize() };
-        psoTransparentOitComposite.PS = { transparentOitCompositePS->GetBufferPointer(), transparentOitCompositePS->GetBufferSize() };
-        psoTransparentOitComposite.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        psoTransparentOitComposite.DepthStencilState.DepthEnable = FALSE;
-        psoTransparentOitComposite.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-        psoTransparentOitComposite.DepthStencilState.StencilEnable = FALSE;
-        psoTransparentOitComposite.NumRenderTargets = 1;
-        psoTransparentOitComposite.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        for (UINT rtIndex = 1; rtIndex < _countof(psoTransparentOitComposite.RTVFormats); ++rtIndex) {
-            psoTransparentOitComposite.RTVFormats[rtIndex] = DXGI_FORMAT_UNKNOWN;
-        }
-        psoTransparentOitComposite.DSVFormat = DXGI_FORMAT_UNKNOWN;
-        if (!createPipelineState("TransparentOITComposite", psoTransparentOitComposite, m_transparentOitCompositePipelineState)) { return false; }
-
         // Fullscreen post-process / composite PSOs on the main layout, created through IRhiDevice: the
         // SSAO VS draws a triangle from SV_VertexID (no input layout), cull none, depth off. The device
-        // owns them; the members are borrowed pointers for the raw D3D12 command-list passes.
+        // owns them; createPostPipeline returns the encoder-bindable handle, createPostPso hands it on
+        // as a borrowed pointer for the raw D3D12 command-list passes.
         enum class PostBlend { Replace, AddKeepAlpha, AddReplaceAlpha };
-        auto createPostPso = [&](const char* label, const ComPtr<ID3DBlob>& vs, const ComPtr<ID3DBlob>& ps,
-                                 RhiFormat format, PostBlend blendMode, ID3D12PipelineState*& outBorrowed,
-                                 const RhiVertexAttributeDesc* attributes = nullptr,
-                                 const RhiVertexBindingDesc* binding = nullptr) -> bool {
+        auto createPostPipeline = [&](const char* label, const ComPtr<ID3DBlob>& vs, const ComPtr<ID3DBlob>& ps,
+                                      RhiFormat format, PostBlend blendMode,
+                                      const RhiVertexAttributeDesc* attributes = nullptr,
+                                      const RhiVertexBindingDesc* binding = nullptr) -> RhiPipelineHandle {
             RhiShaderModuleDesc shaders[2]{};
             shaders[0].bytecode = vs->GetBufferPointer();
             shaders[0].bytecodeSize = vs->GetBufferSize();
@@ -801,11 +877,26 @@ namespace SasamiEngine::Renderer::Resources
                 msg += label;
                 msg += " CreateRhiGraphicsPipeline failed\n";
                 DebugLog(msg.c_str());
+            }
+            return bindable;
+        };
+        auto createPostPso = [&](const char* label, const ComPtr<ID3DBlob>& vs, const ComPtr<ID3DBlob>& ps,
+                                 RhiFormat format, PostBlend blendMode, ID3D12PipelineState*& outBorrowed,
+                                 const RhiVertexAttributeDesc* attributes = nullptr,
+                                 const RhiVertexBindingDesc* binding = nullptr) -> bool {
+            const RhiPipelineHandle bindable = createPostPipeline(label, vs, ps, format, blendMode, attributes, binding);
+            if (!bindable.IsValid()) {
                 return false;
             }
             outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
             return true;
         };
+
+        // Weighted blended OIT resolve (TransparentCompositeRenderPass): replaces SceneColor with the
+        // transmission copy blended under the accumulated transparent colour.
+        m_transparentOitCompositePipeline = createPostPipeline("TransparentOITComposite", ssaoVS, transparentOitCompositePS,
+                                                               RhiFormat::R16G16B16A16Float, PostBlend::Replace);
+        if (!m_transparentOitCompositePipeline.IsValid()) { return false; }
         const RhiFormat sdrFormat = RhiFormat::R8G8B8A8UNorm;
         // HDR10 variants: same shader and state, only the target differs (R10G10B10A2 matches the swap
         // chain's back buffer when Renderer::m_hdrOutputActive is true, see Dx12GraphicsDeviceInit.cpp /
@@ -839,6 +930,8 @@ namespace SasamiEngine::Renderer::Resources
 
         // W1 watercolor: same fullscreen replace as FXAA (SDR back buffer only).
         if (!createPostPso("Watercolor", ssaoVS, watercolorPS, sdrFormat, PostBlend::Replace, m_watercolorPipelineState)) { return false; }
+        // Depth split view: replace right of the divider (scissored), SDR back buffer only.
+        if (!createPostPso("DepthSplit", ssaoVS, depthSplitPS, sdrFormat, PostBlend::Replace, m_depthSplitPipelineState)) { return false; }
 
         // Temporal upscaling camera motion vectors (MotionVectorRenderPass), render-size RGBA16F target.
         if (!createPostPso("MotionVectors", ssaoVS, motionVectorPS, RhiFormat::R16G16B16A16Float, PostBlend::Replace, m_motionVectorPipelineState)) { return false; }
@@ -878,41 +971,23 @@ namespace SasamiEngine::Renderer::Resources
         //
         // ShadowD16 and ShadowVSM below copy this state, so both inherit the
         // narrowed layout and VS. That is safe for VSM because ShadowVSM_PS reads nothing
-        // but SV_POSITION.z.
-        const D3D12_INPUT_ELEMENT_DESC shadowInputElementDescs[] = {
-            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
+        // but SV_POSITION.z. Depth compare is GREATER (reverse-Z: near=1.0, far=0.0).
+        //
+        // Shadow / ShadowD16 / ShadowVSM / ShadowAlphaMask(D16) are built through IRhiDevice
+        // (todo083 phase 1). The device owns them; the members borrow the bindable D3D12 pointers.
+        // The skinned shadow pipelines (InitializeSkinnedPipelines) take the same two raster states.
+        auto toRhiRaster = [](const D3D12_RASTERIZER_DESC& rasterDesc) {
+            RhiRasterStateDesc raster{};
+            raster.cullMode = RhiCullMode::None;
+            raster.depthClipEnabled = rasterDesc.DepthClipEnable != FALSE;
+            raster.depthBias = rasterDesc.DepthBias;
+            raster.depthBiasClamp = rasterDesc.DepthBiasClamp;
+            raster.slopeScaledDepthBias = rasterDesc.SlopeScaledDepthBias;
+            return raster;
         };
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoShadow = {};
-        psoShadow.InputLayout = { shadowInputElementDescs, _countof(shadowInputElementDescs) };
-        psoShadow.pRootSignature = GetRootSignature();
-        psoShadow.VS = { shadowDepthVS->GetBufferPointer(), shadowDepthVS->GetBufferSize() };
-        psoShadow.PS = { nullptr, 0 };
-        psoShadow.RasterizerState = shadowRast;
-        psoShadow.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        psoShadow.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        // This used to rely on D3D12_DEFAULT's implicit D3D12_COMPARISON_FUNC_LESS. Reverse-Z
-        // (near=1.0, far=0.0) makes that implicit default wrong, so it is now made explicit.
-        // ShadowD16 and ShadowVSM below copy this state and inherit it.
-        psoShadow.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER;
-        ApplyCommonPsoDefaults(psoShadow);
-        psoShadow.NumRenderTargets = 0;
-        psoShadow.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-
-        // Shadow / ShadowD16 / ShadowVSM are built through IRhiDevice (todo083 phase 1) from the same
-        // state as psoShadow, which stays only as the base of the alpha-mask PSOs below (their COLOR
-        // input is R32G32B32A32_FLOAT, which RhiFormat cannot express yet). The device owns them; the
-        // members borrow the bindable D3D12 pointers.
+        const RhiRasterStateDesc shadowRaster = toRhiRaster(shadowRast);
+        const RhiRasterStateDesc pointSpotShadowRaster = toRhiRaster(pointSpotShadowRast);
         {
-            auto toRhiRaster = [](const D3D12_RASTERIZER_DESC& rasterDesc) {
-                RhiRasterStateDesc raster{};
-                raster.cullMode = RhiCullMode::None;
-                raster.depthClipEnabled = rasterDesc.DepthClipEnable != FALSE;
-                raster.depthBias = rasterDesc.DepthBias;
-                raster.depthBiasClamp = rasterDesc.DepthBiasClamp;
-                raster.slopeScaledDepthBias = rasterDesc.SlopeScaledDepthBias;
-                return raster;
-            };
             RhiShaderModuleDesc shaders[2]{};
             shaders[0].bytecode = shadowDepthVS->GetBufferPointer();
             shaders[0].bytecodeSize = shadowDepthVS->GetBufferSize();
@@ -938,73 +1013,62 @@ namespace SasamiEngine::Renderer::Resources
             shadowDesc.vertexAttributeCount = 1;
             shadowDesc.vertexBindings = &vertexBinding;
             shadowDesc.vertexBindingCount = 1;
-            shadowDesc.raster = toRhiRaster(shadowRast);
+            shadowDesc.raster = shadowRaster;
             shadowDesc.depthStencil.depthCompare = RhiCompareOp::Greater;
             shadowDesc.depthStencilFormat = RhiFormat::D32Float;
 
-            auto createShadowPso = [&](const char* label, const RhiGraphicsPipelineDesc& desc,
-                                       ID3D12PipelineState*& outBorrowed) -> bool {
-                const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
-                const RhiPipelineHandle bindable =
-                    pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
-                if (!bindable.IsValid()) {
-                    std::string msg = "RenderPipelineStateCache::Initialize: ";
-                    msg += label;
-                    msg += " CreateRhiGraphicsPipeline failed\n";
-                    DebugLog(msg.c_str());
-                    return false;
-                }
-                outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
-                return true;
-            };
-            // Back / front variants for `render.cull` (see CreateCullVariants): optional, a failed one
-            // leaves nullptr and SelectCull falls back to the cull-none base.
-            auto createShadowCullVariants = [&](const char* label, const RhiGraphicsPipelineDesc& desc,
-                                                ID3D12PipelineState* (&variants)[2]) {
-                static constexpr RhiCullMode kModes[2] = { RhiCullMode::Back, RhiCullMode::Front };
-                for (int i = 0; i < 2; ++i) {
-                    RhiGraphicsPipelineDesc variantDesc = desc;
-                    variantDesc.raster.cullMode = kModes[i];
-                    std::string variantLabel = label;
-                    variantLabel += i == 0 ? " (cull back)" : " (cull front)";
-                    createShadowPso(variantLabel.c_str(), variantDesc, variants[i]);
-                }
-            };
-
-            if (!createShadowPso("Shadow", shadowDesc, m_shadowPipelineState)) { return false; }
-            createShadowCullVariants("Shadow", shadowDesc, m_shadowCullVariants);
+            // Back / front variants for `render.cull`: optional, a failed one leaves nullptr and
+            // SelectCull falls back to the cull-none base.
+            if (!CreateBorrowedPipeline(device,"Shadow", shadowDesc, m_shadowPipelineState)) { return false; }
+            CreateBorrowedCullVariants(device,"Shadow", shadowDesc, m_shadowCullVariants);
 
             // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
             // それ以外は Shadow と同一(DSVFormat の不一致は GPU-Based Validation の
             // "depth stencil format does not match" エラー、悪化するとTDRの一因になる)。
             RhiGraphicsPipelineDesc shadowD16Desc = shadowDesc;
             shadowD16Desc.depthStencilFormat = RhiFormat::D16UNorm;
-            shadowD16Desc.raster = toRhiRaster(pointSpotShadowRast);
-            if (!createShadowPso("ShadowD16", shadowD16Desc, m_shadowD16PipelineState)) { return false; }
-            createShadowCullVariants("ShadowD16", shadowD16Desc, m_shadowD16CullVariants);
+            shadowD16Desc.raster = pointSpotShadowRaster;
+            if (!CreateBorrowedPipeline(device,"ShadowD16", shadowD16Desc, m_shadowD16PipelineState)) { return false; }
+            CreateBorrowedCullVariants(device,"ShadowD16", shadowD16Desc, m_shadowD16CullVariants);
 
-            // VSM shadow pipeline: same VS, writes (depth, depth²) to R32G32_FLOAT RTV
-            const RhiFormat vsmFormat = RhiFormat::R32G32Float;
+            // VSM shadow pipeline: same VS, writes two layers of warped (depth, depth²) to an R16G16B16A16_UNORM RTV
+            const RhiFormat vsmFormat = RhiFormat::R16G16B16A16UNorm;
             RhiGraphicsPipelineDesc shadowVsmDesc = shadowDesc;
             shadowVsmDesc.shaderCount = 2;
             shadowVsmDesc.colorFormats = &vsmFormat;
             shadowVsmDesc.colorFormatCount = 1;
-            if (!createShadowPso("ShadowVSM", shadowVsmDesc, m_shadowVsmPipelineState)) { return false; }
+            if (!CreateBorrowedPipeline(device,"ShadowVSM", shadowVsmDesc, m_shadowVsmPipelineState)) { return false; }
+
+            // Alpha-tested shadow casters (glTF alphaMode MASK). The position-only ShadowDepth_VS has no
+            // UV, so these reuse the full G-Buffer vertex layout and VS and add ShadowAlphaMask_PS.
+            // Only MASK draw items bind them; everything else stays on the PS-less pipelines above.
+            RhiShaderModuleDesc alphaMaskShaders[2]{};
+            alphaMaskShaders[0].bytecode = vertexShader->GetBufferPointer();
+            alphaMaskShaders[0].bytecodeSize = vertexShader->GetBufferSize();
+            alphaMaskShaders[0].entryPoint = "VSMain";
+            alphaMaskShaders[0].stage = RhiShaderStageFlags::Vertex;
+            alphaMaskShaders[1].bytecode = shadowAlphaMaskPS->GetBufferPointer();
+            alphaMaskShaders[1].bytecodeSize = shadowAlphaMaskPS->GetBufferSize();
+            alphaMaskShaders[1].entryPoint = "PSMain";
+            alphaMaskShaders[1].stage = RhiShaderStageFlags::Pixel;
+            RhiVertexAttributeDesc alphaMaskAttributes[4]{};
+            alphaMaskAttributes[0] = { "POSITION", 0, RhiFormat::R32G32B32Float, 0, offsetof(Vertex, position) };
+            alphaMaskAttributes[1] = { "NORMAL", 0, RhiFormat::R32G32B32Float, 0, offsetof(Vertex, normal) };
+            alphaMaskAttributes[2] = { "COLOR", 0, RhiFormat::R32G32B32A32Float, 0, offsetof(Vertex, color) };
+            alphaMaskAttributes[3] = { "TEXCOORD", 0, RhiFormat::R32G32Float, 0, offsetof(Vertex, uv) };
+
+            RhiGraphicsPipelineDesc shadowAlphaMaskDesc = shadowDesc;
+            shadowAlphaMaskDesc.shaders = alphaMaskShaders;
+            shadowAlphaMaskDesc.shaderCount = 2;
+            shadowAlphaMaskDesc.vertexAttributes = alphaMaskAttributes;
+            shadowAlphaMaskDesc.vertexAttributeCount = 4;
+            if (!CreateBorrowedPipeline(device,"ShadowAlphaMask", shadowAlphaMaskDesc, m_shadowAlphaMaskPipelineState)) { return false; }
+
+            RhiGraphicsPipelineDesc shadowAlphaMaskD16Desc = shadowAlphaMaskDesc;
+            shadowAlphaMaskD16Desc.depthStencilFormat = RhiFormat::D16UNorm;
+            shadowAlphaMaskD16Desc.raster = pointSpotShadowRaster;
+            if (!CreateBorrowedPipeline(device,"ShadowAlphaMaskD16", shadowAlphaMaskD16Desc, m_shadowAlphaMaskD16PipelineState)) { return false; }
         }
-
-        // Alpha-tested shadow casters (glTF alphaMode MASK). The position-only ShadowDepth_VS has no
-        // UV, so these reuse the full G-Buffer input layout and VS and add ShadowAlphaMask_PS.
-        // Only MASK draw items bind them; everything else stays on the PS-less pipelines above.
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoShadowAlphaMask = psoShadow;
-        psoShadowAlphaMask.InputLayout = { inputElementDescs, _countof(inputElementDescs) };
-        psoShadowAlphaMask.VS = { vertexShader->GetBufferPointer(), vertexShader->GetBufferSize() };
-        psoShadowAlphaMask.PS = { shadowAlphaMaskPS->GetBufferPointer(), shadowAlphaMaskPS->GetBufferSize() };
-        if (!createPipelineState("ShadowAlphaMask", psoShadowAlphaMask, m_shadowAlphaMaskPipelineState)) { return false; }
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoShadowAlphaMaskD16 = psoShadowAlphaMask;
-        psoShadowAlphaMaskD16.DSVFormat = DXGI_FORMAT_D16_UNORM;
-        psoShadowAlphaMaskD16.RasterizerState = pointSpotShadowRast;
-        if (!createPipelineState("ShadowAlphaMaskD16", psoShadowAlphaMaskD16, m_shadowAlphaMaskD16PipelineState)) { return false; }
 
         // VSM Gaussian blur compute layout and pipelines, built through IRhiDevice (todo083 phase 1).
         // The device owns the objects; the members borrow the bindable D3D12 pointers that
@@ -1057,141 +1121,129 @@ namespace SasamiEngine::Renderer::Resources
             if (!createBlurPso("VSM blur V", shadowVsmBlurVCS, "CS_BlurV", m_vsmBlurVPso)) return false;
         }
 
-        // Tessellation pipeline (VS+HS+DS+GS+PS)
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTess = {};
-        psoTess.InputLayout = { inputElementDescs, _countof(inputElementDescs) };
-        psoTess.pRootSignature = GetRootSignature();
-        psoTess.VS = { tessVS->GetBufferPointer(), tessVS->GetBufferSize() };
-        psoTess.HS = { tessHS->GetBufferPointer(), tessHS->GetBufferSize() };
-        psoTess.DS = { tessDS->GetBufferPointer(), tessDS->GetBufferSize() };
-        psoTess.GS = { tessGS->GetBufferPointer(), tessGS->GetBufferSize() };
-        psoTess.PS = { pixelShader->GetBufferPointer(), pixelShader->GetBufferSize() }; // Reuse PBR PS
-        auto rastTess = rast;
-        rastTess.CullMode = D3D12_CULL_MODE_NONE; // HS uses triangle_cw; keep NONE to match standard PSO
-        psoTess.RasterizerState = rastTess;
-        psoTess.BlendState = blendDesc;
-        psoTess.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        psoTess.DepthStencilState.DepthEnable = TRUE;
-        // Reverse-Z: near=1.0, far=0.0, so a fragment passes when its depth is >= what's stored.
-        psoTess.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL;
-        psoTess.DepthStencilState.StencilEnable = FALSE;
-        ApplyCommonPsoDefaults(psoTess, D3D12_PRIMITIVE_TOPOLOGY_TYPE_PATCH);
-        psoTess.NumRenderTargets = 5;
-        psoTess.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT; // SceneColor HDR
-        psoTess.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo (PS writes linear; _SRGB view encodes on write/decodes on read to preserve dark precision in 8-bit)
-        psoTess.RTVFormats[2] = DXGI_FORMAT_R16G16B16A16_FLOAT; // GBufferNormal
-        psoTess.RTVFormats[3] = DXGI_FORMAT_R8G8B8A8_UNORM;    // GBufferMaterial
-        psoTess.RTVFormats[4] = DXGI_FORMAT_R16G16B16A16_FLOAT; // GBufferEmissive
-        psoTess.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-
-        if (!createPipelineState("Tessellation", psoTess, m_tessPipelineState)) { return false; }
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessGBuffer = psoTess;
-        psoTessGBuffer.pRootSignature = GetGBufferRootSignature(); // wireframe / debug variants inherit it
-        psoTessGBuffer.PS ={ gbufferPixelShader->GetBufferPointer(), gbufferPixelShader->GetBufferSize() };
-        psoTessGBuffer.NumRenderTargets = 5;
-        psoTessGBuffer.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo (PS writes linear; _SRGB view encodes on write/decodes on read to preserve dark precision in 8-bit)
-        psoTessGBuffer.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        psoTessGBuffer.RTVFormats[2] = DXGI_FORMAT_R8G8B8A8_UNORM;
-        psoTessGBuffer.RTVFormats[3] = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        psoTessGBuffer.RTVFormats[4] = DXGI_FORMAT_R8G8B8A8_UNORM;
-        for (UINT rtIndex = 5; rtIndex < _countof(psoTessGBuffer.RTVFormats); ++rtIndex) {
-            psoTessGBuffer.RTVFormats[rtIndex] = DXGI_FORMAT_UNKNOWN;
-        }
-        if (!createPipelineState("TessellationGBuffer", psoTessGBuffer, m_tessGBufferPipelineState)) { return false; }
-
-        // Tessellation wireframe pipeline  Esame as tessellation but FillMode = WIREFRAME.
-        // Lets the user visualize the polygon mesh formed by the tessellation stage.
+        // Tessellation pipelines, built through IRhiDevice (todo083 phase 1): 3-control-point patches
+        // of the mesh Vertex (same attributes as the GBuffer), cull none (the HS emits triangle_cw).
+        // The GBuffer ones copy gbufferDesc and put VS+HS+DS+GS in front of the GBuffer PS; the
+        // wireframe and patch-colour debug variants change only the fill mode / the DS and PS. The
+        // shadow ones are VS+HS+DS depth-only with the vertex shadow pipelines' raster states and
+        // GREATER (reverse-Z). The device owns them; the GBuffer members hold the encoder-bindable
+        // handles, the shadow members borrow the D3D12 pointers LightSystemShadow binds. The forward
+        // (SceneColor + GBuffer) tessellation PSO and its wireframe / debug copies had no callers and
+        // are no longer built.
         {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessWF = psoTess;
-            auto rastTessWF = rastTess;
-            rastTessWF.FillMode = D3D12_FILL_MODE_WIREFRAME;
-            psoTessWF.RasterizerState = rastTessWF;
-            if (!createPipelineState("TessellationWireframe", psoTessWF, m_tessWireframePipelineState)) { return false; }
+            auto shaderModule = [](const ComPtr<ID3DBlob>& blob, const char* entry, RhiShaderStageFlags stage) {
+                RhiShaderModuleDesc shader{};
+                shader.bytecode = blob->GetBufferPointer();
+                shader.bytecodeSize = blob->GetBufferSize();
+                shader.entryPoint = entry;
+                shader.stage = stage;
+                return shader;
+            };
+            const RhiShaderModuleDesc tessShaders[5] = {
+                shaderModule(tessVS, "VSMain", RhiShaderStageFlags::Vertex),
+                shaderModule(tessHS, "HSMain", RhiShaderStageFlags::Hull),
+                shaderModule(tessDS, "DSMain", RhiShaderStageFlags::Domain),
+                shaderModule(tessGS, "GSMain", RhiShaderStageFlags::Geometry),
+                shaderModule(gbufferPixelShader, "PSMain", RhiShaderStageFlags::Pixel),
+            };
+            RhiGraphicsPipelineDesc tessGBufferDesc = gbufferDesc;
+            tessGBufferDesc.shaders = tessShaders;
+            tessGBufferDesc.shaderCount = 5;
+            tessGBufferDesc.topology = RhiPrimitiveTopology::PatchList;
+            if (!CreateBindablePipeline(device, "TessellationGBuffer", tessGBufferDesc, m_tessGBufferPipeline)) { return false; }
 
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessGBufferWF = psoTessGBuffer;
-            psoTessGBufferWF.RasterizerState = rastTessWF;
-            if (!createPipelineState("TessellationGBufferWireframe", psoTessGBufferWF, m_tessGBufferWireframePipelineState)) { return false; }
+            // Wireframe: lets the user see the polygons the tessellation stage forms.
+            RhiGraphicsPipelineDesc tessWireframeDesc = tessGBufferDesc;
+            tessWireframeDesc.raster.fillMode = RhiFillMode::Wireframe;
+            if (!CreateBindablePipeline(device, "TessellationGBufferWireframe", tessWireframeDesc, m_tessGBufferWireframePipeline)) { return false; }
+
+            // Patch colours: Tessellation_Debug_DS passes a per-patch colour that
+            // Tessellation_Debug_GBuffer_PS writes as albedo, lit by the deferred Lighting pass.
+            const RhiShaderModuleDesc tessDebugShaders[5] = {
+                tessShaders[0],
+                tessShaders[1],
+                shaderModule(tessDebugDS, "DSMain", RhiShaderStageFlags::Domain),
+                tessShaders[3],
+                shaderModule(tessDebugGBufferPS, "PSMain", RhiShaderStageFlags::Pixel),
+            };
+            RhiGraphicsPipelineDesc tessDebugDesc = tessGBufferDesc;
+            tessDebugDesc.shaders = tessDebugShaders;
+            if (!CreateBindablePipeline(device, "TessellationGBufferDebug", tessDebugDesc, m_tessGBufferDebugPipeline)) { return false; }
+
+            RhiGraphicsPipelineDesc tessShadowDesc{};
+            tessShadowDesc.layout = mainLayout;
+            tessShadowDesc.shaders = tessShaders;
+            tessShadowDesc.shaderCount = 3;
+            tessShadowDesc.vertexAttributes = gbufferAttributes;
+            tessShadowDesc.vertexAttributeCount = 4;
+            tessShadowDesc.vertexBindings = &gbufferBinding;
+            tessShadowDesc.vertexBindingCount = 1;
+            tessShadowDesc.topology = RhiPrimitiveTopology::PatchList;
+            tessShadowDesc.raster = shadowRaster;
+            tessShadowDesc.depthStencil.depthCompare = RhiCompareOp::Greater;
+            tessShadowDesc.depthStencilFormat = RhiFormat::D32Float;
+            if (!CreateBorrowedPipeline(device, "TessellationShadow", tessShadowDesc, m_tessShadowPipelineState)) { return false; }
+
+            // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用、テッセレーションパス有効時)。
+            RhiGraphicsPipelineDesc tessShadowD16Desc = tessShadowDesc;
+            tessShadowD16Desc.depthStencilFormat = RhiFormat::D16UNorm;
+            tessShadowD16Desc.raster = pointSpotShadowRaster;
+            if (!CreateBorrowedPipeline(device, "TessellationShadowD16", tessShadowD16Desc, m_tessShadowD16PipelineState)) { return false; }
         }
 
-        // Tessellation debug pipeline  Esame stages as tessellation but uses
-        // Tessellation_Debug_PS which flat-shades by per-patch color (input.color).
-        // This gives a clean meshlet-style patch boundary visualization.
+        // Skybox (cube map, HDR / LDR) and procedural sky pipelines, built through IRhiDevice (todo083
+        // phase 1): the same cube mesh (POSITION only, 12-byte SkyboxVertex) and depth state, only the
+        // PS differs (the procedural one samples no texture). Depth test GREATER_EQUAL (reverse-Z)
+        // without writes, cull none, no blend, into SceneColor. The device owns them; the members hold
+        // the encoder-bindable handles.
         {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessDbg = psoTess;
-            psoTessDbg.DS = { tessDebugDS->GetBufferPointer(), tessDebugDS->GetBufferSize() };
-            psoTessDbg.PS = { tessDebugPS->GetBufferPointer(), tessDebugPS->GetBufferSize() };
-            if (!createPipelineState("TessellationDebug", psoTessDbg, m_tessDebugPipelineState)) { return false; }
+            RhiVertexAttributeDesc skyPositionAttribute{};
+            skyPositionAttribute.semantic = "POSITION";
+            skyPositionAttribute.format = RhiFormat::R32G32B32Float;
+            RhiVertexBindingDesc skyVertexBinding{};
+            skyVertexBinding.stride = sizeof(float) * 3u;
+            const RhiFormat sceneColorFormat = RhiFormat::R16G16B16A16Float;
 
-            // GBuffer-output variant for the deferred OpaqueGBuffer pass (5 GBuffer RTVs).
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessGBufferDbg = psoTessGBuffer;
-            psoTessGBufferDbg.DS = { tessDebugDS->GetBufferPointer(), tessDebugDS->GetBufferSize() };
-            psoTessGBufferDbg.PS = { tessDebugGBufferPS->GetBufferPointer(), tessDebugGBufferPS->GetBufferSize() };
-            if (!createPipelineState("TessellationGBufferDebug", psoTessGBufferDbg, m_tessGBufferDebugPipelineState)) { return false; }
+            auto createSkyPso = [&](const char* label, const ComPtr<ID3DBlob>& ps, RhiPipelineHandle& outBindable) -> bool {
+                RhiShaderModuleDesc shaders[2]{};
+                shaders[0].bytecode = skyboxVS->GetBufferPointer();
+                shaders[0].bytecodeSize = skyboxVS->GetBufferSize();
+                shaders[0].entryPoint = "VSMain";
+                shaders[0].stage = RhiShaderStageFlags::Vertex;
+                shaders[1].bytecode = ps->GetBufferPointer();
+                shaders[1].bytecodeSize = ps->GetBufferSize();
+                shaders[1].entryPoint = "PSMain";
+                shaders[1].stage = RhiShaderStageFlags::Pixel;
+
+                RhiGraphicsPipelineDesc desc{};
+                desc.layout = mainLayout;
+                desc.shaders = shaders;
+                desc.shaderCount = 2;
+                desc.vertexAttributes = &skyPositionAttribute;
+                desc.vertexAttributeCount = 1;
+                desc.vertexBindings = &skyVertexBinding;
+                desc.vertexBindingCount = 1;
+                desc.raster.cullMode = RhiCullMode::None;
+                desc.depthStencil.depthWriteEnabled = false;
+                desc.depthStencil.depthCompare = RhiCompareOp::GreaterEqual;
+                desc.colorFormats = &sceneColorFormat;
+                desc.colorFormatCount = 1;
+                desc.depthStencilFormat = RhiFormat::D32Float;
+                const RhiPipelineHandle pipeline = device.CreateRhiGraphicsPipeline(desc);
+                outBindable = pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+                if (!outBindable.IsValid()) {
+                    std::string msg = "RenderPipelineStateCache::Initialize: ";
+                    msg += label;
+                    msg += " CreateRhiGraphicsPipeline failed\n";
+                    DebugLog(msg.c_str());
+                    return false;
+                }
+                return true;
+            };
+            if (!createSkyPso("SkyboxHDR", skyboxHdrPS, m_skyboxHdrPipeline)) { return false; }
+            if (!createSkyPso("SkyboxLDR", skyboxLdrPS, m_skyboxLdrPipeline)) { return false; }
+            if (!createSkyPso("ProceduralSky", proceduralSkyPS, m_proceduralSkyPipeline)) { return false; }
         }
-
-        // Tessellation shadow pipeline (VS+HS+DS; depth-only)
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessShadow = {};
-        psoTessShadow.InputLayout = { inputElementDescs, _countof(inputElementDescs) };
-        psoTessShadow.pRootSignature = GetRootSignature();
-        psoTessShadow.VS = { tessVS->GetBufferPointer(), tessVS->GetBufferSize() };
-        psoTessShadow.HS = { tessHS->GetBufferPointer(), tessHS->GetBufferSize() };
-        psoTessShadow.DS = { tessDS->GetBufferPointer(), tessDS->GetBufferSize() };
-        psoTessShadow.GS = { nullptr, 0 };
-        psoTessShadow.PS = { nullptr, 0 };
-        auto shadowRastTess = rastTess;
-        shadowRastTess.DepthBias = shadowRast.DepthBias;
-        shadowRastTess.DepthBiasClamp = shadowRast.DepthBiasClamp;
-        shadowRastTess.SlopeScaledDepthBias = shadowRast.SlopeScaledDepthBias;
-        psoTessShadow.RasterizerState = shadowRastTess;
-        psoTessShadow.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        psoTessShadow.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        // This used to rely on D3D12_DEFAULT's implicit D3D12_COMPARISON_FUNC_LESS. Reverse-Z
-        // (near=1.0, far=0.0) makes that implicit default wrong, so it is now made explicit.
-        // psoTessShadowD16 below is a copy of this desc and inherits it.
-        psoTessShadow.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER;
-        ApplyCommonPsoDefaults(psoTessShadow, D3D12_PRIMITIVE_TOPOLOGY_TYPE_PATCH);
-        psoTessShadow.NumRenderTargets = 0;
-        psoTessShadow.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-
-        if (!createPipelineState("TessellationShadow", psoTessShadow, m_tessShadowPipelineState)) { return false; }
-
-        // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用、テッセレーションパス有効時)。
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoTessShadowD16 = psoTessShadow;
-        psoTessShadowD16.DSVFormat = DXGI_FORMAT_D16_UNORM;
-        psoTessShadowD16.RasterizerState = pointSpotShadowRast;
-        if (!createPipelineState("TessellationShadowD16", psoTessShadowD16, m_tessShadowD16PipelineState)) { return false; }
-
-        // Skybox pipeline (cube map)
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkybox = {};
-        psoSkybox.InputLayout = { skyboxInputElementDescs, _countof(skyboxInputElementDescs) };
-        psoSkybox.pRootSignature = GetRootSignature();
-        psoSkybox.VS = { skyboxVS->GetBufferPointer(), skyboxVS->GetBufferSize() };
-        psoSkybox.RasterizerState = rast;
-        psoSkybox.BlendState = blendDesc;
-        psoSkybox.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        psoSkybox.DepthStencilState.DepthEnable = TRUE;
-        psoSkybox.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-        // Reverse-Z: near=1.0, far=0.0, so a fragment passes when its depth is >= what's stored.
-        psoSkybox.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL;
-        psoSkybox.DepthStencilState.StencilEnable = FALSE;
-        ApplyCommonPsoDefaults(psoSkybox);
-        psoSkybox.NumRenderTargets = 1;
-        psoSkybox.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        psoSkybox.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkyboxHdr = psoSkybox;
-        psoSkyboxHdr.PS = { skyboxHdrPS->GetBufferPointer(), skyboxHdrPS->GetBufferSize() };
-        if (!createPipelineState("SkyboxHDR", psoSkyboxHdr, m_skyboxHdrPipelineState)) { return false; }
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkyboxLdr = psoSkybox;
-        psoSkyboxLdr.PS = { skyboxLdrPS->GetBufferPointer(), skyboxLdrPS->GetBufferSize() };
-        if (!createPipelineState("SkyboxLDR", psoSkyboxLdr, m_skyboxLdrPipelineState)) { return false; }
-
-        // Procedural sky pipeline: same cube mesh + depth state as skybox, different PS (no texture)
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoProceduralSky = psoSkybox;
-        psoProceduralSky.PS = { proceduralSkyPS->GetBufferPointer(), proceduralSkyPS->GetBufferSize() };
-        if (!createPipelineState("ProceduralSky", psoProceduralSky, m_proceduralSkyPipelineState)) { return false; }
 
         // RayMarch, VolumetricCloud ↁEInitializeEffectPipelines
         if (!InitializeEffectPipelines(device, vertexProfile, pixelProfile)) { return false; }
@@ -1199,6 +1251,7 @@ namespace SasamiEngine::Renderer::Resources
         // SSAO + SSAO Blur ↁEInitializeSsaoPipelines
         if (!InitializeSsaoPipelines(device, vertexProfile, pixelProfile)) { return false; }
         if (!InitializeContactShadowPipelines(device, vertexProfile, pixelProfile)) { return false; }
+        if (!InitializeSubsurfacePipelines(device, vertexProfile, pixelProfile)) { return false; }
         if (!InitializeVolumetricFogPipeline(device, vertexProfile, pixelProfile)) { return false; }
         if (!InitializeScreenSpaceReflectionPipeline(device, computeProfile)) { return false; }
         // Mesh shader pipeline  Eoptional, requires D3D12 Mesh Shader Tier 1
@@ -1209,18 +1262,16 @@ namespace SasamiEngine::Renderer::Resources
             .staticSamplers = mainSamplers,
             .vertexProfile = vertexProfile,
             .psoDesc = psoDesc,
-            .psoGBuffer = psoGBuffer,
-            .blendDesc = blendDesc,
+            .gbufferDesc = gbufferDesc,
             .transparentBlend = transparentBlend,
             .oitBlend = oitBlend,
             .forwardColorOnlyPS = forwardColorOnlyPS,
             .transparentOitPS = transparentOitPS,
             .transparentBackfaceDistancePS = transparentBackfaceDistancePS,
-            .backfaceDistanceRast = backfaceDistanceRast,
-            .shadowRast = shadowRast,
-            .pointSpotShadowRast = pointSpotShadowRast,
+            .shadowRaster = shadowRaster,
+            .pointSpotShadowRaster = pointSpotShadowRaster,
             .shadowAlphaMaskPS = shadowAlphaMaskPS,
-            .psoToonOutline = psoToonOutline,
+            .toonOutlinePS = toonOutlinePS,
         };
         if (!InitializeSkinnedPipelines(device, skinnedInputs)) {
             return false;

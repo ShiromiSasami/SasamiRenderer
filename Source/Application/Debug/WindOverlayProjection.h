@@ -4,12 +4,12 @@
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
 }
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Pinhole projection of a world point into ImGui display pixels (same model as WindParticleImage).
     // Fails behind the near limit. outDepth, when given, receives the view depth (world units).

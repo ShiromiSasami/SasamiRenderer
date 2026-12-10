@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     // Two baking strategies for crowd animation, switchable at bake time:
     //  - Vertex: per frame, the skinned position + normal of every vertex (Houdini / SideFX "Vertex
@@ -91,5 +91,3 @@ namespace SasamiEngine::Renderer::Crowd
                          uint32_t vertexIndex, const SkinnedVertex& vertex,
                          float outPosition[3], float outNormal[3]);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

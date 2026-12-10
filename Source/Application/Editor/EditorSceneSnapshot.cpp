@@ -6,11 +6,12 @@
 #include "Application/Object/SkinnedModel.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
+#include "Renderer/Simulation/DynamicWindSources.h"
 
 #include <algorithm>
 #include <cstring>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -40,6 +41,13 @@ namespace SasamiEngine::Application::Editor
                 }
             }
             return missing;
+        }
+
+        template <typename TFlags>
+        void ApplyFlags(SObject& object, const TFlags& flags)
+        {
+            object.SetVisible(flags.visible);
+            object.SetUpdateEnabled(flags.updateEnabled);
         }
 
         void CopyMatrix(std::array<float, 16>& out, const float* matrix)
@@ -74,7 +82,7 @@ namespace SasamiEngine::Application::Editor
                 && SameBits(a.cascadeBlendFraction, b.cascadeBlendFraction) && a.depthRangeMode == b.depthRangeMode
                 && SameBits(a.depthBias, b.depthBias) && SameBits(a.slopeScaleBias, b.slopeScaleBias)
                 && SameBits(a.normalBias, b.normalBias) && SameBits(a.farBiasScale, b.farBiasScale)
-                && a.contactShadowEnabled == b.contactShadowEnabled;
+                && a.contactShadowEnabled == b.contactShadowEnabled && a.vsmLayered == b.vsmLayered;
         }
     }
 
@@ -87,6 +95,8 @@ namespace SasamiEngine::Application::Editor
         m_spotLights.clear();
         m_cameras.clear();
         m_hasDirectionalLight = false;
+        m_winds.clear();
+        m_hasSmoke = false;
     }
 
     void EditorSceneSnapshot::RemapObject(const void* from, const void* to)
@@ -115,6 +125,7 @@ namespace SasamiEngine::Application::Editor
             ModelState state;
             state.object = model;
             CopyMatrix(state.matrix, model->MeshComponentRef().GetModelMatrix());
+            state.flags = { model->IsVisible(), model->IsUpdateEnabled() };
             m_staticModels.push_back(state);
         }
         for (SkinnedModel* model : app.GetSkinnedModels())
@@ -122,12 +133,14 @@ namespace SasamiEngine::Application::Editor
             ModelState state;
             state.object = model;
             CopyMatrix(state.matrix, model->SkinnedMeshComponentRef().GetModelMatrix());
+            state.flags = { model->IsVisible(), model->IsUpdateEnabled() };
             m_skinnedModels.push_back(state);
         }
         for (PointLight* light : app.GetPointLightObjects())
         {
             LightState state;
             state.object = light;
+            state.flags = { light->IsVisible(), light->IsUpdateEnabled() };
             state.position = light->Transform().position;
             state.rotation = light->Transform().rotation;
             std::copy(light->ColorData(), light->ColorData() + 4, state.color.begin());
@@ -139,6 +152,7 @@ namespace SasamiEngine::Application::Editor
         {
             LightState state;
             state.object = light;
+            state.flags = { light->IsVisible(), light->IsUpdateEnabled() };
             state.position = light->Transform().position;
             state.rotation = light->Transform().rotation;
             std::copy(light->ColorData(), light->ColorData() + 4, state.color.begin());
@@ -163,10 +177,23 @@ namespace SasamiEngine::Application::Editor
         }
         m_directionalLight = app.GetDirectionalLight();
         m_hasDirectionalLight = true;
+        for (const Renderer::Simulation::DynamicWindSource& source : app.GetDynamicWind().Sources())
+        {
+            WindState state;
+            state.id = source.id;
+            std::copy(source.position, source.position + 3, state.position.begin());
+            state.radius = source.radius;
+            std::copy(source.velocity, source.velocity + 3, state.velocity.begin());
+            state.lifetime = source.lifetime;
+            m_winds.push_back(state);
+        }
+        app.GetSmokeEmitter(m_smoke.position.data(), m_smoke.radius);
+        m_smoke.active = app.GetSmokeEmitterActive();
+        m_hasSmoke = true;
         m_captured = true;
     }
 
-    void EditorSceneSnapshot::CaptureObject(const ApplicationCore& app, EditorObjectKind kind, const void* object)
+    void EditorSceneSnapshot::CaptureObject(const ApplicationCore& app, EditorObjectKind kind, const void* object, uint32_t index)
     {
         Capture(app);
         const bool directional = kind == EditorObjectKind::DirectionalLight;
@@ -177,6 +204,11 @@ namespace SasamiEngine::Application::Editor
         KeepOnly(m_spotLights, kind == EditorObjectKind::SpotLight ? keep : nullptr);
         KeepOnly(m_cameras, kind == EditorObjectKind::Camera ? keep : nullptr);
         m_hasDirectionalLight = directional;
+        const bool wind = kind == EditorObjectKind::WindSource;
+        m_winds.erase(std::remove_if(m_winds.begin(), m_winds.end(),
+                                     [wind, index](const WindState& state) { return !wind || state.id != index; }),
+                      m_winds.end());
+        m_hasSmoke = kind == EditorObjectKind::SmokeSource;
     }
 
     bool EditorSceneSnapshot::SameAs(const EditorSceneSnapshot& other) const
@@ -185,7 +217,7 @@ namespace SasamiEngine::Application::Editor
             if (a.size() != b.size()) return false;
             for (size_t i = 0; i < a.size(); ++i)
             {
-                if (a[i].object != b[i].object || !SameBits(a[i].matrix, b[i].matrix)) return false;
+                if (a[i].object != b[i].object || !SameBits(a[i].matrix, b[i].matrix) || !(a[i].flags == b[i].flags)) return false;
             }
             return true;
         };
@@ -195,7 +227,7 @@ namespace SasamiEngine::Application::Editor
             {
                 const LightState& x = a[i];
                 const LightState& y = b[i];
-                if (x.object != y.object || !SameBits(x.position.x, y.position.x) || !SameBits(x.position.y, y.position.y)
+                if (x.object != y.object || !(x.flags == y.flags) || !SameBits(x.position.x, y.position.x) || !SameBits(x.position.y, y.position.y)
                     || !SameBits(x.position.z, y.position.z) || !SameBits(x.rotation.pitch, y.rotation.pitch)
                     || !SameBits(x.rotation.yaw, y.rotation.yaw) || !SameBits(x.rotation.roll, y.rotation.roll)
                     || !SameBits(x.color, y.color) || !SameBits(x.intensity, y.intensity) || !SameBits(x.range, y.range)
@@ -222,11 +254,28 @@ namespace SasamiEngine::Application::Editor
             }
             return true;
         };
+        const auto sameWinds = [](const std::vector<WindState>& a, const std::vector<WindState>& b) {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+            {
+                const WindState& x = a[i];
+                const WindState& y = b[i];
+                if (x.id != y.id || !SameBits(x.position, y.position) || !SameBits(x.radius, y.radius)
+                    || !SameBits(x.velocity, y.velocity) || !SameBits(x.lifetime, y.lifetime))
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
         return m_captured == other.m_captured && m_hasDirectionalLight == other.m_hasDirectionalLight
             && sameModels(m_staticModels, other.m_staticModels) && sameModels(m_skinnedModels, other.m_skinnedModels)
             && sameLights(m_pointLights, other.m_pointLights) && sameLights(m_spotLights, other.m_spotLights)
             && sameCameras(m_cameras, other.m_cameras)
-            && (!m_hasDirectionalLight || SameDirectionalLight(m_directionalLight, other.m_directionalLight));
+            && (!m_hasDirectionalLight || SameDirectionalLight(m_directionalLight, other.m_directionalLight))
+            && sameWinds(m_winds, other.m_winds) && m_hasSmoke == other.m_hasSmoke
+            && (!m_hasSmoke || (SameBits(m_smoke.position, other.m_smoke.position)
+                                && SameBits(m_smoke.radius, other.m_smoke.radius) && m_smoke.active == other.m_smoke.active));
     }
 
     EditorSceneRestoreReport EditorSceneSnapshot::Restore(ApplicationCore& app) const
@@ -247,6 +296,7 @@ namespace SasamiEngine::Application::Editor
                 continue;
             }
             model->MeshComponentRef().SetModelMatrix(state->matrix.data());
+            ApplyFlags(*model, state->flags);
             ++report.restored;
         }
         report.missing += CountMissing(m_staticModels, staticModels);
@@ -261,6 +311,7 @@ namespace SasamiEngine::Application::Editor
                 continue;
             }
             model->SkinnedMeshComponentRef().SetModelMatrix(state->matrix.data());
+            ApplyFlags(*model, state->flags);
             ++report.restored;
         }
         report.missing += CountMissing(m_skinnedModels, skinnedModels);
@@ -275,6 +326,7 @@ namespace SasamiEngine::Application::Editor
                 continue;
             }
             light->Transform().position = state->position;
+            ApplyFlags(*light, state->flags);
             light->Transform().rotation = state->rotation;
             std::copy(state->color.begin(), state->color.end(), light->ColorData());
             light->SetIntensity(state->intensity);
@@ -293,6 +345,7 @@ namespace SasamiEngine::Application::Editor
                 continue;
             }
             light->Transform().position = state->position;
+            ApplyFlags(*light, state->flags);
             light->Transform().rotation = state->rotation;
             std::copy(state->color.begin(), state->color.end(), light->ColorData());
             light->SetIntensity(state->intensity);
@@ -324,6 +377,34 @@ namespace SasamiEngine::Application::Editor
         if (m_hasDirectionalLight)
         {
             app.SetDirectionalLight(m_directionalLight);
+        }
+
+        Renderer::Simulation::DynamicWindSources& winds = app.GetDynamicWind();
+        for (const Renderer::Simulation::DynamicWindSource& source : winds.Sources())
+        {
+            if (std::none_of(m_winds.begin(), m_winds.end(), [&source](const WindState& state) { return state.id == source.id; }))
+            {
+                ++report.added;
+            }
+        }
+        for (const WindState& state : m_winds)
+        {
+            Renderer::Simulation::DynamicWindSource* source = winds.Find(state.id);
+            if (source == nullptr)
+            {
+                ++report.missing;
+                continue;
+            }
+            std::copy(state.position.begin(), state.position.end(), source->position);
+            source->radius = state.radius;
+            std::copy(state.velocity.begin(), state.velocity.end(), source->velocity);
+            source->lifetime = state.lifetime;
+            ++report.restored;
+        }
+        if (m_hasSmoke)
+        {
+            app.SetSmokeEmitter(m_smoke.position[0], m_smoke.position[1], m_smoke.position[2], m_smoke.radius);
+            app.SetSmokeEmitterActive(m_smoke.active);
         }
         app.InvalidateRenderObjects();
         return report;

@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <filesystem>
 
-namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
+namespace SasamiEngine::inline Renderer::Meshes { struct Mesh; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::Mesh;
 
@@ -35,5 +35,3 @@ namespace SasamiEngine::Renderer
         std::filesystem::path m_directory;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

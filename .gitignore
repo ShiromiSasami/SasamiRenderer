@@ -85,6 +85,8 @@ StyleCopReport.xml
 *_h.h
 *.ilk
 *.meta
+# Asset .meta files (GUID + import settings, Source/Application/Loader/AssetMeta.h) are committed with the asset.
+!/Assets/**/*.meta
 *.obj
 *.iobj
 *.pch

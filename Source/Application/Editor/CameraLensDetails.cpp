@@ -12,7 +12,7 @@
 #include "Application/UI/UIButton.h"
 #include "Application/UI/UIText.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

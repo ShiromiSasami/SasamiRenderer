@@ -1,6 +1,6 @@
 #include "Renderer/Backends/OpenGL/OpenGLShaderSources.h"
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     extern const char* const kOpenGLNativeMeshVS = R"GLSL(
 #version 120
@@ -164,12 +164,23 @@ void main()
     }
     float materialAo = (u_hasOcclusionTexture != 0) ? texture2D(u_occlusionTexture, v_uv).r : 1.0;
     float runtimeAo = 1.0;
+    // u_hasRuntimeAoTexture = 2: the AO texture also carries the GTAO bent normal (H4c); the ambient looks
+    // up along it. Same fallbacks as DecodeAoBentNormal in Shaders/Shared/Common/AoBentNormal.hlsli.
+    vec3 ambientN = n;
     if (u_hasRuntimeAoTexture != 0) {
-        runtimeAo = texture2D(u_runtimeAoTexture, gl_FragCoord.xy / max(u_renderSize, vec2(1.0))).r;
+        vec4 aoSample = texture2D(u_runtimeAoTexture, gl_FragCoord.xy / max(u_renderSize, vec2(1.0)));
+        runtimeAo = aoSample.r;
+        if (u_hasRuntimeAoTexture == 2) {
+            vec3 bent = aoSample.gba * 2.0 - 1.0;
+            float bentLen = length(bent);
+            if (bentLen >= 0.1 && dot(bent, n) > 0.0) {
+                ambientN = bent / bentLen;
+            }
+        }
     }
     float ao = resolveAo(materialAo, runtimeAo);
     bool ambientEnabled = u_enableIbl > 0.5;
-    vec3 ambientRadiance = (u_hasAmbientCube != 0) ? textureCube(u_ambientCube, n).rgb : hemisphereAmbient(n);
+    vec3 ambientRadiance = (u_hasAmbientCube != 0) ? textureCube(u_ambientCube, ambientN).rgb : hemisphereAmbient(ambientN);
     vec3 lit = shadeSurface(surface.rgb, metallic, roughness, n, v, l, u_lightColor.rgb,
                             u_lightDirIntensity.w, shadowTerm, ao, ambientEnabled, ambientRadiance,
                             u_emissiveRoughness.rgb);
@@ -871,6 +882,10 @@ void main()
     // Without the blur the per-pixel kernel rotation shows up as fixed-pattern noise.
     extern const char* const kOpenGLSsaoBlurFS =
 #include "Renderer/Backends/OpenGL/Generated/SsaoBlurFS.glsl.inl"
+        ;
+    // GTAO reads its far taps from this atlas of depth levels 1..4 (u_ssaoStability2.z).
+    extern const char* const kOpenGLSsaoDepthMipsFS =
+#include "Renderer/Backends/OpenGL/Generated/SsaoDepthMipsFS.glsl.inl"
         ;
 
     // Standalone ambient-occlusion view for SASAMI_GL_AO_DEBUG=1. Writes the AO value as grey so

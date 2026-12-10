@@ -14,7 +14,7 @@ import Sasami.Common;
 #include <memory>
 #include <random>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace
     {

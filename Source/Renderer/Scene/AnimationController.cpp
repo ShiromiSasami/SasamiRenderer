@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // -------------------------------------------------------------------------
     // Public API

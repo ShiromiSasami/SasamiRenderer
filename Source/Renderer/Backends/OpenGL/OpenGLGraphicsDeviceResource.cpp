@@ -18,7 +18,7 @@ import Sasami.Common;
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     RhiTextureHandle OpenGLGraphicsDevice::CreateRhiTexture2DFromRgba8(uint32_t width,
                                                                        uint32_t height,
@@ -529,6 +529,12 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         if (desc.staticSamplerCount > 0 && (!genSamplers || !deleteSamplers || !samplerParameteri)) return {};
         OpenGLRhiPipelineLayout layout{};
         layout.bindingCount = desc.bindingCount;
+        if (desc.bindings) {
+            for (uint32_t i = 0; i < desc.bindingCount; ++i) {
+                layout.bindings.push_back({ desc.bindings[i].type, desc.bindings[i].baseRegister,
+                                            desc.bindings[i].bufferResource });
+            }
+        }
         layout.staticSamplers.reserve(desc.staticSamplerCount);
         for (uint32_t i = 0; i < desc.staticSamplerCount; ++i) {
             const auto& source = desc.staticSamplers[i];
@@ -543,7 +549,7 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             }
             samplerParameteri(sampler.sampler, GL_TEXTURE_MIN_FILTER, source.linearFilter ? GL_LINEAR : GL_NEAREST);
             samplerParameteri(sampler.sampler, GL_TEXTURE_MAG_FILTER, source.linearFilter ? GL_LINEAR : GL_NEAREST);
-            samplerParameteri(sampler.sampler, GL_TEXTURE_WRAP_S, source.clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            samplerParameteri(sampler.sampler, GL_TEXTURE_WRAP_S, source.clamp && !source.wrapU ? GL_CLAMP_TO_EDGE : GL_REPEAT);
             samplerParameteri(sampler.sampler, GL_TEXTURE_WRAP_T, source.clamp ? GL_CLAMP_TO_EDGE : GL_REPEAT);
             // maxLod / maxAnisotropy are not applied: the min filter has no mip mode, so mip 0 is always read.
             if (source.comparison) {

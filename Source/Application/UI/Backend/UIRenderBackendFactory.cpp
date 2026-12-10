@@ -10,7 +10,7 @@
 #include "UIRenderBackendVulkan.h"
 #endif
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // RhiBuild.props makes graphics backends mutually exclusive, so exactly one of these
     // branches -- or none, for a build with no ImGui renderer backend yet -- is compiled in.

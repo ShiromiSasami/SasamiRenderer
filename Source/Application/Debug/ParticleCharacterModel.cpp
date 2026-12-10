@@ -6,7 +6,7 @@ import Sasami.Common;
 #include <chrono>
 #include <cmath>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

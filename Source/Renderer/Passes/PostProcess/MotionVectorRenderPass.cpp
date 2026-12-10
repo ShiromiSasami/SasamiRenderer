@@ -5,7 +5,7 @@ import Sasami.Common;
 
 #include <cstring>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool MotionVectorRenderPass::EnsureResources(GraphicsDevice& device, const SrvAllocFn& allocateSrv, UINT width,
                                                  UINT height)

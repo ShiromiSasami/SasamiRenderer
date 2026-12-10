@@ -7,7 +7,7 @@
 // GDC 2018), in the offset + decay-spring form of Holden ("Dead Blending" / spring-roll-call).
 // Instead of evaluating two animations during a transition (crossfade), the switch happens at once and
 // the discontinuity (position and velocity) is stored as a per-bone offset that springs back to zero.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     // linear = (curr.t - prev.t) / dt, angular = ToScaledAngleAxis(abs(curr.r * inv(prev.r))) / dt.
     // dt <= 0 gives zero velocities. `out` is resized.
@@ -41,5 +41,3 @@ namespace SasamiEngine::Renderer::Anim
         std::vector<Vec3> m_offsetRVel;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

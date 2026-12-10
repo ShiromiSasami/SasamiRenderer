@@ -2,7 +2,7 @@
 #include "Renderer/Scene/MeshBufferUploadUtility.h"
 #include "Renderer/Structures/SkinnedVertex.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     SkinnedMeshBuffer::~SkinnedMeshBuffer()
     {

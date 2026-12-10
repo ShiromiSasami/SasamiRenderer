@@ -1,6 +1,5 @@
 #include "Renderer/Scene/SkyCubemapGenerator.h"
 
-#include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 import Sasami.Common;
@@ -15,7 +14,7 @@ import Sasami.Common;
 #include <filesystem>
 #include <system_error>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     namespace
     {
@@ -78,6 +77,15 @@ namespace SasamiEngine::Renderer::Scene
 
     bool SkyCubemapGenerator::Initialize(IRHIDevice& device, const std::string& computeProfile, SrvAllocFn srvAlloc, DescriptorHeap* srvHeap)
     {
+        // The borrowed root signatures / PSOs belong to the device that made them; keep them only for the same device.
+        if (m_device != &device) {
+            m_fromEquirectLayout = {};
+            m_fromEquirectRootSignature = nullptr;
+            m_fromEquirectPipelineState = nullptr;
+            m_downsampleLayout = {};
+            m_downsampleRootSignature = nullptr;
+            m_downsamplePipelineState = nullptr;
+        }
         m_device = &device;
         m_srvAlloc = std::move(srvAlloc);
         m_srvHeap = srvHeap;
@@ -98,151 +106,74 @@ namespace SasamiEngine::Renderer::Scene
 
     bool SkyCubemapGenerator::CreateFromEquirectPipeline(IRHIDevice& device, const std::string& computeProfile)
     {
-        D3D12_DESCRIPTOR_RANGE equirectRange{
-            D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-        D3D12_DESCRIPTOR_RANGE cubeMip0Range{
-            D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-
-        D3D12_ROOT_PARAMETER params[3] = {};
-        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[0].DescriptorTable.NumDescriptorRanges = 1;
-        params[0].DescriptorTable.pDescriptorRanges = &equirectRange;
-        params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[1].DescriptorTable.NumDescriptorRanges = 1;
-        params[1].DescriptorTable.pDescriptorRanges = &cubeMip0Range;
-        params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[2].Constants.ShaderRegister = 0;
-        params[2].Constants.RegisterSpace = 0;
-        params[2].Constants.Num32BitValues = 4;
-        params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
         // Wrap-X / clamp-Y bilinear sampler: reproduces the CPU version's manual
         // bilinear tap, which wrapped the equirect's horizontal (longitude) seam
         // and clamped the vertical (latitude) poles. See SkyCubemapFromEquirect_CS.hlsl.
-        D3D12_STATIC_SAMPLER_DESC sampler{};
-        sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-        sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-        sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.ShaderRegister = 0;
-        sampler.RegisterSpace = 0;
-        sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = _countof(params);
-        rsDesc.pParameters = params;
-        rsDesc.NumStaticSamplers = 1;
-        rsDesc.pStaticSamplers = &sampler;
-        rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        Microsoft::WRL::ComPtr<ID3DBlob> sig;
-        Microsoft::WRL::ComPtr<ID3DBlob> err;
-        HRESULT hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
-        if (FAILED(hr)) {
-            if (err && err->GetBufferPointer()) {
-                DebugLog(static_cast<const char*>(err->GetBufferPointer()));
-                DebugLog("\n");
-            }
-            LogFail("SkyCubemapGenerator: FromEquirect SerializeRootSignature", hr);
-            return false;
-        }
-
-        hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_fromEquirectRootSignature);
-        if (FAILED(hr)) {
-            LogFail("SkyCubemapGenerator: FromEquirect CreateRootSignature", hr);
-            return false;
-        }
-
-        Microsoft::WRL::ComPtr<ID3DBlob> cs;
-        if (!LoadShaderBlob(m_shaderBlobCache,
-                            L"Compute/Sky/SkyCubemapFromEquirect_CS.hlsl",
-                            "CSMain",
-                            computeProfile.c_str(),
-                            cs)) {
-            return false;
-        }
-
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_fromEquirectRootSignature.Get();
-        pso.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
-        hr = device.CreateComputePipelineState(pso, m_fromEquirectPipelineState);
-        if (FAILED(hr)) {
-            LogFail("SkyCubemapGenerator: FromEquirect CreateComputePipelineState", hr);
-            return false;
-        }
-        return true;
+        RhiStaticSamplerDesc sampler{};
+        sampler.visibility = RhiShaderStageFlags::All;
+        sampler.clamp = true;
+        sampler.wrapU = true;
+        return CreatePipeline(device, computeProfile, &sampler, L"Compute/Sky/SkyCubemapFromEquirect_CS.hlsl",
+                              m_fromEquirectLayout, m_fromEquirectRootSignature, m_fromEquirectPipelineState);
     }
 
     bool SkyCubemapGenerator::CreateDownsamplePipeline(IRHIDevice& device, const std::string& computeProfile)
     {
-        D3D12_DESCRIPTOR_RANGE srcMipRange{
-            D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
-        D3D12_DESCRIPTOR_RANGE dstMipRange{
-            D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-        };
+        return CreatePipeline(device, computeProfile, nullptr, L"Compute/Sky/SkyCubemapDownsample_CS.hlsl",
+                              m_downsampleLayout, m_downsampleRootSignature, m_downsamplePipelineState);
+    }
 
-        D3D12_ROOT_PARAMETER params[3] = {};
-        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[0].DescriptorTable.NumDescriptorRanges = 1;
-        params[0].DescriptorTable.pDescriptorRanges = &srcMipRange;
-        params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[1].DescriptorTable.NumDescriptorRanges = 1;
-        params[1].DescriptorTable.pDescriptorRanges = &dstMipRange;
-        params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[2].Constants.ShaderRegister = 0;
-        params[2].Constants.RegisterSpace = 0;
-        params[2].Constants.Num32BitValues = 4;
-        params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = _countof(params);
-        rsDesc.pParameters = params;
-        rsDesc.NumStaticSamplers = 0;
-        rsDesc.pStaticSamplers = nullptr;
-        rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        Microsoft::WRL::ComPtr<ID3DBlob> sig;
-        Microsoft::WRL::ComPtr<ID3DBlob> err;
-        HRESULT hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
-        if (FAILED(hr)) {
-            if (err && err->GetBufferPointer()) {
-                DebugLog(static_cast<const char*>(err->GetBufferPointer()));
-                DebugLog("\n");
+    bool SkyCubemapGenerator::CreatePipeline(IRHIDevice& device, const std::string& computeProfile,
+                                             const RhiStaticSamplerDesc* sampler, const wchar_t* path,
+                                             RhiPipelineLayoutHandle& layout, ID3D12RootSignature*& rootSignature,
+                                             ID3D12PipelineState*& pipeline)
+    {
+        // The device keeps what it creates, so a retry after a partial failure reuses what already exists.
+        if (!rootSignature) {
+            // [0] SRV t0, [1] UAV u0, [2] 4 constants b0. CreateRhiPipelineLayout makes one root parameter per
+            // binding, in this order.
+            RhiBindingRangeDesc bindings[3]{};
+            bindings[0].type = RhiBindingType::ShaderResource;
+            bindings[1].type = RhiBindingType::UnorderedAccess;
+            bindings[2].type = RhiBindingType::RootConstants;
+            bindings[2].rootConstantCount = 4;
+            RhiPipelineLayoutDesc layoutDesc{};
+            layoutDesc.bindings = bindings;
+            layoutDesc.bindingCount = 3;
+            layoutDesc.staticSamplers = sampler;
+            layoutDesc.staticSamplerCount = sampler ? 1 : 0;
+            layoutDesc.allowInputAssembler = false;
+            layout = device.CreateRhiPipelineLayout(layoutDesc);
+            const RhiPipelineLayoutHandle bindableLayout =
+                layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+            if (!bindableLayout.IsValid()) {
+                DebugLog("SkyCubemapGenerator: CreateRhiPipelineLayout failed.\n");
+                return false;
             }
-            LogFail("SkyCubemapGenerator: Downsample SerializeRootSignature", hr);
-            return false;
+            rootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
         }
-
-        hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_downsampleRootSignature);
-        if (FAILED(hr)) {
-            LogFail("SkyCubemapGenerator: Downsample CreateRootSignature", hr);
-            return false;
+        if (pipeline) {
+            return true;
         }
 
         Microsoft::WRL::ComPtr<ID3DBlob> cs;
-        if (!LoadShaderBlob(m_shaderBlobCache,
-                            L"Compute/Sky/SkyCubemapDownsample_CS.hlsl",
-                            "CSMain",
-                            computeProfile.c_str(),
-                            cs)) {
+        if (!LoadShaderBlob(m_shaderBlobCache, path, "CSMain", computeProfile.c_str(), cs)) {
             return false;
         }
-
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_downsampleRootSignature.Get();
-        pso.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
-        hr = device.CreateComputePipelineState(pso, m_downsamplePipelineState);
-        if (FAILED(hr)) {
-            LogFail("SkyCubemapGenerator: Downsample CreateComputePipelineState", hr);
+        RhiComputePipelineDesc desc{};
+        desc.layout = layout;
+        desc.shader.bytecode = cs->GetBufferPointer();
+        desc.shader.bytecodeSize = cs->GetBufferSize();
+        desc.shader.entryPoint = "CSMain";
+        desc.shader.stage = RhiShaderStageFlags::Compute;
+        const RhiPipelineHandle created = device.CreateRhiComputePipeline(desc);
+        const RhiPipelineHandle bindable =
+            created.IsValid() ? device.GetBindablePipelineHandle(created) : RhiPipelineHandle{};
+        if (!bindable.IsValid()) {
+            DebugLog((std::wstring(L"SkyCubemapGenerator: CreateRhiComputePipeline failed: ") + path + L"\n").c_str());
             return false;
         }
+        pipeline = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
         return true;
     }
 
@@ -527,6 +458,8 @@ namespace SasamiEngine::Renderer::Scene
         }
         cmdList->ResourceBarrier(static_cast<UINT>(finalBarriers.size()), finalBarriers.data());
 
+        DebugLog(("SkyCubemapGenerator: recorded the GPU sky cube (face " + std::to_string(faceSize) + ", " +
+                  std::to_string(mipLevels) + " mips).\n").c_str());
         return true;
     }
 }

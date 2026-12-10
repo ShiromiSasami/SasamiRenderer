@@ -16,7 +16,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

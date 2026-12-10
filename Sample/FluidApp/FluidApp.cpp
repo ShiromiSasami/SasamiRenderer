@@ -127,9 +127,6 @@ namespace SasamiEngine::Sample::Fluid
     {
         if (!m_camera) { UI::TextDisabled("Camera unavailable."); return; }
 
-        // FPS
-        UI::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-
         // Camera position
         const auto& pos = m_camera->Transform().position;
         UI::Text("Pos: (%.2f, %.2f, %.2f)", pos.x, pos.y, pos.z);
@@ -236,6 +233,7 @@ namespace SasamiEngine::Sample::Fluid
                 settings.streamChunkVoxels = static_cast<uint32_t>(m_windChunkVoxels);
                 settings.streamRadius = static_cast<uint32_t>(m_windRadius);
                 settings.windBasis = m_windBasis;
+                overlay.CopyTracerSettings(settings);
                 m_windMessage = overlay.Enable(app, settings);
             } else {
                 overlay.Disable();

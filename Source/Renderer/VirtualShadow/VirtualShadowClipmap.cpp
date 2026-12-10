@@ -7,7 +7,7 @@ import Sasami.Common;
 #include <cmath>
 #include <cstring>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     namespace
     {

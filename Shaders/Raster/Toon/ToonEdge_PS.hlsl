@@ -1,7 +1,8 @@
 // ToonEdge_PS.hlsl
 // Screen-space toon outline, the "Laplacian + Fresnel" option of `toon.outline mode=`. Drawn full screen
 // after Lighting (and the inverted hull) and alpha-blended onto SceneColor in the outline colour; only
-// pixels whose own or sampled neighbour surface is toon-shaded get lines.
+// pixels whose own or sampled neighbour surface is toon-shaded (or StylizedPbr with `stylized outline=1`)
+// get lines; `toon` below means "lined".
 //  1. Laplacian: 4 x centre - (left + right + up + down) of the linear camera distance (GBuffer normal .w),
 //     relative to the centre distance, and of the normals. It answers on both sides of an edge, so lines
 //     appear on the inner and outer side, including creases and overlaps inside the object.
@@ -49,7 +50,10 @@ EdgeSample LoadSample(int2 pixel, int2 screenSize)
     const bool valid = n.w > 0.0;
     s.distance = valid ? n.w : SKY_DISTANCE;
     s.normal = valid ? normalize(n.xyz * 2.0 - 1.0) : float3(0.0, 0.0, 0.0);
-    s.toon = valid && IsToonShading(GBufferSpecularWorkflowTex.Load(int3(pixel, 0)).a);
+    // Toon pixels get lines unless the toon mode is hull only (z = 0); StylizedPbr pixels when w = 1.
+    const float selector = GBufferSpecularWorkflowTex.Load(int3(pixel, 0)).a;
+    s.toon = valid && ((u_toonEdge2.z > 0.5 && IsToonShading(selector)) ||
+                       (u_toonEdge2.w > 0.5 && IsStylizedPbrShading(selector)));
     return s;
 }
 

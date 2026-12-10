@@ -17,7 +17,7 @@ import Sasami.Common;
 #include <vector>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     inline D3D12_RESOURCE_STATES ToCompatibilityDx12State(RhiResourceState state)
     {
@@ -32,6 +32,10 @@ namespace SasamiEngine::Renderer::Runtime
         case RhiResourceState::Present: return D3D12_RESOURCE_STATE_PRESENT;
         case RhiResourceState::IndirectArgument: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
         case RhiResourceState::VertexBuffer: return D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
+        case RhiResourceState::PixelShaderResource: return D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        case RhiResourceState::NonPixelShaderResource: return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        case RhiResourceState::DepthReadShaderResource:
+            return D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         case RhiResourceState::Common:
         default: return D3D12_RESOURCE_STATE_COMMON;
         }
@@ -379,4 +383,4 @@ namespace SasamiEngine::Renderer::Runtime
     };
 }
 
-namespace SasamiEngine::Renderer { using namespace Runtime; }
+namespace SasamiEngine::inline Renderer { using namespace Runtime; }

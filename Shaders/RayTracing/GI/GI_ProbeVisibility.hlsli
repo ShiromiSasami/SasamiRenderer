@@ -133,6 +133,24 @@ float GI_VisProbeWeight(float3 normal, float3 dirToProbe, float2 moments, float 
     return weight;
 }
 
+// Sky visibility of a probe (task 20261204-sky-ambient-visibility): the share of its radiance rays
+// that miss the scene, projected onto L1 SH (Y00, Y1-1 y, Y10 z, Y11 x; same order as the irradiance
+// SH) and stored in SH coefficients 4..7 .w. Lets the sky ambient (GI off) darken under roofs the
+// screen-space AO cannot see. Same idea as UE's distance field sky occlusion, read from the probes.
+float4 GI_SkyVisibilityBasis(float3 dir)
+{
+    return float4(0.282095f, 0.488603f * dir.y, 0.488603f * dir.z, 0.488603f * dir.x);
+}
+
+// Cosine-weighted visible share of the sky around n, 0..1: the clamped-cosine convolution of the L1 SH
+// (A0 = pi, A1 = 2pi/3) divided by pi. Open sky reads 1 for every n, the upper hemisphere only reads
+// 1 / 0.5 / 0 for n up / sideways / down.
+float GI_EvaluateSkyVisibility(float4 sh, float3 n)
+{
+    return saturate(0.282095f * sh.x
+                    + (2.0f / 3.0f) * 0.488603f * (sh.y * n.y + sh.z * n.z + sh.w * n.x));
+}
+
 // Probe classification (RTXGI DDGIProbeClassification: a probe whose back-face share of its fixed
 // rays exceeds probeFixedRayBackfaceThreshold, 0.25, sits inside geometry and is turned off).
 // The share is stored in SH coefficient 0 .w by GI_ProbeUpdate_CS. An off probe keeps a tiny

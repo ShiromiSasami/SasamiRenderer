@@ -6,17 +6,17 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     struct IsoSurfaceMesh;
 }
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
 }
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Colour of one vertex from its attribute (e.g. flame age), 0..255 sRGB + alpha 0..1.
     using IsoSurfaceColorFn = void (*)(float attribute, float outRgb[3], float& outAlpha);

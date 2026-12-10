@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // The projected voxel wind of voxel.wind.overlay (ProjectedWindField uploaded as
     // Voxel::GpuWindFieldBuffers: SDF + MAC u / v / w structured float buffers) as the smoke sim and

@@ -2,7 +2,6 @@
 #include "Renderer/Particles/ParticleSystem.h"
 
 import Sasami.Common;
-#include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <algorithm>
@@ -12,45 +11,22 @@ import Sasami.Common;
 #include <filesystem>
 #include <string>
 #include <vector>
-#include <windows.h>
 
-#include <d3dcompiler.h>
-#include <wrl.h>
-
-#include "d3dx12.h"
-
-using Microsoft::WRL::ComPtr;
-
-namespace SasamiEngine::Renderer::Particles
+namespace SasamiEngine::inline Renderer::Particles
 {
     namespace
     {
         // Buffer read state shared by the render pass's vertex-shader SRV (t0): the buffer
-        // is only bounced to UNORDERED_ACCESS while the compute dispatch is writing it.
-        constexpr D3D12_RESOURCE_STATES kReadState =
-            static_cast<D3D12_RESOURCE_STATES>(
-                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        // is only bounced to UnorderedAccess while the compute dispatch is writing it.
+        // ShaderResource is PIXEL | NON_PIXEL_SHADER_RESOURCE on DX12.
+        constexpr RhiResourceState kReadState = RhiResourceState::ShaderResource;
 
-        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, ComPtr<ID3DBlob>& outBlob,
-                       std::string& outError)
+        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, std::vector<uint8_t>& outBytecode)
         {
             const std::string profileNarrow =
                 "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-
-            std::vector<uint8_t> bytecode;
-            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                    "Particles", relPath, entry, profileNarrow.c_str(), bytecode)) {
-                outError = "ShaderCompilationService: failed to compile shader";
-                return false;
-            }
-
-            ID3DBlob* blob = nullptr;
-            if (FAILED(D3DCreateBlob(bytecode.size(), &blob)) || !blob) {
-                return false;
-            }
-            memcpy(blob->GetBufferPointer(), bytecode.data(), bytecode.size());
-            outBlob.Attach(blob);
-            return true;
+            return ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                "Particles", relPath, entry, profileNarrow.c_str(), outBytecode);
         }
 
     } // anonymous namespace
@@ -63,20 +39,12 @@ namespace SasamiEngine::Renderer::Particles
 
     ParticleSystem::~ParticleSystem()
     {
-        if (m_cbMapped) {
-            if (Resource* cb = GetConstantBufferResource()) {
-                cb->Unmap(0, nullptr);
-            }
-        }
-        m_cbMapped = nullptr;
         if (m_device) {
             if (m_cbBufferHandle.IsValid()) m_device->DestroyRhiResource(m_cbBufferHandle);
             if (m_bufferHandle.IsValid()) m_device->DestroyRhiResource(m_bufferHandle);
         }
         m_cbBufferHandle = {};
-        m_cbBufferCompat = nullptr;
         m_bufferHandle = {};
-        m_bufferCompat = nullptr;
     }
 
     // =========================================================================
@@ -97,47 +65,27 @@ namespace SasamiEngine::Renderer::Particles
         if (m_initialized) return true;
         m_device = &device;
 
-        ID3D12Device* dev = device.GetDevice();
-        if (!dev) return false;
+        // CompileCS resolves the shader model from the D3D12 device; other backends stop here.
+        if (!device.GetDevice()) return false;
 
-        // ---- Persistently-mapped upload CB: single 256-byte slot for ParticleUpdateCBData ----
-        constexpr UINT64 kCbSize = 256u;
-        if (device.GetCapabilities().supportsRhiResourceCreation) {
-            RhiBufferDesc cbDesc{};
-            cbDesc.sizeInBytes = kCbSize;
-            cbDesc.strideInBytes = 0u;
-            cbDesc.usage = RhiBufferUsageFlags::Constant;
-            cbDesc.memoryUsage = RhiMemoryUsage::CpuToGpu;
-            cbDesc.initialState = RhiResourceState::Common;
-            m_cbBufferHandle = device.CreateRhiBuffer(cbDesc);
-            m_cbBufferCompat = device.GetD3D12CompatibilityResource(m_cbBufferHandle);
-            if (m_cbBufferCompat) {
-                const D3D12_RANGE emptyRange{ 0, 0 };
-                if (FAILED(m_cbBufferCompat->Map(0, &emptyRange, reinterpret_cast<void**>(&m_cbMapped)))) {
-                    m_cbMapped = nullptr;
-                    device.DestroyRhiResource(m_cbBufferHandle);
-                    m_cbBufferHandle = {};
-                    m_cbBufferCompat = nullptr;
-                    return false;
-                }
-            }
-        }
-        if (!m_cbMapped) {
-            if (!ResourceUploadUtility::CreateUploadBuffer(device, kCbSize, m_cbBuffer,
-                                                           reinterpret_cast<void**>(&m_cbMapped))) {
-                return false;
-            }
-            m_cbBufferHandle = {};
-            m_cbBufferCompat = nullptr;
-        }
-        memset(m_cbMapped, 0, kCbSize);
+        // ---- Upload CB: single 256-byte slot for ParticleUpdateCBData, rewritten by each Update ----
+        const ParticleUpdateCBData zeroCb{};
+        RhiBufferDesc cbDesc{};
+        cbDesc.sizeInBytes = sizeof(ParticleUpdateCBData);
+        cbDesc.strideInBytes = 0u;
+        cbDesc.usage = RhiBufferUsageFlags::Constant;
+        cbDesc.memoryUsage = RhiMemoryUsage::CpuToGpu;
+        cbDesc.initialState = RhiResourceState::Common;
+        m_cbBufferHandle = device.CreateRhiBuffer(cbDesc, &zeroCb);
+        if (!m_cbBufferHandle.IsValid()) return false;
 
         // ---- Allocate particle buffer ----
         if (!AllocateBuffer(device)) return false;
 
         // ---- Compile shader + create pipeline ----
         if (!CreatePipeline(device)) {
-            OutputDebugStringA("ParticleSystem: shader compilation failed — particle sim will be disabled.\n");
+            DebugLog(("ParticleSystem: CreatePipeline failed (" + m_lastPipelineError +
+                      ") - particle sim will be disabled.\n").c_str());
             // Non-fatal: particle sim disabled but buffers/bindings remain valid (empty buffer).
         }
 
@@ -155,102 +103,41 @@ namespace SasamiEngine::Renderer::Particles
     {
         if (m_capacity == 0u) return false;
 
-        ID3D12Device* dev = device.GetDevice();
-        if (!dev) return false;
-
-        const UINT64 bufSize = static_cast<UINT64>(m_capacity) * sizeof(Particle);
+        const uint64_t bufSize = static_cast<uint64_t>(m_capacity) * sizeof(Particle);
         std::vector<Particle> zeroData(static_cast<size_t>(m_capacity));
 
-        m_buffer.Reset();
         if (m_bufferHandle.IsValid()) {
             // Reallocation (capacity change) may run mid-simulation while a previous
             // frame's compute dispatch is still reading/writing this buffer on the GPU.
             // Flush before destroying to avoid freeing a resource still in flight.
-            device.WaitForGPU();
+            device.WaitForRhiIdle();
             device.DestroyRhiResource(m_bufferHandle);
         }
-        m_bufferCompat = nullptr;
         m_bufferHandle = {};
+        m_bufferCapacity = 0u;
 
-        if (device.GetCapabilities().supportsRhiResourceCreation) {
-            RhiBufferDesc rhiDesc{};
-            rhiDesc.sizeInBytes = bufSize;
-            rhiDesc.strideInBytes = sizeof(Particle);
-            rhiDesc.usage = RhiBufferUsageFlags::Structured |
-                            RhiBufferUsageFlags::ShaderResource |
-                            RhiBufferUsageFlags::UnorderedAccess |
-                            RhiBufferUsageFlags::CopySource |
-                            RhiBufferUsageFlags::CopyDest;
-            rhiDesc.memoryUsage = RhiMemoryUsage::GpuOnly;
-            rhiDesc.initialState = RhiResourceState::CopyDest;
-            m_bufferHandle = device.CreateRhiBuffer(rhiDesc, zeroData.data());
-            m_bufferCompat = device.GetD3D12CompatibilityResource(m_bufferHandle);
-        }
+        RhiBufferDesc rhiDesc{};
+        rhiDesc.sizeInBytes = bufSize;
+        rhiDesc.strideInBytes = sizeof(Particle);
+        rhiDesc.usage = RhiBufferUsageFlags::Structured |
+                        RhiBufferUsageFlags::ShaderResource |
+                        RhiBufferUsageFlags::UnorderedAccess |
+                        RhiBufferUsageFlags::CopySource |
+                        RhiBufferUsageFlags::CopyDest;
+        rhiDesc.memoryUsage = RhiMemoryUsage::GpuOnly;
+        // The staging upload transitions CopyDest -> initialState and waits for the GPU.
+        rhiDesc.initialState = kReadState;
+        const RhiBufferHandle buffer = device.CreateRhiBuffer(rhiDesc, zeroData.data());
+        if (!buffer.IsValid()) return false;
 
-        if (!m_bufferCompat) {
-            if (m_bufferHandle.IsValid()) {
-                device.DestroyRhiResource(m_bufferHandle);
-                m_bufferHandle = {};
-            }
-            // Fallback: raw D3D12 default-heap buffer with UAV flag, created directly in the
-            // steady-state read state. Content is undefined on this path (mirrors
-            // IrradianceProbeGrid's equivalent raw-D3D12 fallback, which has the same limitation).
-            D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-            D3D12_RESOURCE_DESC desc{};
-            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-            desc.Width     = bufSize;
-            desc.Height    = desc.DepthOrArraySize = desc.MipLevels = 1;
-            desc.SampleDesc.Count = 1;
-            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-            desc.Flags  = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-            if (FAILED(device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
-                                                       kReadState,
-                                                       nullptr, m_buffer))) {
-                return false;
-            }
-        }
-
+        m_bufferHandle = buffer;
         m_bufferCapacity = m_capacity;
-
-        // Buffers created via CreateRhiBuffer(desc, initialData) are left in CopyDest after the
-        // upload copy (mirrors IrradianceProbeGrid::ImportProbeData); transition to the
-        // steady-state read state here. Raw-D3D12-fallback buffers are already in that state.
-        if (m_bufferCompat != nullptr) {
-            CommandAllocator allocator;
-            CommandList commandList;
-            if (FAILED(device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, allocator)) ||
-                FAILED(device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr, commandList))) {
-                return false;
-            }
-            ID3D12GraphicsCommandList* cl = commandList.Get();
-            Resource* buf = GetBufferResource();
-            auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(
-                buf->Get(), D3D12_RESOURCE_STATE_COPY_DEST, kReadState);
-            cl->ResourceBarrier(1, &barrier);
-            if (FAILED(commandList.Close())) return false;
-
-            ID3D12CommandList* lists[] = { commandList.Get() };
-            device.GetCommandQueue().ExecuteCommandLists(1u, lists);
-            device.WaitForGPU();
-        }
-
         return true;
     }
 
-    Resource* ParticleSystem::GetBufferResource() const
+    RhiGpuAddress ParticleSystem::GetParticleBufferGpuVA() const
     {
-        return m_bufferCompat ? m_bufferCompat : const_cast<Resource*>(&m_buffer);
-    }
-
-    Resource* ParticleSystem::GetConstantBufferResource() const
-    {
-        return m_cbBufferCompat ? m_cbBufferCompat : const_cast<Resource*>(&m_cbBuffer);
-    }
-
-    D3D12_GPU_VIRTUAL_ADDRESS ParticleSystem::GetParticleBufferGpuVA() const
-    {
-        Resource* buf = GetBufferResource();
-        return (buf && buf->IsValid()) ? buf->GetGPUVirtualAddress() : 0u;
+        return (m_device && m_bufferHandle.IsValid()) ? m_device->GetRhiBufferGpuAddress(m_bufferHandle) : 0u;
     }
 
     // =========================================================================
@@ -265,54 +152,47 @@ namespace SasamiEngine::Renderer::Particles
         // Root signature:
         //  [0] Root CBV (b0): ParticleUpdateCB
         //  [1] Root UAV (u0): particle buffer
-
-        D3D12_ROOT_PARAMETER params[2]{};
-
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].Descriptor.RegisterSpace  = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[1].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[1].Descriptor.ShaderRegister = 0;
-        params[1].Descriptor.RegisterSpace  = 0;
-        params[1].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 2;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError) OutputDebugStringA((char*)rsError->GetBufferPointer());
-            m_lastPipelineError = "RootSignature: serialize failed";
-            if (rsError && rsError->GetBufferSize() > 0)
-                m_lastPipelineError += " - " + std::string((char*)rsError->GetBufferPointer());
+        // Built through IRhiDevice; the device owns the root signature and PSO, this class borrows them.
+        // CreateRhiPipelineLayout makes one root parameter per binding, in this order.
+        RhiBindingRangeDesc bindings[2]{};
+        bindings[0].type = RhiBindingType::ConstantBuffer;
+        bindings[0].inlineRootDescriptor = true;
+        bindings[0].bufferResource = true;
+        bindings[1].type = RhiBindingType::UnorderedAccess;
+        bindings[1].inlineRootDescriptor = true;
+        bindings[1].bufferResource = true;
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 2;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            m_lastPipelineError = "RootSignature: CreateRhiPipelineLayout failed";
             return false;
         }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSig.ReleaseAndGetAddressOf())))) {
-            m_lastPipelineError = "RootSignature: CreateRootSignature failed";
-            return false;
-        }
+        m_layout = bindableLayout;
 
-        ComPtr<ID3DBlob> cs;
-        std::string compileError;
-        if (!CompileCS(dev, L"Particles/ParticleUpdate_CS.hlsl", "CSMain", cs, compileError)) {
-            m_lastPipelineError = "ShaderCompile: " + compileError;
+        std::vector<uint8_t> cs;
+        if (!CompileCS(dev, L"Particles/ParticleUpdate_CS.hlsl", "CSMain", cs)) {
+            m_lastPipelineError = "ShaderCompile: ShaderCompilationService: failed to compile shader";
             return false;
         }
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_rootSig.Get();
-        pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-        if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(m_pso.ReleaseAndGetAddressOf())))) {
-            m_lastPipelineError = "PSO: CreateComputePipelineState failed";
+        RhiComputePipelineDesc desc{};
+        desc.layout = layout;
+        desc.shader.bytecode = cs.data();
+        desc.shader.bytecodeSize = cs.size();
+        desc.shader.entryPoint = "CSMain";
+        desc.shader.stage = RhiShaderStageFlags::Compute;
+        const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+        const RhiPipelineHandle bindable =
+            pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+        if (!bindable.IsValid()) {
+            m_lastPipelineError = "PSO: CreateRhiComputePipeline failed";
             return false;
         }
-
+        m_pipeline = bindable;
         return true;
     }
 
@@ -355,19 +235,19 @@ namespace SasamiEngine::Renderer::Particles
 
     bool ParticleSystem::PrepareFrame(IRHIDevice& device)
     {
-        if (!m_initialized || !m_pso || !m_enabled) return true;
+        if (!m_initialized || !m_pipeline.IsValid() || !m_enabled) return true;
         if (m_capacity != m_bufferCapacity) {
             return AllocateBuffer(device);
         }
         return true;
     }
 
-    bool ParticleSystem::Update(float dt, IRHIDevice& device, CommandList& cmdList)
+    bool ParticleSystem::Update(float dt, IRhiCommandEncoder& encoder)
     {
-        if (!m_initialized || !m_pso || !m_enabled) {
-            if (m_initialized && !m_pso && !m_psoMissingLogged) {
+        if (!m_initialized || !m_pipeline.IsValid() || !m_enabled) {
+            if (m_initialized && !m_pipeline.IsValid() && !m_psoMissingLogged) {
                 m_psoMissingLogged = true;
-                OutputDebugStringA("ParticleSystem::Update: PSO is null (shader compile failed). Particle sim will not proceed.\n");
+                DebugLog("ParticleSystem::Update: pipeline is missing (shader compile failed). Particle sim will not proceed.\n");
             }
             return true;
         }
@@ -377,52 +257,49 @@ namespace SasamiEngine::Renderer::Particles
         if (m_capacity != m_bufferCapacity) return false;
         if (m_capacity == 0u) return true;
 
-        m_emitAccumulator += m_emissionRate * dt;
-        uint32_t emitCount = static_cast<uint32_t>(m_emitAccumulator);
-        emitCount = std::min<uint32_t>(emitCount, m_capacity);
-        m_emitAccumulator -= static_cast<float>(emitCount);
+        const RhiGpuAddress bufferAddress = GetParticleBufferGpuVA();
+        const RhiGpuAddress cbAddress = m_device->GetRhiBufferGpuAddress(m_cbBufferHandle);
+        if (bufferAddress == 0u || cbAddress == 0u) return false;
 
-        if (m_cbMapped) {
-            ParticleUpdateCBData cbData{};
-            FillUpdateCB(dt, emitCount, cbData);
-            memcpy(m_cbMapped, &cbData, sizeof(cbData));
-        }
+        // Commit the emit budget only once the constants reached the GPU-visible buffer.
+        const float emitBudget = m_emitAccumulator + m_emissionRate * dt;
+        const uint32_t emitCount = std::min<uint32_t>(static_cast<uint32_t>(emitBudget), m_capacity);
 
-        ID3D12GraphicsCommandList* cl = cmdList.Get();
-        if (!cl) return false;
-
-        Resource* buffer  = GetBufferResource();
-        Resource* cbBuffer = GetConstantBufferResource();
-        if (!buffer || !buffer->IsValid() || !cbBuffer || !cbBuffer->IsValid()) {
-            return false;
-        }
+        ParticleUpdateCBData cbData{};
+        FillUpdateCB(dt, emitCount, cbData);
+        if (!m_device->UpdateRhiBuffer(m_cbBufferHandle, 0u, &cbData, sizeof(cbData))) return false;
+        m_emitAccumulator = emitBudget - static_cast<float>(emitCount);
 
         // ---- Transition particle buffer: read state → UNORDERED_ACCESS ----
-        auto barToUAV = CD3DX12_RESOURCE_BARRIER::Transition(
-            buffer->Get(), kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        cl->ResourceBarrier(1, &barToUAV);
+        RhiResourceTransitionDesc toUav{};
+        toUav.resource = m_bufferHandle;
+        toUav.before = kReadState;
+        toUav.after = RhiResourceState::UnorderedAccess;
+        encoder.TransitionResources(&toUav, 1);
 
         // ---- Dispatch ----
-        cl->SetPipelineState(m_pso.Get());
-        cl->SetComputeRootSignature(m_rootSig.Get());
-        cl->SetComputeRootConstantBufferView(0, cbBuffer->GetGPUVirtualAddress());
-        cl->SetComputeRootUnorderedAccessView(1, buffer->GetGPUVirtualAddress());
+        encoder.SetComputePipeline(m_pipeline);
+        encoder.SetComputePipelineLayout(m_layout);
+        encoder.SetComputeConstantBufferView(0, cbAddress);
+        encoder.SetComputeUnorderedAccessView(1, bufferAddress);
 
         // [numthreads(64,1,1)] in ParticleUpdate_CS.hlsl
-        const uint32_t groupsX = (m_capacity + 63u) / 64u;
+        RhiDispatchDesc dispatch{};
+        dispatch.groupCountX = (m_capacity + 63u) / 64u;
 #if defined(_DEBUG)
         DebugIncrementDispatchCount();
 #endif
-        cl->Dispatch(groupsX, 1, 1);
+        encoder.Dispatch(dispatch);
 
         // ---- UAV barrier (ensure writes are visible) ----
-        auto uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(buffer->Get());
-        cl->ResourceBarrier(1, &uavBarrier);
+        encoder.UavBarrier(&m_bufferHandle, 1);
 
         // ---- Transition back: UNORDERED_ACCESS → read state ----
-        auto barToRead = CD3DX12_RESOURCE_BARRIER::Transition(
-            buffer->Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadState);
-        cl->ResourceBarrier(1, &barToRead);
+        RhiResourceTransitionDesc toRead{};
+        toRead.resource = m_bufferHandle;
+        toRead.before = RhiResourceState::UnorderedAccess;
+        toRead.after = kReadState;
+        encoder.TransitionResources(&toRead, 1);
 
         m_emitCursor = (m_emitCursor + emitCount) % m_capacity;
         ++m_frameCounter;

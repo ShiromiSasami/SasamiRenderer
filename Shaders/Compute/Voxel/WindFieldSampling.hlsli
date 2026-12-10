@@ -5,7 +5,51 @@
 // SampleLattice / SampleSdfTrilinear / StaggeredVelocityGrid::Sample on the CPU. Moved out of
 // WindParticleStep_CS unchanged. The includer declares the field buffers first:
 //   StructuredBuffer<float> g_sdf, g_u, g_v, g_w (SDF in voxel units, u / v / w MAC faces).
+// With WIND_FIELD_NANOVDB defined they are StructuredBuffer<uint> instead, each holding one NanoVDB
+// float grid whose voxel (x, y, z) is lattice point (x, y, z) (SparseWindLattice.cpp), read through
+// PNanoVDB. The corner values are the same floats, so the interpolation below is unchanged.
+// PNanoVDB's buffer is the lattice id (PNANOVDB_BUF_CUSTOM) and the 8 corners are a [loop], so the tree
+// walk is compiled once instead of once per buffer and corner (that made a 758 KB shader whose pipeline
+// creation stalled the app).
 //
+
+#ifdef WIND_FIELD_NANOVDB
+#define PNANOVDB_HLSL
+#define PNANOVDB_BUF_CUSTOM
+#define pnanovdb_buf_t uint
+#define pnanovdb_grid_type_t uint
+#define PNANOVDB_GRID_TYPE_GET(grid_typeIn, nameIn) pnanovdb_grid_type_constants[grid_typeIn].nameIn
+
+uint pnanovdb_buf_read_uint32(pnanovdb_buf_t which, uint byte_offset)
+{
+    const uint index = byte_offset >> 2u;
+    if (which == 0)
+    {
+        return g_sdf[index];
+    }
+    if (which == 1)
+    {
+        return g_u[index];
+    }
+    if (which == 2)
+    {
+        return g_v[index];
+    }
+    return g_w[index];
+}
+uint2 pnanovdb_buf_read_uint64(pnanovdb_buf_t which, uint byte_offset)
+{
+    return uint2(pnanovdb_buf_read_uint32(which, byte_offset), pnanovdb_buf_read_uint32(which, byte_offset + 4u));
+}
+void pnanovdb_buf_write_uint32(pnanovdb_buf_t which, uint byte_offset, uint value)
+{
+}
+void pnanovdb_buf_write_uint64(pnanovdb_buf_t which, uint byte_offset, uint2 value)
+{
+}
+
+#include "../../../Libraries/nanovdb/PNanoVDB.h"
+#endif
 
 struct WindFieldGrid
 {
@@ -17,6 +61,24 @@ struct WindFieldGrid
     uint   dimZ;
 };
 
+#ifdef WIND_FIELD_NANOVDB
+// Corner values c[0..7] in the order c000, c100, c010, c110, c001, c101, c011, c111 (one accessor, so
+// the 8 lookups mostly hit the cached leaf).
+void FetchCorners(uint which, uint3 latticeDim, uint3 i0, uint3 i1, out float c[8])
+{
+    pnanovdb_grid_handle_t grid;
+    grid.address.byte_offset = 0;
+    const pnanovdb_root_handle_t root = pnanovdb_tree_get_root(which, pnanovdb_grid_get_tree(which, grid));
+    pnanovdb_readaccessor_t acc;
+    pnanovdb_readaccessor_init(acc, root);
+    [loop]
+    for (uint n = 0; n < 8; ++n)
+    {
+        const int3 ijk = int3((n & 1u) != 0 ? i1.x : i0.x, (n & 2u) != 0 ? i1.y : i0.y, (n & 4u) != 0 ? i1.z : i0.z);
+        c[n] = pnanovdb_read_float(which, pnanovdb_readaccessor_get_value_address(PNANOVDB_GRID_TYPE_FLOAT, which, acc, ijk));
+    }
+}
+#else
 float Fetch(uint which, uint index)
 {
     if (which == 0)
@@ -33,6 +95,21 @@ float Fetch(uint which, uint index)
     }
     return g_w[index];
 }
+
+void FetchCorners(uint which, uint3 latticeDim, uint3 i0, uint3 i1, out float c[8])
+{
+    const uint d0 = latticeDim.x;
+    const uint d1 = latticeDim.y;
+    c[0] = Fetch(which, i0.x + d0 * (i0.y + d1 * i0.z));
+    c[1] = Fetch(which, i1.x + d0 * (i0.y + d1 * i0.z));
+    c[2] = Fetch(which, i0.x + d0 * (i1.y + d1 * i0.z));
+    c[3] = Fetch(which, i1.x + d0 * (i1.y + d1 * i0.z));
+    c[4] = Fetch(which, i0.x + d0 * (i0.y + d1 * i1.z));
+    c[5] = Fetch(which, i1.x + d0 * (i0.y + d1 * i1.z));
+    c[6] = Fetch(which, i0.x + d0 * (i1.y + d1 * i1.z));
+    c[7] = Fetch(which, i1.x + d0 * (i1.y + d1 * i1.z));
+}
+#endif
 
 // Trilinear sample of lattice `which` (0 sdf, 1 u, 2 v, 3 w) with latticeDim points per axis;
 // (gx, gy, gz) is clamped to [0, latticeDim - 1]. Mirrors SampleLattice / SampleSdfTrilinear.
@@ -58,16 +135,16 @@ float SampleLattice(uint which, uint3 latticeDim, float gx, float gy, float gz)
         frac[axis] = c - f;
     }
 
-    const uint d0 = latticeDim.x;
-    const uint d1 = latticeDim.y;
-    precise float c000 = Fetch(which, i0[0] + d0 * (i0[1] + d1 * i0[2]));
-    precise float c100 = Fetch(which, i1[0] + d0 * (i0[1] + d1 * i0[2]));
-    precise float c010 = Fetch(which, i0[0] + d0 * (i1[1] + d1 * i0[2]));
-    precise float c110 = Fetch(which, i1[0] + d0 * (i1[1] + d1 * i0[2]));
-    precise float c001 = Fetch(which, i0[0] + d0 * (i0[1] + d1 * i1[2]));
-    precise float c101 = Fetch(which, i1[0] + d0 * (i0[1] + d1 * i1[2]));
-    precise float c011 = Fetch(which, i0[0] + d0 * (i1[1] + d1 * i1[2]));
-    precise float c111 = Fetch(which, i1[0] + d0 * (i1[1] + d1 * i1[2]));
+    float corners[8];
+    FetchCorners(which, latticeDim, uint3(i0[0], i0[1], i0[2]), uint3(i1[0], i1[1], i1[2]), corners);
+    precise float c000 = corners[0];
+    precise float c100 = corners[1];
+    precise float c010 = corners[2];
+    precise float c110 = corners[3];
+    precise float c001 = corners[4];
+    precise float c101 = corners[5];
+    precise float c011 = corners[6];
+    precise float c111 = corners[7];
 
     precise float t;
     precise float x00;

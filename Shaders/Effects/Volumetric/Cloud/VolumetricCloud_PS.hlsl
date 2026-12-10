@@ -26,7 +26,10 @@ cbuffer VolumetricCloudCB : register(b0)
                                      // row3: cloudDensity, windSpeed, cloudBaseAlt(m), cloudTopAlt(m)
     float4 u_renderSize;             // x=width, y=height, z=1/width, w=1/height
     float4 u_extra1;                 // 1/shapeTile(m), 1/detailTile(m), 1/weatherTile(m), erosion
-    float4 u_extra2;                 // x = density source (0 hash, 1 noise textures), yzw reserved
+    float4 u_extra2;                 // x = density source (0 hash, 1 noise textures), y = sun octaves (1 = single + powder),
+                                     // z = fade end in m (0 = off), w = jitter frame (0 = fixed per pixel)
+    float4 u_extra3;                 // rgb = ambient radiance at the layer top
+    float4 u_extra4;                 // rgb = ambient radiance at the layer base
 };
 
 // ============================================================
@@ -105,6 +108,19 @@ PSOutput PSMain(PSInput input)
     // Clamp march range to a reasonable maximum (100 km) to avoid artefacts.
     tRange.y = min(tRange.y, tRange.x + 100000.0f);
 
+    // Distance fade (CL-1b / CL-2): grazing rays crossed up to 100 km of slab in 64 steps, so near the horizon
+    // each step spanned ~1.5 km and the jitter showed as grain. The march now ends at fadeEnd (finer steps) and
+    // the samples fade to the sky behind from fadeEnd / 2 on, a cheap stand-in for aerial perspective (by eye).
+    const float fadeEnd = u_extra2.z;
+    if (fadeEnd > 0.0f)
+    {
+        if (tRange.x >= fadeEnd)
+        {
+            PSOutput o; o.color = float4(0,0,0,0); return o;
+        }
+        tRange.y = min(tRange.y, fadeEnd);
+    }
+
     // Primary march parameters.
     const int   kSteps    = 64;
     float       tSpan     = tRange.y - tRange.x;
@@ -116,16 +132,32 @@ PSOutput PSMain(PSInput input)
                           PhaseHG(cosTheta, -0.2f),  // back scatter
                           0.35f);
 
-    // Accumulation.
+    // Multiple-scattering octaves (CL-1c): Wrenninge 2013 "Oz: The Great and Volumetric" / Hillaire 2016
+    // (Frostbite): octave i scales the extinction toward the sun by a^i, the contribution by b^i and the phase
+    // eccentricity by c^i, with a = b = c = 0.5. Octave 0 is the CL-1 single scattering (powder included).
+    const uint octaves = clamp((uint)u_extra2.y, 1u, 4u);
+    float octavePhase[4];
+    octavePhase[0] = phase;
+    [unroll] for (uint oi = 1; oi < 4; ++oi)
+    {
+        float k = exp2(-float(oi));
+        octavePhase[oi] = lerp(PhaseHG(cosTheta, 0.6f * k), PhaseHG(cosTheta, -0.2f * k), 0.35f);
+    }
+
+    // Accumulation. alphaAccum = sum of the per-sample opacity seen through the cloud in front, which equals
+    // 1 - transmit without the distance fade.
     float3 scatterAccum = float3(0,0,0);
     float  transmit     = 1.0f;
+    float  alphaAccum   = 0.0f;
 
     // Texture mode starts each pixel's march at an interleaved-gradient offset (Jimenez 2014)
-    // to break the step banding; hash mode keeps the old fixed half-step offset.
+    // to break the step banding; hash mode keeps the old fixed half-step offset. A non-zero jitter frame
+    // shifts the pixel by 5.588238 per frame (Jimenez 2014) so a temporal filter can average the offsets.
     float jitter = 0.5f;
     if (media.textureMode)
     {
-        jitter = frac(52.9829189f * frac(dot(input.position.xy, float2(0.06711056f, 0.00583715f))));
+        float2 pixel = input.position.xy + 5.588238f * u_extra2.w;
+        jitter = frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
     }
 
     for (int s = 0; s < kSteps; ++s)
@@ -136,7 +168,7 @@ PSOutput PSMain(PSInput input)
         float  d   = SampleCloudDensity(pos, media, true);
         if (d <= 0.0f) continue;
 
-        // Extinction coefficient (density ﾃ・absorption coefficient).
+        // Extinction coefficient (density x absorption coefficient).
         float  sigma = CloudExtinction(d);    // 1/m, shared with the sun march
         float  sampleT = exp(-sigma * stepSize);
         float  sampleTau = 1.0f - sampleT;
@@ -146,21 +178,31 @@ PSOutput PSMain(PSInput input)
         // Powder darkening approximates multiple-scattering self-occlusion at
         // high density (dark edges, bright interior).
         float  powder = 1.0f - exp(-sigma * stepSize * 2.0f);
-        float  Li     = sunT * sunInt * phase * 2.0f * powder;
+        float  sunScatter = sunT * phase * 2.0f * powder;
+        for (uint o = 1; o < octaves; ++o)
+        {
+            float k = exp2(-float(o));
+            sunScatter += k * octavePhase[o] * pow(sunT, k);
+        }
+        float  Li     = sunInt * sunScatter;
 
-        // Accumulate: 竏ｫ ﾏダs ﾂｷ L_i ﾂｷ T dt (energy-conserving in-scattering).
-        scatterAccum += transmit * sampleTau * sunColor * Li;
+        // Ambient (CL-1c / CL-2): the ground-side radiance at the base, the sky-side one at the top.
+        float  relH    = saturate((pos.y - baseAlt) / max(topAlt - baseAlt, 1.0f));
+        float3 ambient = lerp(u_extra4.rgb, u_extra3.rgb, relH);
+
+        float  fade = fadeEnd > 0.0f ? 1.0f - smoothstep(0.5f * fadeEnd, fadeEnd, t) : 1.0f;
+
+        // Accumulate: integral of sigma_s L_i T dt (energy-conserving in-scattering).
+        float  weight = transmit * sampleTau * fade;
+        scatterAccum += weight * (sunColor * Li + ambient);
+        alphaAccum   += weight;
 
         // Update transmittance.
         transmit *= sampleT;
         if (transmit < 0.005f) break;  // early termination
     }
 
-    // Ambient sky light contribution (uniform bluish fill).
-    float3 ambientSky = float3(0.3f, 0.5f, 0.75f) * 0.25f;
-    scatterAccum += ambientSky * (1.0f - transmit);
-
-    float alpha = 1.0f - transmit;
+    float alpha = fadeEnd > 0.0f ? alphaAccum : 1.0f - transmit;
 
     PSOutput o;
     o.color = float4(scatterAccum, alpha);

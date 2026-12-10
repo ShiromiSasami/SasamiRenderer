@@ -7,7 +7,7 @@
 #include <array>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Config
+namespace SasamiEngine::inline Renderer::Config
 {
     using Renderer::Graphics::RenderFeature;
 
@@ -36,6 +36,5 @@ namespace SasamiEngine::Renderer::Config
         std::array<const char*, kCount> m_reason{};
     };
 }
-namespace SasamiEngine { using namespace Renderer; }
 
-namespace SasamiEngine::Renderer { using namespace Config; }
+namespace SasamiEngine::inline Renderer { using namespace Config; }

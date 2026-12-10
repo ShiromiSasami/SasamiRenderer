@@ -15,11 +15,15 @@ import Sasami.Common;
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#if !defined(_WIN32)
+#include <dlfcn.h>
+#endif
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -32,11 +36,17 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         void LogInstanceLayers()
         {
             std::string requested;
+#if defined(_WIN32)
             char buffer[1024] = {};
             const DWORD length = ::GetEnvironmentVariableA("VK_INSTANCE_LAYERS", buffer, sizeof(buffer));
             if (length > 0 && length < sizeof(buffer)) {
                 requested.assign(buffer, length);
             }
+#else
+            if (const char* value = std::getenv("VK_INSTANCE_LAYERS")) {
+                requested = value;
+            }
+#endif
 
             uint32_t layerCount = 0;
             vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
@@ -61,7 +71,15 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
                 begin = end + 1;
             }
 
+#if defined(_WIN32)
             const bool validationDll = ::GetModuleHandleW(L"VkLayer_khronos_validation.dll") != nullptr;
+#else
+            void* validationLib = ::dlopen("libVkLayer_khronos_validation.so", RTLD_NOW | RTLD_NOLOAD);
+            const bool validationDll = validationLib != nullptr;
+            if (validationLib) {
+                ::dlclose(validationLib);
+            }
+#endif
             std::string line = "[Vulkan] instance layers: " + (enabled.empty() ? std::string("none") : enabled);
             if (!missing.empty()) {
                 line += " missing=" + missing;
@@ -84,7 +102,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         const std::array<const char*, 2> extensions = {
             VK_KHR_SURFACE_EXTENSION_NAME,
+#if defined(__ANDROID__)
+            VK_KHR_ANDROID_SURFACE_EXTENSION_NAME,
+#else
             VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+#endif
         };
 
         VkInstanceCreateInfo createInfo{};
@@ -102,18 +124,30 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return true;
     }
 
-    bool VulkanGraphicsDevice::CreateSurface(HWND hWnd)
+    bool VulkanGraphicsDevice::CreateSurface(NativeWindowHandle window)
     {
+#if defined(__ANDROID__)
+        VkAndroidSurfaceCreateInfoKHR createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
+        createInfo.window = window;
+
+        const VkResult result = vkCreateAndroidSurfaceKHR(m_instance, &createInfo, nullptr, &m_surface);
+        if (result != VK_SUCCESS) {
+            DebugLog("VulkanGraphicsDevice::CreateSurface: vkCreateAndroidSurfaceKHR failed.\n");
+            return false;
+        }
+#else
         VkWin32SurfaceCreateInfoKHR createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
         createInfo.hinstance = GetModuleHandle(nullptr);
-        createInfo.hwnd = hWnd;
+        createInfo.hwnd = window;
 
         const VkResult result = vkCreateWin32SurfaceKHR(m_instance, &createInfo, nullptr, &m_surface);
         if (result != VK_SUCCESS) {
             DebugLog("VulkanGraphicsDevice::CreateSurface: vkCreateWin32SurfaceKHR failed.\n");
             return false;
         }
+#endif
         return true;
     }
 
@@ -338,7 +372,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return true;
     }
 
-    bool VulkanGraphicsDevice::CreateSwapChain(UINT width, UINT height, UINT bufferCount)
+    bool VulkanGraphicsDevice::CreateSwapChain(uint32_t width, uint32_t height, uint32_t bufferCount)
     {
         VkSurfaceCapabilitiesKHR surfaceCaps{};
         if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physicalDevice, m_surface, &surfaceCaps) != VK_SUCCESS) {
@@ -478,7 +512,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return true;
     }
 
-    bool VulkanGraphicsDevice::CreateFrameResources(UINT bufferCount)
+    bool VulkanGraphicsDevice::CreateFrameResources(uint32_t bufferCount)
     {
         const uint32_t frameCount = std::max<uint32_t>(1u, bufferCount);
 

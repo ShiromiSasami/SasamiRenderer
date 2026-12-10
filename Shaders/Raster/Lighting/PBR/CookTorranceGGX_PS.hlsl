@@ -22,7 +22,7 @@ Texture2D RuntimeAOTex       : register(t9);
 Texture2D SceneDepthTex      : register(t11);
 Texture2DArray SpotShadowMapTex : register(t12);
 Texture2DArray PointShadowMapTex : register(t15);
-Texture2DArray<float2> ShadowVSMTex : register(t13);
+Texture2DArray<float4> ShadowVSMTex : register(t13);
 Texture2D<float> TransparentBackfaceDistanceTex : register(t14);
 Texture2D EmissiveTex : register(t18); // sRGB view; white fallback keeps emissive = factor
 SamplerState LinearWrap : register(s0);
@@ -30,6 +30,9 @@ SamplerState LinearWrap : register(s0);
 // s1: depth comparison sampler for shadow PCF (clamped, LESS_EQUAL). See MakeShadowComparisonSampler.
 SamplerComparisonState ShadowCmp : register(s1);
 #include "Shared/Common/LightCB.hlsli"
+#include "Raster/Geometry/Decal/ClusteredDecal.hlsli"
+// Paint coverage of the clustered decals at this pixel, left for callers of PSMain (TransparentOIT_PS).
+static float g_decalCoverage = 0.0;
 #include "RayTracing/GI/GI_Common.hlsli"
 #include "PBR_LightTypes.hlsli"
 
@@ -61,6 +64,47 @@ struct PSOutput
 };
 
 #include "PBR_SpecularIbl.hlsli"
+
+// Rough refractive transmission (`render.transmission rough`, LightCB u_lightCounts.w bit 512; task 20261030-todo045
+// P9 9d), after the glTF Sample Viewer (KHR_materials_transmission / volume): the view ray is refracted into the
+// surface, walked `thickness` metres to its exit point, and the opaque scene copy (t8) is read where that point
+// lands on screen (thin-walled when thickness is 0: no offset). The Sample Viewer reads a mip of the copy at
+// log2(width) * roughness * saturate(2 ior - 2); the copy here has no mips, so a 16-tap Vogel disk of the matching
+// footprint (half a texel of that mip, at most 64 px) rotated per pixel stands in for it.
+float3 SampleRoughTransmission(float3 worldPos, float3 N, float3 V, float ior, float thickness, float roughness,
+                               float2 pixel, float2 screenSize)
+{
+    float2 uv = pixel / screenSize;
+    if (thickness > 0.0) {
+        float3 r = refract(-V, N, 1.0 / ior);
+        if (dot(r, r) > 1e-6) {
+            const float4 clip = mul(float4(worldPos + normalize(r) * thickness, 1.0), u_cameraPV);
+            if (clip.w > 1e-4) {
+                uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
+            }
+        }
+    }
+    // Stop half a texel inside the edge: s0 is LinearWrap, so a uv of exactly 0 or 1 would blend in the far side.
+    const float2 uvMin = 0.5 / screenSize;
+    const float2 uvMax = 1.0 - uvMin;
+    uv = clamp(uv, uvMin, uvMax);
+    const float lod = log2(max(screenSize.x, 1.0)) * roughness * saturate(ior * 2.0 - 2.0);
+    const float radiusPx = min(0.5 * exp2(lod), 64.0);
+    if (radiusPx < 0.75) {
+        return ReflectionTex.SampleLevel(LinearWrap, uv, 0).rgb;
+    }
+    // Interleaved gradient noise (Jimenez 2014) turns the disk per pixel so 16 taps do not leave copies of edges.
+    const float angle0 = 6.2831853 * frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+    float3 sum = 0.0;
+    [unroll]
+    for (int k = 0; k < 16; ++k) {
+        const float radius = sqrt((k + 0.5) / 16.0) * radiusPx;
+        const float angle = angle0 + k * 2.3999632; // golden angle
+        const float2 offset = float2(cos(angle), sin(angle)) * radius / screenSize;
+        sum += ReflectionTex.SampleLevel(LinearWrap, clamp(uv + offset, uvMin, uvMax), 0).rgb;
+    }
+    return sum / 16.0;
+}
 
 PSOutput PSMain(PSInput i)
 {
@@ -123,6 +167,29 @@ PSOutput PSMain(PSInput i)
         ao = minOcc + (1.0 - minOcc) * rawAo;
     }
     float3 N = normalize(i.worldN);
+    // Pre-integrated skin (P11 11d): curvature radius = |dP| / |dN| over the pixel quad, taken before any
+    // branch (derivatives). Flat faces give a huge radius, i.e. plain N.L.
+    const float curvatureRadius = min(length(fwidth(i.worldPos)) / max(length(fwidth(N)), 1e-6), 1e3);
+    // Clustered forward decals (`render.decal clustered`): the only decal mode that reaches translucent
+    // surfaces. Paint makes the surface opaque where it covers it (no see-through under the splat).
+    g_decalCoverage = ApplyClusteredDecals(i.worldPos, i.worldN, albedo, N, roughness, metallic);
+    // ClearCoat (P9 9a), as in DeferredLighting_PS: strength / roughness in u_materialSpecularWorkflow.rg, and the
+    // base made at least as rough as the coat.
+    const float clearCoat = IsClearCoatShading(u_materialSpecularWorkflow.w) ? saturate(u_materialSpecularWorkflow.r) : 0.0;
+    const float clearCoatRoughness = saturate(u_materialSpecularWorkflow.g);
+    roughness = lerp(roughness, max(roughness, clearCoatRoughness), clearCoat);
+    // Sheen (P9 9b), as in DeferredLighting_PS: packed colour in u_materialSpecularWorkflow.rg, roughness in .b.
+    const float3 sheenColor = IsSheenShading(u_materialSpecularWorkflow.w) ? DecodeSheenColor(u_materialSpecularWorkflow.rg) : 0.0;
+    const float sheenRoughness = saturate(u_materialSpecularWorkflow.b);
+    // Anisotropic (P9 9c): strength in u_materialSpecularWorkflow.r, rotation / pi in .g. The direction needs
+    // derivatives, so it is taken here; the condition is per draw.
+    const float anisotropy = IsAnisotropicShading(u_materialSpecularWorkflow.w) ? saturate(u_materialSpecularWorkflow.r) : 0.0;
+    float3 anisotropyT = 0.0;
+    if (anisotropy > 0.0) {
+        anisotropyT = AnisotropyDirection(N, i.worldPos, i.uv, u_materialSpecularWorkflow.g * 3.14159265);
+    }
+    materialAlpha = lerp(materialAlpha, 1.0, g_decalCoverage);
+    transmission *= 1.0 - g_decalCoverage;
     float3 Vvec = u_cameraPos.xyz - i.worldPos;
     float vLen = length(Vvec);
     float3 V = (vLen > 1e-5) ? (Vvec / vLen) : float3(0.0, 0.0, 1.0);
@@ -152,6 +219,7 @@ PSOutput PSMain(PSInput i)
     float3 H = normalize(V + Ld);
     float NdotV = saturate(dot(N, V));
     float NdotL = saturate(dot(N, Ld));
+    const float sheenScaling = SheenBaseScaling(sheenColor, NdotV, sheenRoughness);
     float vis = ShadowVisibility(i.worldPos, N, Ld, NdotL);
     float contactVis = ComputeDirectionalContactShadow(i.worldPos, N, Ld);
     float3 Lo = 0.0;
@@ -161,20 +229,50 @@ PSOutput PSMain(PSInput i)
     float a = roughness * roughness;
     float D = DistributionGGX(NdotH, a);
     float Vis = V_SmithGGXCorrelated(NdotV, NdotL, roughness);
+    // Iridescence (P9 9e), as in DeferredLighting_PS: strength / thickness / IOR in u_materialSpecularWorkflow.rgb.
+    const float iridescence = IsIridescenceShading(u_materialSpecularWorkflow.w) ? saturate(u_materialSpecularWorkflow.r) : 0.0;
+    const float3 iridescenceF = iridescence > 0.0
+        ? IridescenceFresnel(NdotV, DecodeIridescenceIor(u_materialSpecularWorkflow.b),
+                             DecodeIridescenceThickness(u_materialSpecularWorkflow.g), F0)
+        : 0.0;
     float3 F = FresnelSchlick(VdotH, F0);
+    const float3 Fdiffuse = IridescenceDiffuseFresnel(F, iridescenceF, iridescence);
+    F = lerp(F, iridescenceF, iridescence);
     // Same multiple-scattering compensation as the IBL lobe (PBR_SpecularIbl.hlsli); matches
     // the deferred path so a surface does not change brightness between the two.
     const float3 specularEnergyCompensation = SpecularEnergyCompensation(F0, NdotV, roughness);
-    float3 spec = (D * Vis) * F * specularEnergyCompensation;
+    const float DVis = anisotropy > 0.0
+        ? AnisotropicSpecularDV(N, anisotropyT, V, Ld, H, NdotV, NdotL, NdotH, roughness, anisotropy)
+        : D * Vis;
+    float3 spec = DVis * F * specularEnergyCompensation;
     // Energy split: specular-glossiness limits diffuse by max(F0), while
     // metallic-roughness limits diffuse by (1-metallic).
-    float3 kd = (1.0 - F);
-    // Lambert diffuse: f_d = energy-limited diffuse reflectance / PI
-    float3 diffuse = kd * diffuseReflectance / 3.14159265;
+    float3 kd = (1.0 - Fdiffuse);
+    // Lambert diffuse: f_d = energy-limited diffuse reflectance / PI (Burley with `render.diffuse burley`)
+    float3 diffuse = kd * diffuseReflectance / 3.14159265
+                   * DiffuseLobeScale(NdotV, NdotL, VdotH, roughness, (int)(u_lightCounts.w + 0.5));
     float3 dirColor = u_dirColor.rgb * u_dirDir.w;
     // Micro-shadowing on top of shadow-map visibility (Chan 2018, adopted by Filament).
     float dirMicroShadow = ComputeMicroShadowing(NdotL, ao, u_debugParams.y);
-    Lo += (diffuse + spec) * NdotL * dirColor * directionalVisibility * dirMicroShadow;
+    // Forward Subsurface (`render.sss` active; the deferred path blurs on screen instead): the diffuse N.L
+    // becomes the pre-integrated ring term with the same Burley d as SubsurfaceBlur_PS.
+    const bool forwardSubsurface = IsSubsurfaceShading(u_materialSpecularWorkflow.w) && u_subsurfaceParams.x > 0.5;
+    const float3 subsurfaceD = forwardSubsurface
+        ? SubsurfaceBurleyD(u_materialSpecularWorkflow.rgb, u_subsurfaceParams.y)
+        : 0.0;
+    if (forwardSubsurface) {
+        // The shadow map is not gated by N.L here so the wrapped light past the terminator survives; the contact
+        // shadow is, like the point and spot lights' (EvalPointLight).
+        Lo += diffuse * PreintegratedSkinDiffuse(dot(N, Ld), subsurfaceD, curvatureRadius) * dirColor
+            * vis * (NdotL > 0.0 ? contactVis : 1.0)
+            + spec * NdotL * dirColor * directionalVisibility * dirMicroShadow;
+    } else {
+        // L.H equals V.H.
+        const float3 sunResponse = SheenOverBase(ClearCoatOverBase((diffuse + spec) * NdotL, NdotH, VdotH, NdotL,
+                                                                   clearCoat, clearCoatRoughness),
+                                                 NdotH, NdotV, NdotL, sheenColor, sheenRoughness, sheenScaling);
+        Lo += sunResponse * dirColor * directionalVisibility * dirMicroShadow;
+    }
 
     // Point/spot direct lighting: identical math to the deferred path (DeferredLighting_PS.hlsl).
     // See PBR_DirectLighting.hlsli for the shared implementation.
@@ -189,7 +287,18 @@ PSOutput PSMain(PSInput i)
     surf.NdotV = NdotV;
     surf.ao = ao;
     surf.specularEnergyCompensation = specularEnergyCompensation;
-    Lo += AccumulatePointLights(surf, u_debugParams.y);
+    surf.subsurfaceD = subsurfaceD;
+    surf.curvatureRadius = curvatureRadius;
+    surf.clearCoat = clearCoat;
+    surf.clearCoatRoughness = clearCoatRoughness;
+    surf.sheenColor = sheenColor;
+    surf.sheenRoughness = sheenRoughness;
+    surf.sheenScaling = sheenScaling;
+    surf.anisotropy = anisotropy;
+    surf.anisotropyT = anisotropyT;
+    surf.iridescence = iridescence;
+    surf.iridescenceF = iridescenceF;
+    Lo +=AccumulatePointLights(surf, u_debugParams.y);
     Lo += AccumulateSpotLights(surf, u_debugParams.y);
 
     float3 ambient = 0.03 * albedo * ao;
@@ -228,11 +337,23 @@ PSOutput PSMain(PSInput i)
         reflectionWeight = 0.0;
     }
     float3 indirectDiffuse = 0.0;
+    float3 indirectIrradiance = 0.0; // E/pi before albedo, for the sheen
     float3 fallbackSpecular = 0.0;
     // IBL contributes only diffuse/environment lighting here. Specular
     // reflections come from SSR/SWRT on materials that explicitly opt in.
     float3 Fibl = FresnelSchlick(saturate(dot(N, V)), F0);
-    float3 kdIbl = (1.0 - Fibl);
+    float3 kdIbl = (1.0 - IridescenceDiffuseFresnel(Fibl, iridescenceF, iridescence));
+    const float3 specularF0 = lerp(F0, iridescenceF, iridescence); // as in DeferredLighting_PS
+    // Anisotropic: bent normal for the environment lookup, as in DeferredLighting_PS.
+    const float3 specularN = anisotropy > 0.0 ? AnisotropicBentNormal(N, anisotropyT, V, roughness, anisotropy) : N;
+    // SA-2: with the sky ambient standing in for the diffuse (GI off, IBL 0), the sky specular
+    // stands in for the IBL specular as well (as in DeferredLighting_PS).
+    const bool skyAmbientCase = g_giEnabled <= 0.5 && !(u_iblParams.x > 0.5 && u_iblParams.y > 0.0);
+    // Sky visibility of a finished GI probe bake (diffuse .x, specular .y), floored, as in DeferredLighting_PS.
+    float2 skyVisibility = 1.0;
+    if (skyAmbientCase && u_debugParams.w > 0.0 && (((int)(u_lightCounts.w + 0.5)) & 1024) != 0) {
+        skyVisibility = lerp(u_runtimeAoParams.y, 1.0, GI_SampleProbeSkyVisibility(i.worldPos, N, N, reflect(-V, specularN)));
+    }
     if (g_giEnabled > 0.5) {
         // Lambertian BRDF: outgoing radiance is E * albedo / PI. GI_SampleProbeGrid returns
         // irradiance E -- its SH is convolved with the cosine lobe (A0=PI, A1=2PI/3,
@@ -240,7 +361,8 @@ PSOutput PSMain(PSInput i)
         // diffuse term above. Without it the indirect diffuse is PI times too bright,
         // which reads as up-facing surfaces (floors, roofs) being blown out.
         float3 probeIrradiance = GI_SampleProbeGrid(i.worldPos, N);
-        float3 diffuseGI = (probeIrradiance / 3.14159265) * diffuseReflectance;
+        indirectIrradiance = probeIrradiance / 3.14159265;
+        float3 diffuseGI = indirectIrradiance * diffuseReflectance;
         indirectDiffuse = kdIbl * diffuseGI * ao;
     } else if (u_iblParams.x > 0.5 && u_iblParams.y > 0.0) {
         // EvaluateDiffuseIrradianceFromSh returns irradiance E (same cosine-lobe
@@ -251,12 +373,13 @@ PSOutput PSMain(PSInput i)
             ? EvaluateDiffuseIrradianceFromSh(N) / 3.14159265
             : IrradianceTex.Sample(LinearWrap, N).rgb;
         float3 diffuseIBL = iblDiffuse * diffuseReflectance;
+        indirectIrradiance = iblDiffuse * u_iblParams.y;
 
         indirectDiffuse = kdIbl * diffuseIBL * ao * u_iblParams.y;
     } else if (u_debugParams.w > 0.0) {
         // Sky ambient, as in DeferredLighting_PS.
-        indirectDiffuse = kdIbl * (EvaluateDiffuseIrradianceFromSh(N) / 3.14159265) * diffuseReflectance * ao
-                        * u_debugParams.w;
+        indirectIrradiance = EvaluateDiffuseIrradianceFromSh(N) / 3.14159265 * u_debugParams.w * skyVisibility.x;
+        indirectDiffuse = kdIbl * indirectIrradiance * diffuseReflectance * ao;
     }
 
     // Specular environment fallback used when SSR/SWRT has no reflection data at this
@@ -266,12 +389,26 @@ PSOutput PSMain(PSInput i)
     // SceneColor. Without this the same indirect specular is counted twice on every
     // reflective surface -- the lighting pass wrote it in full and the composite added
     // its own with an additive blend.
-    // SA-2: with the sky ambient standing in for the diffuse (GI off, IBL 0), the sky specular
-    // stands in for the IBL specular as well (as in DeferredLighting_PS).
-    const bool skyAmbientCase = g_giEnabled <= 0.5 && !(u_iblParams.x > 0.5 && u_iblParams.y > 0.0);
-    fallbackSpecular = (skyAmbientCase ? EvaluateSkyAmbientSpecular(N, V, F0, roughness, specularAo)
-                                       : EvaluateSpecularIbl(N, V, F0, roughness, specularAo)) *
+    fallbackSpecular = (skyAmbientCase ? EvaluateSkyAmbientSpecular(specularN, V, specularF0, roughness,
+                                                                    specularAo * skyVisibility.y)
+                                       : EvaluateSpecularIbl(specularN, V, specularF0, roughness, specularAo)) *
                        (1.0 - reflectionCoverage);
+    if (clearCoat > 0.0) {
+        // Coat over the indirect light, as in DeferredLighting_PS (this pass has no reflection probes).
+        const float coatFc = FresnelSchlick(NdotV, 0.04).x * clearCoat;
+        const float coatOcclusion = ComputeSpecularOcclusion(ao, NdotV, clearCoatRoughness, 0.0, reflect(-V, N), N);
+        const float3 coatSpecular = skyAmbientCase
+            ? EvaluateSkyAmbientSpecular(N, V, 0.04, clearCoatRoughness, coatOcclusion * skyVisibility.y)
+            : EvaluateSpecularIbl(N, V, 0.04, clearCoatRoughness, coatOcclusion);
+        indirectDiffuse *= 1.0 - coatFc;
+        fallbackSpecular = fallbackSpecular * (1.0 - coatFc) + coatSpecular * clearCoat;
+    }
+    if (any(sheenColor > 0.0)) {
+        // Sheen over the indirect light with the diffuse irradiance, as in DeferredLighting_PS.
+        indirectDiffuse *= sheenScaling;
+        fallbackSpecular = fallbackSpecular * sheenScaling
+                         + sheenColor * SheenAlbedo(NdotV, sheenRoughness) * indirectIrradiance * ao;
+    }
 
     // Reflection hierarchy is independent from the IBL toggle:
     // - SWRT/SSR supply the reflected radiance when they have data.
@@ -298,19 +435,29 @@ PSOutput PSMain(PSInput i)
         // u_reflectionParams.zw is screen resolution (pixels), not a flag; the old
         // hasSceneColorCopy check built from it was always true for any real viewport,
         // so the scene-colour refraction sample below now runs unconditionally.
-        const float3 viewFresnel = FresnelSchlick(NdotV, F0);
+        // A thin film reflects more at some angles; what it reflects does not pass through.
+        const float3 viewFresnel = IridescenceDiffuseFresnel(FresnelSchlick(NdotV, F0), iridescenceF, iridescence);
         const float transmissionWeight =
             effectiveTransmission * (1.0 - saturate(max(max(viewFresnel.r, viewFresnel.g), viewFresnel.b)));
 
         float2 screenUv = saturate(i.position.xy / u_reflectionParams.zw);
-        float refractionScale = saturate(materialIor - 1.0) * 0.035 * (1.0 - roughness);
-        float2 refractionUv = saturate(screenUv + N.xy * refractionScale);
         float3 surfaceRadiance = color;
-        float3 transmittedRadiance = ReflectionTex.SampleLevel(LinearWrap, refractionUv, 0).rgb * albedo;
         float effectiveThickness = materialThickness;
         float backfaceDistance = TransparentBackfaceDistanceTex.SampleLevel(LinearWrap, screenUv, 0);
         if (backfaceDistance > vLen) {
             effectiveThickness = max(effectiveThickness, backfaceDistance - vLen);
+        }
+        const bool roughTransmission = (((int)(u_lightCounts.w + 0.5)) & 512) != 0;
+        float3 transmittedRadiance;
+        if (roughTransmission) {
+            // Thin-walled (material thickness 0) never refracts, even where the backface distance adds absorption.
+            const float refractThickness = materialThickness > 0.0 ? effectiveThickness : 0.0;
+            transmittedRadiance = SampleRoughTransmission(i.worldPos, N, V, materialIor, refractThickness, roughness,
+                                                          i.position.xy, max(u_reflectionParams.zw, 1.0)) * albedo;
+        } else {
+            float refractionScale = saturate(materialIor - 1.0) * 0.035 * (1.0 - roughness);
+            float2 refractionUv = saturate(screenUv + N.xy * refractionScale);
+            transmittedRadiance = ReflectionTex.SampleLevel(LinearWrap, refractionUv, 0).rgb * albedo;
         }
         if (effectiveThickness > 0.0) {
             float3 volumeTransmittance =
@@ -319,10 +466,16 @@ PSOutput PSMain(PSInput i)
             transmittedRadiance *= volumeTransmittance;
         }
 
-        const float fresnelStrength = saturate(max(max(viewFresnel.r, viewFresnel.g), viewFresnel.b));
-        const float surfaceVisibility = lerp(0.28, 1.0, fresnelStrength);
-        const float3 visibleSurface = surfaceRadiance * surfaceVisibility;
-        color = lerp(surfaceRadiance, transmittedRadiance + visibleSurface, transmissionWeight);
+        if (roughTransmission) {
+            // The diffuse was already scaled by (1 - transmission) (diffuseEnergyScale); the transmitted light takes
+            // that share, less what the surface reflects (glTF: mix(diffuse, transmission, factor) under the specular).
+            color = surfaceRadiance + transmittedRadiance * transmissionWeight;
+        } else {
+            const float fresnelStrength = saturate(max(max(viewFresnel.r, viewFresnel.g), viewFresnel.b));
+            const float surfaceVisibility = lerp(0.28, 1.0, fresnelStrength);
+            const float3 visibleSurface = surfaceRadiance * surfaceVisibility;
+            color = lerp(surfaceRadiance, transmittedRadiance + visibleSurface, transmissionWeight);
+        }
 
         // Authored alpha is coverage/opacity. Transmission changes RGB by
         // sampling the scene behind the surface; it must not erase alpha again.

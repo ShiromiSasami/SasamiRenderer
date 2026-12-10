@@ -9,7 +9,7 @@
 
 #include "Renderer/Scene/RenderProxy.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     // Process-wide dedup of CPU-decoded textures keyed by resolved absolute path.
     // Same path => same CpuTextureRgba8 instance (and id), so SceneSubmitter's
@@ -41,4 +41,3 @@ namespace SasamiEngine::Application
         std::atomic<uint32_t> m_trimmedTextures{ 0 };
     };
 }
-namespace SasamiEngine { using namespace Application; }

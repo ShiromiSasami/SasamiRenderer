@@ -5,11 +5,11 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 #include "Renderer/Scene/LightSystem.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Scene { class Skybox; }
     using Scene::Skybox;
@@ -51,7 +51,3 @@ namespace SasamiEngine::Renderer
                      const DrawCallback& drawClusterCallback = {}) const;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

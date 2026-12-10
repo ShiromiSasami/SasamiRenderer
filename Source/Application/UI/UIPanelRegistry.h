@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     struct PanelInfo
     {
@@ -64,4 +64,3 @@ namespace SasamiEngine::Application::UI
     // CPU checks of the registry bookkeeping (no ImGui calls). Returns failures, adds to `checks`.
     int RunPanelRegistrySelfTest(int& checks);
 }
-namespace SasamiEngine { using namespace Application; }

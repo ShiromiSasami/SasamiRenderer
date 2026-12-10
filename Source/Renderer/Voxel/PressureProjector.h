@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Simulation { class StaggeredVelocityGrid; }
+namespace SasamiEngine::inline Renderer::Simulation { class StaggeredVelocityGrid; }
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class OccupancyBitGrid;
     using Renderer::Simulation::StaggeredVelocityGrid;
@@ -86,5 +86,3 @@ namespace SasamiEngine::Renderer::Voxel
                                                   StaggeredVelocityGrid& inOutVelocity,
                                                   std::vector<float>* inOutPressure = nullptr);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

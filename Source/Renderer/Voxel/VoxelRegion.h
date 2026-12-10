@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // A box of voxels inside a VoxelGridDesc: voxels min[a] .. min[a] + size[a] - 1 on each axis.
     // Region voxelization (VoxelizeSurfaceRegion, GpuSurfaceVoxelizer::VoxelizeRegion) still places
@@ -40,5 +40,3 @@ namespace SasamiEngine::Renderer::Voxel
     void VoxelRegionWorldBounds(const VoxelGridDesc& desc, const VoxelRegion& region,
                                 float outMin[3], float outMax[3]);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

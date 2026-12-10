@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class NibbleGrid;
     class OccupancyBitGrid;
@@ -52,5 +52,3 @@ namespace SasamiEngine::Renderer::Voxel
     // Every non-empty grid must share the same dims; returns false otherwise or when all are empty.
     bool BuildMaterialClassNibbles(const std::vector<OccupancyBitGrid>& classGrids, NibbleGrid& out);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

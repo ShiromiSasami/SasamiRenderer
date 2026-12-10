@@ -2,7 +2,7 @@
 #include "Renderer/RenderGraph/RenderGraph.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Math::Mul4x4;
 
@@ -52,7 +52,7 @@ namespace SasamiEngine::Renderer
 
         // --- Root signature / PSO ---
         enc->SetGraphicsPipelineLayout(pso.GetRootLayout());
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pso.GetProceduralSkyPipelineState()));
+        enc->SetGraphicsPipeline(pso.GetProceduralSkyPipeline());
 
         // --- Viewport / scissor ---
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);

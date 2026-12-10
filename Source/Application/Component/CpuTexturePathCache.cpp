@@ -12,7 +12,7 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace
     {

@@ -16,7 +16,7 @@
 #include <cstdio>
 #include "Application/UI/UIParts.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -56,6 +56,7 @@ namespace SasamiEngine::Application::Editor
                 {
                     app.SetVsmBlurEnabled(vsmBlur);
                 }
+                changed |= UI::Checkbox("Layered VSM", &light.vsmLayered);
             }
             changed |= UI::Checkbox("Contact shadows", &light.contactShadowEnabled);
             changed |= UI::Volume("Shadow distance", &light.shadowDistance, 5.0f, 250.0f);

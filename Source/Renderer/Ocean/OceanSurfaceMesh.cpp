@@ -5,7 +5,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Ocean
+namespace SasamiEngine::inline Renderer::Ocean
 {
     namespace
     {

@@ -16,7 +16,8 @@ cbuffer FogCB : register(b0)
     float4 g_fogView;     // x target width, y height (froxel grid in the inject pass, screen in the apply pass),
                           // z mode (0 per-pixel march, 1 froxel), w noise amount
     float4 g_fogExtra;    // x scene time (s), y point/spot light scale (VF-2, 0 = off),
-                          // z water fog sheet on (FG-1, 1/0; b2, t6, t7 are bound only then),
+                          // z extra media bits: 1 water fog sheet (FG-1; b2, t6, t7 are bound only then),
+                          //   2 wind haze (FG-2; t9 is bound only then),
                           // w point/spot shadows on (VF-2b, 1/0; t8 is bound only then)
     // VF-1c temporal reprojection (inject pass only):
     row_major float4x4 g_fogPrevPV;  // previous frame's camera view-projection
@@ -48,6 +49,11 @@ cbuffer WaterFogShadeCB : register(b2)
 };
 StructuredBuffer<float4> g_sheetState  : register(t6);   // (d, ux, uz, 0)
 StructuredBuffer<float2> g_waterHeight : register(t7);
+// FG-2 wind haze (WindHazeField): header + 3D density, layout in WindHaze_CS.hlsl.
+StructuredBuffer<float>  g_hazeField   : register(t9);
+
+bool FogWaterSheetOn() { return ((uint)g_fogExtra.z & 1u) != 0u; }
+bool FogWindHazeOn()   { return ((uint)g_fogExtra.z & 2u) != 0u; }
 
 // Froxel grid (VF-1b). Slices are distributed exponentially in distance along the view ray
 // (Wronski 2014), edge k at FROXEL_NEAR * (maxDistance / FROXEL_NEAR)^(k / FROXEL_SLICES), k >= 1;
@@ -134,6 +140,36 @@ float WaterFogSheetExtinction(float3 p)
     return g_sheetParams.x * d * edgeFade * exp(-above * g_sheetParams.y);
 }
 
+// FG-2: extinction of the wind haze at p, trilinear in the window around the camera; the outer 8 cells
+// in x / z and 2 cells in y fade out so the window has no visible border.
+float WindHazeExtinction(float3 p)
+{
+    const uint HEADER = 16;
+    const float3 origin = float3(g_hazeField[0], g_hazeField[1], g_hazeField[2]);
+    const uint3 count = uint3(asuint(g_hazeField[4]), asuint(g_hazeField[5]), asuint(g_hazeField[6]));
+    const float3 cell = (p - origin) * g_hazeField[3];
+    const float3 last = float3(count) - 1.0f;
+    if (any(cell < 0.0f) || any(cell > last)) return 0.0f;
+    const float3 edge = min(cell, last - cell);
+    const float fade = saturate(min(edge.x, edge.z) * 0.125f) * saturate(edge.y * 0.5f);
+    if (fade <= 0.0f) return 0.0f;
+    const uint3 a = (uint3)floor(cell);
+    const uint3 b = min(a + 1u, count - 1u);
+    const float3 f = cell - (float3)a;
+    const uint sx = 1u;
+    const uint sy = count.x;
+    const uint sz = count.x * count.y;
+    const uint base = HEADER + a.z * sz + a.y * sy + a.x;
+    const uint dx = (b.x - a.x) * sx;
+    const uint dy = (b.y - a.y) * sy;
+    const uint dz = (b.z - a.z) * sz;
+    const float d = lerp(lerp(lerp(g_hazeField[base], g_hazeField[base + dx], f.x),
+                              lerp(g_hazeField[base + dy], g_hazeField[base + dy + dx], f.x), f.y),
+                         lerp(lerp(g_hazeField[base + dz], g_hazeField[base + dz + dx], f.x),
+                              lerp(g_hazeField[base + dz + dy], g_hazeField[base + dz + dy + dx], f.x), f.y), f.z);
+    return g_hazeField[7] * d * fade;
+}
+
 float SafeRayInverse(float v)
 {
     return 1.0f / ((abs(v) < 1e-8f) ? ((v < 0.0f) ? -1e-8f : 1e-8f) : v);
@@ -170,11 +206,16 @@ float FogExtinction(float3 p)
         sigma *= lerp(1.0f, saturate(n * 2.0f - 0.3f) * 1.6f, g_fogView.w);
     }
 #if !FOG_SHEET_OUTSIDE_EXTINCTION
-    if (g_fogExtra.z > 0.5f)
+    if (FogWaterSheetOn())
     {
         sigma += WaterFogSheetExtinction(p);
     }
 #endif
+    // The haze varies over metres, so unlike the sheet it goes into the froxel volume too.
+    if (FogWindHazeOn())
+    {
+        sigma += WindHazeExtinction(p);
+    }
     return sigma;
 }
 

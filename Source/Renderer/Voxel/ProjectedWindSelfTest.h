@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // CPU checks of StaggeredVelocityGrid / ProjectDivergenceFree / ProjectedWindField on synthetic grids:
     // an empty domain keeps the uniform wind, a block obstacle leaves max |div| ~ 0 with zero flux through
@@ -12,5 +12,3 @@ namespace SasamiEngine::Renderer::Voxel
     // Returns "OK ..." or "ERR ...".
     std::string RunProjectedWindSelfTest();
 }
-
-namespace SasamiEngine { using namespace Renderer; }

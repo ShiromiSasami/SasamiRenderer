@@ -12,7 +12,7 @@ import Sasami.Common;
 #include <cstdio>
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     struct VoxelChunkStreamer::Chunk
     {

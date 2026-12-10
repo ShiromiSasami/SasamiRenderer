@@ -4,7 +4,7 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/RHI/RhiTypes.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // RP-2: per-frame copies of ReflectionProbeGpuData (ReflectionProbeCB, b4) in one persistently mapped
     // upload buffer. Write() advances to the next of SLOTS slots; it assumes fewer than SLOTS writes are
@@ -26,5 +26,3 @@ namespace SasamiEngine::Renderer
         uint32_t m_next = 0;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

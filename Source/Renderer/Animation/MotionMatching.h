@@ -18,7 +18,7 @@
 //   [21..26] future facing directions (x, z) at the same times
 // Each group is shifted by its per-dimension mean and divided by (group std / weight), so a squared
 // distance between two feature vectors is the weighted matching cost.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     constexpr int MM_FEATURE_COUNT = 27;
     constexpr int MM_TRAJECTORY_COUNT = 3;
@@ -159,5 +159,3 @@ namespace SasamiEngine::Renderer::Anim
     // AABB vs brute-force agreement, search times and a short matcher run.
     std::string RunMotionMatchingBvhReport(const std::vector<std::string>& paths);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -6,7 +6,7 @@ import Sasami.Common;
 
 #include <fstream>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace {
         std::filesystem::path GetEmbeddedImageDirectory()

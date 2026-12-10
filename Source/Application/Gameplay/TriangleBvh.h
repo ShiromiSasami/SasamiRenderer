@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class StaticModel;
 }
@@ -12,7 +12,7 @@ namespace SasamiEngine::Application
 // World-space triangle soup with a CPU bounding volume hierarchy for overlap queries (character
 // collision). Built once from the static models; it does not follow later edits or moves.
 // Median split on the longest centroid axis, leaves of <= 4 triangles (no SAH).
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using Renderer::Anim::Vec3;
 
@@ -74,5 +74,3 @@ namespace SasamiEngine::Application::Gameplay
         TriangleBvhStats m_stats;
     };
 }
-
-namespace SasamiEngine { using namespace Application; }

@@ -9,8 +9,8 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Runtime { class ApplicationCore; }
-namespace SasamiEngine::Application { using Runtime::ApplicationCore; }
+namespace SasamiEngine::inline Application::Runtime { class ApplicationCore; }
+namespace SasamiEngine::inline Application { using Runtime::ApplicationCore; }
 
 namespace SasamiEngine::Sample::PerfLab
 {

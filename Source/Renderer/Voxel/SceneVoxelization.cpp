@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <cstddef>
 #include <chrono>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {

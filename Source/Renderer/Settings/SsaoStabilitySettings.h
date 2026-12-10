@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     // SSAO stability options (2026-10-30, Discord: far-field AO "boils" when the camera moves). Every default
     // reproduces the old SSAO bit for bit; each option can be switched on its own to compare.
@@ -41,4 +41,5 @@ namespace SasamiEngine::Renderer::Graphics
     };
 }
 
-namespace SasamiEngine { using namespace Renderer::Graphics; }
+namespace SasamiEngine { using namespace Renderer::Settings; }
+namespace SasamiEngine::inline Renderer { using namespace Settings; }

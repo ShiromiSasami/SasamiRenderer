@@ -38,7 +38,7 @@ import Sasami.Common;
 
 using Microsoft::WRL::ComPtr;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // -------------------------------------------------------------------------
     // Internal helpers (anonymous namespace)
@@ -348,7 +348,7 @@ namespace SasamiEngine::Renderer
 
         // ---- Try to compile ReSTIR shaders (non-fatal if they fail) ----
         if (!CreateReSTIRPipelines(device)) {
-            OutputDebugStringA("GpuSWRT: ReSTIR pipeline creation failed – falling back to legacy reflection.\n");
+            DebugLog("GpuSWRT: ReSTIR pipeline creation failed - falling back to legacy reflection.\n");
         }
 
         m_initialized = true;
@@ -433,7 +433,18 @@ namespace SasamiEngine::Renderer
     bool GpuSoftwareRayTracer::InitializeNrdIntegration(IRHIDevice& device, uint32_t w, uint32_t h)
     {
         ID3D12Device* d3d12Device = device.GetDevice();
-        if (!d3d12Device) return false;
+        ID3D12CommandQueue* d3d12Queue = device.GetCommandQueue().Get();
+        if (!d3d12Device || !d3d12Queue) return false;
+
+        char logLine[160];
+        snprintf(logLine, sizeof(logLine), "[SWRT NRD] RecreateD3D12 begin %ux%u\n", w, h);
+        DebugLog(logLine);
+
+        // A previous integration (resize) still owns textures the GPU may be reading.
+        if (m_nrdIntegration) {
+            m_nrdIntegration->Destroy();
+            m_nrdIntegration.reset();
+        }
 
         nrd::DenoiserDesc denoiserDescs[1] = {};
         denoiserDescs[0].identifier = 0u;
@@ -451,10 +462,17 @@ namespace SasamiEngine::Renderer
         integrationDesc.autoWaitForIdle     = true;
         integrationDesc.residencyPriority   = 0.0f;
 
+        // Hand NRI our graphics queue: with no queue family its DeviceWaitIdle (autoWaitForIdle,
+        // Destroy on resize / shutdown) waits on nothing while the GPU still uses NRD resources.
+        nri::QueueFamilyD3D12Desc queueFamily = {};
+        queueFamily.d3d12Queues = &d3d12Queue;
+        queueFamily.queueNum    = 1;
+        queueFamily.queueType   = nri::QueueType::GRAPHICS;
+
         nri::DeviceCreationD3D12Desc deviceD3D12Desc = {};
         deviceD3D12Desc.d3d12Device            = d3d12Device;
-        deviceD3D12Desc.queueFamilies          = nullptr;
-        deviceD3D12Desc.queueFamilyNum         = 0;
+        deviceD3D12Desc.queueFamilies          = &queueFamily;
+        deviceD3D12Desc.queueFamilyNum         = 1;
         deviceD3D12Desc.enableNRIValidation    = false;
         deviceD3D12Desc.disableD3D12EnhancedBarriers = true;
         deviceD3D12Desc.disableNVAPIInitialization   = true;
@@ -462,12 +480,17 @@ namespace SasamiEngine::Renderer
         m_nrdIntegration = std::make_unique<nrd::Integration>();
         nrd::Result result = m_nrdIntegration->RecreateD3D12(integrationDesc, instanceDesc, deviceD3D12Desc);
         if (result != nrd::Result::SUCCESS) {
-            OutputDebugStringA("GpuSWRT: NRD RecreateD3D12 failed\n");
+            snprintf(logLine, sizeof(logLine), "[SWRT NRD] RecreateD3D12 failed result=%u, using the raw shaded result\n",
+                     static_cast<uint32_t>(result));
+            DebugLog(logLine);
             m_nrdIntegration.reset();
+            m_nrdInitFailed = true;
             return false;
         }
 
+        DebugLog("[SWRT NRD] RecreateD3D12 ok\n");
         m_nrdReady = true;
+        m_nrdFrameIndex = 0;
         return true;
     }
 

@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <thread>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     namespace
     {

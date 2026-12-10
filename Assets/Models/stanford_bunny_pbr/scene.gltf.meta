@@ -1,0 +1,6 @@
+# SasamiRenderer asset meta v1
+[asset]
+guid = 729c3a2fd7734bb38c03aeee37cac220
+[model]
+format = gltf
+uniform_scale = 0.01

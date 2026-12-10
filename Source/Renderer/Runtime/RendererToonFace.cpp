@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     bool RenderEngine::SetToonFaceShadowMap(const CpuTextureRgba8& map)
     {

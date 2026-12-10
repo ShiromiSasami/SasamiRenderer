@@ -19,7 +19,7 @@
 #undef max
 #endif
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     bool RenderEngine::WaitForComputeFrameFence(UINT frameIndex)
     {

@@ -11,7 +11,7 @@
 #include <windows.h>
 #endif
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
 #if RHI_OPENGL
     class OpenGLGraphicsDevice final : public IRHIDevice
@@ -146,7 +146,16 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
                 RhiShaderStageFlags visibility = RhiShaderStageFlags::None;
                 uint32_t shaderRegister = 0;
             };
+            // Register of each binding slot, so compute descriptor tables bind by register
+            // (RhiComputeShaderSource.h has the GL binding rule).
+            struct Binding
+            {
+                RhiBindingType type = RhiBindingType::ShaderResource;
+                uint32_t baseRegister = 0;
+                bool bufferResource = false;
+            };
             uint32_t bindingCount = 0;
+            std::vector<Binding> bindings;
             std::vector<StaticSampler> staticSamplers;
         };
 
@@ -336,6 +345,13 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         int m_ssaoBlurLocSsaoTexture   = -1;
         int m_ssaoBlurLocDepthTexture  = -1;
         int m_ssaoBlurLocNormalTexture = -1;
+        // GTAO depth mip atlas (SSAO_DepthMips.sir, GetGtaoDepthMipAtlasSize), sized with the SSAO targets.
+        unsigned int m_ssaoDepthMipsFbo     = 0;
+        unsigned int m_ssaoDepthMipsTexture = 0;
+        unsigned int m_ssaoDepthMipsProgram = 0;
+        int m_ssaoDepthMipsLocScreenSize   = -1;
+        int m_ssaoDepthMipsLocDepthTexture = -1;
+        int m_ssaoLocDepthMipsTexture      = -1;
 
         // SASAMI_GL_AO_DEBUG view. Built on first use, since most runs never ask for it.
         unsigned int m_aoDebugProgram = 0;
@@ -366,7 +382,3 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
     };
 #endif
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

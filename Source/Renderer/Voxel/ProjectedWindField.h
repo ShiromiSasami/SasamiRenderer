@@ -4,7 +4,7 @@
 #include "Renderer/Voxel/StaggeredVelocityGrid.h"
 #include "Renderer/Voxel/WindVelocityField.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class OccupancyBitGrid;
     class SignedDistanceGrid;
@@ -91,5 +91,3 @@ namespace SasamiEngine::Renderer::Voxel
         std::vector<float> m_pressure;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

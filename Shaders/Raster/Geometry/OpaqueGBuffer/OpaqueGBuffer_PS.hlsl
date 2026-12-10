@@ -26,6 +26,8 @@ SamplerState LinearWrap : register(s0);
 #include "Shared/Common/LightCB.hlsli"
 #include "Raster/Lighting/PBR/PBR_BRDF.hlsli"
 #define GBUFFER_MIP_BIAS u_temporalParams.x
+#include "Raster/Geometry/Decal/ClusteredDecal.hlsli"
+#define GBUFFER_CLUSTERED_DECALS
 #include "Raster/Geometry/OpaqueGBuffer/GBufferEncode.hlsli"
 #include "Raster/Geometry/OpaqueGBuffer/ToonFaceShadow.hlsli"
 
@@ -63,7 +65,7 @@ GBufferOutput PSMain(PSInput i, bool isFrontFace : SV_IsFrontFace)
     if (u_materialTransparencyParams.w > 0.5 && u_toonFaceRight.w > 0.5 && IsToonShading(m.specularWorkflow.w)) {
         const float lit = ToonFaceShadowLit(normalize(-u_dirDir.xyz), u_toonFaceForward.xyz, u_toonFaceRight.xyz,
                                             u_toonFaceForward.w, i.uv, FaceShadowTex, LinearWrap);
-        o.specularWorkflow = float4(lit, 0.0, 0.0, 0.375);
+        o.specularWorkflow = float4(lit, saturate(m.specularWorkflow.r), 0.0, 0.375);
     }
     return o;
 }

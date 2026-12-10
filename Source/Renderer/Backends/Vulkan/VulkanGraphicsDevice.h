@@ -3,9 +3,15 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #if RHI_VULKAN
+#if defined(__ANDROID__)
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#else
 #define VK_USE_PLATFORM_WIN32_KHR 1
+#endif
 #include <vulkan/vulkan.h>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -13,7 +19,7 @@
 #include "Renderer/Backends/Vulkan/VulkanAmbientOcclusion.h"
 #endif
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
 #if RHI_VULKAN
     class VulkanGraphicsDevice final : public IRHIDevice
@@ -21,22 +27,16 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
     public:
         ~VulkanGraphicsDevice() override;
 
-        bool Initialize(HWND hWnd, UINT width, UINT height, UINT bufferCount = 2) override;
+        bool Initialize(NativeWindowHandle window, uint32_t width, uint32_t height, uint32_t bufferCount = 2) override;
         GraphicsRuntime GetBackend() const override;
         void* GetNativeDeviceHandle() const override;
         void* GetNativeGraphicsQueueHandle() const override;
-        ID3D12Device* GetDevice() const override;
-        ID3D12Device5* GetRayTracingDevice() const override;
         const RhiBackendCapabilities& GetCapabilities() const override;
         bool SupportsHardwareRayTracing() const override;
-        CommandQueue& GetCommandQueue() override;
-        CommandQueue& GetComputeQueue() override;
-        SwapChain& GetSwapChain() override;
-        UINT GetDescriptorHandleIncrementSize(DescriptorHeapType type) const override;
         void WaitForGPU() override;
         bool ExecuteBackendFrame(const RhiBackendFrameDesc& frameDesc) override;
         bool RenderBackendClearFrame(const float clearColor[4]) override;
-        bool ResizeBackendSwapChain(UINT width, UINT height) override;
+        bool ResizeBackendSwapChain(uint32_t width, uint32_t height) override;
         bool GetOverlayDeviceContext(RhiOverlayDeviceContext& context) override;
         RhiTextureHandle CreateRhiTexture2DFromRgba8(uint32_t width,
                                                      uint32_t height,
@@ -121,6 +121,13 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         // Runs RunRayTracingSmokeTest once at init when SASAMI_VK_RT_SMOKETEST=1.
         void RunRayTracingSmokeTestIfRequested();
 
+#if SASAMI_RHI_D3D12_COMPAT
+        ID3D12Device* GetDevice() const override;
+        ID3D12Device5* GetRayTracingDevice() const override;
+        CommandQueue& GetCommandQueue() override;
+        CommandQueue& GetComputeQueue() override;
+        SwapChain& GetSwapChain() override;
+        uint32_t GetDescriptorHandleIncrementSize(DescriptorHeapType type) const override;
         HRESULT CreateDescriptorHeap(const DescriptorHeapDesc& desc, DescriptorHeap& out) override;
         HRESULT CreateCommittedResource(const HeapProperties* heapProps,
                                         HeapFlags heapFlags,
@@ -129,7 +136,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
                                         const ClearValue* clearValue,
                                         Resource& out) override;
         HRESULT CreateCommandAllocator(CommandListType type, CommandAllocator& out) override;
-        HRESULT CreateCommandList(UINT nodeMask,
+        HRESULT CreateCommandList(uint32_t nodeMask,
                                   CommandListType type,
                                   CommandAllocator& allocator,
                                   PipelineState* initialPSO,
@@ -137,21 +144,22 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         HRESULT CreateGraphicsPipelineState(const GraphicsPipelineDesc& desc, PipelineState& out) override;
         HRESULT CreateComputePipelineState(const D3D12_COMPUTE_PIPELINE_STATE_DESC& desc, PipelineState& out) override;
         HRESULT CreatePipelineStateFromStream(const void* streamData, size_t streamSize, PipelineState& out) override;
-        HRESULT CreateRootSignature(UINT nodeMask, const void* blobData, size_t blobSize, RootSignature& out) override;
+        HRESULT CreateRootSignature(uint32_t nodeMask, const void* blobData, size_t blobSize, RootSignature& out) override;
         void CreateShaderResourceView(Resource& resource, const ShaderResourceViewDesc* desc, CpuDescriptorHandle dest) override;
         void CreateDepthStencilView(Resource& resource, const DepthStencilViewDesc* desc, CpuDescriptorHandle dest) override;
         void CreateRenderTargetView(Resource& resource, const D3D12_RENDER_TARGET_VIEW_DESC* desc, CpuDescriptorHandle dest) override;
         void CreateConstantBufferView(const D3D12_CONSTANT_BUFFER_VIEW_DESC* desc, CpuDescriptorHandle dest) override;
         void CreateSampler(const D3D12_SAMPLER_DESC* desc, CpuDescriptorHandle dest) override;
         HRESULT CreateFence(UINT64 initialValue, D3D12_FENCE_FLAGS flags, ID3D12Fence** fence) override;
+#endif
 
     private:
         bool CreateInstance();
-        bool CreateSurface(HWND hWnd);
+        bool CreateSurface(NativeWindowHandle window);
         bool PickPhysicalDevice();
         bool CreateDevice();
-        bool CreateSwapChain(UINT width, UINT height, UINT bufferCount);
-        bool CreateFrameResources(UINT bufferCount);
+        bool CreateSwapChain(uint32_t width, uint32_t height, uint32_t bufferCount);
+        bool CreateFrameResources(uint32_t bufferCount);
         bool EnsureRhiDescriptorPool();
         bool EnsureNativeMeshResources();
         void DestroyNativeMeshResources();
@@ -332,10 +340,10 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         std::vector<VkSemaphore> m_imageAvailableSemaphores;
         std::vector<VkSemaphore> m_renderFinishedSemaphores;
         std::vector<VkFence> m_frameFences;
-        UINT m_graphicsQueueFamily = 0;
-        UINT m_computeQueueFamily = 0;
-        UINT m_presentQueueFamily = 0;
-        UINT m_currentFrame = 0;
+        uint32_t m_graphicsQueueFamily = 0;
+        uint32_t m_computeQueueFamily = 0;
+        uint32_t m_presentQueueFamily = 0;
+        uint32_t m_currentFrame = 0;
         bool m_hasDedicatedComputeQueue = false;
 
         // Optional extension availability (detected at PickPhysicalDevice)
@@ -369,9 +377,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         uint32_t m_rtMaxRayRecursionDepth       = 0;
 
         RhiBackendCapabilities m_capabilities{};
+#if SASAMI_RHI_D3D12_COMPAT
         CommandQueue m_emptyGraphicsQueue;
         CommandQueue m_emptyComputeQueue;
         SwapChain m_emptySwapChain;
+#endif
         uint64_t m_nextRhiResourceHandle = 1;
         uint64_t m_nextRhiDescriptorHandle = 1;
         uint64_t m_nextRhiShaderHandle = 1;
@@ -549,7 +559,3 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
     };
 #endif
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -43,7 +43,8 @@ namespace SasamiEngine::Application::Debug
         {
             const EditorObjectKind kinds[] = { EditorObjectKind::StaticModel, EditorObjectKind::SkinnedModel,
                 EditorObjectKind::PointLight, EditorObjectKind::SpotLight, EditorObjectKind::Camera,
-                EditorObjectKind::DirectionalLight };
+                EditorObjectKind::DirectionalLight, EditorObjectKind::GIProbe, EditorObjectKind::WindSource,
+                EditorObjectKind::SmokeSource };
             for (EditorObjectKind k : kinds)
             {
                 if (text == EditorObjectKindName(k))
@@ -59,7 +60,7 @@ namespace SasamiEngine::Application::Debug
         {
             EditorObjectKind kind = EditorObjectKind::None;
             if (!ParseKind(kindText, kind))
-                return "ERR kind must be static|skinned|point|spot|camera|directional";
+                return "ERR kind must be static|skinned|point|spot|camera|directional|probe|wind|smoke";
 
             size_t index = 0;
             try {
@@ -79,10 +80,30 @@ namespace SasamiEngine::Application::Debug
             case EditorObjectKind::Camera: object = PickObject(app.GetCameraObjects(), index); break;
             default: break;
             }
-            if (kind != EditorObjectKind::DirectionalLight && object == nullptr)
+            // A probe is addressed by its grid index (x fastest) and has no object.
+            if (kind == EditorObjectKind::GIProbe)
+            {
+                if (index > UINT32_MAX || Internal::RendererAccess::Get(app).GetProbeGrid().FindStoredProbe(static_cast<uint32_t>(index)) < 0)
+                    return "ERR no stored probe at that grid index (see editor probe)";
+            }
+            // A wind source is addressed by its id (fluid.wind list); the smoke emitter by 0.
+            else if (kind == EditorObjectKind::WindSource)
+            {
+                if (index > UINT32_MAX || app.GetDynamicWind().Find(static_cast<uint32_t>(index)) == nullptr)
+                    return "ERR no wind source with that id (see fluid.wind list)";
+            }
+            else if (kind == EditorObjectKind::SmokeSource)
+            {
+                if (!app.GetSmokeEnabled())
+                    return "ERR smoke is off (smoke 1)";
+                index = 0;
+            }
+            else if (kind == EditorObjectKind::DirectionalLight)
+                index = 0;  // WorldObjects matches object-less entries by index
+            else if (object == nullptr)
                 return "ERR index out of range";
 
-            Tools::GetEditorWindows(app).Selection().Select(kind, object, app.GetSceneGeneration());
+            Tools::GetEditorWindows(app).Selection().Select(kind, object, app.GetSceneGeneration(), static_cast<uint32_t>(index));
             return std::string("OK selected=") + kindText + " index=" + std::to_string(index);
         }
 
@@ -120,6 +141,9 @@ namespace SasamiEngine::Application::Debug
             case EditorObjectKind::SkinnedModel: index = IndexOf(app.GetSkinnedModels(), object); break;
             case EditorObjectKind::PointLight: index = IndexOf(app.GetPointLightObjects(), object); break;
             case EditorObjectKind::SpotLight: index = IndexOf(app.GetSpotLightObjects(), object); break;
+            case EditorObjectKind::GIProbe:
+            case EditorObjectKind::WindSource:
+            case EditorObjectKind::SmokeSource: index = editor.Selection().index; break;
             default: break;
             }
 
@@ -132,6 +156,46 @@ namespace SasamiEngine::Application::Debug
                 out << " localMin=" << boxMin[0] << "," << boxMin[1] << "," << boxMin[2]
                     << " localMax=" << boxMax[0] << "," << boxMax[1] << "," << boxMax[2];
             }
+            return out.str();
+        }
+
+        // The selected probe's SH, read back from the GPU as the Details panel does (D3D12 only).
+        std::string ProbeInfo(ApplicationCore& app)
+        {
+            EditorWindows& editor = Tools::GetEditorWindows(app);
+            SceneHierarchyPanel::ValidateSelection(app, editor.Selection());
+            auto& renderer = Internal::RendererAccess::Get(app);
+            const IrradianceProbeGrid& grid = renderer.GetProbeGrid();
+            const std::vector<uint32_t>& gridIndices = grid.GetStoredGridIndices();
+            if (editor.Selection().kind != EditorObjectKind::GIProbe)
+            {
+                return "ERR select a probe first: editor select probe <grid> (stored=" + std::to_string(gridIndices.size())
+                    + " first=" + (gridIndices.empty() ? std::string("-1") : std::to_string(gridIndices.front())) + ")";
+            }
+
+            const uint32_t gridIndex = editor.Selection().index;
+            const int32_t stored = grid.FindStoredProbe(gridIndex);
+            float position[3];
+            grid.GetGridPointPosition(gridIndex, position);
+            float sh[IrradianceProbeGrid::kShCoefficientCount][4];
+            Renderer::RHI::IRHIDevice* device = renderer.GetRhiDevice();
+            if (stored < 0 || device == nullptr || !grid.ReadProbeSh(*device, static_cast<uint32_t>(stored), sh))
+                return "ERR readback failed (D3D12 only, or a layout change is pending)";
+
+            std::ostringstream out;
+            out << "OK grid=" << gridIndex << " stored=" << stored << " baked=" << (grid.HasEverBaked() ? 1 : 0)
+                << " pos=" << position[0] << "," << position[1] << "," << position[2]
+                << " backface=" << sh[0][3] << " offset=" << sh[1][3] << "," << sh[2][3] << "," << sh[3][3];
+            for (uint32_t i = 0; i < IrradianceProbeGrid::kShCoefficientCount; ++i)
+                out << " sh" << i << "=" << sh[i][0] << "," << sh[i][1] << "," << sh[i][2];
+            // Irradiance straight up and down, as the Details preview draws it.
+            const float up[3] = { 0.0f, 1.0f, 0.0f };
+            const float down[3] = { 0.0f, -1.0f, 0.0f };
+            float rgbUp[3], rgbDown[3];
+            IrradianceProbeGrid::EvaluateIrradianceSh(sh, up, rgbUp);
+            IrradianceProbeGrid::EvaluateIrradianceSh(sh, down, rgbDown);
+            out << " up=" << rgbUp[0] << "," << rgbUp[1] << "," << rgbUp[2]
+                << " down=" << rgbDown[0] << "," << rgbDown[1] << "," << rgbDown[2];
             return out.str();
         }
 
@@ -208,7 +272,48 @@ namespace SasamiEngine::Application::Debug
                 out << " pos=" << trs.translation.x << "," << trs.translation.y << "," << trs.translation.z
                     << " scale=" << trs.scale.x << "," << trs.scale.y << "," << trs.scale.z;
             }
+            if (selection.kind == EditorObjectKind::WindSource)
+            {
+                const Renderer::Simulation::DynamicWindSource* source = app.GetDynamicWind().Find(selection.index);
+                out << " id=" << selection.index << " pos=" << source->position[0] << "," << source->position[1] << ","
+                    << source->position[2] << " radius=" << source->radius;
+            }
+            else if (selection.kind == EditorObjectKind::SmokeSource)
+            {
+                float position[3];
+                float radius = 0.0f;
+                app.GetSmokeEmitter(position, radius);
+                out << " pos=" << position[0] << "," << position[1] << "," << position[2] << " radius=" << radius;
+            }
+            if (selection.object != nullptr)
+            {
+                out << " objVisible=" << (selection.object->IsVisible() ? 1 : 0)
+                    << " objUpdate=" << (selection.object->IsUpdateEnabled() ? 1 : 0);
+            }
             return out.str();
+        }
+
+        // args: visible|update on|off, applied to the selected object (same as the Details checkboxes).
+        std::string SetSelectionFlag(ApplicationCore& app, const std::string& flag, const std::string& state)
+        {
+            if (state != "on" && state != "off")
+                return "ERR usage: editor visible|update on|off";
+            EditorWindows& editor = Tools::GetEditorWindows(app);
+            SceneHierarchyPanel::ValidateSelection(app, editor.Selection());
+            SObject* object = editor.Selection().object;
+            if (object == nullptr || editor.Selection().kind == EditorObjectKind::Camera)
+                return "ERR select a model or a point / spot light first";
+            if (flag == "visible")
+            {
+                object->SetVisible(state == "on");
+                app.InvalidateRenderObjects();
+            }
+            else
+            {
+                object->SetUpdateEnabled(state == "on");
+            }
+            return std::string("OK objVisible=") + (object->IsVisible() ? "1" : "0")
+                 + " objUpdate=" + (object->IsUpdateEnabled() ? "1" : "0");
         }
 
         // args: content list | refresh | open on|off | add <relpath>
@@ -245,6 +350,16 @@ namespace SasamiEngine::Application::Debug
             }
             const DirectionalLight& sun = app.GetDirectionalLight();
             values.insert(values.end(), { sun.yaw, sun.pitch, sun.intensity, sun.distance });
+            for (const Renderer::Simulation::DynamicWindSource& source : app.GetDynamicWind().Sources())
+            {
+                values.insert(values.end(), source.position, source.position + 3);
+                values.insert(values.end(), source.velocity, source.velocity + 3);
+                values.insert(values.end(), { source.radius, source.lifetime });
+            }
+            float smoke[3];
+            float smokeRadius = 0.0f;
+            app.GetSmokeEmitter(smoke, smokeRadius);
+            values.insert(values.end(), { smoke[0], smoke[1], smoke[2], smokeRadius, app.GetSmokeEmitterActive() ? 1.0f : 0.0f });
             return values;
         }
 
@@ -297,6 +412,17 @@ namespace SasamiEngine::Application::Debug
             sun.yaw += 0.5f;
             sun.intensity += 1.0f;
             app.SetDirectionalLight(sun);
+            for (const Renderer::Simulation::DynamicWindSource& source : app.GetDynamicWind().Sources())
+            {
+                Renderer::Simulation::DynamicWindSource* edited = app.GetDynamicWind().Find(source.id);
+                edited->position[1] += 1.0f;
+                edited->velocity[0] += 1.0f;
+                ++disturbed;
+            }
+            float smoke[3];
+            float smokeRadius = 0.0f;
+            app.GetSmokeEmitter(smoke, smokeRadius);
+            app.SetSmokeEmitter(smoke[0] + 0.5f, smoke[1], smoke[2], smokeRadius + 0.1f);
             app.InvalidateRenderObjects();
             const bool changed = SceneFingerprint(app) != before;
 
@@ -425,18 +551,18 @@ namespace SasamiEngine::Application::Debug
             const std::vector<float> start = SceneFingerprint(app);
 
             uint32_t recorded = 0;
-            const auto edit = [&](EditorObjectKind kind, const void* object, const auto& mutate) {
+            const auto edit = [&](EditorObjectKind kind, const void* object, uint32_t index, const auto& mutate) {
                 EditorSceneSnapshot before;
-                before.CaptureObject(app, kind, object);
+                before.CaptureObject(app, kind, object, index);
                 mutate();
                 EditorSceneSnapshot after;
-                after.CaptureObject(app, kind, object);
+                after.CaptureObject(app, kind, object, index);
                 history.Record(before, after);
                 ++recorded;
             };
             for (StaticModel* model : app.GetStaticModels())
             {
-                edit(EditorObjectKind::StaticModel, model, [model]() {
+                edit(EditorObjectKind::StaticModel, model, 0, [model]() {
                     float m[16];
                     std::memcpy(m, model->MeshComponentRef().GetModelMatrix(), sizeof(m));
                     m[13] += 0.5f;
@@ -445,17 +571,39 @@ namespace SasamiEngine::Application::Debug
             }
             for (PointLight* light : app.GetPointLightObjects())
             {
-                edit(EditorObjectKind::PointLight, light, [light]() { light->Transform().position.x += 0.5f; });
+                edit(EditorObjectKind::PointLight, light, 0, [light]() { light->Transform().position.x += 0.5f; });
             }
             for (Camera* camera : app.GetCameraObjects())
             {
-                edit(EditorObjectKind::Camera, camera, [camera]() { camera->SetDistance(camera->Distance() + 0.5f); });
+                edit(EditorObjectKind::Camera, camera, 0, [camera]() { camera->SetDistance(camera->Distance() + 0.5f); });
             }
-            edit(EditorObjectKind::DirectionalLight, nullptr, [&app]() {
+            edit(EditorObjectKind::DirectionalLight, nullptr, 0, [&app]() {
                 DirectionalLight sun = app.GetDirectionalLight();
                 sun.pitch *= 0.5f;
                 app.SetDirectionalLight(sun);
             });
+            std::vector<uint32_t> windIds;
+            for (const Renderer::Simulation::DynamicWindSource& source : app.GetDynamicWind().Sources())
+            {
+                windIds.push_back(source.id);
+            }
+            for (uint32_t id : windIds)
+            {
+                edit(EditorObjectKind::WindSource, nullptr, id, [&app, id]() {
+                    Renderer::Simulation::DynamicWindSource* source = app.GetDynamicWind().Find(id);
+                    source->position[2] += 0.5f;
+                    source->radius += 0.25f;
+                });
+            }
+            if (app.GetSmokeEnabled())
+            {
+                edit(EditorObjectKind::SmokeSource, nullptr, 0, [&app]() {
+                    float position[3];
+                    float radius = 0.0f;
+                    app.GetSmokeEmitter(position, radius);
+                    app.SetSmokeEmitter(position[0], position[1] + 0.5f, position[2], radius);
+                });
+            }
             // A no-op edit must not add an entry.
             EditorSceneSnapshot same;
             same.CaptureObject(app, EditorObjectKind::DirectionalLight, nullptr);
@@ -572,7 +720,7 @@ namespace SasamiEngine::Application::Debug
 
     void RegisterEditorCommands(DebugCommandRegistry& registry, ApplicationCore& app)
     {
-        registry.Register("editor", "on | off | status | select <static|skinned|point|spot|camera|directional> <index> | pick <x> <y> | panels | panel <name> on|off | view [lit|unlit|wireframe] | content list|refresh|open on|off|add <relpath> | gizmo translate|rotate|scale|local|world|status | undo | redo | undocheck | add point|spot|camera | duplicate | delete | adddeletecheck | icons [on|off] | layout reset | play [check|full|view] | stop | playstate | tab [scene|game] | split on|off | maximize [view|off|<panel>] | selftest - UE-style editor: WorldObjects/Details/Content Browser docked (Ctrl+E toggles, left click in the view picks, Window menu opens panels and resets the layout, View menu sets the view mode, the Play/Stop toolbar restores the edited scene, the ImGuizmo gizmo moves the selection; Space cycles T/R/S; F11 maximizes the view, Shift+Space the window under the mouse, Esc restores)",
+        registry.Register("editor", "on | off | status | select <static|skinned|point|spot|camera|directional|probe|wind|smoke> <index> | pick <x> <y> | probe | visible on|off | update on|off | panels | panel <name> on|off | view [lit|unlit|wireframe] | content list|refresh|open on|off|add <relpath> | gizmo translate|rotate|scale|local|world|status | undo | redo | undocheck | add point|spot|camera | duplicate | delete | adddeletecheck | icons [on|off] | stats [on|off] | layout reset | play [check|full|view] | stop | playstate | tab [scene|game] | split on|off | maximize [view|off|<panel>] | selftest - UE-style editor: WorldObjects/Details/Content Browser docked (Ctrl+E toggles, left click in the view picks, Window menu opens panels and resets the layout, View menu sets the view mode, the Play/Stop toolbar restores the edited scene, the ImGuizmo gizmo moves the selection; Space cycles T/R/S; F11 maximizes the view, Shift+Space the window under the mouse, Esc restores)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.size() == 1 && (args[0] == "on" || args[0] == "off")) {
                     Tools::GetEditorWindows(app).SetVisible(args[0] == "on");
@@ -587,6 +735,12 @@ namespace SasamiEngine::Application::Debug
 
                 if (args.size() == 3 && args[0] == "pick")
                     return Pick(app, args[1], args[2]);
+
+                if (args.size() == 1 && args[0] == "probe")
+                    return ProbeInfo(app);
+
+                if (args.size() == 2 && (args[0] == "visible" || args[0] == "update"))
+                    return SetSelectionFlag(app, args[0], args[1]);
 
                 if (args.size() == 1 && args[0] == "panels")
                     return ListPanels(app);
@@ -642,6 +796,19 @@ namespace SasamiEngine::Application::Debug
                 }
                 return std::string("OK icons=") + (icons.IsVisible() ? "on" : "off")
                      + " drawn=" + std::to_string(icons.LastIconCount());
+            }
+            if ((args.size() == 1 || args.size() == 2) && args[0] == "stats")
+            {
+                EditorStatsOverlay& stats = Tools::GetEditorWindows(app).StatsOverlay();
+                if (args.size() == 2)
+                {
+                    if (args[1] != "on" && args[1] != "off")
+                    {
+                        return "ERR usage: editor stats [on|off]";
+                    }
+                    stats.SetVisible(args[1] == "on");
+                }
+                return std::string("OK stats=") + (stats.IsVisible() ? "on" : "off");
             }
             if (args.size() == 1 && args[0] == "adddeletecheck")
             {
@@ -734,7 +901,7 @@ namespace SasamiEngine::Application::Debug
                         + " failures=" + std::to_string(failures);
                 }
 
-                return "ERR usage: editor on | off | status | select <kind> <index> | pick <x> <y> | panels | panel <name> on|off | view [lit|unlit|wireframe] | content ... | gizmo <op|space|status> | layout reset | play [check|full|view] | stop | playstate | tab [scene|game] | split on|off | maximize [view|off|<panel>] | selftest";
+                return "ERR usage: editor on | off | status | select <kind> <index> | pick <x> <y> | probe | visible on|off | update on|off | panels | panel <name> on|off | view [lit|unlit|wireframe] | content ... | gizmo <op|space|status> | layout reset | play [check|full|view] | stop | playstate | tab [scene|game] | split on|off | maximize [view|off|<panel>] | selftest";
             });
     }
 }

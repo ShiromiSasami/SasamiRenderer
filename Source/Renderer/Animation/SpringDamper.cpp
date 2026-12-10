@@ -4,7 +4,7 @@
 
 // Closed-form springs after Daniel Holden, "Spring-It-On: The Game Developer's Spring-Roll-Call"
 // (theorangeduck.com, 2021).
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {

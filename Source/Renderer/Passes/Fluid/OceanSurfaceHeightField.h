@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Water surface heights of the CPU-animated ocean on a square grid, for passes that need to know where the
     // water is at a receiver (DeferredLighting_PS caustics, stage 4e-2). side^2 floats, row-major in z, grid point

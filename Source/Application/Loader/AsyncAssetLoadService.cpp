@@ -5,7 +5,7 @@
 import Sasami.Common;
 #include "Loader/AssetLoader.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace
     {

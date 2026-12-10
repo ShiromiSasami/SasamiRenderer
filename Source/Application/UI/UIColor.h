@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // Color parts (ImGui color pickers under the hood). Returns true only
     // when the edit is committed (picker closed/released after a change);
@@ -9,4 +9,3 @@ namespace SasamiEngine::Application::UI
     bool Color3(const char* label, float* rgb);
     bool Color4(const char* label, float* rgba);
 }
-namespace SasamiEngine { using namespace Application; }

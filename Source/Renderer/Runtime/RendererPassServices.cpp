@@ -35,7 +35,7 @@ import Sasami.Common;
 #endif
 
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     using Math::Mul4x4;
 
@@ -168,8 +168,8 @@ namespace SasamiEngine::Renderer::Runtime
                 if (perItemCull) {
                     const bool twoSided = IsTwoSidedMaterial(item.material);
                     if (twoSided != boundTwoSided) {
-                        graphicsCommandEncoder.SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(
-                            m_pipelineStateCache.GetSkinnedGBufferPipelineStateFor(twoSided)));
+                        graphicsCommandEncoder.SetGraphicsPipeline(
+                            m_pipelineStateCache.GetSkinnedGBufferPipelineFor(twoSided));
                         boundTwoSided = twoSided;
                     }
                 }
@@ -195,9 +195,9 @@ namespace SasamiEngine::Renderer::Runtime
                     0.0f,
                 };
                 const float extra3[4] = {
-                    item.material.specularColor[0],
-                    item.material.specularColor[1],
-                    item.material.specularColor[2],
+                    EncodeSpecularWorkflowChannel(item.material, 0),
+                    EncodeSpecularWorkflowChannel(item.material, 1),
+                    EncodeSpecularWorkflowChannel(item.material, 2),
                     EncodeShadingSelector(item.material),
                 };
                 const float extra4[4] = {
@@ -331,7 +331,8 @@ namespace SasamiEngine::Renderer::Runtime
                 if (item.transparent) {
                     continue;
                 }
-                if (shadowContext.allowAlphaMaskPipeline && GetGBufferAlphaCutoff(item.material) > 0.0f) {
+                if (shadowContext.allowAlphaMaskPipeline && m_shadowAlphaMask &&
+                    GetGBufferAlphaCutoff(item.material) > 0.0f) {
                     alphaMaskItems.push_back(&item);
                     continue;
                 }
@@ -720,6 +721,13 @@ namespace SasamiEngine::Renderer::Runtime
                 return m_rayTracing.Executor().ExecuteReSTIRLighting(cmdList, ctx, m_settings, m_rayTracing.Stats());
             };
         }
+        // Same pass, after DI; Lighting reads its indirect diffuse at t24.
+        if (context.useSoftwareRayTracedReSTIRGI) {
+            executionServices.executeSoftwareReSTIRGI = [this, &cmdList]() -> bool {
+                const auto ctx = m_sceneSynchronizer->BuildSwrtFrameContext();
+                return m_rayTracing.Executor().ExecuteReSTIRGI(cmdList, ctx, m_settings, m_rayTracing.Stats());
+            };
+        }
         if (useSoftwareRayTracedReflections) {
             if (m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::FinalLit ||
                 m_settings.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectSpecular ||
@@ -743,6 +751,7 @@ namespace SasamiEngine::Renderer::Runtime
             m_fluidSim.PrepareFrame(*m_device);
             m_waterFogSheet.PrepareFrame(*m_device, m_fluidSim);
         }
+        m_windHaze.PrepareFrame(*m_device, m_srvAllocator);
         if (m_readyState.IsFeatureReady(m_readyState.smokeReady) && m_smokeSim.IsInitialized()) m_smokeSim.PrepareFrame(*m_device);
         if (m_readyState.IsFeatureReady(m_readyState.particlesReady) && m_particleSystem.IsInitialized()) m_particleSystem.PrepareFrame(*m_device);
         // Sorted with the unjittered PV so TAA jitter alone does not re-sort every frame.
@@ -791,10 +800,10 @@ namespace SasamiEngine::Renderer::Runtime
 
             if (!slot.cmdList.Get()) {
                 if (FAILED(m_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, slot.allocator,
-                                                       &m_pipelineStateCache.GetPipelineState(), slot.cmdList))) {
+                                                       nullptr, slot.cmdList))) {
                     return false;
                 }
-            } else if (FAILED(slot.cmdList.Reset(slot.allocator, &m_pipelineStateCache.GetPipelineState()))) {
+            } else if (FAILED(slot.cmdList.Reset(slot.allocator))) {
                 return false;
             }
 

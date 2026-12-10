@@ -4,7 +4,7 @@
 #include "Application/Loader/ModelLoader.h"
 #include "Renderer/Crowd/CrowdSystem.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     bool LoadCrowdVatAsset(Renderer::Crowd::CrowdSystem& crowd, const std::string& assetPath,
                            Renderer::Crowd::VatMode mode, float sampleRate, std::string& outError)

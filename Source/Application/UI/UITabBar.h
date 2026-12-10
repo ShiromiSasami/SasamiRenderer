@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // RAII scope guard around ImGui::BeginTabBar/EndTabBar (the "tab bar"
     // container that holds one or more Tab parts). EndTabBar() is only
@@ -30,4 +30,3 @@ namespace SasamiEngine::Application::UI
         bool m_captured = false;   // built in the remote UI capture: nothing to close
     };
 }
-namespace SasamiEngine { using namespace Application; }

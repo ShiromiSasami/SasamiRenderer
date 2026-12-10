@@ -34,7 +34,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -410,32 +410,6 @@ namespace SasamiEngine::Application::Debug
                 return "OK " + state.overlay.Status();
             }
             return USAGE;
-        }
-
-        // One reply line for the pipe: "OK|ERR <summary> | <check> | <check> ...". The text has one
-        // summary line starting with summaryPrefix and one line per check ("ok ..." or "FAIL ...").
-        std::string JoinSelfTestReply(const std::string& text, const char* summaryPrefix)
-        {
-            std::istringstream lines(text);
-            std::vector<std::string> checks;
-            std::string summary;
-            bool allPassed = true;
-            for (std::string line; std::getline(lines, line);) {
-                if (line.empty()) {
-                    continue;
-                }
-                if (line.rfind(summaryPrefix, 0) == 0) {
-                    summary = line;
-                } else {
-                    allPassed &= line.rfind("ok ", 0) == 0;
-                    checks.push_back(line);
-                }
-            }
-            std::string out = (allPassed && !summary.empty() ? "OK " : "ERR ") + summary;
-            for (const std::string& check : checks) {
-                out += " | " + check;
-            }
-            return out;
         }
 
         // gameplay.capsule: one capsule controller on a TriangleBvh of the static models, stepped

@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     float ChunkSdfLimit(uint32_t apronVoxels)
     {

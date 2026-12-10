@@ -6,7 +6,7 @@
 #include "Renderer/Ocean/OceanSurfaceMesh.h"
 #include "Renderer/Ocean/WindWaveSpectrum.h"
 
-namespace SasamiEngine::Application::Ocean
+namespace SasamiEngine::inline Application::Ocean
 {
     using Renderer::Ocean::BuildWindWaves;
     using Renderer::Ocean::CoastalWindField;

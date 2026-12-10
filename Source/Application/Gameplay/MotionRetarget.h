@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     // One node of the target rig (e.g. a glTF skin's node tree), translation in local[12..14]: the
     // GltfRigNode::local layout (row vectors, row-major), which is the same float order as Anim::Mat4.

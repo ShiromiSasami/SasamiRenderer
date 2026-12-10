@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Application::ECS
+namespace SasamiEngine::inline Application::ECS
 {
     class EcsRegistry
     {
@@ -332,6 +332,5 @@ namespace SasamiEngine::Application::ECS
         std::unordered_map<std::type_index, std::unique_ptr<IComponentPool>> m_componentPools;
     };
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace ECS; }
+namespace SasamiEngine::inline Application { using namespace ECS; }

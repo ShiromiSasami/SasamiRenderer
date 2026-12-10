@@ -13,6 +13,7 @@ import Sasami.Common;
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
+#include "Renderer/Simulation/DynamicWindSources.h"
 
 #include "imgui.h"
 #include "ImGuizmo/ImGuizmo.h"
@@ -21,7 +22,7 @@ import Sasami.Common;
 #include <cmath>
 #include <cstring>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -142,7 +143,17 @@ namespace SasamiEngine::Application::Editor
         // Keep the gizmo inside its view (V3-1 split: the other half shows another camera).
         drawList->PushClipRect(viewPos, ImVec2(viewPos.x + viewSize.x, viewPos.y + viewSize.y), true);
         struct ClipPop { ImDrawList* list; ~ClipPop() { list->PopClipRect(); } } clipPop{ drawList };
-        m_lastInputEnabled = !io.WantCaptureMouse || ImGuizmo::IsUsingAny();
+        // Not io.WantCaptureMouse: ImGuizmo requests it for the next frame while a handle is hovered, which
+        // disabled the gizmo every other frame (the highlight flickered and clicks fell through to picking).
+        // These are the conditions ImGui derives WantCaptureMouse from, without that request.
+        bool uiOwnsMouse = ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow | ImGuiHoveredFlags_AllowWhenBlockedByPopup
+                                                  | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)
+            || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+        for (int i = 0; i < IM_ARRAYSIZE(io.MouseDown); ++i)
+        {
+            uiOwnsMouse |= io.MouseDown[i] && io.MouseDownOwned[i];  // pressed over a panel, still held
+        }
+        m_lastInputEnabled = !uiOwnsMouse || ImGuizmo::IsUsingAny();
         ImGuizmo::Enable(m_lastInputEnabled);
 
         const ImGuizmo::MODE mode = m_space == EditorGizmoSpace::World ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
@@ -232,6 +243,34 @@ namespace SasamiEngine::Application::Editor
             {
                 YawPitchFromGizmoMatrix(matrix, light.yaw, light.pitch);
                 app.SetDirectionalLight(light);
+                changed = true;
+            }
+            break;
+        }
+        case EditorObjectKind::WindSource:
+        {
+            Renderer::Simulation::DynamicWindSource* source = app.GetDynamicWind().Find(selection.index);
+            if (source == nullptr)
+            {
+                return;
+            }
+            GizmoMatrixFromYawPitch(source->position, 0.0f, 0.0f, matrix);
+            if (ImGuizmo::Manipulate(view, projection, ImGuizmo::TRANSLATE, ImGuizmo::WORLD, matrix))
+            {
+                std::memcpy(source->position, &matrix[12], sizeof(source->position));
+                changed = true;
+            }
+            break;
+        }
+        case EditorObjectKind::SmokeSource:
+        {
+            float position[3];
+            float radius = 0.0f;
+            app.GetSmokeEmitter(position, radius);
+            GizmoMatrixFromYawPitch(position, 0.0f, 0.0f, matrix);
+            if (ImGuizmo::Manipulate(view, projection, ImGuizmo::TRANSLATE, ImGuizmo::WORLD, matrix))
+            {
+                app.SetSmokeEmitter(matrix[12], matrix[13], matrix[14], radius);
                 changed = true;
             }
             break;

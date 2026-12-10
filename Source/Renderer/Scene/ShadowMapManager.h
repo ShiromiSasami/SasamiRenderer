@@ -1,18 +1,17 @@
 #pragma once
 #include "Renderer/RHI/GraphicsDevice.h"
+#include "Renderer/Scene/LocalShadowAtlas.h"
 #include <functional>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     class ShadowMapManager
     {
     public:
         static constexpr uint32_t kDirectionalCascadeCount = 4u;
         static constexpr uint32_t kPointShadowFaceCount = 6u;
-        // 影を落とせるスポット/ポイントライトの最大数。LightCBLayout::kMaxSpotShadows /
-        // kMaxPointShadows（LightCBData.h）と一致させる必要がある。
-        static constexpr uint32_t kMaxSpotShadows = 8u;
-        static constexpr uint32_t kMaxPointShadows = 4u;
+        // Spot / point shadow atlas edge; equals LocalShadowAtlas::kAtlasSize (task 20261204-local-shadow-atlas).
+        static constexpr uint32_t kLocalShadowAtlasSize = LocalShadowAtlas::kAtlasSize;
 
         // How the directional cascades are stored (task 20260829-todo144, `render.shadowatlas`).
         // Array: one Texture2DArray, every cascade m_shadowMapSize^2 in its own slice (256 MiB).
@@ -41,24 +40,22 @@ namespace SasamiEngine::Renderer::Scene
         // Creates the cascade texture in `layout`. A live texture in the other layout is released
         // after WaitForGPU (frames in flight still read it) and rebuilt.
         bool EnsureShadowResources(DirectionalShadowLayout layout);
-        bool EnsureSpotShadowResources();
-        bool EnsurePointShadowResources();
+        bool EnsureLocalShadowAtlas();
+        bool IsLocalShadowAtlasFailed() const { return m_localShadowAtlasFailed; }
         bool EnsureVsmResources();
 
         GpuDescriptorHandle GetShadowSrv()      const { return m_shadowSrv; }
+        // Both view the local shadow atlas (the lighting passes bind them to separate tables).
         GpuDescriptorHandle GetSpotShadowSrv()  const { return m_spotShadowSrv; }
         GpuDescriptorHandle GetPointShadowSrv() const { return m_pointShadowSrv; }
         GpuDescriptorHandle GetVsmSrv()         const { return m_vsmSrv; }
 
         CpuDescriptorHandle GetDirectionalCascadeDsv(uint32_t cascadeIndex) const;
         CpuDescriptorHandle GetVsmRtv(uint32_t cascadeIndex) const;
-        CpuDescriptorHandle GetSpotDsv(uint32_t shadowIndex) const;
-        CpuDescriptorHandle GetPointFaceDsv(uint32_t shadowIndex, uint32_t face) const;
+        CpuDescriptorHandle GetLocalShadowAtlasDsv() const;
 
         // Size of cascade 0 (and of every cascade and VSM slice in the array layout).
         UINT GetShadowMapSize()      const { return m_shadowMapSize; }
-        UINT GetSpotShadowMapSize()  const { return m_spotShadowMapSize; }
-        UINT GetPointShadowMapSize() const { return m_pointShadowMapSize; }
         // Layout of the texture that currently exists (Array before the first Ensure).
         DirectionalShadowLayout GetShadowLayout() const { return m_shadowLayout; }
         const CascadeRect& GetCascadeRect(uint32_t cascadeIndex) const;
@@ -78,16 +75,14 @@ namespace SasamiEngine::Renderer::Scene
 
         // Raw resource access (needed by LightSystem::ExecuteShadowPass for barriers)
         Resource& GetShadowMap()      { return *GetShadowMapResource(); }
-        Resource& GetSpotShadowMap()  { return *GetSpotShadowMapResource(); }
-        Resource& GetPointShadowMap() { return *GetPointShadowMapResource(); }
+        Resource& GetLocalShadowAtlas() { return *GetLocalShadowAtlasResource(); }
         Resource& GetVsmMap()        { return *GetVsmMapResource(); }
         Resource& GetVsmMapTemp()    { return *GetVsmMapTempResource(); }
         DescriptorHeap& GetVsmBlurDescHeap() { return m_vsmBlurDescHeap; }
 
     private:
         Resource* GetShadowMapResource() const;
-        Resource* GetSpotShadowMapResource() const;
-        Resource* GetPointShadowMapResource() const;
+        Resource* GetLocalShadowAtlasResource() const;
         Resource* GetVsmMapResource() const;
         Resource* GetVsmMapTempResource() const;
         void ReleaseShadowMap();
@@ -106,26 +101,21 @@ namespace SasamiEngine::Renderer::Scene
         UINT m_shadowTextureWidth = 0;
         UINT m_shadowTextureHeight = 0;
 
-        Resource m_spotShadowMap;   // Texture2DArray, kMaxSpotShadows スライス（1 ライトにつき 1 スライス）
-        RhiTextureHandle m_spotShadowMapHandle{};
-        Resource* m_spotShadowMapCompat = nullptr;
-        DescriptorHeap m_spotDsvHeap;  // DSV heap: kMaxSpotShadows 個（スライスごとに 1 つ）
+        // Spot / point shadow atlas: Texture2D kLocalShadowAtlasSize^2, R16_TYPELESS (D16 DSV, R16 SRV).
+        // LightSystem places the tiles (LocalShadowAtlas::Pack); m_spotShadowSrv and m_pointShadowSrv view it.
+        Resource m_localShadowAtlas;
+        RhiTextureHandle m_localShadowAtlasHandle{};
+        Resource* m_localShadowAtlasCompat = nullptr;
+        DescriptorHeap m_localShadowAtlasDsvHeap;
         CpuDescriptorHandle m_spotShadowSrvCpu{};
         GpuDescriptorHandle m_spotShadowSrv{};
-        UINT m_spotShadowMapSize = 2048;
-        bool m_spotShadowResourcesReady = false;
-
-        Resource m_pointShadowMap;   // Texture2DArray, kMaxPointShadows * kPointShadowFaceCount スライス
-                                      // （ライト単位でまとまり、ライト i は面 i*6..i*6+5 を占有する）
-        RhiTextureHandle m_pointShadowMapHandle{};
-        Resource* m_pointShadowMapCompat = nullptr;
-        DescriptorHeap m_pointDsvHeap;  // DSV heap: kMaxPointShadows * kPointShadowFaceCount 個
         CpuDescriptorHandle m_pointShadowSrvCpu{};
         GpuDescriptorHandle m_pointShadowSrv{};
-        UINT m_pointShadowMapSize = 2048;
-        bool m_pointShadowResourcesReady = false;
+        bool m_localShadowAtlasReady = false;
+        // Set when creating the atlas failed once: no retry (and no error dialog) every frame.
+        bool m_localShadowAtlasFailed = false;
 
-        Resource m_vsmMap;          // R32G32_FLOAT, kShadowMapSize x kShadowMapSize, kDirectionalCascadeCount slices
+        Resource m_vsmMap;          // R16G16B16A16_UNORM (two LVSM layers of (d, d^2)), kShadowMapSize x kShadowMapSize, kDirectionalCascadeCount slices
         Resource m_vsmMapTemp;      // same format, ping-pong for blur
         RhiTextureHandle m_vsmMapHandle{};
         RhiTextureHandle m_vsmMapTempHandle{};
@@ -139,8 +129,4 @@ namespace SasamiEngine::Renderer::Scene
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

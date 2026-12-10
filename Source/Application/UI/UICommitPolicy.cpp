@@ -1,6 +1,6 @@
 #include "UICommitPolicy.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     namespace
     {

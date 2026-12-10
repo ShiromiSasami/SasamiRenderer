@@ -75,7 +75,11 @@ float3 GIBounce_SampleIrradiance(float3 worldPos, float3 normal)
         if (storedIdx < 0)
             continue;
         const uint probeIdx = (uint)storedIdx;
-        const float3 probePos = g_probeOrigin + float3(coord) * g_probeSpacing;
+        // Relocated position, as GI_ProbeOffset (GI_Common.hlsli) on the u0 buffer.
+        const uint shBase = probeIdx * kSHCount;
+        const float3 probePos = g_probeOrigin + float3(coord) * g_probeSpacing
+                              + float3(g_probeSHOutput[shBase + 1u].w, g_probeSHOutput[shBase + 2u].w,
+                                       g_probeSHOutput[shBase + 3u].w);
 
         const float3 toProbe = probePos - worldPos;
         const float3 dirToProbe = toProbe * rsqrt(max(dot(toProbe, toProbe), 1e-12f));

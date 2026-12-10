@@ -7,7 +7,7 @@
 #include <ostream>
 #include <system_error>
 
-namespace SasamiEngine::Application::Config
+namespace SasamiEngine::inline Application::Config
 {
     void IniWriter::BeginSection(const char* name)
     {

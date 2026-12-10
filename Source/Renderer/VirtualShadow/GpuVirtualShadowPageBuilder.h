@@ -6,10 +6,39 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     class VirtualShadowClipmap;
     struct PageMarkingInput;
+
+    // Counter slots of VirtualShadowPages_CS.hlsl (COUNTER_COUNT): [0] geometry pixels,
+    // [1] out-of-range pixels, [2] requested, [3] mapped, [4 + level] requested pages per level.
+    constexpr uint32_t VSM_MAX_LEVELS = 32;
+    constexpr uint32_t VSM_COUNTER_COUNT = 4 + VSM_MAX_LEVELS;
+
+    // Mirrors VsmPageParams in VirtualShadowPages_CS.hlsl (structured element).
+    struct VsmPageParamsGpu
+    {
+        float invViewProjection[16];
+        float cameraPosInvWidth[4];
+        float rightInvHeight[4];
+        float upFootprintScaleSq[4];
+        float forwardHalfInvDepthRange[4];
+        uint32_t width;
+        uint32_t height;
+        uint32_t levelCount;
+        uint32_t filterTexels;
+        int32_t firstLevel;
+        int32_t lastLevel;
+        uint32_t poolPageCount;
+        uint32_t poolPagesPerAxis;
+    };
+    static_assert(sizeof(VsmPageParamsGpu) == 160, "VsmPageParamsGpu must match the HLSL VsmPageParams layout");
+
+    // Shared by the one-shot build and the frame path (VirtualShadowFrameRenderer). input.depth is not read.
+    VsmPageParamsGpu MakeVsmPageParams(const PageMarkingInput& input, const VirtualShadowClipmap& clipmap);
+    // Per level: centre xyz, 0.5 / radius (g_levels).
+    std::vector<float> MakeVsmLevelData(const VirtualShadowClipmap& clipmap);
 
     struct GpuPageBuildResult
     {
@@ -49,5 +78,3 @@ namespace SasamiEngine::Renderer::VirtualShadow
         RhiPipelineHandle m_allocatePipeline{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

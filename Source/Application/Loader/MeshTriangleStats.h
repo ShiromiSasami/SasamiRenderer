@@ -30,7 +30,7 @@
 
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     inline bool IsTriangleStatsEnabled()
     {
@@ -110,6 +110,5 @@ namespace SasamiEngine::Application::Loader
         return out;
     }
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

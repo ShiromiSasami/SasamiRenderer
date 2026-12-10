@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <dxgiformat.h>
 
 #include "imgui_internal.h"
@@ -11,7 +12,7 @@
 #include "Application/UI/ImGuiCoordinator.h"
 #include "Application/UI/UIParts.h"
 
-namespace SasamiEngine::Application::Viewport
+namespace SasamiEngine::inline Application::Viewport
 {
     void ViewportPresenter::DrawBackground(ApplicationCore& app, ImGuiID dockSpaceId)
     {
@@ -108,6 +109,12 @@ namespace SasamiEngine::Application::Viewport
             }
             const float left = x + static_cast<float>(slot) * (w + SPLIT_GAP);
             drawList->AddImage(ImTextureRef(id), ImVec2(left, y), ImVec2(left + w, y + h));
+            // The hardware ray-tracing path runs no post-process pass, so there is no divider to grab.
+            if (renderer->GetDepthSplitEnabled() &&
+                renderer->GetRenderPathMode() == ::SasamiEngine::Renderer::Settings::RendererEnums::RenderPathMode::Raster)
+            {
+                DrawDepthSplitHandle(*renderer, slot, left, y, w, h);
+            }
         }
         if (shown == 2)
         {
@@ -115,10 +122,48 @@ namespace SasamiEngine::Application::Viewport
             const float left = viewports.SelectedView() == EngineViewKind::Scene ? x : x + w + SPLIT_GAP;
             drawList->AddRect(ImVec2(left, y), ImVec2(left + w, y + h), IM_COL32(255, 170, 40, 200), 0.0f, 0, 2.0f);
         }
-        DrawViewTabs(viewports, x, y);
+        DrawViewTabs(viewports, *renderer, x, y);
     }
 
-    void ViewportPresenter::DrawViewTabs(ViewportManager& viewports, float x, float y)
+    void ViewportPresenter::DrawDepthSplitHandle(RenderEngine& renderer, UINT slot, float left, float y, float w, float h)
+    {
+        // The divider itself is drawn by DepthSplitRenderPass into the image; this is only the grab area.
+        constexpr float HANDLE_WIDTH = 10.0f;
+        const float dividerX = left + std::floor(renderer.GetDepthSplitPosition() * w);
+        ImGui::SetNextWindowPos(ImVec2(dividerX - HANDLE_WIDTH * 0.5f, y), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(HANDLE_WIDTH, h), ImGuiCond_Always);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking
+                                     | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground
+                                     | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing
+                                     | ImGuiWindowFlags_NoNav;
+        char name[32];
+        std::snprintf(name, sizeof(name), "##DepthSplitHandle%u", slot);
+        if (ImGui::Begin(name, nullptr, flags))
+        {
+            ImGui::InvisibleButton("##divider", ImVec2(HANDLE_WIDTH, h));
+            if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            }
+            const float mouseX = ImGui::GetIO().MousePos.x;
+            if (ImGui::IsItemActivated())
+            {
+                m_depthSplitGrabOffset = mouseX - dividerX;
+            }
+            if (ImGui::IsItemActive())
+            {
+                renderer.SetDepthSplitPosition((mouseX - m_depthSplitGrabOffset - left) / w);
+            }
+            ImGui::SetItemTooltip("Drag: final image left, split view right");
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(3);
+    }
+
+    void ViewportPresenter::DrawViewTabs(ViewportManager& viewports, RenderEngine& renderer, float x, float y)
     {
         constexpr float MARGIN = 6.0f;
         ImGui::SetNextWindowPos(ImVec2(x + MARGIN, y + MARGIN), ImGuiCond_Always);
@@ -147,6 +192,38 @@ namespace SasamiEngine::Application::Viewport
             }
             ImGui::SetItemTooltip("Scene and Game side by side (each drawn every other frame; temporal effects reset)");
             ImGui::SameLine();
+            bool depthSplit = renderer.GetDepthSplitEnabled();
+            if (UI::Checkbox("Split", &depthSplit))
+            {
+                renderer.SetDepthSplitEnabled(depthSplit);
+            }
+            ImGui::SetItemTooltip("Final image left, the view picked next to it right of a divider you can drag (render.depthsplit)");
+            ImGui::SameLine();
+            if (depthSplit)
+            {
+                // Same order as SplitViewMode.
+                int view = static_cast<int>(renderer.GetDepthSplitView());
+                ImGui::SetNextItemWidth(120.0f);
+                if (UI::Combo("##SplitView", &view,
+                              "Depth\0Albedo\0Normal\0Roughness\0Metallic\0Material AO\0Runtime AO\0Emissive\0"
+                              "Specular Workflow\0Shading Model\0"))
+                {
+                    renderer.SetDepthSplitView(static_cast<SplitViewMode>(view));
+                }
+                ImGui::SetItemTooltip("What the right side shows: scene depth or one GBuffer input (no tone map)");
+                ImGui::SameLine();
+            }
+            if (depthSplit && renderer.GetDepthSplitView() == SplitViewMode::Depth)
+            {
+                float range = renderer.GetDepthSplitRange();
+                ImGui::SetNextItemWidth(80.0f);
+                if (UI::DragFloat("##DepthRange", &range, 0.5f, 0.5f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp))
+                {
+                    renderer.SetDepthSplitRange(range);
+                }
+                ImGui::SetItemTooltip("Depth shown black at this distance (white at the near plane)");
+                ImGui::SameLine();
+            }
             UI::MaximizeState& maximize = ImGuiCoordinator::Instance().Maximize();
             if (UI::SmallButton(maximize.IsView() ? "Restore" : "Maximize"))
             {

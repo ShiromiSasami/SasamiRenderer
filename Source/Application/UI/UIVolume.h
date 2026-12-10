@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // "Volume" part: a bounded scalar control (an ImGui slider under the
     // hood). Covers both linear and logarithmic ranges so callers never
@@ -11,4 +11,3 @@ namespace SasamiEngine::Application::UI
     bool Volume(const char* label, float* value, float min, float max,
                 const char* format = "%.3f", bool logarithmic = false);
 }
-namespace SasamiEngine { using namespace Application; }

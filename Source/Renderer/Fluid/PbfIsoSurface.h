@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     struct IsoSurfaceMesh;
 
@@ -48,5 +48,3 @@ namespace SasamiEngine::Renderer::Fluid
                             const PbfSurfaceSettings& settings, IsoSurfaceMesh& outMesh,
                             PbfSurfaceStats* outStats = nullptr);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

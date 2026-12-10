@@ -24,7 +24,7 @@ import Sasami.Common;
 #include <limits>
 #include <sstream>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

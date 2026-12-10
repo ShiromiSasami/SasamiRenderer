@@ -6,7 +6,7 @@
 #include "Application/Component/TransformComponent.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class Camera : public SObject {
     public:
@@ -123,4 +123,3 @@ namespace SasamiEngine::Application
     };
 
 }
-namespace SasamiEngine { using namespace Application; }

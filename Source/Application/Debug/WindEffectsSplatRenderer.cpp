@@ -15,7 +15,7 @@ import Sasami.Common;
 #include <cmath>
 #include <sstream>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

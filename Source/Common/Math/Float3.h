@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-namespace SasamiEngine::Common
+namespace SasamiEngine::inline Common
 {
     namespace Math
     {
@@ -103,12 +103,3 @@ namespace SasamiEngine::Common
         }
     }
 }
-
-// Lets the other layers name Common types unqualified. The directive sits on SasamiEngine rather
-// than on a layer, so anything nested under it -- SasamiEngine::Renderer, SasamiEngine::Application -- finds these
-// names by enclosing-namespace lookup.
-//
-// The SasamiRenderer -> SasamiEngine::<layer> namespace migration it was written for is finished; what
-// is left is deciding whether the layers should qualify Common:: explicitly instead. That is not a
-// mechanical change (roughly 76 files name these types unqualified), so the directive stays until then.
-namespace SasamiEngine { using namespace Common; }

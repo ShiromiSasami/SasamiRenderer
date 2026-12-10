@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     VoxelGridDesc FitVoxelGridToBounds(const float boundsMin[3],
                                        const float boundsMax[3],

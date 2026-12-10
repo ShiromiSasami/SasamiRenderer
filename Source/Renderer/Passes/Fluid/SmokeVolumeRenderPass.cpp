@@ -10,7 +10,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // =========================================================================
     // Camera CB layout (PushCameraCB slots), mirrored byte-for-byte in
@@ -99,7 +99,7 @@ namespace SasamiEngine::Renderer
             cameraPosPtr ? cameraPosPtr[0] : 0.0f,
             cameraPosPtr ? cameraPosPtr[1] : 0.0f,
             cameraPosPtr ? cameraPosPtr[2] : 0.0f,
-            0.0f,
+            m_smokeSim->GetRenderFogLook(),   // w = fog look (0 = grey smoke, 1 = white fog)
         };
         // The scene's directional light, in the same convention FluidSurfaceRenderPass uses:
         // extra1.xyz is the light-to-surface direction and .w its intensity, extra2.rgb its colour.

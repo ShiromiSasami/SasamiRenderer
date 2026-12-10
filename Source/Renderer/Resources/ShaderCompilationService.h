@@ -1,54 +1,28 @@
 #pragma once
-#include <cstdint>
-#include <d3dcompiler.h>
-#include <filesystem>
 #include <string>
-#include <vector>
-#include <wrl/client.h>
+
+#include "NativeTools/Compile/Shader/ShaderCompiler.h"
 
 struct ID3D12Device;
 
-namespace SasamiEngine::Renderer::Resources::ShaderCompilationService
+namespace SasamiEngine::inline Renderer::Resources::ShaderCompilationService
 {
-    std::string GetConfiguredShaderModel();
+    // Device-dependent: clamp the requested shader model to what the D3D12 device supports.
     std::string ResolveEffectiveShaderModel(ID3D12Device* device, const std::string& requestedModel);
     std::wstring ResolveEffectiveComputeShaderTarget(ID3D12Device* device, const std::string& requestedModel);
     void ResolveEffectiveVsPsTargets(ID3D12Device* device, const std::string& requestedModel,
                                      std::string& outVsTarget, std::string& outPsTarget);
 
-    std::filesystem::path GetShaderSourceRoot();
-    std::filesystem::path ResolveShaderPath(const wchar_t* relativeFileName);
-    std::filesystem::path ResolveCompiledShaderPath(const std::filesystem::path& sourcePath,
-                                                    const char* entry,
-                                                    const char* target);
-
-    bool IsCompiledShaderUpToDate(const std::filesystem::path& compiledPath,
-                                  const std::filesystem::path& sourcePath);
-
-    bool CompileShader(const std::filesystem::path& sourcePath,
-                       const char* entry,
-                       const char* target,
-                       Microsoft::WRL::ComPtr<ID3DBlob>& outShader,
-                       bool spirv = false);
-
-    void LogShaderResolveMessage(const std::filesystem::path& sourcePath,
-                                 const char* entry,
-                                 const char* target,
-                                 const char* action,
-                                 const std::filesystem::path& compiledPath);
-
-    // DXC-bytecode variant of the disk cache above, for the ad-hoc compile paths
-    // (SWRT/GI/Fluid/Particles/DXR library) that bypass RenderPipelineStateCache.
-    // entry may be empty for library targets (lib_6_x), which take no entry point.
-    bool GetOrCompileShaderBytecodeDxc(const char* logTag,
-                                       const wchar_t* relPath,
-                                       const char* entry,
-                                       const char* profile,
-                                       std::vector<uint8_t>& outBytecode);
+    // Device-independent: paths, .cso staleness and the DXC calls (NativeTools/Compile/Shader).
+    using NativeTools::Compile::ShaderCompiler::GetConfiguredShaderModel;
+    using NativeTools::Compile::ShaderCompiler::GetShaderSourceRoot;
+    using NativeTools::Compile::ShaderCompiler::ResolveShaderPath;
+    using NativeTools::Compile::ShaderCompiler::ResolveCompiledShaderPath;
+    using NativeTools::Compile::ShaderCompiler::IsCompiledShaderUpToDate;
+    using NativeTools::Compile::ShaderCompiler::CreateDxcInstance;
+    using NativeTools::Compile::ShaderCompiler::CompileShader;
+    using NativeTools::Compile::ShaderCompiler::LogShaderResolveMessage;
+    using NativeTools::Compile::ShaderCompiler::GetOrCompileShaderBytecodeDxc;
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { namespace ShaderCompilationService = Resources::ShaderCompilationService; }
+namespace SasamiEngine::inline Renderer { namespace ShaderCompilationService = Resources::ShaderCompilationService; }

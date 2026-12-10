@@ -2,13 +2,13 @@
 
 #include "Application/Editor/EditorSceneSnapshot.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Play / Stop of the editor (a minimal "play in editor"). Play captures the editable scene state
     // (EditorSceneSnapshot); while playing the editor panels are read-only and picking is off, and the
@@ -37,4 +37,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

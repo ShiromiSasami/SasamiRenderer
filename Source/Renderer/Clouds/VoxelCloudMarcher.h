@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // CPU ray marcher for VoxelCloudFields, the reference of the GPU twin
     // (Shaders/Effects/Volumetric/Cloud/VoxelCloud_March.hlsli; VoxelCloudRenderPass, GpuVoxelCloudMarcher).
@@ -79,5 +79,3 @@ namespace SasamiEngine::Renderer::Clouds
     // frames the whole grid (60 deg vertical fov).
     Voxel::SdfTraceCamera FrameVoxelCloudCamera(const Voxel::VoxelGridDesc& desc, float aspectRatio);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

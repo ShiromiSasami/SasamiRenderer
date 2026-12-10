@@ -1,7 +1,7 @@
 #include "Renderer/Passes/PostProcess/PostProcessRenderPass.h"
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void PostProcessRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

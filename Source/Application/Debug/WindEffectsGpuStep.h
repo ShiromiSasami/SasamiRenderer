@@ -9,18 +9,18 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::RHI
+namespace SasamiEngine::inline Renderer::RHI
 {
     class IRhiCommandEncoder;
 }
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class GpuWindParticleStepper;
     class GpuWindParticleStream;
 }
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -70,4 +70,3 @@ namespace SasamiEngine::Application
         };
     }
 }
-namespace SasamiEngine { using namespace Application; }

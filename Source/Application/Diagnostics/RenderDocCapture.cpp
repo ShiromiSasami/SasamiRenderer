@@ -7,7 +7,7 @@ import Sasami.Common;
 #include <vector>
 #include <windows.h>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     namespace
     {

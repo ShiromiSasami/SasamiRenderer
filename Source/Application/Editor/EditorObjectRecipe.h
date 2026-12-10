@@ -6,14 +6,14 @@
 
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
     class SObject;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Everything needed to create an editor object again after it was deleted (undo of a delete, redo
     // of an add): its kind, its editable state (EditorSceneSnapshot::CaptureObject of the original
@@ -33,4 +33,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

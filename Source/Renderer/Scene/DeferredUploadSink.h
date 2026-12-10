@@ -5,7 +5,7 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // Ownership hand-off for an already-executed upload command list: the sink keeps the
     // allocator/list/staging resources alive until the GPU passes a queue fence, instead of
@@ -18,8 +18,4 @@ namespace SasamiEngine::Renderer::Scene
         std::function<void(CommandAllocator&&, CommandList&&, std::vector<Resource>&&)>;
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

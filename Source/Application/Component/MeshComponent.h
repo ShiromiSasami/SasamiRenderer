@@ -11,7 +11,7 @@ import Sasami.Common;
 #include "Renderer/Scene/RenderProxy.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class MeshComponent : public IComponent
     {
@@ -23,6 +23,10 @@ namespace SasamiEngine::Application
             Fbx,
             GltfStatic = Gltf, // Backward compatibility alias
         };
+
+        // "obj" / "fbx" / "gltf", the names scenes and .meta files store; anything else reads as glTF.
+        static const char* FormatName(ModelFormat format);
+        static ModelFormat ParseFormatName(const std::string& name);
 
         enum class MeshLoadState
         {
@@ -56,7 +60,8 @@ namespace SasamiEngine::Application
         // No GPU or component access -- safe to call from a JobSystem worker.
         static bool LoadStaticMeshSources(const std::string& assetPath, ModelFormat format,
                                           float uniformScale, std::vector<StaticMeshSource>& outMeshes);
-        // Main thread: replaces current meshes with worker-loaded data and sets Ready.
+        // Main thread: replaces current meshes with worker-loaded data and sets Ready. Also writes
+        // `<assetPath>.meta` (GUID + import settings) when the asset has none (AssetMeta.h).
         void AdoptLoadedMeshes(std::vector<StaticMeshSource>&& meshes, const std::string& assetPath,
                                ModelFormat format, float uniformScale);
         // Main thread: replaces the meshes with ones built at run time (mesh slicing). The asset path and
@@ -74,7 +79,8 @@ namespace SasamiEngine::Application
                            const std::string& albedoTexturePath = "",
                            const std::string& occlusionTexturePath = "",
                            const std::string& normalTexturePath = "");
-        std::vector<RenderProxy> BuildRenderProxies() const;
+        // parentWorld (row-major, nullptr = none) is applied after the component transform.
+        std::vector<RenderProxy> BuildRenderProxies(const float* parentWorld = nullptr) const;
         bool SetMaterial(size_t meshIndex, const SurfaceMaterial& material);
         const SurfaceMaterial* GetMaterial(size_t meshIndex) const;
         // Marks a mesh whose vertices the caller rewrites through Renderer::UpdateStaticMeshDynamicVertices or
@@ -84,6 +90,8 @@ namespace SasamiEngine::Application
         // sRGB texture that scales the material's emissive factor; nullptr clears it. Takes effect on the
         // next render-object rebuild.
         bool SetEmissiveTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture);
+        // Tangent-space normal map; nullptr clears it. Takes effect on the next render-object rebuild.
+        bool SetNormalTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture);
 
         void Clear();
         void SetTranslation(float x, float y, float z);
@@ -127,4 +135,3 @@ namespace SasamiEngine::Application
         };
     };
 }
-namespace SasamiEngine { using namespace Application; }

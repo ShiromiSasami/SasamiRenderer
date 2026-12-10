@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     // Denoiser for the SWRT ambient occlusion (SwrtAoDenoiser): temporal accumulation with
     // depth/normal-validated reprojection, then edge-aware a-trous iterations. enabled = false is the
@@ -19,4 +19,5 @@ namespace SasamiEngine::Renderer::Graphics
     };
 }
 
-namespace SasamiEngine { using namespace Renderer::Graphics; }
+namespace SasamiEngine { using namespace Renderer::Settings; }
+namespace SasamiEngine::inline Renderer { using namespace Settings; }

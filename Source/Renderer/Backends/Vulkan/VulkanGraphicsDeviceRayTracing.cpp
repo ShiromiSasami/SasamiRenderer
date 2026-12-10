@@ -35,12 +35,11 @@ import Sasami.Common;
 #include <Windows.h>
 #include <wrl/client.h>
 #include <dxcapi.h>
-#endif
-
 #include "Renderer/Resources/ShaderCompilationService.h"
 #endif
+#endif
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
 #if RHI_VULKAN
 
@@ -382,18 +381,13 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         std::vector<uint8_t> spirv;
         {
             namespace WRL = Microsoft::WRL;
-            static HMODULE dxc = LoadLibraryW(L"dxcompiler.dll");
-            auto createInst = dxc
-                ? reinterpret_cast<HRESULT(WINAPI*)(REFCLSID, REFIID, LPVOID*)>(
-                      GetProcAddress(dxc, "DxcCreateInstance"))
-                : nullptr;
-            if (!createInst) return fail("dxcompiler.dll / DxcCreateInstance not found.");
-
+            // Same dxcompiler.dll as every other shader; the arguments below differ on purpose
+            // (Vulkan 1.2 SPIR-V library without the register shifts CompileShader adds).
             WRL::ComPtr<IDxcUtils>    utils;
             WRL::ComPtr<IDxcCompiler3> compiler;
-            if (FAILED(createInst(CLSID_DxcUtils, IID_PPV_ARGS(&utils))) ||
-                FAILED(createInst(CLSID_DxcCompiler, IID_PPV_ARGS(&compiler))))
-                return fail("failed to create DXC instances.");
+            if (FAILED(ShaderCompilationService::CreateDxcInstance(CLSID_DxcUtils, IID_PPV_ARGS(&utils))) ||
+                FAILED(ShaderCompilationService::CreateDxcInstance(CLSID_DxcCompiler, IID_PPV_ARGS(&compiler))))
+                return fail("dxcompiler.dll not found or failed to create DXC instances.");
 
             const std::filesystem::path shaderRoot = ShaderCompilationService::GetShaderSourceRoot();
             const std::filesystem::path shaderPath =

@@ -667,7 +667,7 @@ namespace SasamiEngine::Sample::Wave
         m_wind.DrawUi();
         UI::Separator();
         const OceanSurfaceStats& stats = m_ocean.Stats();
-        UI::Text("FPS: %.1f  update %.2f ms  push %.2f ms", ImGui::GetIO().Framerate, m_updateMs, m_pushMs);
+        UI::Text("update %.2f ms  push %.2f ms", m_updateMs, m_pushMs);
         UI::Text("min J %.3f  foam verts %u / %u", stats.minJacobian, stats.foamVertices, stats.vertices);
         UI::Checkbox("Pause", &m_paused);
 

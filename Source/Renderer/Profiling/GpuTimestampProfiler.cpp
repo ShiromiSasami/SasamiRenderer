@@ -2,7 +2,7 @@
 
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool GpuTimestampProfiler::Initialize(ID3D12Device* device, ID3D12CommandQueue* queue)
     {

@@ -3,7 +3,7 @@
 #include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/Voxel/WindVelocityField.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // A voxel wind field plus the run-time wind sources (W-4): Velocity = base + sum of
     // Kernel * Envelope * source velocity. Grid, SDF and Contains come from the base unchanged.

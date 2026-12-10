@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::RHI
+namespace SasamiEngine::inline Renderer::RHI
 {
     using RhiGpuAddress = uint64_t;
 
@@ -31,6 +31,10 @@ namespace SasamiEngine::Renderer::RHI
         // HDR10 swap-chain back buffer. OpenGL has no mapping yet (falls back to RGBA8).
         R10G10B10A2UNorm,
         R16G16B16A16Float,
+        // Layered VSM moments: two layers of (d, d^2), each warped into [0,1].
+        R16G16B16A16UNorm,
+        // Vertex COLOR (float4) of the 48-byte mesh Vertex; also a valid texture format.
+        R32G32B32A32Float,
         R32G32B32Float,
         R32G32Float,
         R16Float,
@@ -38,6 +42,8 @@ namespace SasamiEngine::Renderer::RHI
         R16UNorm,
         R32Float,
         R32UInt,
+        // Skinned vertex JOINTS_ (4 x uint8 bone indices of the 68-byte skinned vertex).
+        R8G8B8A8UInt,
         R32Typeless,
         D16UNorm,
         D32Float,
@@ -121,6 +127,14 @@ namespace SasamiEngine::Renderer::RHI
         // Vertex buffer read by the input assembler after a compute write (D3D12
         // VERTEX_AND_CONSTANT_BUFFER). Appended last like IndirectArgument.
         VertexBuffer,
+        // Shader reads split by stage so the render graph can request the same states it used
+        // to issue as raw D3D12 states (PIXEL_SHADER_RESOURCE / NON_PIXEL_SHADER_RESOURCE).
+        // Passes still barrier between the two mid-frame, so ShaderResource (both) would not match.
+        PixelShaderResource,
+        NonPixelShaderResource,
+        // Read-only depth that is also sampled (D3D12 DEPTH_READ | shader resource; Vulkan
+        // DEPTH_STENCIL_READ_ONLY_OPTIMAL).
+        DepthReadShaderResource,
     };
 
     enum class RhiResourceDimension : uint32_t
@@ -506,6 +520,8 @@ namespace SasamiEngine::Renderer::RHI
         uint32_t registerSpace = 0;
         bool linearFilter = true;
         bool clamp = false;
+        // With clamp: U still wraps (an equirect's longitude seam); V and W clamp.
+        bool wrapU = false;
         // With linearFilter: anisotropic filtering up to this many samples (0 or 1 = off).
         // Vulkan falls back to plain linear when the device lacks samplerAnisotropy; OpenGL ignores it.
         uint32_t maxAnisotropy = 0;
@@ -713,6 +729,19 @@ namespace SasamiEngine::Renderer::RHI
         return static_cast<uint64_t>(indexCount) * (index32Bit ? 4u : 2u) <= indexSizeInBytes;
     }
 
+    // GTAO depth mip atlas (Shaders/Effects/AmbientOcclusion/SSAO/SSAO_DepthMips.sir): depth levels 1..4 of a
+    // width x height target side by side in one R32F texture, so every backend writes them with one draw.
+    // Level k is max(1, width >> k) x max(1, height >> k); the atlas is the sum of those widths x level 1's height.
+    inline constexpr uint32_t GTAO_DEPTH_MIP_COUNT = 4u;
+    inline void GetGtaoDepthMipAtlasSize(uint32_t width, uint32_t height, uint32_t& outWidth, uint32_t& outHeight)
+    {
+        outWidth = 0u;
+        for (uint32_t level = 1u; level <= GTAO_DEPTH_MIP_COUNT; ++level) {
+            outWidth += (width >> level) > 1u ? (width >> level) : 1u;
+        }
+        outHeight = (height >> 1u) > 1u ? (height >> 1u) : 1u;
+    }
+
     struct RhiBackendMeshFrameDesc
     {
         bool enabled = false;
@@ -739,6 +768,10 @@ namespace SasamiEngine::Renderer::RHI
         // Tonemap (NativeTonemap, exposure above) and gamma-encode in the mesh pixel shader. When
         // false the mesh shaders write saturated linear radiance. Read by DX11, Vulkan and OpenGL.
         bool enablePostProcess = false;
+        // Rasterizer cull of the opaque static and skinned mesh draws (`render.cull gbuffer=back|front`), so the
+        // front-face convention can be compared against D3D. Shadow, transparent static and other native draws stay
+        // None; transparent skinned draws share the skinned pipeline and are culled too.
+        RhiCullMode gbufferCull = RhiCullMode::None;
 
         // Opaque descriptor handle of the environment cubemap for the native sky/ambient path, or 0
         // when no HDR environment is loaded. Same convention as the per-draw albedo handle: the value
@@ -756,10 +789,6 @@ namespace SasamiEngine::Renderer::RHI
         // `lightViewProjection` follows this renderer's row-vector convention and reverse-Z depth
         // (near = 1.0, far = 0.0), same as `viewProjection` above. Build it with
         // Math::BuildDirectionalLightViewProjection rather than by hand.
-        // Rasterizer cull of the opaque static and skinned mesh draws (`render.cull gbuffer=back|front`), so the
-        // front-face convention can be compared against D3D. Shadow, transparent static and other native draws stay
-        // None; transparent skinned draws share the skinned pipeline and are culled too.
-        RhiCullMode gbufferCull = RhiCullMode::None;
         float lightViewProjection[16] = {};
         float shadowDepthBias = 0.0f;
         // World-space offset along the surface normal, scaled by `shadowTexelWorld` in the shader.
@@ -781,9 +810,17 @@ namespace SasamiEngine::Renderer::RHI
         float    runtimeAoThickness = 0.15f;
         // 0 = 12 samples, 1 = 20, 2 = 32 (ResolveSampleCount in SSAO_PS.hlsl).
         uint32_t runtimeAoQuality = 1u;
-        // runtimeAoMethod == GTAO: the SSAO pass runs GtaoVisibility instead of its kernel (u_ssaoStability2.y).
-        // The other methods still render SSAO on these backends (20261205-ao-method-native-backends).
+        // runtimeAoMethod == GTAO or CORTAO: the SSAO pass runs GtaoVisibility (or, with runtimeAoCortao,
+        // CortaoVisibility) instead of its kernel (u_ssaoStability2.y = 1 / 2). The depth-mip and bent-normal
+        // switches below apply to both. The other methods still render SSAO on these backends
+        // (20261205-ao-method-native-backends).
         bool     runtimeAoGtao = false;
+        bool     runtimeAoCortao = false;
+        // With runtimeAoGtao: far taps read the depth mip atlas (u_ssaoStability2.z, render.runtimeao.gtaomips).
+        bool     runtimeAoGtaoDepthMips = true;
+        // With runtimeAoGtao: the AO target also carries the bent normal in .gba and the mesh shaders look the
+        // ambient up along it (u_ssaoStability2.w, render.runtimeao.bentnormal).
+        bool     runtimeAoGtaoBentNormal = true;
         // Directional contact shadow (CS-2a; same constants as LightSystemShadow's contactShadowParams).
         // contactShadowBlur selects the bilateral-blurred mask over the raw march (render.contactshadow blur).
         bool     enableContactShadow = false;
@@ -1037,8 +1074,4 @@ namespace SasamiEngine::Renderer::RHI
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace RHI; }
+namespace SasamiEngine::inline Renderer { using namespace RHI; }

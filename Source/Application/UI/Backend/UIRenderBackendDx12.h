@@ -10,7 +10,7 @@
 
 #if RHI_DIRECTX12
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // D3D12 half of the ImGui renderer backend. Owns the shader-visible SRV heap ImGui needs for
     // font/texture bindings and forwards frame calls to ImGui_ImplDX12.
@@ -56,11 +56,6 @@ namespace SasamiEngine::Application::UI
         };
         ExternalTexture m_external[EXTERNAL_KEYS];
     };
-}
-
-namespace SasamiEngine
-{
-    using namespace Application;
 }
 
 #endif // RHI_DIRECTX12

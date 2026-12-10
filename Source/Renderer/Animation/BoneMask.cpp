@@ -4,7 +4,7 @@
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {

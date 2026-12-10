@@ -39,37 +39,15 @@ struct GBufferSurface
     float3 cameraPos;
 };
 
-// Perturbs `n` (unit, world space) with a tangent-space normal map sample.
-// Vertices carry no tangents, so the TBN is rebuilt from screen-space
-// derivatives of position and UV (Schuler, "Normal Mapping Without
-// Precomputed Tangents"). Returns `n` unchanged for a degenerate UV frame.
+// Perturbs `n` (unit, world space) with a tangent-space normal map sample. The TBN comes from
+// UvTangentFrame (PBR_BRDF.hlsli). Returns `n` unchanged for a degenerate UV frame.
 float3 PerturbNormal(float3 n, float3 worldPos, float2 uv, Texture2D normalTex, SamplerState samp)
 {
-    float3 dp1 = ddx(worldPos);
-    float3 dp2 = ddy(worldPos);
-    float2 duv1 = ddx(uv);
-    float2 duv2 = ddy(uv);
-
-    float3 dp2perp = cross(dp2, n);
-    float3 dp1perp = cross(n, dp1);
-    float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-    float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-
-    // The guard below only exists to avoid dividing by zero on a genuinely degenerate UV
-    // frame (duv all zero, or T and B parallel). It must be scale-relative: T is the product
-    // of a world-space derivative and a UV derivative, so dot(T,T) scales with the fourth
-    // power of the pixel footprint. Against a fixed absolute epsilon it silently drops below
-    // the bound as the camera approaches -- at roughly half a metre dot(T,T) lands near
-    // 1e-14, so a 1e-12 cut switched normal mapping OFF on close-up surfaces and left a hard
-    // seam where the threshold was crossed. Comparing against the same order of magnitude
-    // keeps the test dimensionless, so only real degeneracy trips it.
-    float maxLen   = max(dot(T, T), dot(B, B));
-    float dpScale  = max(dot(dp1, dp1), dot(dp2, dp2));
-    float duvScale = max(dot(duv1, duv1), dot(duv2, duv2));
-    if (maxLen <= 1e-8 * dpScale * duvScale) {
+    float3 T, B;
+    if (!UvTangentFrame(n, worldPos, uv, T, B)) {
         return n;
     }
-    float invMax = rsqrt(maxLen);
+    float invMax = rsqrt(max(dot(T, T), dot(B, B)));
 
     float3 tsN;
     tsN.xy = normalTex.SampleBias(samp, uv, GBUFFER_MIP_BIAS).xy * 2.0 - 1.0;
@@ -144,6 +122,10 @@ GBufferOutput EncodeGBuffer(GBufferSurface s, GBufferMaterial m,
         N = -N;
         geometricN = -geometricN;
     }
+#ifdef GBUFFER_CLUSTERED_DECALS
+    // Clustered forward decals (ClusteredDecal.hlsli), before specular AA and F0 so both see the decal.
+    ApplyClusteredDecals(s.worldPos, geometricN, albedo, N, roughness, metallic);
+#endif
     roughness = SpecularAntiAliasRoughness(N, roughness);
     float3 F0 = useSpecularGlossiness
         ? saturate(m.specularWorkflow.rgb)
@@ -172,6 +154,12 @@ GBufferOutput EncodeGBuffer(GBufferSurface s, GBufferMaterial m,
     // Forward the selector unchanged so the lighting pass can tell Toon from the two PBR
     // workflows; collapsing it to 0/1 here would erase the Toon bucket.
     o.specularWorkflow = float4(saturate(m.specularWorkflow.rgb), m.specularWorkflow.w);
+    // Anisotropic: the material's rotation (.g = rotation / pi) becomes the world-space direction in .gb. The selector
+    // is per draw, so the derivatives in AnisotropyDirection stay in uniform control flow.
+    if (IsAnisotropicShading(m.specularWorkflow.w)) {
+        float3 T = AnisotropyDirection(N, s.worldPos, s.uv, m.specularWorkflow.g * 3.14159265);
+        o.specularWorkflow.gb = EncodeAnisotropyDirection(T);
+    }
     return o;
 }
 

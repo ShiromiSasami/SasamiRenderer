@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Renderer/Scene/SceneSubmitter.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // The seven float4 "extra" slots of the per-draw CameraCB that carry a DrawItem's
     // SurfaceMaterial to the pixel shader (see OpaqueGBuffer_PS.hlsl u_material*).
@@ -19,8 +19,4 @@ namespace SasamiEngine::Renderer::Scene
                                             RendererEnums::AmbientOcclusionMode effectiveAoMode);
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

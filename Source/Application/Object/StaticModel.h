@@ -6,7 +6,7 @@
 #include "Object/SObject.h"
 #include "Component/MeshComponent.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -46,7 +46,7 @@ namespace SasamiEngine::Application
         bool LoadModelAsync(ApplicationCore& app, const std::string& assetPath,
                             ModelFormat format, float uniformScale = 1.0f);
         MeshComponent::MeshLoadState GetLoadState() const;
-        std::vector<RenderProxy> BuildRenderProxies() const;
+        std::vector<RenderProxy> BuildRenderProxies(const float* parentWorld = nullptr) const;
         void AddStaticMesh(Mesh mesh,
                            const std::string& albedoTexturePath = "",
                            const std::string& occlusionTexturePath = "");
@@ -92,4 +92,3 @@ namespace SasamiEngine::Application
         }
     };
 }
-namespace SasamiEngine { using namespace Application; }

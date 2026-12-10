@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void SwrtReSTIRLightingRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -24,7 +24,11 @@ namespace SasamiEngine::Renderer
             DebugLog("SwrtReSTIRLightingRenderPass::Execute: runtime context is invalid.\n");
             return false;
         }
-        const auto& execute = context.Services().executeSoftwareReSTIRLighting;
-        return execute ? execute() : true;
+        const auto& executeDi = context.Services().executeSoftwareReSTIRLighting;
+        const auto& executeGi = context.Services().executeSoftwareReSTIRGI;
+        // DI and GI own separate outputs: a DI failure must not skip GI.
+        const bool diOk = executeDi ? executeDi() : true;
+        const bool giOk = executeGi ? executeGi() : true;
+        return diOk && giOk;
     }
 }

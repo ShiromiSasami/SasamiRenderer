@@ -28,7 +28,7 @@ import Sasami.Common;
 #include "UI/ImGuiCoordinator.h"
 #include "UI/Backend/IUIRenderBackend.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     namespace
     {

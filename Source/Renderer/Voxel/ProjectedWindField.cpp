@@ -9,7 +9,7 @@ import Sasami.Common;
 #include <chrono>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     ProjectedWindBasis::ProjectedWindBasis(const OccupancyBitGrid& occupancy, const PressureProjectionSettings& settings,
                                            const std::vector<float>* const* warmStartPressure)

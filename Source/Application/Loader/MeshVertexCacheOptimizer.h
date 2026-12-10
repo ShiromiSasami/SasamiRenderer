@@ -30,7 +30,7 @@
 #include "Renderer/Structures/Mesh.h"
 #include "meshoptimizer/meshoptimizer.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     inline bool IsVertexCacheOptimizationEnabled()
     {
@@ -76,6 +76,5 @@ namespace SasamiEngine::Application::Loader
         mesh.vertices = std::move(fetched);
     }
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

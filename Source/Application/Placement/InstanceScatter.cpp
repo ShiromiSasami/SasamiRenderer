@@ -3,7 +3,7 @@
 #include "Application/Placement/PlacementRandom.h"
 #include "Application/Placement/PlacementTransform.h"
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     namespace
     {

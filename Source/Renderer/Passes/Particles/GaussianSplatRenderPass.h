@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     struct GaussianSplatData;
 
@@ -74,5 +74,3 @@ namespace SasamiEngine::Renderer
         bool m_initialized = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

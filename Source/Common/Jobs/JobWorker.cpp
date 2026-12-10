@@ -1,14 +1,19 @@
 module;
 
+#if defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
+#endif
 
 #include <optional>
+#include <semaphore>
+#include <stop_token>
 #include <string>
+#include <thread>
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::JobSystem
+namespace SasamiEngine::inline Common::JobSystem
 {
     void JobWorker::Start(uint32_t workerIndex, uint32_t workerCount, JobWorker* siblings,
                            std::counting_semaphore<>* jobsAvailable)
@@ -25,8 +30,11 @@ namespace SasamiEngine::Common::JobSystem
         // thread's message pump: with hardware_concurrency-1 workers a wide ParallelFor
         // saturates every core, and at equal priority Windows flags the app "not
         // responding" during multi-second builds. Below-normal keeps workers using idle
-        // cores only whenever the main thread is runnable.
+        // cores only whenever the main thread is runnable. Other platforms keep the default
+        // priority for now.
+#if defined(_WIN32)
         SetThreadPriority(m_thread.native_handle(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
     }
 
     void JobWorker::RequestStop()

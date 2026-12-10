@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-namespace SasamiEngine::Application::BootProgressWindow
+namespace SasamiEngine::inline Application::BootProgressWindow
 {
     namespace
     {

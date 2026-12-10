@@ -1,6 +1,5 @@
 #include "Renderer/Scene/AtmosphereSkyGenerator.h"
 
-#include "Renderer/Resources/RenderPipelineStateCacheLog.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 import Sasami.Common;
@@ -16,7 +15,7 @@ import Sasami.Common;
 #include <system_error>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     namespace
     {
@@ -156,75 +155,66 @@ namespace SasamiEngine::Renderer::Scene
 
     bool AtmosphereSkyGenerator::CreateRootSignature(IRHIDevice& device)
     {
-        const D3D12_DESCRIPTOR_RANGE lutRange{ D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-        const D3D12_DESCRIPTOR_RANGE outputRange{ D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-        const D3D12_DESCRIPTOR_RANGE mipRange{ D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 4, 0, D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND };
-
-        D3D12_ROOT_PARAMETER params[4] = {};
-        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[0].Constants.ShaderRegister = 0;
-        params[0].Constants.RegisterSpace = 0;
-        params[0].Constants.Num32BitValues = sizeof(AtmosphereConstants) / 4;
-        params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        const D3D12_DESCRIPTOR_RANGE* ranges[3] = { &lutRange, &outputRange, &mipRange };
-        for (int i = 0; i < 3; ++i) {
-            params[i + 1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            params[i + 1].DescriptorTable.NumDescriptorRanges = 1;
-            params[i + 1].DescriptorTable.pDescriptorRanges = ranges[i];
-            params[i + 1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        // The device keeps what it creates, so a retry after a partial failure reuses what already exists.
+        if (m_rootSignature) {
+            return true;
         }
-
-        D3D12_STATIC_SAMPLER_DESC sampler{};
-        sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-        sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.MaxLOD = D3D12_FLOAT32_MAX;
-        sampler.ShaderRegister = 0;
-        sampler.RegisterSpace = 0;
-        sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = _countof(params);
-        rsDesc.pParameters = params;
-        rsDesc.NumStaticSamplers = 1;
-        rsDesc.pStaticSamplers = &sampler;
-        rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        Microsoft::WRL::ComPtr<ID3DBlob> sig;
-        Microsoft::WRL::ComPtr<ID3DBlob> err;
-        HRESULT hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
-        if (FAILED(hr)) {
-            if (err && err->GetBufferPointer()) {
-                DebugLog(static_cast<const char*>(err->GetBufferPointer()));
-                DebugLog("\n");
-            }
-            LogFail("AtmosphereSkyGenerator: SerializeRootSignature", hr);
+        // [0] 32 constants b0, [1] SRV t0-t3, [2] UAV u0, [3] SRV t4, s0 linear clamp over all mips.
+        // CreateRhiPipelineLayout makes one root parameter per binding, in this order.
+        RhiBindingRangeDesc bindings[4]{};
+        bindings[0].type = RhiBindingType::RootConstants;
+        bindings[0].rootConstantCount = sizeof(AtmosphereConstants) / 4;
+        bindings[1].type = RhiBindingType::ShaderResource;
+        bindings[1].descriptorCount = 4;
+        bindings[2].type = RhiBindingType::UnorderedAccess;
+        bindings[3].type = RhiBindingType::ShaderResource;
+        bindings[3].baseRegister = 4;
+        RhiStaticSamplerDesc sampler{};
+        sampler.visibility = RhiShaderStageFlags::All;
+        sampler.clamp = true;
+        sampler.maxLod = RHI_SAMPLER_LOD_UNCLAMPED;
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 4;
+        layoutDesc.staticSamplers = &sampler;
+        layoutDesc.staticSamplerCount = 1;
+        layoutDesc.allowInputAssembler = false;
+        m_layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            m_layout.IsValid() ? device.GetBindablePipelineLayoutHandle(m_layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            DebugLog("AtmosphereSkyGenerator: CreateRhiPipelineLayout failed.\n");
             return false;
         }
-        hr = device.CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), m_rootSignature);
-        if (FAILED(hr)) {
-            LogFail("AtmosphereSkyGenerator: CreateRootSignature", hr);
-            return false;
-        }
+        m_rootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
         return true;
     }
 
     bool AtmosphereSkyGenerator::CreatePipeline(IRHIDevice& device, const std::string& computeProfile, Kernel kernel)
     {
         const int index = static_cast<int>(kernel);
+        if (m_pipelines[index]) {
+            return true;
+        }
         Microsoft::WRL::ComPtr<ID3DBlob> cs;
         if (!LoadShaderBlob(m_shaderBlobCache, KernelPath(index), "CSMain", computeProfile.c_str(), cs)) {
             return false;
         }
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_rootSignature.Get();
-        pso.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
-        const HRESULT hr = device.CreateComputePipelineState(pso, m_pipelines[index]);
-        if (FAILED(hr)) {
-            LogFail("AtmosphereSkyGenerator: CreateComputePipelineState", hr);
+        RhiComputePipelineDesc desc{};
+        desc.layout = m_layout;
+        desc.shader.bytecode = cs->GetBufferPointer();
+        desc.shader.bytecodeSize = cs->GetBufferSize();
+        desc.shader.entryPoint = "CSMain";
+        desc.shader.stage = RhiShaderStageFlags::Compute;
+        const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+        const RhiPipelineHandle bindable =
+            pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+        if (!bindable.IsValid()) {
+            DebugLog((std::wstring(L"AtmosphereSkyGenerator: CreateRhiComputePipeline failed: ") + KernelPath(index) +
+                      L"\n").c_str());
             return false;
         }
+        m_pipelines[index] = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
         return true;
     }
 

@@ -36,7 +36,7 @@ if(SASAMI_PCH)
     sasami_force_std_first(${SASAMI_APPLICATION_THIRD_PARTY})
 else()
     target_compile_options(AppFramework PRIVATE
-        "$<$<COMPILE_LANGUAGE:CXX>:/FI${SASAMI_ROOT}/Source/StdFirst.h>")
+        "$<$<COMPILE_LANGUAGE:CXX>:${SASAMI_FORCE_STD_FIRST}>")
 endif()
 # ufbx.c stays plain C without the forced C++ prefix header (that made a C build fail with STL1003).
 set_source_files_properties("${SASAMI_UFBX}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS "/W0")

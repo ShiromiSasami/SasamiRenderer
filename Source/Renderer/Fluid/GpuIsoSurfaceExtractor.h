@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     // One density field on the GPU, laid out like SmokeVolumeSim's state buffer.
     struct GpuIsoSurfaceInputs
@@ -98,5 +98,3 @@ namespace SasamiEngine::Renderer::Fluid
         uint64_t m_recordCount = 0;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

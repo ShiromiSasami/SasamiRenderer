@@ -1,13 +1,13 @@
 #pragma once
 
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
-#include "Renderer/Scene/AtmosphereSkySettings.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
+#include "Renderer/Settings/AtmosphereSkySettings.h"
 
 #include <functional>
 #include <string>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // Stage TD-2: records the per-frame atmosphere (see AtmosphereSkySettings) into the frame's command list:
     //   1. transmittance LUT + multiple-scattering LUT, only when mieScale / groundAlbedo changed
@@ -110,8 +110,10 @@ namespace SasamiEngine::Renderer::Scene
         DescriptorHeap* m_srvHeap = nullptr;
         bool m_ready = false;
 
-        RootSignature m_rootSignature;
-        PipelineState m_pipelines[static_cast<size_t>(Kernel::Count)];
+        // Built through IRhiDevice; the device owns the root signature and PSOs, this class borrows them.
+        RhiPipelineLayoutHandle m_layout{};
+        ID3D12RootSignature* m_rootSignature = nullptr;
+        ID3D12PipelineState* m_pipelines[static_cast<size_t>(Kernel::Count)] = {};
         ShaderBlobCache m_shaderBlobCache;
 
         Resource m_transmittanceLut;
@@ -157,8 +159,4 @@ namespace SasamiEngine::Renderer::Scene
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

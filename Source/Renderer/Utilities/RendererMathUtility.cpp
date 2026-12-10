@@ -343,7 +343,7 @@ namespace
     }
 }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace RendererMathUtility
     {

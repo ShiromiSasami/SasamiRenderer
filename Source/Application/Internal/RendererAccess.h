@@ -6,7 +6,7 @@
 
 #include "Application/ApplicationCore.h"
 
-namespace SasamiEngine::Application::Internal
+namespace SasamiEngine::inline Application::Internal
 {
     class RendererAccess
     {

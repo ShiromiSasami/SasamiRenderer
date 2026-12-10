@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
+namespace SasamiEngine::inline Renderer::Meshes { struct Mesh; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::Mesh;
     class ClusterDagStore;
@@ -152,5 +152,3 @@ namespace SasamiEngine::Renderer
         IRHIDevice* m_device = nullptr;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Meshes
+namespace SasamiEngine::inline Renderer::Meshes
 {
     // 68-byte skinned vertex: Vertex base (48) + bone indices (4) + bone weights (16)
     struct SkinnedVertex

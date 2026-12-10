@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     uint64_t ShiftWindowPressure(const std::vector<float>& oldP, const VoxelRegion& oldRegion,
                                  const VoxelRegion& newRegion, std::vector<float>& outP)

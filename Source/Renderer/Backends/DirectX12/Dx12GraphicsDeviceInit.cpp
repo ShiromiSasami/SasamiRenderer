@@ -14,9 +14,10 @@
 
 import Sasami.Common;
 #include "Renderer/Diagnostics/AdapterDiagnostics.h"
+#include "Renderer/Diagnostics/GpuDumpFile.h"
 
 
-namespace SasamiEngine::Renderer::Backends::DirectX12
+namespace SasamiEngine::inline Renderer::Backends::DirectX12
 {
 #if RHI_DIRECTX12
 
@@ -50,6 +51,60 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
             }
             return desc1.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
         }
+
+        // Agility SDK runtime (D3D12_SDK_VERSION of the Microsoft.Direct3D.D3D12 package) from <exeDir>\D3D12\,
+        // where the package targets copy D3D12Core.dll. A device factory is used instead of exporting
+        // D3D12SDKVersion from the exe: with the export, a missing D3D12\ folder makes D3D12CreateDevice fail
+        // (measured: after 183 s), while a failed factory just leaves the OS runtime in use. Created once per
+        // process and kept alive for the devices it made. Logs one "[Agility]" line.
+        ID3D12DeviceFactory* GetAgilityDeviceFactory()
+        {
+            static ComPtr<ID3D12DeviceFactory> s_factory;
+            static bool s_tried = false;
+            if (s_tried) {
+                return s_factory.Get();
+            }
+            s_tried = true;
+
+            char sdkPath[MAX_PATH * 2] = {};
+            wchar_t exePath[MAX_PATH] = {};
+            const DWORD exeLength = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+            if (wchar_t* slash = (exeLength > 0 && exeLength < MAX_PATH) ? wcsrchr(exePath, L'\\') : nullptr) {
+                slash[1] = L'\0';
+                char exeDir[MAX_PATH * 2] = {};
+                if (WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, exePath, -1, exeDir, sizeof(exeDir), nullptr, nullptr) > 0) {
+                    std::snprintf(sdkPath, sizeof(sdkPath), "%sD3D12\\", exeDir);
+                }
+            }
+
+            // Looked up at run time: an OS d3d12.dll without D3D12GetInterface must still start the app.
+            using GetInterfaceFn = HRESULT(WINAPI*)(REFCLSID, REFIID, void**);
+            const HMODULE d3d12 = LoadLibraryW(L"d3d12.dll");
+            const auto getInterface = d3d12 ? reinterpret_cast<GetInterfaceFn>(GetProcAddress(d3d12, "D3D12GetInterface")) : nullptr;
+            HRESULT hr = E_NOINTERFACE;
+            ComPtr<ID3D12SDKConfiguration1> sdkConfig;
+            if (!sdkPath[0]) {
+                hr = E_FAIL;
+            } else if (getInterface) {
+                hr = getInterface(CLSID_D3D12SDKConfiguration, IID_PPV_ARGS(&sdkConfig));
+                if (SUCCEEDED(hr)) {
+                    hr = sdkConfig->CreateDeviceFactory(D3D12_SDK_VERSION, sdkPath, IID_PPV_ARGS(&s_factory));
+                }
+                // The retail Agility runtime rejects SM 6.9 shaders with the preview hash (0x02..., DXC 1.8.2505)
+                // as "unsigned or a preview shader". The bundled DXC 1.9 signs them; a stale .cso from 1.8 fails
+                // the first PSO, so touch the HLSL after a DXC change (Source/NativeTools/Compile/DXC/README.md).
+            }
+            char msg[MAX_PATH * 2 + 160] = {};
+            if (SUCCEEDED(hr) && s_factory) {
+                std::snprintf(msg, sizeof(msg), "[Agility] D3D12 SDK %u from %s\n", static_cast<unsigned int>(D3D12_SDK_VERSION), sdkPath);
+            } else {
+                s_factory.Reset();
+                std::snprintf(msg, sizeof(msg), "[Agility] SDK %u not used (hr=0x%08lX, path=%s); using the OS D3D12 runtime.\n",
+                    static_cast<unsigned int>(D3D12_SDK_VERSION), static_cast<unsigned long>(hr), sdkPath[0] ? sdkPath : "(none)");
+            }
+            DebugLog(msg);
+            return s_factory.Get();
+        }
     }
 
     Dx12GraphicsDevice::~Dx12GraphicsDevice()
@@ -80,10 +135,16 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
         };
 
 
+        ID3D12DeviceFactory* deviceFactory = GetAgilityDeviceFactory();
+
 #if defined(_DEBUG)
-        {
+        // Called again for the OS runtime when device creation through the factory fails.
+        const auto enableDebugLayer = [](ID3D12DeviceFactory* deviceFactory) {
+            // The factory's runtime has its own debug layer (D3D12\D3D12SDKLayers.dll); the global one is the OS's.
             ComPtr<ID3D12Debug> debugController;
-            const HRESULT debugInterfaceResult = D3D12GetDebugInterface(IID_PPV_ARGS(&debugController));
+            const HRESULT debugInterfaceResult = deviceFactory
+                ? deviceFactory->GetConfigurationInterface(CLSID_D3D12Debug, IID_PPV_ARGS(&debugController))
+                : D3D12GetDebugInterface(IID_PPV_ARGS(&debugController));
             if (FAILED(debugInterfaceResult)) {
                 // Silence here is worse than the missing validation. D3D12GetDebugInterface fails
                 // when the "Graphics Tools" optional Windows feature is absent, and until this
@@ -119,8 +180,8 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
                     }
                 }
             }
-        }
-
+        };
+        enableDebugLayer(deviceFactory);
 #endif
         ComPtr<IDXGIFactory6> factory;
         HRESULT result = CreateDXGIFactory(IID_PPV_ARGS(&factory));
@@ -137,12 +198,27 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
             D3D_FEATURE_LEVEL_11_0,
         };
         D3D_FEATURE_LEVEL selectedLevel = static_cast<D3D_FEATURE_LEVEL>(0);
-        for (D3D_FEATURE_LEVEL level : featureLevels) {
-            result = D3D12CreateDevice(nullptr, level, IID_PPV_ARGS(&m_device));
-            if (SUCCEEDED(result)) {
-                selectedLevel = level;
-                break;
+        auto createDevice = [&](ID3D12DeviceFactory* factory) {
+            for (D3D_FEATURE_LEVEL level : featureLevels) {
+                result = factory ? factory->CreateDevice(nullptr, level, IID_PPV_ARGS(&m_device))
+                                 : D3D12CreateDevice(nullptr, level, IID_PPV_ARGS(&m_device));
+                if (SUCCEEDED(result)) {
+                    selectedLevel = level;
+                    return;
+                }
             }
+        };
+        createDevice(deviceFactory);
+        if (!m_device && deviceFactory) {
+            char msg[160] = {};
+            std::snprintf(msg, sizeof(msg),
+                          "[Agility] device creation through the SDK factory failed (hr=0x%08lX); retrying with the OS D3D12 runtime.\n",
+                          static_cast<unsigned long>(result));
+            DebugLog(msg);
+#if defined(_DEBUG)
+            enableDebugLayer(nullptr);
+#endif
+            createDevice(nullptr);
         }
         if (!m_device) {
             DebugLogDialog("Dx12GraphicsDevice::Initialize: D3D12CreateDevice failed for FL 12_1/12_0/11_1/11_0.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
@@ -156,6 +232,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
                           static_cast<unsigned int>(selectedLevel));
             DebugLog(msg);
         }
+        Diagnostics::GpuDumpFile::Enable(m_device.Get());
 
         {
             ComPtr<IDXGIAdapter1> selectedAdapter;

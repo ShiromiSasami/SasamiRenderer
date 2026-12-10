@@ -3,7 +3,7 @@
 #include <array>
 #include <string>
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     class ApplicationResourcePaths final
     {
@@ -23,5 +23,4 @@ namespace SasamiEngine::Application::Runtime
                                               bool& outIsHdr);
     };
 }
-namespace SasamiEngine::Application { using namespace Runtime; }
-namespace SasamiEngine { using namespace Application; }
+namespace SasamiEngine::inline Application { using namespace Runtime; }

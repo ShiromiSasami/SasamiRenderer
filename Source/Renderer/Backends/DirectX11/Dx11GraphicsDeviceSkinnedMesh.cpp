@@ -16,7 +16,7 @@ import Sasami.Common;
 
 #include <d3dcompiler.h>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     bool Dx11GraphicsDevice::EnsureSkinnedMeshFrameResources(UINT width, UINT height)
     {
@@ -213,7 +213,9 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             // is behind them -- applying it would darken glass by the occlusion of the wall it is
             // in front of. DX12 reaches the same place from the other direction: its runtimeAo
             // lives in the deferred lighting pass, which only ever shades opaque geometry.
-            constants.featureFlags[2] = (m_ssaoReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
+            // 2 = the AO texture also carries the GTAO bent normal (SSAO .gba, H4c).
+            constants.featureFlags[2] = (m_ssaoReadyThisFrame && !draw.transparent)
+                ? ((desc.runtimeAoGtao && desc.runtimeAoGtaoBentNormal) ? 2.0f : 1.0f) : 0.0f;
             // The mask is built from opaque depth only, so blended surfaces do not read it.
             constants.exposureParams[1] = (m_contactShadowReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
             constants.featureFlags[3] = desc.enableShadow ? 1.0f : 0.0f;

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     using Renderer::Simulation::MolecularForce;
 
@@ -166,5 +166,3 @@ namespace SasamiEngine::Renderer::ParticleCharacter
                                      float radius, float radiusPerDistance, const float* bonds = nullptr,
                                      float minBond = 0.0f);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

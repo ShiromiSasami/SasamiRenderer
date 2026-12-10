@@ -3,7 +3,7 @@
 // Both passes have their own root signatures and are independent from the PBR root signature.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <d3dcompiler.h>
@@ -16,7 +16,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -141,29 +141,35 @@ namespace SasamiEngine::Renderer::Resources
         // SSAO layout
         // [0] t0 - depth SRV (PS only, descriptor table)
         // [1] t1 - normal SRV (PS only, descriptor table)
-        // [2] b0 - SSAO constant buffer (all stages, root CBV)
+        // [2] t2 - GTAO depth mip atlas SRV (PS only, descriptor table)
+        // [3] b0 - SSAO constant buffer (all stages, root CBV)
         // Static sampler: point-clamp at s0 (PS only)
+        // The depth mip pass (SSAO_DepthMips_PS) shares this layout and reads only t0 and b0.
         // -------------------------------------------------------------------------
-        RhiBindingRangeDesc ssaoBindings[3]{};
-        for (uint32_t i = 0; i < 2; ++i) {
+        RhiBindingRangeDesc ssaoBindings[4]{};
+        for (uint32_t i = 0; i < 3; ++i) {
             ssaoBindings[i].type = RhiBindingType::ShaderResource;
             ssaoBindings[i].visibility = RhiShaderStageFlags::Pixel;
             ssaoBindings[i].baseRegister = i;
         }
-        ssaoBindings[2].type = RhiBindingType::ConstantBuffer;
-        ssaoBindings[2].visibility = RhiShaderStageFlags::All;
-        ssaoBindings[2].inlineRootDescriptor = true;
-        ssaoBindings[2].bufferResource = true;
+        ssaoBindings[3].type = RhiBindingType::ConstantBuffer;
+        ssaoBindings[3].visibility = RhiShaderStageFlags::All;
+        ssaoBindings[3].inlineRootDescriptor = true;
+        ssaoBindings[3].bufferResource = true;
         RhiPipelineLayoutHandle ssaoLayout;
-        if (!createLayout("SSAO", ssaoBindings, 3, ssaoLayout, m_ssaoRootSignature)) return false;
+        if (!createLayout("SSAO", ssaoBindings, 4, ssaoLayout, m_ssaoRootSignature)) return false;
 
-        ComPtr<ID3DBlob> ssaoVS, ssaoPS, ssaoBlurPS, ssaoTemporalPS;
+        ComPtr<ID3DBlob> ssaoVS, ssaoPS, ssaoBlurPS, ssaoTemporalPS, ssaoDepthMipsPS;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl",      "VSMain", vertexProfile.c_str(), ssaoVS))      return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_PS.hlsl",      "PSMain", pixelProfile.c_str(),  ssaoPS))      return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl", "PSMain", pixelProfile.c_str(),  ssaoBlurPS))  return false;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_Temporal_PS.hlsl", "PSMain", pixelProfile.c_str(), ssaoTemporalPS)) return false;
 
+        if (!LoadShaderBlob(m_shaderBlobCache, L"Effects/AmbientOcclusion/SSAO/SSAO_DepthMips_PS.hlsl", "PSMain", pixelProfile.c_str(), ssaoDepthMipsPS)) return false;
+
         if (!createPso("SSAO", ssaoLayout, ssaoVS, ssaoPS, RhiFormat::R8G8B8A8UNorm, m_ssaoPipelineState)) return false;
+        if (!createPso("SSAODepthMips", ssaoLayout, ssaoVS, ssaoDepthMipsPS, RhiFormat::R32Float,
+                       m_ssaoDepthMipsPipelineState)) return false;
 
         // -------------------------------------------------------------------------
         // SSAO Blur layout

@@ -23,7 +23,7 @@
 // very high speed only, because sub-steps are radius/2 long).
 // Independent of CharacterMovement (which only asks a GroundQuery for the ground height); hooking the
 // two together is not done yet.
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     struct CapsuleControllerSettings
     {
@@ -90,5 +90,3 @@ namespace SasamiEngine::Application::Gameplay
     // Capsule + TriangleBvh self-test (flat ground, wall slide, step, steep slope, snap, BVH queries).
     std::string RunCapsuleSelfTest();
 }
-
-namespace SasamiEngine { using namespace Application; }

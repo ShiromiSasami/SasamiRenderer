@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void SwrtAmbientOcclusionRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

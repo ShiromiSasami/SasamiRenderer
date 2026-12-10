@@ -3,7 +3,7 @@
 #include <array>
 #include <cmath>
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     using PlacementMatrix = std::array<float, 16>;
 
@@ -24,4 +24,4 @@ namespace SasamiEngine::Application::Placement
     }
 }
 
-namespace SasamiEngine::Application { using namespace Placement; }
+namespace SasamiEngine::inline Application { using namespace Placement; }

@@ -11,7 +11,7 @@
 #include "Renderer/Scene/SurfaceMaterial.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class SkinnedMeshComponent : public IComponent
     {
@@ -57,6 +57,9 @@ namespace SasamiEngine::Application
         // InvalidateRenderObjects() is needed. False / nullptr when out of range.
         bool SetMaterial(size_t meshIndex, const SurfaceMaterial& material);
         const SurfaceMaterial* GetMaterial(size_t meshIndex) const;
+        // Ambient occlusion texture (red channel, glTF occlusionTexture); nullptr clears it. Drawn with the
+        // material's occlusionStrength. False when out of range.
+        bool SetOcclusionTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture);
         void Clear();
 
     private:
@@ -87,4 +90,3 @@ namespace SasamiEngine::Application
         };
     };
 }
-namespace SasamiEngine { using namespace Application; }

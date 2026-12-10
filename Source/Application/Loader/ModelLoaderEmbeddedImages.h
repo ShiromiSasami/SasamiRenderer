@@ -8,7 +8,7 @@
 
 #include <rapidjson/document.h>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // Resolves every glTF "images" entry to a file path the texture cache can open.
     // - "uri" images resolve relative to basePath, as before. data: URIs are not supported (empty path).
@@ -21,6 +21,5 @@ namespace SasamiEngine::Application::Loader
                                                    const std::vector<std::vector<uint8_t>>& buffers,
                                                    const std::vector<ModelLoaderGltfUtility::BufferView>& views);
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

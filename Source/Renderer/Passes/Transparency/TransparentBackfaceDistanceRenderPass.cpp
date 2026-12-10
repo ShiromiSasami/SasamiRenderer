@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void TransparentBackfaceDistanceRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -66,7 +66,7 @@ namespace SasamiEngine::Renderer
         enc->SetDescriptorHeap(RenderPipelineStateCache::MakeDescriptorHeapHandle(srvHeap));
 
         enc->SetGraphicsPipelineLayout(pipelineStateCache.GetRootLayout());
-        enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetTransparentBackfaceDistancePipelineState()));
+        enc->SetGraphicsPipeline(pipelineStateCache.GetTransparentBackfaceDistancePipeline());
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
         if (lightCbGpu != 0) {
             enc->SetGraphicsConstantBufferView(3, lightCbGpu);
@@ -77,7 +77,7 @@ namespace SasamiEngine::Renderer
 
         if (drawSkinnedCallback) {
             enc->SetGraphicsPipelineLayout(pipelineStateCache.GetSkinnedRootLayout());
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineStateCache.GetSkinnedTransparentBackfaceDistancePipelineState()));
+            enc->SetGraphicsPipeline(pipelineStateCache.GetSkinnedTransparentBackfaceDistancePipeline());
             enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
             if (lightCbGpu != 0) {
                 enc->SetGraphicsConstantBufferView(3, lightCbGpu);

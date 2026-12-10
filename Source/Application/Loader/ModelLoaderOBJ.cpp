@@ -13,7 +13,7 @@
 #include <vector>
 import Sasami.Common;
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     using Math::Mul4x4;
     using Math::Clamp01;

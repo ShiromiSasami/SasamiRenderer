@@ -1,6 +1,6 @@
 #include "Renderer/Scene/EnvironmentManager.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     EnvironmentManager::EnvironmentManager(Skybox& skybox, SWRTExecutor& swrtExecutor)
         : m_skybox(skybox)

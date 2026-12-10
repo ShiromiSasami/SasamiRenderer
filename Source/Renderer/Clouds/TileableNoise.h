@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // Periodic noise primitives for baking tiling cloud textures. Coordinates are in [0, 1)
     // per tile; `period` is the number of lattice cells per tile, so a texture sampled with

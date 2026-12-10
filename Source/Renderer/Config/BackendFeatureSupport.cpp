@@ -5,7 +5,7 @@ import Sasami.Common;
 #include <iterator>
 #include <string>
 
-namespace SasamiEngine::Renderer::Config
+namespace SasamiEngine::inline Renderer::Config
 {
     namespace
     {

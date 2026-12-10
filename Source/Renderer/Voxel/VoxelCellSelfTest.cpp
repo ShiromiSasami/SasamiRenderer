@@ -6,7 +6,7 @@
 
 #include <sstream>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     std::string RunVoxelCellSelfTest()
     {

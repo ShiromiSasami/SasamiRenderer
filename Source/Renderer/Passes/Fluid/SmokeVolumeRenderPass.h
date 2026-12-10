@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Raymarches the smoke density produced by SmokeVolumeSim and alpha-blends the result over
     // SceneColor. Draws a fullscreen triangle (no vertex/index buffers, mirroring the volumetric
@@ -47,7 +47,3 @@ namespace SasamiEngine::Renderer
         bool m_enabled     = false; // Off by default
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

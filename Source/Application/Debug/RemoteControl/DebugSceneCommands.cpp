@@ -10,6 +10,7 @@
 #include "Application/Placement/RuleScatter.h"
 #include "Application/Placement/SplinePlacement.h"
 #include "Application/Object/Camera.h"
+#include "Application/Object/PointLight.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
 import Sasami.Common;
@@ -19,7 +20,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -171,6 +172,7 @@ namespace SasamiEngine::Application::Debug
                          + " inner=" + FormatFloat(light->InnerAngle())
                          + " outer=" + FormatFloat(light->OuterAngle())
                          + " intensity=" + FormatFloat(light->Intensity())
+                         + " radius=" + FormatFloat(light->SourceRadius())
                          + "]";
                 }
                 return out;
@@ -211,6 +213,56 @@ namespace SasamiEngine::Application::Debug
                     out += " ...";
                 }
                 return out;
+            });
+
+        registry.Register("scene.objects",
+            "list cameras, static models and point / spot lights as id:kind:parent:worldX,worldY,worldZ (first 64)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!args.empty()) {
+                    return "ERR usage: scene.objects";
+                }
+                std::vector<std::pair<const SObject*, const char*>> objects;
+                for (const Camera* o : app.GetCameraObjects()) objects.emplace_back(o, "camera");
+                for (const StaticModel* o : app.GetStaticModels()) objects.emplace_back(o, "model");
+                for (const PointLight* o : app.GetPointLightObjects()) objects.emplace_back(o, "point");
+                for (const SpotLight* o : app.GetSpotLightObjects()) objects.emplace_back(o, "spot");
+                std::string out = "OK count=" + std::to_string(objects.size());
+                constexpr size_t MAX_LISTED = 64;
+                for (size_t i = 0; i < objects.size() && i < MAX_LISTED; ++i) {
+                    float world[16];
+                    app.ComputeWorldMatrix(*objects[i].first, world);
+                    out += " " + std::to_string(objects[i].first->GetId()) + ":" + objects[i].second + ":" +
+                           std::to_string(objects[i].first->GetParentId()) + ":" +
+                           FormatFloat(world[12]) + "," + FormatFloat(world[13]) + "," + FormatFloat(world[14]);
+                }
+                if (objects.size() > MAX_LISTED) {
+                    out += " ...";
+                }
+                return out;
+            });
+
+        registry.Register("scene.parent", "<childId> <parentId|0> - set an object's parent by id (0 makes it a root)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (args.size() != 2) {
+                    return "ERR usage: scene.parent <childId> <parentId|0>";
+                }
+                uint64_t ids[2] = {};
+                for (size_t i = 0; i < 2; ++i) {
+                    const char* end = args[i].data() + args[i].size();
+                    const auto [ptr, ec] = std::from_chars(args[i].data(), end, ids[i]);
+                    if (ec != std::errc() || ptr != end) {
+                        return "ERR not an id: " + args[i];
+                    }
+                }
+                SObject* child = app.FindObjectById(ids[0]);
+                SObject* parent = app.FindObjectById(ids[1]);
+                if (!child || (ids[1] != 0 && !parent)) {
+                    return "ERR no object with that id";
+                }
+                if (!app.SetObjectParent(child, parent)) {
+                    return "ERR would make the object its own ancestor";
+                }
+                return "OK child=" + std::to_string(ids[0]) + " parent=" + std::to_string(ids[1]);
             });
 
         registry.Register("scene.move",

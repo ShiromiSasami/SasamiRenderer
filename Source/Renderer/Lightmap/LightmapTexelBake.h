@@ -6,7 +6,7 @@
 
 #include "Renderer/Lightmap/LightmapUnwrap.h"
 
-namespace SasamiEngine::Renderer::Lightmap
+namespace SasamiEngine::inline Renderer::Lightmap
 {
     // CPU "position bake" of a lightmap page: for every texel centre covered by a UV2 triangle it
     // stores the world position and world normal of that surface point. This is the G-buffer the
@@ -58,5 +58,3 @@ namespace SasamiEngine::Renderer::Lightmap
                             LightmapTexelBake& outBake,
                             std::string* outError = nullptr);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

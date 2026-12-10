@@ -8,7 +8,7 @@ import Sasami.Common;
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     // The analytic sky on the OpenGL native path. The canonical shader is HLSL
     // (Shaders/Effects/Sky/ProceduralSky/ProceduralSky.hlsli); kOpenGLSkyFunctionGLSL is its one

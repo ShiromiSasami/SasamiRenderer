@@ -30,7 +30,7 @@ if(SASAMI_PCH)
     target_precompile_headers(SasamiRenderer PRIVATE "${SASAMI_ROOT}/Source/SasamiPch.h")
     sasami_force_std_first(${SASAMI_RENDERER_THIRD_PARTY} "${SASAMI_SPARSE_WIND_LATTICE}")
 else()
-    target_compile_options(SasamiRenderer PRIVATE "/FI${SASAMI_ROOT}/Source/StdFirst.h")
+    target_compile_options(SasamiRenderer PRIVATE "${SASAMI_FORCE_STD_FIRST}")
 endif()
 # NanoVDB's GridBuilder.h picks std::invoke_result only when __cplusplus reports C++17, and
 # /Zc:__cplusplus cannot share the PCH, so this file builds like the Libraries/ sources.

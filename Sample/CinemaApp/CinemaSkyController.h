@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     class ApplicationCore;
 }

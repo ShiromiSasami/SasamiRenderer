@@ -16,7 +16,7 @@
 // Same layout as DirectXMath's XMMatrixLookToLH / XMMatrixPerspectiveFovLH (with near and far swapped)
 // and XMMatrixOrthographicOffCenterLH (likewise). The basis is passed in; every caller builds it
 // left-handed (right = up x forward), so front faces stay clockwise on screen in every view.
-namespace SasamiEngine::Common::Math
+namespace SasamiEngine::inline Common::Math
 {
     // World -> view for an eye at `eye` whose view axes are right / up / forward (unit, world space).
     // x' = dot(p - eye, right), y' = dot(p - eye, up), z' = dot(p - eye, forward).
@@ -100,5 +100,3 @@ namespace SasamiEngine::Common::Math
         out[15] = 1.0f;
     }
 }
-
-namespace SasamiEngine { using namespace Common; }

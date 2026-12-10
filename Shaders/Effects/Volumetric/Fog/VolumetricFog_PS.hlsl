@@ -67,7 +67,7 @@ float4 PSMain(PSInput input) : SV_TARGET0
     {
         float4 v = SampleFroxelFog(input.uv, dist);
         float t0, t1;
-        if (g_fogExtra.z > 0.5f && WaterFogSheetRayInterval(camPos, dir, dist, t0, t1))
+        if (FogWaterSheetOn() && WaterFogSheetRayInterval(camPos, dir, dist, t0, t1))
         {
             const float len = t1 - t0;
             const int sheetSteps = clamp((int)ceil(len / SHEET_STEP_M), 4, SHEET_MAX_STEPS);

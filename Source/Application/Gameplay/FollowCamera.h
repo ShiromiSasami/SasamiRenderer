@@ -6,7 +6,7 @@
 // Third-person orbit camera with a spring arm (UE USpringArmComponent: probe, lag, shoulder offset).
 // The arm shortens instantly when blocked and extends back with a spring, so the camera never
 // clips through walls but does not pop outward either.
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using Renderer::Anim::Vec3;
 
@@ -66,5 +66,3 @@ namespace SasamiEngine::Application::Gameplay
         Vec3 m_lookAt{};
     };
 }
-
-namespace SasamiEngine { using namespace Application; }

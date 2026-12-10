@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Graphics
 {
     namespace
     {

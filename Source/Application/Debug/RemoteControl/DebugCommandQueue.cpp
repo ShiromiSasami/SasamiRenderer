@@ -1,6 +1,6 @@
 #include "Debug/RemoteControl/DebugCommandQueue.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     std::string DebugCommandQueue::Submit(std::string requestLine, std::chrono::milliseconds timeout)
     {

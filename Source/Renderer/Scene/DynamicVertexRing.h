@@ -7,7 +7,7 @@
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // Several CpuToGpu copies of one mesh's vertex buffer, written round-robin so the CPU never rewrites the
     // copy that a frame still in flight reads (one buffer rewritten in place every frame raced the GPU).
@@ -68,8 +68,4 @@ namespace SasamiEngine::Renderer::Scene
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

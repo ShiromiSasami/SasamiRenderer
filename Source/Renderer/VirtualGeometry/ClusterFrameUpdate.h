@@ -2,13 +2,13 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Scene/SceneSubmitter.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 #include "Renderer/VirtualGeometry/ClusterMaterialTable.h"
 
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class ClusterDagGpuBuffer;
     class ClusterInstanceBuffer;
@@ -81,5 +81,3 @@ namespace SasamiEngine::Renderer
         bool     m_frameOpen = false;            // Begin ran this frame, so End has something to close
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

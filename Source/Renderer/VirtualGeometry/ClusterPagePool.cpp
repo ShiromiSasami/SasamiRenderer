@@ -17,7 +17,7 @@ namespace
     constexpr uint64_t kDeferralLogIntervalFrames = 300ull;
 }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     ClusterPagePool::~ClusterPagePool()
     {

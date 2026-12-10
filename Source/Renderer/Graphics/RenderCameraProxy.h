@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Graphics
 {
     enum class RenderCameraMode
     {

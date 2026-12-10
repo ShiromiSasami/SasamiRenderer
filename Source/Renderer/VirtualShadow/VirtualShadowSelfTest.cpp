@@ -13,7 +13,7 @@ import Sasami.Common;
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     namespace
     {

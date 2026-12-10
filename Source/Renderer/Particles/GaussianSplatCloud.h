@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // A 3D Gaussian Splatting scene (Kerbl et al. 2023) on the CPU, converted for this engine.
     // The INRIA .ply stores logits / log scales / an unnormalised quaternion (w,x,y,z) in a right-handed frame
@@ -46,6 +46,3 @@ namespace SasamiEngine::Renderer
     // Returns "OK ..." or "ERR <first failure>".
     std::string RunGaussianSplatSelfTest();
 }
-
-namespace SasamiEngine { using namespace Renderer; }
-

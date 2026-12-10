@@ -18,11 +18,51 @@ namespace SasamiEngine::NativeTools::Logging
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
 
             std::tm localTm{};
+#if defined(_WIN32)
             localtime_s(&localTm, &nowTimeT);
+#else
+            localtime_r(&nowTimeT, &localTm);
+#endif
 
             wchar_t buffer[32] = {};
-            swprintf_s(buffer, L"[%02d:%02d:%02d.%03lld]", localTm.tm_hour, localTm.tm_min, localTm.tm_sec, static_cast<long long>(ms.count()));
+            std::swprintf(buffer, std::size(buffer), L"[%02d:%02d:%02d.%03lld]", localTm.tm_hour, localTm.tm_min, localTm.tm_sec, static_cast<long long>(ms.count()));
             return buffer;
+        }
+
+        std::string WideToUtf8(std::wstring_view message)
+        {
+#if defined(_WIN32)
+            const int utf8Required = ::WideCharToMultiByte(CP_UTF8, 0, message.data(), static_cast<int>(message.size()), nullptr, 0, nullptr, nullptr);
+            if (utf8Required <= 0) {
+                return {};
+            }
+            std::string utf8(static_cast<size_t>(utf8Required), '\0');
+            ::WideCharToMultiByte(CP_UTF8, 0, message.data(), static_cast<int>(message.size()), utf8.data(), utf8Required, nullptr, nullptr);
+            return utf8;
+#else
+            // wchar_t is UTF-32 here.
+            std::string utf8;
+            utf8.reserve(message.size());
+            for (const wchar_t wc : message) {
+                const auto c = static_cast<char32_t>(wc);
+                if (c < 0x80) {
+                    utf8.push_back(static_cast<char>(c));
+                } else if (c < 0x800) {
+                    utf8.push_back(static_cast<char>(0xC0 | (c >> 6)));
+                    utf8.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+                } else if (c < 0x10000) {
+                    utf8.push_back(static_cast<char>(0xE0 | (c >> 12)));
+                    utf8.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+                    utf8.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+                } else {
+                    utf8.push_back(static_cast<char>(0xF0 | (c >> 18)));
+                    utf8.push_back(static_cast<char>(0x80 | ((c >> 12) & 0x3F)));
+                    utf8.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+                    utf8.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+                }
+            }
+            return utf8;
+#endif
         }
 
         // --- Category tagging -------------------------------------------------------
@@ -52,12 +92,9 @@ namespace SasamiEngine::NativeTools::Logging
                 return activePath;
             }
 
-            wchar_t genSuffix[16] = {};
-            swprintf_s(genSuffix, L"%zu", generation);
-
             const std::wstring stem = activePath.stem().wstring();
             const std::wstring ext = activePath.extension().wstring();
-            return activePath.parent_path() / (stem + L"." + genSuffix + ext);
+            return activePath.parent_path() / (stem + L"." + std::to_wstring(generation) + ext);
         }
 
         // Best-effort: failures are swallowed so a broken filesystem never takes the
@@ -114,10 +151,14 @@ namespace SasamiEngine::NativeTools::Logging
         {
             static DebugLogFileState sState = []() {
                 DebugLogFileState state;
+#if defined(_WIN32)
                 wchar_t exePath[MAX_PATH] = {};
                 GetModuleFileNameW(nullptr, exePath, MAX_PATH);
                 state.path = std::wstring(exePath) + L".log";
                 state.stream.open(state.path, std::ios::out | std::ios::trunc);
+#endif
+                // Elsewhere there is no exe path to put the log next to; the stream stays closed
+                // and the debugger sink (logcat on Android) is the only output.
                 return state;
             }();
             return sState;
@@ -127,8 +168,14 @@ namespace SasamiEngine::NativeTools::Logging
         // holds around sink invocation -- see the m_mutex comment in the header.
         void WriteToDebugger(std::wstring_view message)
         {
+#if defined(_WIN32)
             const std::wstring nullTerminated(message);
             ::OutputDebugStringW(nullTerminated.c_str());
+#elif defined(__ANDROID__)
+            __android_log_write(ANDROID_LOG_INFO, "Sasami", WideToUtf8(message).c_str());
+#else
+            (void)message;
+#endif
         }
 
         void WriteToLogFile(std::wstring_view message)
@@ -139,13 +186,10 @@ namespace SasamiEngine::NativeTools::Logging
                 return;
             }
 
-            const int utf8Required = ::WideCharToMultiByte(CP_UTF8, 0, message.data(), static_cast<int>(message.size()), nullptr, 0, nullptr, nullptr);
-            if (utf8Required <= 0) {
+            const std::string utf8 = WideToUtf8(message);
+            if (utf8.empty()) {
                 return;
             }
-
-            std::string utf8(static_cast<size_t>(utf8Required), '\0');
-            ::WideCharToMultiByte(CP_UTF8, 0, message.data(), static_cast<int>(message.size()), utf8.data(), utf8Required, nullptr, nullptr);
 
             auto& rotation = GetRotationConfig();
             if (rotation.enabled.load(std::memory_order_relaxed)) {

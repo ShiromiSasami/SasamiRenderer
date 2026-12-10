@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // Whole-grid voxelization vs camera-centred chunk streaming (VoxelChunkStreamer, stage 6b).
     // The model's longest AABB side is `divisions` voxels; the anchor grid comes from the streamer.

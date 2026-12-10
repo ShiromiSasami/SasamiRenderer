@@ -4,7 +4,7 @@
 
 #if RHI_DIRECTX11
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // ImGui renderer backend for the DirectX 11 build. Records into the device's immediate
     // context, which the caller already has bound to the current render target.

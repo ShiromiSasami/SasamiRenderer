@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
@@ -11,16 +11,16 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Water shading constants; they ride in the camera CB extras (layout in OceanSurfaceRenderPass.cpp).
-    using Renderer::Graphics::OceanSurfaceShading;
+    using Renderer::Settings::OceanSurfaceShading;
 
     // Per-pixel ripple normals on top of the mesh normal. The owner uploads a tiling slope field
     // (dh/dx, dh/dz per texel, resolution^2 float2, row-major in z) covering patchSize x patchSize metres;
     // the PS reads it at world xz. Where a texel is smaller than the pixel footprint the ripples fade out and
     // their slope variance goes into the glint roughness instead (Bruneton, Neyret & Holzschuch 2010).
-    using Renderer::Graphics::OceanRippleParams;
+    using Renderer::Settings::OceanRippleParams;
 
     // Forward water pass for a CPU-animated ocean mesh (CinemaApp). Drawn after the opaque scene and the sky,
     // it reflects the Skybox pass's cubemap and reads the TransmissionSceneColor snapshot that FluidBackdropCopyRenderPass takes right before
@@ -101,7 +101,3 @@ namespace SasamiEngine::Renderer
         bool m_initialized = false;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

@@ -34,6 +34,7 @@ import Sasami.Common;
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -65,6 +66,18 @@ namespace SasamiEngine::Sample::PBR
                 // dropped unconditionally and the field follows today's default.
                 doc.RemoveKey("render_settings", "clusterShadowLodThresholdPx");
             }
+        }
+
+        // RenderSettings{} plus PBRApp's own departures from it. Used as the yardstick of the
+        // sparse write and as the starting point of the read, so an absent key lands here.
+        // Auto exposure is on by default in PBRApp only (todo055, 2026-12-06): the Sponza
+        // arcades and the open court differ by several stops, and a manual value saved from one
+        // pose (or by a scenario sending render.exposure 1) left the rest of the scene too dark.
+        RenderSettings PbrAppRenderDefaults()
+        {
+            RenderSettings d{};
+            d.autoExposure = true;
+            return d;
         }
 
         // Pristine defaults for the two sections that are not backed by an aggregate the way
@@ -101,7 +114,7 @@ namespace SasamiEngine::Sample::PBR
         const RenderSettings& s = app.GetRenderSettings();
         // The yardstick for every comparison below: a field that still matches this is one the
         // user never touched, and leaving it out of the file is what keeps it following the code.
-        const RenderSettings d{};
+        const RenderSettings d = PbrAppRenderDefaults();
 
         IniWriter w(out);
 
@@ -182,6 +195,12 @@ namespace SasamiEngine::Sample::PBR
         WRITE_F(hardwareRayTracingResolutionScale);
         WRITE_B(vsmBlurEnabled);
         WRITE_F(exposure);
+        WRITE_B(autoExposure);
+        w.WriteFloat("autoExposureKey",            s.autoExposureSettings.key,            d.autoExposureSettings.key);
+        w.WriteFloat("autoExposureCompensationEv", s.autoExposureSettings.compensationEv, d.autoExposureSettings.compensationEv);
+        w.WriteFloat("autoExposureMin",            s.autoExposureSettings.minExposure,    d.autoExposureSettings.minExposure);
+        w.WriteFloat("autoExposureMax",            s.autoExposureSettings.maxExposure,    d.autoExposureSettings.maxExposure);
+        w.WriteFloat("autoExposureSpeed",          s.autoExposureSettings.speed,          d.autoExposureSettings.speed);
 #undef WRITE_F
 #undef WRITE_U
 #undef WRITE_B
@@ -240,7 +259,7 @@ namespace SasamiEngine::Sample::PBR
         // on the code's current default, not on whatever this session last set. Starting from
         // the live settings would make a reload keep values the file no longer mentions, so
         // deleting a line (or the file) would quietly do nothing.
-        RenderSettings s{};
+        RenderSettings s = PbrAppRenderDefaults();
 #define READ_F(field) s.field = doc.GetFloat("render_settings", #field, s.field)
         // Negative clamp: the field is unsigned, so a negative in a hand-edited file would wrap
         // to billions of bounces / samples rather than fail.
@@ -283,7 +302,7 @@ namespace SasamiEngine::Sample::PBR
         READ_F(ssrIntensity);
         READ_B(rasterSoftwareRayTracedAmbientOcclusionEnabled);
         READ_E(ambientOcclusionMode, AmbientOcclusionMode::Hybrid);
-        READ_E(runtimeAoMethod, RuntimeAmbientOcclusionMethod::GTAO);
+        READ_E(runtimeAoMethod, RuntimeAmbientOcclusionMethod::CORTAO);
         READ_B(swrtUseReSTIR);
         READ_U(swrtSamplingMode);
         READ_U(swrtSamplesPerPixel);
@@ -313,6 +332,27 @@ namespace SasamiEngine::Sample::PBR
         READ_F(hardwareRayTracingResolutionScale);
         READ_B(vsmBlurEnabled);
         READ_F(exposure);
+        READ_B(autoExposure);
+        {
+            // Same limits as `render.exposure auto` (DebugRenderCommands.cpp); a hand-edited value
+            // outside them (or not a number) falls back to the default instead of feeding NaN or a
+            // zero key into AutoExposure::ReadAndAdapt.
+            const AutoExposureSettings ad = s.autoExposureSettings;
+            AutoExposureSettings a{};
+            a.key            = doc.GetFloat("render_settings", "autoExposureKey",            ad.key);
+            a.compensationEv = doc.GetFloat("render_settings", "autoExposureCompensationEv", ad.compensationEv);
+            a.minExposure    = doc.GetFloat("render_settings", "autoExposureMin",            ad.minExposure);
+            a.maxExposure    = doc.GetFloat("render_settings", "autoExposureMax",            ad.maxExposure);
+            a.speed          = doc.GetFloat("render_settings", "autoExposureSpeed",          ad.speed);
+            const bool valid = a.key > 0.0f && std::isfinite(a.compensationEv) && a.minExposure > 0.0f &&
+                               a.maxExposure >= a.minExposure && std::isfinite(a.maxExposure) && a.speed >= 0.0f &&
+                               std::isfinite(a.key) && std::isfinite(a.speed);
+            if (valid) {
+                s.autoExposureSettings = a;
+            } else {
+                DebugLog("PBRApp: invalid autoExposure* values in the settings file; using the defaults.\n");
+            }
+        }
 #undef READ_F
 #undef READ_U
 #undef READ_B

@@ -16,7 +16,7 @@
 import Sasami.Common;
 #include <rapidjson/document.h>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // LoadOBJ → ModelLoaderOBJ.cpp
 
@@ -210,6 +210,52 @@ namespace SasamiEngine::Application::Loader
                         const auto& transmission = extensions["KHR_materials_transmission"];
                         if (transmission.HasMember("transmissionFactor")) {
                             mat.transmissionFactor = transmission["transmissionFactor"].GetFloat();
+                        }
+                    }
+                    if (extensions.HasMember("KHR_materials_clearcoat") &&
+                        extensions["KHR_materials_clearcoat"].IsObject()) {
+                        const auto& clearcoat = extensions["KHR_materials_clearcoat"];
+                        if (clearcoat.HasMember("clearcoatFactor") && clearcoat["clearcoatFactor"].IsNumber()) {
+                            mat.clearcoatFactor = clearcoat["clearcoatFactor"].GetFloat();
+                        }
+                        if (clearcoat.HasMember("clearcoatRoughnessFactor") &&
+                            clearcoat["clearcoatRoughnessFactor"].IsNumber()) {
+                            mat.clearcoatRoughnessFactor = clearcoat["clearcoatRoughnessFactor"].GetFloat();
+                        }
+                    }
+                    if (extensions.HasMember("KHR_materials_sheen") && extensions["KHR_materials_sheen"].IsObject()) {
+                        const auto& sheen = extensions["KHR_materials_sheen"];
+                        if (sheen.HasMember("sheenColorFactor") && sheen["sheenColorFactor"].IsArray() &&
+                            sheen["sheenColorFactor"].Size() == 3) {
+                            for (rapidjson::SizeType c = 0; c < 3; ++c) {
+                                if (sheen["sheenColorFactor"][c].IsNumber()) {
+                                    mat.sheenColorFactor[c] = sheen["sheenColorFactor"][c].GetFloat();
+                                }
+                            }
+                        }
+                        if (sheen.HasMember("sheenRoughnessFactor") && sheen["sheenRoughnessFactor"].IsNumber()) {
+                            mat.sheenRoughnessFactor = sheen["sheenRoughnessFactor"].GetFloat();
+                        }
+                    }
+                    if (extensions.HasMember("KHR_materials_anisotropy") && extensions["KHR_materials_anisotropy"].IsObject()) {
+                        const auto& aniso = extensions["KHR_materials_anisotropy"];
+                        if (aniso.HasMember("anisotropyStrength") && aniso["anisotropyStrength"].IsNumber()) {
+                            mat.anisotropyStrength = aniso["anisotropyStrength"].GetFloat();
+                        }
+                        if (aniso.HasMember("anisotropyRotation") && aniso["anisotropyRotation"].IsNumber()) {
+                            mat.anisotropyRotation = aniso["anisotropyRotation"].GetFloat();
+                        }
+                    }
+                    if (extensions.HasMember("KHR_materials_iridescence") && extensions["KHR_materials_iridescence"].IsObject()) {
+                        const auto& irid = extensions["KHR_materials_iridescence"];
+                        if (irid.HasMember("iridescenceFactor") && irid["iridescenceFactor"].IsNumber()) {
+                            mat.iridescenceFactor = irid["iridescenceFactor"].GetFloat();
+                        }
+                        if (irid.HasMember("iridescenceIor") && irid["iridescenceIor"].IsNumber()) {
+                            mat.iridescenceIor = irid["iridescenceIor"].GetFloat();
+                        }
+                        if (irid.HasMember("iridescenceThicknessMaximum") && irid["iridescenceThicknessMaximum"].IsNumber()) {
+                            mat.iridescenceThicknessMaximum = irid["iridescenceThicknessMaximum"].GetFloat();
                         }
                     }
                     if (extensions.HasMember("KHR_materials_ior") &&
@@ -463,6 +509,36 @@ namespace SasamiEngine::Application::Loader
                     out.material.alphaCutoff = material.alphaCutoff;
                 }
                 out.material.transmission = std::max(out.material.transmission, material.transmissionFactor);
+                // ShadingModel::ClearCoat (P9 9a); the factors go through a UNORM8 GBuffer channel.
+                if (material.clearcoatFactor > 0.0f) {
+                    out.material.shadingModel = ShadingModel::ClearCoat;
+                    out.material.clearCoat = std::clamp(material.clearcoatFactor, 0.0f, 1.0f);
+                    out.material.clearCoatRoughness = std::clamp(material.clearcoatRoughnessFactor, 0.0f, 1.0f);
+                }
+                // ShadingModel::Sheen (P9 9b) when there is no coat: the GBuffer holds one layer per material.
+                else if (std::max({ material.sheenColorFactor[0], material.sheenColorFactor[1], material.sheenColorFactor[2] }) > 0.0f) {
+                    out.material.shadingModel = ShadingModel::Sheen;
+                    for (int c = 0; c < 3; ++c) {
+                        out.material.sheenColor[c] = std::clamp(material.sheenColorFactor[c], 0.0f, 1.0f);
+                    }
+                    out.material.sheenRoughness = std::clamp(material.sheenRoughnessFactor, 0.0f, 1.0f);
+                }
+                // ShadingModel::Anisotropic (P9 9c) when there is no coat or sheen, for the same reason.
+                else if (material.anisotropyStrength > 0.0f) {
+                    out.material.shadingModel = ShadingModel::Anisotropic;
+                    out.material.anisotropy = std::clamp(material.anisotropyStrength, 0.0f, 1.0f);
+                    // A huge JSON number turns into inf and sincos(inf) would put NaN into the GBuffer.
+                    out.material.anisotropyRotation =
+                        std::isfinite(material.anisotropyRotation) ? material.anisotropyRotation : 0.0f;
+                }
+                // ShadingModel::Iridescence (P9 9e) when none of the above; EncodeSpecularWorkflowChannel clamps
+                // thickness to 0..1000 nm and IOR to 1..3 for the UNORM8 channel.
+                else if (material.iridescenceFactor > 0.0f) {
+                    out.material.shadingModel = ShadingModel::Iridescence;
+                    out.material.iridescence = std::clamp(material.iridescenceFactor, 0.0f, 1.0f);
+                    out.material.iridescenceIor = material.iridescenceIor;
+                    out.material.iridescenceThickness = material.iridescenceThicknessMaximum;
+                }
 
                 const int baseColorIndex = material.baseColorTexture;
                 if (baseColorIndex >= 0 && baseColorIndex < static_cast<int>(scene.textures.size())) {

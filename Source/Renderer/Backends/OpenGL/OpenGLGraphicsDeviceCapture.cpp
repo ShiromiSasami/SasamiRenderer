@@ -8,7 +8,7 @@ import Sasami.Common;
 
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     // Reading the back buffer back to the CPU, kept apart from the drawing paths because it is
     // the one place the OpenGL backend runs the pipeline backwards. Mirrors

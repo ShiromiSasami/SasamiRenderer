@@ -10,7 +10,7 @@
 #include "Renderer/Scene/SurfaceMaterial.h"
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // One mip of a block-compressed chain; offset counts from CpuTextureRgba8::blocks[0].
     struct CpuTextureBlockMip
@@ -88,8 +88,4 @@ namespace SasamiEngine::Renderer::Scene
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

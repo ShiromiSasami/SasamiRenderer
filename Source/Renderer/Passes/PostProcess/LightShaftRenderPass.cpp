@@ -4,7 +4,7 @@
 import Sasami.Common;
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

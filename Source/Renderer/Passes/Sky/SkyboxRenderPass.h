@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class SkyboxRenderPass : public IRenderPass
     {
@@ -32,7 +32,3 @@ namespace SasamiEngine::Renderer
                      const Skybox::PushCameraCbCallback& pushCameraCb) const;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

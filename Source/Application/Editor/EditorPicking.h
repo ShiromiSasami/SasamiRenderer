@@ -3,13 +3,13 @@
 #include "Application/Editor/EditorSelection.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     struct EditorRay
     {
@@ -25,6 +25,9 @@ namespace SasamiEngine::Application::Editor
     // and leaves the box; tEnter is negative when the origin is inside.
     bool IntersectRayAabb(const EditorRay& ray, const float boxMin[3], const float boxMax[3], float& tEnter, float& tExit);
 
+    // Nearest t >= 0 where the ray meets the sphere (the exit point when the origin is inside).
+    bool IntersectRaySphere(const EditorRay& ray, const float center[3], float radius, float& t);
+
     // The 8 corners of a local box mapped by a row-major, row-vector model matrix; corner i takes
     // max on x/y/z when bit 0/1/2 of i is set.
     void TransformBoxCorners(const float boxMin[3], const float boxMax[3], const float model[16], float outCorners[8][3]);
@@ -39,10 +42,13 @@ namespace SasamiEngine::Application::Editor
         EditorObjectKind kind = EditorObjectKind::None;
         SObject* object = nullptr;
         float distance = 0.0f;
+        uint32_t index = 0;  // GIProbe: grid index
     };
 
     // Picks what lies under display pixel (x, y). Point/spot lights and cameras (their viewport icons, EditorViewportIcons) win when their projected position
-    // is within `lightRadiusPixels` (closest to the camera first). Models are tested against the world
+    // is within `lightRadiusPixels` (closest to the camera first). Next, while the GI probe grid view is on
+    // (`render.gi probes 1`, PBRApp "Show Probe Spheres"), the nearest probe sphere the
+    // ray meets (stored probes only, at their grid points, debug radius), regardless of what is in front of it. Models are tested against the world
     // AABB of their transformed local bounds, so the pick is box-accurate, not triangle-accurate. A box
     // that contains the camera is ranked by where the ray leaves it, so a huge enclosing model (a whole
     // town) does not hide the objects in front of the camera.
@@ -53,4 +59,4 @@ namespace SasamiEngine::Application::Editor
     int RunEditorPickingSelfTest(int& checks);
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

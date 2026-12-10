@@ -6,7 +6,7 @@ import Sasami.Common;
 #include <cmath>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     namespace
     {

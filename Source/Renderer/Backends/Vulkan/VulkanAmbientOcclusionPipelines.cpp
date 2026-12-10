@@ -10,24 +10,13 @@
 #if RHI_VULKAN
 
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"  // MakeNativeMeshAttribute
-#include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Skeleton.h"
 
 #include <filesystem>
-#include <wrl/client.h>
-
-// <wrl/client.h> pulls in windows.h, whose min/max macros break any later use of the std::
-// templates. Same guard the DirectX 12 backend applies for the same reason.
-#ifdef min
-#undef min
-#endif
-#ifdef max
-#undef max
-#endif
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -91,18 +80,16 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
                                                               const char* entryPoint,
                                                               const char* target) const
     {
-        Microsoft::WRL::ComPtr<ID3DBlob> blob;
-        const std::filesystem::path shaderPath =
-            ShaderCompilationService::GetShaderSourceRoot() / relativeShaderPath;
-        if (!ShaderCompilationService::CompileShader(shaderPath, entryPoint, target, blob, true)) {
+        std::vector<uint32_t> spirv;
+        if (!LoadVulkanShaderSpirv(relativeShaderPath, entryPoint, target, spirv)) {
             DebugLog("VulkanAmbientOcclusion: SPIR-V shader compile failed.\n");
             return VK_NULL_HANDLE;
         }
 
         VkShaderModuleCreateInfo moduleInfo{};
         moduleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        moduleInfo.codeSize = blob->GetBufferSize();
-        moduleInfo.pCode = static_cast<const uint32_t*>(blob->GetBufferPointer());
+        moduleInfo.codeSize = spirv.size() * sizeof(uint32_t);
+        moduleInfo.pCode = spirv.data();
         VkShaderModule module = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &moduleInfo, nullptr, &module) != VK_SUCCESS) {
             DebugLog("VulkanAmbientOcclusion: vkCreateShaderModule failed.\n");
@@ -525,6 +512,23 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             created = CreateFullscreenAoPipeline(m_device, vsModule, psModule, m_blurDescSetLayout,
                                                  m_blurRenderPass, "SSAOBlur",
                                                  m_blurPipelineLayout, m_blurPipeline);
+        }
+        if (vsModule != VK_NULL_HANDLE) vkDestroyShaderModule(m_device, vsModule, nullptr);
+        if (psModule != VK_NULL_HANDLE) vkDestroyShaderModule(m_device, psModule, nullptr);
+        return created;
+    }
+
+    bool VulkanAmbientOcclusion::CreateDepthMipsPipeline()
+    {
+        VkShaderModule vsModule =
+            CreateShaderModule(L"Effects/AmbientOcclusion/SSAO/SSAO_VS.hlsl", "VSMain", "vs_6_0");
+        VkShaderModule psModule =
+            CreateShaderModule(L"Effects/AmbientOcclusion/SSAO/SSAO_DepthMips_PS.hlsl", "PSMain", "ps_6_0");
+        bool created = false;
+        if (vsModule != VK_NULL_HANDLE && psModule != VK_NULL_HANDLE) {
+            created = CreateFullscreenAoPipeline(m_device, vsModule, psModule, m_ssaoDescSetLayout,
+                                                 m_depthMipsRenderPass, "SSAODepthMips",
+                                                 m_depthMipsPipelineLayout, m_depthMipsPipeline);
         }
         if (vsModule != VK_NULL_HANDLE) vkDestroyShaderModule(m_device, vsModule, nullptr);
         if (psModule != VK_NULL_HANDLE) vkDestroyShaderModule(m_device, psModule, nullptr);

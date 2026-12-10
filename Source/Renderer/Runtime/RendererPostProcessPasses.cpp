@@ -27,6 +27,7 @@ import Sasami.Common;
 #include "Renderer/Passes/PostProcess/LightShaftRenderPass.h"
 #include "Renderer/Passes/PostProcess/LensFlareRenderPass.h"
 #include "Renderer/Passes/PostProcess/WatercolorRenderPass.h"
+#include "Renderer/Passes/PostProcess/DepthSplitRenderPass.h"
 
 // windows.h (pulled in transitively by the D3D12 headers) defines min/max as macros. Same
 // guard as RendererFrameGraph.cpp.
@@ -37,7 +38,7 @@ import Sasami.Common;
 #undef max
 #endif
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     void RenderEngine::ConfigurePostProcessPasses(UINT backIndex)
     {
@@ -152,5 +153,14 @@ namespace SasamiEngine::Renderer::Runtime
                                               return m_srvAllocator.Allocate(count, outCpu, outGpu);
                                           },
                                           m_outputWidth, m_outputHeight);
+
+        // Split view: after Watercolor, so the left side is the finished image.
+        static std::shared_ptr<DepthSplitRenderPass> s_depthSplitPass = std::make_shared<DepthSplitRenderPass>();
+        static bool s_depthSplitInsertFailureLogged = false;
+        ensurePassAfter("Watercolor", s_depthSplitPass, s_depthSplitInsertFailureLogged);
+        s_depthSplitPass->SetSettings(m_settings.depthSplitEnabled, m_settings.depthSplitView,
+                                      m_settings.depthSplitPosition, m_settings.depthSplitRange,
+                                      m_cameraState.GetNearClip(), m_cameraState.GetFarClip());
+        s_depthSplitPass->SetBackBufferResource(backBuffer->Get());
     }
 }

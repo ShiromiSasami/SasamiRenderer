@@ -7,7 +7,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool UIRenderBackendVulkan::Initialize(const UIRenderBackendInitDesc& desc)
     {

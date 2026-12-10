@@ -2,7 +2,7 @@
 #include "Renderer/RenderGraph/RenderGraph.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void TransparentLightingRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {

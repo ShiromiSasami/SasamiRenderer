@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // Which meshopt steps ReorderForVertexCache runs (stage 2e splits Full to find what costs time).
     enum class MeshReorderMode

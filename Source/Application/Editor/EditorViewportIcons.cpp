@@ -7,6 +7,7 @@
 #include "Application/Object/PointLight.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Viewport/EngineViewport.h"
+#include "Renderer/Simulation/DynamicWindSources.h"
 import Sasami.Common;
 #include "imgui.h"
 
@@ -15,13 +16,15 @@ import Sasami.Common;
 #include <cstdio>
 #include <vector>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
         constexpr ImU32 SELECTED_COLOR = IM_COL32(255, 170, 40, 255);
         constexpr ImU32 CAMERA_COLOR = IM_COL32(200, 200, 210, 220);
         constexpr ImU32 MAIN_CAMERA_COLOR = IM_COL32(120, 200, 255, 230);
+        constexpr ImU32 WIND_COLOR = IM_COL32(120, 230, 255, 230);
+        constexpr ImU32 SMOKE_COLOR = IM_COL32(190, 190, 190, 230);
         constexpr float ICON_RADIUS = 10.0f;
         constexpr float CAMERA_DOT_RADIUS = 6.0f;
         constexpr float FRUSTUM_DEPTH = 1.0f;
@@ -248,6 +251,30 @@ namespace SasamiEngine::Application::Editor
             DrawLabel(canvas, screen, CAMERA_DOT_RADIUS, color, label);
             return true;
         }
+
+        // Wind source / smoke emitter: a square marker; when selected, its radius as three great circles.
+        bool DrawSourceMarker(const IconCanvas& canvas, const float position[3], float radius, const char* label, ImU32 color,
+                              bool selected)
+        {
+            ImVec2 screen;
+            if (!canvas.Project(position, screen))
+            {
+                return false;
+            }
+            const ImU32 outline = selected ? SELECTED_COLOR : color;
+            const float half = ICON_RADIUS * 0.7f;
+            canvas.drawList->AddRect(ImVec2(screen.x - half, screen.y - half), ImVec2(screen.x + half, screen.y + half), outline,
+                                     0.0f, 0, 2.0f);
+            DrawLabel(canvas, screen, ICON_RADIUS, outline, label);
+            if (selected)
+            {
+                const float axes[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+                DrawCircle3D(canvas, position, axes[0], axes[1], radius, color, 1.5f);
+                DrawCircle3D(canvas, position, axes[1], axes[2], radius, color, 1.5f);
+                DrawCircle3D(canvas, position, axes[0], axes[2], radius, color, 1.5f);
+            }
+            return true;
+        }
     }
 
     void EditorViewportIcons::Draw(ApplicationCore& app, const EditorSelection& selection)
@@ -266,13 +293,22 @@ namespace SasamiEngine::Application::Editor
         canvas.drawList->PushClipRect(canvas.origin, ImVec2(view.x + view.width, view.y + view.height), true);
 
         const std::vector<PointLight*> pointLights = app.GetPointLightObjects();
+        // Hidden lights (SObject::IsVisible) get no icon, like hidden models get no pick; WorldObjects still lists them.
         for (size_t i = 0; i < pointLights.size(); ++i)
         {
+            if (!pointLights[i]->IsVisible())
+            {
+                continue;
+            }
             m_lastIconCount += DrawPointLight(canvas, *pointLights[i], i, selection.object == pointLights[i]) ? 1u : 0u;
         }
         const std::vector<SpotLight*> spotLights = app.GetSpotLightObjects();
         for (size_t i = 0; i < spotLights.size(); ++i)
         {
+            if (!spotLights[i]->IsVisible())
+            {
+                continue;
+            }
             m_lastIconCount += DrawSpotLight(canvas, *spotLights[i], i, selection.object == spotLights[i]) ? 1u : 0u;
         }
         const std::vector<Camera*> cameras = app.GetCameraObjects();
@@ -295,6 +331,21 @@ namespace SasamiEngine::Application::Editor
             }
             const ImU32 color = selection.object == camera ? SELECTED_COLOR : (isMain ? MAIN_CAMERA_COLOR : CAMERA_COLOR);
             m_lastIconCount += DrawCamera(canvas, *camera, label, color) ? 1u : 0u;
+        }
+        for (const Renderer::Simulation::DynamicWindSource& source : app.GetDynamicWind().Sources())
+        {
+            char label[16];
+            std::snprintf(label, sizeof(label), "W%u", source.id);
+            const bool selected = selection.kind == EditorObjectKind::WindSource && selection.index == source.id;
+            m_lastIconCount += DrawSourceMarker(canvas, source.position, source.radius, label, WIND_COLOR, selected) ? 1u : 0u;
+        }
+        if (app.GetSmokeEnabled())
+        {
+            float position[3];
+            float radius = 0.0f;
+            app.GetSmokeEmitter(position, radius);
+            const bool selected = selection.kind == EditorObjectKind::SmokeSource;
+            m_lastIconCount += DrawSourceMarker(canvas, position, radius, "Smoke", SMOKE_COLOR, selected) ? 1u : 0u;
         }
         canvas.drawList->PopClipRect();
     }

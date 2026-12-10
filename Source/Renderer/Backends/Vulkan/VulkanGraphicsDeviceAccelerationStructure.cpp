@@ -16,7 +16,7 @@ import Sasami.Common;
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
 
     // -------------------------------------------------------------------------

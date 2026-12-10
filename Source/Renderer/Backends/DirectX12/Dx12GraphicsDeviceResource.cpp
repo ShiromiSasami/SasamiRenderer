@@ -16,7 +16,7 @@
 import Sasami.Common;
 
 
-namespace SasamiEngine::Renderer::Backends::DirectX12
+namespace SasamiEngine::inline Renderer::Backends::DirectX12
 {
 #if RHI_DIRECTX12
 
@@ -605,9 +605,9 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
                 dst.Filter = D3D12_FILTER_ANISOTROPIC;
                 dst.MaxAnisotropy = (std::min)(src.maxAnisotropy, 16u);
             }
-            dst.AddressU = src.clamp ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP : D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-            dst.AddressV = dst.AddressU;
-            dst.AddressW = dst.AddressU;
+            dst.AddressV = src.clamp ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP : D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            dst.AddressW = dst.AddressV;
+            dst.AddressU = src.wrapU ? D3D12_TEXTURE_ADDRESS_MODE_WRAP : dst.AddressV;
             dst.MaxLOD = src.maxLod;
             dst.ShaderRegister = src.shaderRegister;
             dst.RegisterSpace = src.registerSpace;

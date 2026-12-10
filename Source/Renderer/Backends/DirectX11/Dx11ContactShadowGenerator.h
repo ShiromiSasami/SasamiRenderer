@@ -8,7 +8,7 @@
 #include <d3d11.h>
 #endif
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     // Directional contact shadow for the DirectX 11 native forward path (CS-2a): the same mask
@@ -77,5 +77,3 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
     };
 #endif
 }
-
-namespace SasamiEngine { using namespace Renderer; }

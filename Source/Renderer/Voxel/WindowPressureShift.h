@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // Carries a solved pressure field from one streamed window to the next (6b stage 3b warm start).
     // oldP is indexed over oldRegion, outP is resized to newRegion; both use x + dimX * (y + dimY * z)
@@ -14,5 +14,3 @@ namespace SasamiEngine::Renderer::Voxel
     uint64_t ShiftWindowPressure(const std::vector<float>& oldP, const VoxelRegion& oldRegion,
                                  const VoxelRegion& newRegion, std::vector<float>& outP);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

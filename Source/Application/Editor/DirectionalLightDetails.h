@@ -1,12 +1,12 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Details body of the directional light: light (angles, colour, intensity), shadow (mode, VSM blur,
     // projection, cascades, biases, contact shadows), shading (directional BRDF approximation) and
@@ -19,4 +19,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

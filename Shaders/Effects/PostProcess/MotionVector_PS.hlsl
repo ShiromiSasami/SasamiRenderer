@@ -34,7 +34,10 @@ float4 PSMain(PSInput i) : SV_TARGET
     const float4 worldH = mul(ndc, u_cameraInvPV);
     const float4 prevClip = mul(worldH, u_prevPV);
     if (prevClip.w <= 1e-6f) {
-        return float4(0.0f, 0.0f, 0.0f, 0.0f);   // behind the previous camera: no valid history
+        // Behind the previous camera: no valid history. (0,0) would read as "static" and pull in whatever the
+        // history has at this pixel; uv + 2 is off-screen for every uv, so TAA drops the history when it picks
+        // this vector (FSR gets the same off-screen vector; how the SDK treats it is not verified).
+        return float4(2.0f, 2.0f, 0.0f, 0.0f);
     }
     const float2 prevUv = prevClip.xy / prevClip.w * float2(0.5f, -0.5f) + 0.5f;
     const float2 currentUv = i.uv - u_mvParams.xy;

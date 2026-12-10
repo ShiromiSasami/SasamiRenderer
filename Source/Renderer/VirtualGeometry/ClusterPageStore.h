@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // 16 B, at page offset 0. Section offsets are derivable from this header:
     //   clusters   at 16
@@ -214,5 +214,3 @@ namespace SasamiEngine::Renderer
         bool                          m_prefetchEnabled = true;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -1,12 +1,12 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // `smoke.look [status] [opacity= density= speed= radius= dissipation= buoyancy= size= cells=] | reset`:
     // the pipe twin of the Smoke tab's "Size / density" section (SmokeLookControls).

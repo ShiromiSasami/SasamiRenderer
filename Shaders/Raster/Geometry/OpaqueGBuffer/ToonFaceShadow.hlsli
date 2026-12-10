@@ -2,7 +2,8 @@
 // the face ignores its normals and takes the directional-light term from a threshold map instead.
 // The light is projected onto the head's forward/right plane; lightParam01 is 1 with the light in
 // front and 0 behind, and the map is mirrored when the light comes from the other side.
-// Lighting reads the lit factor from SV_TARGET4.r (selector 0.375 = toon face, see IsToonFaceShading).
+// Lighting reads the lit factor from SV_TARGET4.r (selector 0.375 = toon face, see IsToonFaceShading);
+// .g keeps the material's toon specular strength that .r held before.
 // Shared by OpaqueGBuffer_PS and both mesh-shader GBuffer PSs so the paths stay identical.
 #ifndef SASAMI_TOON_FACE_SHADOW_INCLUDED
 #define SASAMI_TOON_FACE_SHADOW_INCLUDED

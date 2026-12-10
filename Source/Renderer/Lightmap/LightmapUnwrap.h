@@ -6,7 +6,7 @@
 
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Renderer::Lightmap
+namespace SasamiEngine::inline Renderer::Lightmap
 {
     // Lightmap UV (UV2) generation with xatlas (Libraries/xatlas, jpcy/xatlas f700c77, MIT).
     //
@@ -78,5 +78,3 @@ namespace SasamiEngine::Renderer::Lightmap
     // indices from the layout. The result lines up with layout.uv2 vertex for vertex.
     Mesh BuildLightmapVertexOrder(const Mesh& source, const LightmapMeshLayout& layout);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

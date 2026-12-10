@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "Renderer/Scene/RenderLightProxy.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class DirectionalLight
     {
@@ -27,6 +27,8 @@ namespace SasamiEngine::Application
         float farBiasScale = 1.35f;
         // Screen-space contact shadows, multiplied into the directional visibility term.
         bool  contactShadowEnabled = true;
+        // Vsm / Vsm4 only: two-layer Layered VSM (false = plain single-layer VSM).
+        bool  vsmLayered = true;
 
         RenderDirectionalLight ToRenderLight() const
         {
@@ -51,6 +53,7 @@ namespace SasamiEngine::Application
             out.normalBias = normalBias;
             out.farBiasScale = farBiasScale;
             out.contactShadowEnabled = contactShadowEnabled;
+            out.vsmLayered = vsmLayered;
             return out;
         }
 
@@ -75,8 +78,8 @@ namespace SasamiEngine::Application
             out.normalBias = in.normalBias;
             out.farBiasScale = in.farBiasScale;
             out.contactShadowEnabled = in.contactShadowEnabled;
+            out.vsmLayered = in.vsmLayered;
             return out;
         }
     };
 }
-namespace SasamiEngine { using namespace Application; }

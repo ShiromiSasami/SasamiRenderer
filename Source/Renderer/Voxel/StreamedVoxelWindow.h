@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class VoxelChunkStreamer;
 
@@ -37,5 +37,3 @@ namespace SasamiEngine::Renderer::Voxel
                                         const uint32_t chunkHi[3], StreamedVoxelWindow& outWindow, uint32_t& outMissing,
                                         std::string& outError);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

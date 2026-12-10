@@ -11,7 +11,7 @@ import Sasami.Common;
 
 #include <cstring>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     namespace
     {

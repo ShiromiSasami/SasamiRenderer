@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::ReflectionProbeMath
+namespace SasamiEngine::inline Renderer::ReflectionProbeMath
 {
     // CPU twins of the cube / box helpers the reflection probe uses on the GPU, so `render.probe selftest`
     // can check them without a capture.
@@ -31,5 +31,3 @@ namespace SasamiEngine::Renderer::ReflectionProbeMath
     // Weight of the probe at `worldPos`: saturate(distance to the nearest box face / fade); 0 outside.
     float BoxFadeWeight(const float worldPos[3], const float boxMin[3], const float boxMax[3], float fade);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

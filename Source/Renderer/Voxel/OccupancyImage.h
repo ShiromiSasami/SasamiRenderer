@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     enum class VoxelAxis : uint8_t
     {
@@ -52,5 +52,3 @@ namespace SasamiEngine::Renderer::Voxel
                                        uint32_t sliceIndex,
                                        uint32_t maxSide);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

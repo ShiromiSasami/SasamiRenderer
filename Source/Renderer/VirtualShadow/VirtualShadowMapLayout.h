@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     // Virtual shadow map (UE5 "Virtual Shadow Maps", Lauritzen, SIGGRAPH 2021 "Shadows in UE5"):
     // a directional light keeps one 16384^2 virtual depth map per clipmap level, split into 128^2
@@ -35,5 +35,3 @@ namespace SasamiEngine::Renderer::VirtualShadow
         uint32_t PoolPageCount() const { return poolPagesPerAxis * poolPagesPerAxis; }
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

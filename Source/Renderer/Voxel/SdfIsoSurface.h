@@ -4,7 +4,7 @@
 
 #include "Renderer/Fluid/IsoSurfaceMesh.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
     using Renderer::Simulation::VoxelGridDesc;
@@ -20,5 +20,3 @@ namespace SasamiEngine::Renderer::Voxel
     void ExtractSdfIsoSurface(const SignedDistanceGrid& field, const VoxelGridDesc& desc,
                               Fluid::IsoSurfaceMesh& outMesh);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

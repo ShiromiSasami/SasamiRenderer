@@ -22,7 +22,7 @@
 import Sasami.Common;
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     void RenderEngine::RenderBootFrame(const OverlayRenderCallback& overlay)
     {

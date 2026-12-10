@@ -5,9 +5,9 @@
 
 #include <memory>
 
-namespace SasamiEngine::Application::Runtime { class ApplicationCore; }
+namespace SasamiEngine::inline Application::Runtime { class ApplicationCore; }
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     enum class CrowdCaseKind : uint32_t
     {

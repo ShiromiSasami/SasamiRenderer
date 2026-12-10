@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // Dense 1-bit occupancy grid vs its 8^3 brick form (BrickOccupancyGrid, OpenVDB-style tiles
     // and leaves, Museth 2013). Prepare voxelizes the model (surface, or surface OR parity solid)

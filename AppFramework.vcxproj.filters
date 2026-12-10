@@ -177,6 +177,9 @@
     <ClInclude Include="Source\Application\Loader\StaticMeshCache.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Loader\AssetMeta.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\Loader\DdsTextureLoader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -199,6 +202,9 @@
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Loader\ModelLoaderGlb.h">
+      <Filter>Header Files\Tool</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Loader\GltfSkinRig.h">
       <Filter>Header Files\Tool</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Loader\ModelLoaderEmbeddedImages.h">
@@ -296,6 +302,18 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugToonCommands.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugStylizedPbrCommands.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSubsurfaceCommands.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugClearCoatCommands.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugMeshMaterialEdit.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugFluidCommands.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClInclude>
@@ -320,10 +338,10 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h">
+    <ClInclude Include="Source\Application\Gameplay\MotionRetarget.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Application\Gameplay\MotionRetarget.h">
+    <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Gameplay\FollowCamera.h">
@@ -341,10 +359,22 @@
     <ClInclude Include="Source\Application\Gameplay\XpbdSolver.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h">
+    <ClInclude Include="Source\Application\Gameplay\Ragdoll.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Gameplay\XpbdSolverInternal.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Gameplay\SpringBone.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Gameplay\SkinPoseBaker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Gameplay\ParticleBody.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     </ClInclude>
@@ -453,6 +483,9 @@
     <ClInclude Include="Source\Application\Editor\EditorViewportIcons.h">
       <Filter>Source Files\Editor</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Application\Editor\EditorStatsOverlay.h">
+      <Filter>Source Files\Editor</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Application\Editor\EditorObjectRecipe.h">
       <Filter>Source Files\Editor</Filter>
     </ClInclude>
@@ -484,6 +517,9 @@
       <Filter>Source Files\Editor</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugMeshSliceCommands.h">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugRagdollCommands.h">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClInclude>
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugEditorCommands.h">
@@ -626,6 +662,9 @@
     <ClCompile Include="Source\Application\Loader\StaticMeshCache.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Application\Loader\AssetMeta.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\Loader\DdsTextureLoader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -654,6 +693,9 @@
       <Filter>Source Files\Tool</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Loader\ModelLoaderGlb.cpp">
+      <Filter>Source Files\Tool</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Loader\GltfSkinRig.cpp">
       <Filter>Source Files\Tool</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Loader\ModelLoaderEmbeddedImages.cpp">
@@ -709,6 +751,15 @@
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugToonCommands.cpp">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugStylizedPbrCommands.cpp">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSubsurfaceCommands.cpp">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugClearCoatCommands.cpp">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugFluidCommands.cpp">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
@@ -733,13 +784,13 @@
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.cpp">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\MotionRetarget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\CharacterMovement.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\FollowCamera.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\Application\Gameplay\MotionRetarget.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\CameraShake.cpp">
@@ -754,15 +805,27 @@
     <ClCompile Include="Source\Application\Gameplay\XpbdSolver.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\XpbdSolverConvex.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\Ragdoll.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\Gameplay\GameplaySelfTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\SpringBone.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\SkinPoseBaker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Gameplay\ParticleBody.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\VoxelOccupancyViewer.cpp">
       <Filter>Source Files\Debug</Filter>
-    <ClCompile Include="Source\Application\Gameplay\XpbdSolverConvex.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\FrameRecorder.cpp">
       <Filter>Source Files\Debug</Filter>
@@ -863,6 +926,9 @@
     <ClCompile Include="Source\Application\Editor\EditorViewportIcons.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Application\Editor\EditorStatsOverlay.cpp">
+      <Filter>Source Files\Editor</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Application\Editor\EditorObjectRecipe.cpp">
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
@@ -888,6 +954,9 @@
       <Filter>Source Files\Editor</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugMeshSliceCommands.cpp">
+      <Filter>Source Files\Debug\RemoteControl</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugRagdollCommands.cpp">
       <Filter>Source Files\Debug\RemoteControl</Filter>
     </ClCompile>
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugEditorCommands.cpp">

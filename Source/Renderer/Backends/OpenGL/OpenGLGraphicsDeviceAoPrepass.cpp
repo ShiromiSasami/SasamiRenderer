@@ -19,7 +19,7 @@ import Sasami.Common;
 
 #include <array>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     bool OpenGLGraphicsDevice::EnsureAoPrepassTargets(uint32_t width, uint32_t height)
     {

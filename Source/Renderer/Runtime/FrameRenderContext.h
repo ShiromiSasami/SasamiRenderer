@@ -40,7 +40,7 @@
 #include <optional>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     struct FrameRenderContext
     {
@@ -64,6 +64,7 @@ namespace SasamiEngine::Renderer::Runtime
             double   recordMicroseconds = 0.0;
             uint64_t triangles          = 0;
             uint64_t draws              = 0;
+            uint64_t alphaMaskDraws     = 0; // of draws, static MASK casters through the alpha-tested PSO
         };
         ShadowRecordStats shadowRecordStats{};
 
@@ -74,6 +75,7 @@ namespace SasamiEngine::Renderer::Runtime
         bool useSoftwareRayTracedReflections = false;
         bool useSoftwareRayTracedAmbientOcclusion = false;
         bool useSoftwareRayTracedReSTIRLighting = false;
+        bool useSoftwareRayTracedReSTIRGI = false;
 
         // --- Produced by stage 5 (RendererPassServices.cpp), consumed by stages 6-9 -----
         RenderPassExecutionPolicy executionPolicy{};
@@ -88,4 +90,4 @@ namespace SasamiEngine::Renderer::Runtime
     };
 }
 
-namespace SasamiEngine::Renderer { using namespace Runtime; }
+namespace SasamiEngine::inline Renderer { using namespace Runtime; }

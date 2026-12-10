@@ -4,7 +4,7 @@ import Sasami.Common;
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     void StepCrowdRange(CrowdStore& store, const CrowdSimParams& params, uint32_t begin, uint32_t end)
     {

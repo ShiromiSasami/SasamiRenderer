@@ -2,7 +2,7 @@
 
 #include <concepts>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class IComponent
     {
@@ -13,4 +13,3 @@ namespace SasamiEngine::Application
     template<typename T>
     concept ComponentType = std::derived_from<T, IComponent>;
 }
-namespace SasamiEngine { using namespace Application; }

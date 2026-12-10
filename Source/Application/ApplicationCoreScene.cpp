@@ -1,6 +1,7 @@
 #include "ApplicationCore.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -14,11 +15,12 @@
 #include "Object/StaticModel.h"
 #include "Application/Light/DirectionalLight.h"
 #include "Application/Config/IniStreamParser.h"
+#include "Application/Loader/AssetMeta.h"
 #include "Application/Loader/AsyncAssetLoadService.h"
 import Sasami.Common;
 #include "Renderer/Runtime/Renderer.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     namespace
     {
@@ -120,21 +122,57 @@ namespace SasamiEngine::Application::Runtime
 
         StaticModel::ModelFormat ParseModelFormat(const std::string& fmt)
         {
-            if (fmt == "obj") return StaticModel::ModelFormat::Obj;
-            if (fmt == "fbx") return StaticModel::ModelFormat::Fbx;
-            return StaticModel::ModelFormat::Gltf;
+            return MeshComponent::ParseFormatName(fmt);
         }
 
-        const char* ModelFormatName(StaticModel::ModelFormat format)
+        // [static_model] / [instance] keys path, format, uniform_scale, plus guid (the asset's .meta GUID).
+        void WriteModelSource(std::ofstream& out, const StaticModel& model)
         {
-            switch (format) {
-            case StaticModel::ModelFormat::Obj: return "obj";
-            case StaticModel::ModelFormat::Fbx: return "fbx";
-            default:                            return "gltf";
+            const char* format = MeshComponent::FormatName(model.GetModelFormat());
+            out << "path = " << model.GetModelPath() << '\n';
+            const std::string guid = AssetMeta::EnsureModelMeta(model.GetModelPath(), format, model.GetModelUniformScale());
+            if (!guid.empty()) {
+                out << "guid = " << guid << '\n';
             }
+            out << "format = "        << format                           << '\n';
+            out << "uniform_scale = " << model.GetModelUniformScale()     << '\n';
         }
 
-        static const char* kHeader = "# SasamiRenderer Scene v1\n";
+        // `guid` (written since 2026-12-09) wins so an asset moved together with its .meta is still found;
+        // `path` covers older scenes, assets without a .meta, and GUIDs no longer under Assets/.
+        std::string ResolveModelPath(const std::unordered_map<std::string, std::string>& kv)
+        {
+            const std::string path = ParseString(kv, "path");
+            const std::string guid = ParseString(kv, "guid");
+            if (guid.empty()) {
+                return path;
+            }
+            const std::string found = AssetMeta::FindPathByGuid(guid, path);
+            if (found.empty()) {
+                DebugLog(("[Scene] guid " + guid + " not found under Assets/, using path " + path + "\n").c_str());
+                return path;
+            }
+            if (found != path) {
+                DebugLog(("[Scene] guid " + guid + " resolved to " + found + " (scene path " + path + ")\n").c_str());
+            }
+            return found;
+        }
+
+        // `id` / `parent` keys; 0 when missing or malformed (a v1 scene has neither). Values above 2^62 are refused too,
+        // so the id counter that continues after the largest loaded id cannot wrap around to 0.
+        uint64_t ParseObjectId(const std::unordered_map<std::string, std::string>& kv, const char* key)
+        {
+            const auto it = kv.find(key);
+            if (it == kv.end()) return 0;
+            uint64_t id = 0;
+            const char* end = it->second.data() + it->second.size();
+            const auto [ptr, ec] = std::from_chars(it->second.data(), end, id);
+            return (ec == std::errc() && ptr == end && id <= (1ull << 62)) ? id : 0;
+        }
+
+        // v2 (2026-12-09) adds `id` and `parent` to [camera], [static_model], [instance], [point_light] and
+        // [spot_light]. The loader does not check the header: a v1 file reads as roots with fresh ids.
+        static const char* kHeader = "# SasamiRenderer Scene v2\n";
     }
 
     namespace
@@ -186,12 +224,39 @@ namespace SasamiEngine::Application::Runtime
         m_pendingSceneProbes.reset();
     }
 
+    bool ApplicationCore::AdoptSceneObjectId(SObject& object, uint64_t id)
+    {
+        const SObject* holder = FindObjectById(id);
+        if (id == 0 || (holder && holder != &object)) {
+            DebugLog(("[Scene] id " + std::to_string(id) + " is already used; the object gets a new id\n").c_str());
+            return false;
+        }
+        object.m_id = id;
+        m_nextObjectId = (std::max)(m_nextObjectId, id + 1);
+        return true;
+    }
+
     bool ApplicationCore::SaveScene(const std::string& path) const
     {
         std::ofstream out(path);
         if (!out.is_open()) return false;
 
         out << kHeader << '\n';
+
+        // Mirrors the sections below. A parent that is not saved (skinned model, model without a path, camera other
+        // than the active one) is dropped so the file holds no dangling id; the child is then saved as a root.
+        const Camera* cam = GetActiveCamera();
+        const auto isSaved = [cam](const SObject* object) {
+            if (const auto* model = dynamic_cast<const StaticModel*>(object)) return !model->GetModelPath().empty();
+            return object == cam || dynamic_cast<const PointLight*>(object) || dynamic_cast<const SpotLight*>(object);
+        };
+        const auto writeIdentity = [&](const SObject& object) {
+            out << "id = " << object.GetId() << '\n';
+            const SObject* parent = FindObjectById(object.GetParentId());
+            if (parent && isSaved(parent)) {
+                out << "parent = " << parent->GetId() << '\n';
+            }
+        };
 
         // --- directional_light ---
         const DirectionalLight dl = GetDirectionalLight();
@@ -216,12 +281,13 @@ namespace SasamiEngine::Application::Runtime
         out << "normal_bias = " << dl.normalBias << '\n';
         out << "far_bias_scale = " << dl.farBiasScale << '\n';
         out << "contact_shadow = " << (dl.contactShadowEnabled ? 1 : 0) << '\n';
+        out << "vsm_layered = " << (dl.vsmLayered ? 1 : 0) << '\n';
         out << '\n';
 
         // --- camera ---
-        const Camera* cam = GetActiveCamera();
         if (cam) {
             out << "[camera]\n";
+            writeIdentity(*cam);
             WriteFloat3(out, "position_x", "position_y", "position_z",
                         cam->Transform().position.x,
                         cam->Transform().position.y,
@@ -245,10 +311,9 @@ namespace SasamiEngine::Application::Runtime
             if (!model->GetInstanceTransforms().empty()) continue; // written as [instance] below
             const Vector3 t = model->GetModelTranslation();
             out << "[static_model]\n";
-            out << "path = "          << model->GetModelPath()                    << '\n';
-            out << "format = "        << ModelFormatName(model->GetModelFormat()) << '\n';
-            out << "uniform_scale = " << model->GetModelUniformScale()            << '\n';
-            out << "x = "             << t.x                                      << '\n';
+            writeIdentity(*model);
+            WriteModelSource(out, *model);
+            out << "x = "           << t.x                                      << '\n';
             out << "y = "             << t.y                                      << '\n';
             out << "z = "             << t.z                                      << '\n';
             // The whole component transform, so editor rotation / scale survive a round trip;
@@ -268,10 +333,9 @@ namespace SasamiEngine::Application::Runtime
             if (model->GetModelPath().empty() || instances.empty()) continue;
             const Vector3 t = model->GetModelTranslation();
             out << "[instance]\n";
-            out << "path = "          << model->GetModelPath()                    << '\n';
-            out << "format = "        << ModelFormatName(model->GetModelFormat()) << '\n';
-            out << "uniform_scale = " << model->GetModelUniformScale()            << '\n';
-            out << "x = "             << t.x                                      << '\n';
+            writeIdentity(*model);
+            WriteModelSource(out, *model);
+            out << "x = "           << t.x                                      << '\n';
             out << "y = "             << t.y                                      << '\n';
             out << "z = "             << t.z                                      << '\n';
             out << "count = "         << instances.size()                         << '\n';
@@ -286,6 +350,7 @@ namespace SasamiEngine::Application::Runtime
         // --- point_light ---
         for (const PointLight* pl : GetPointLightObjects()) {
             out << "[point_light]\n";
+            writeIdentity(*pl);
             out << "x = "         << pl->Transform().position.x << '\n';
             out << "y = "         << pl->Transform().position.y << '\n';
             out << "z = "         << pl->Transform().position.z << '\n';
@@ -294,12 +359,19 @@ namespace SasamiEngine::Application::Runtime
             out << "r = "         << pl->ColorData()[0]         << '\n';
             out << "g = "         << pl->ColorData()[1]         << '\n';
             out << "b = "         << pl->ColorData()[2]         << '\n';
+            if (pl->SourceRadius() > 0.0f) {
+                out << "source_radius = " << pl->SourceRadius() << '\n';
+            }
+            if (!pl->IesProfilePath().empty()) {
+                out << "ies_profile = " << pl->IesProfilePath() << '\n';
+            }
             out << '\n';
         }
 
         // --- spot_light ---
         for (const SpotLight* sl : GetSpotLightObjects()) {
             out << "[spot_light]\n";
+            writeIdentity(*sl);
             out << "x = "           << sl->Transform().position.x  << '\n';
             out << "y = "           << sl->Transform().position.y  << '\n';
             out << "z = "           << sl->Transform().position.z  << '\n';
@@ -312,6 +384,12 @@ namespace SasamiEngine::Application::Runtime
             out << "r = "           << sl->ColorData()[0]           << '\n';
             out << "g = "           << sl->ColorData()[1]           << '\n';
             out << "b = "           << sl->ColorData()[2]           << '\n';
+            if (sl->SourceRadius() > 0.0f) {
+                out << "source_radius = " << sl->SourceRadius() << '\n';
+            }
+            if (!sl->IesProfilePath().empty()) {
+                out << "ies_profile = " << sl->IesProfilePath() << '\n';
+            }
             out << '\n';
         }
 
@@ -337,6 +415,26 @@ namespace SasamiEngine::Application::Runtime
 
         ClearObjects();
         std::vector<ReflectionProbeSettings> sceneProbes;
+
+        // Parents may come after their children in the file, so links are made once every object exists.
+        // Objects without a usable file id hold 0 until the end, so the id they would have been given cannot
+        // collide with an explicit id further down the file; they are numbered after the largest one.
+        std::unordered_map<uint64_t, SObject*> objectsByFileId;
+        std::vector<std::pair<SObject*, uint64_t>> pendingParents;
+        std::vector<SObject*> unnumbered;
+        const auto adoptIdentity = [&](SObject& object, const std::unordered_map<std::string, std::string>& kv) {
+            const uint64_t fileId = ParseObjectId(kv, "id");
+            if (fileId != 0) {
+                objectsByFileId.emplace(fileId, &object);
+            }
+            if (fileId == 0 || !AdoptSceneObjectId(object, fileId)) {
+                object.m_id = 0;
+                unnumbered.push_back(&object);
+            }
+            if (const uint64_t parentId = ParseObjectId(kv, "parent"); parentId != 0) {
+                pendingParents.emplace_back(&object, parentId);
+            }
+        };
 
         ParseIniStream(in, [&](const std::string& currentSection,
                                const std::unordered_map<std::string, std::string>& kv) {
@@ -365,21 +463,24 @@ namespace SasamiEngine::Application::Runtime
                 dl.farBiasScale = ParseFloat(kv, "far_bias_scale", dl.farBiasScale);
                 dl.contactShadowEnabled =
                     ParseFloat(kv, "contact_shadow", dl.contactShadowEnabled ? 1.0f : 0.0f) != 0.0f;
+                dl.vsmLayered = ParseFloat(kv, "vsm_layered", dl.vsmLayered ? 1.0f : 0.0f) != 0.0f;
                 SetDirectionalLight(dl);
             }
             else if (currentSection == "camera") {
                 Camera* cam = CreateCameraObject();
                 if (!cam) return;
+                adoptIdentity(*cam, kv);
                 ApplyCameraSection(kv, *cam);
                 SetMainCamera(cam);
             }
             else if (currentSection == "static_model") {
-                const std::string meshPath = ParseString(kv, "path");
+                const std::string meshPath = ResolveModelPath(kv);
                 if (!meshPath.empty()) {
                     const float scale = ParseFloat(kv, "uniform_scale", 1.0f);
                     StaticModel* model = CreateStaticModel();
                     if (!model) return;
                     if (model->LoadModel(meshPath, ParseModelFormat(ParseString(kv, "format", "gltf")), scale)) {
+                        adoptIdentity(*model, kv);
                         model->SetTranslation(
                             ParseFloat(kv, "x"),
                             ParseFloat(kv, "y"),
@@ -406,7 +507,7 @@ namespace SasamiEngine::Application::Runtime
             else if (currentSection == "instance") {
                 // One model loaded once and placed `count` times. Every placement's proxies share
                 // the loaded Mesh pointers, so SceneSubmitter resolves them to one mesh entry each.
-                const std::string meshPath = ParseString(kv, "path");
+                const std::string meshPath = ResolveModelPath(kv);
                 const long count = ParseInt(kv, "count");
                 if (meshPath.empty() || count <= 0) return;
 
@@ -431,12 +532,14 @@ namespace SasamiEngine::Application::Runtime
                     DeleteObject(model);
                     return;
                 }
+                adoptIdentity(*model, kv);
                 model->SetTranslation(ParseFloat(kv, "x"), ParseFloat(kv, "y"), ParseFloat(kv, "z"));
                 model->SetInstanceTransforms(std::move(transforms));
             }
             else if (currentSection == "point_light") {
                 PointLight* pl = CreatePointLightObject();
                 if (!pl) return;
+                adoptIdentity(*pl, kv);
                 pl->Transform().position.x = ParseFloat(kv, "x");
                 pl->Transform().position.y = ParseFloat(kv, "y");
                 pl->Transform().position.z = ParseFloat(kv, "z");
@@ -445,10 +548,14 @@ namespace SasamiEngine::Application::Runtime
                 pl->ColorData()[0] = ParseFloat(kv, "r", 1.0f);
                 pl->ColorData()[1] = ParseFloat(kv, "g", 1.0f);
                 pl->ColorData()[2] = ParseFloat(kv, "b", 1.0f);
+                const float sourceRadius = ParseFloat(kv, "source_radius", 0.0f);
+                pl->SetSourceRadius(sourceRadius > 0.0f && std::isfinite(sourceRadius) ? sourceRadius : 0.0f);
+                pl->SetIesProfilePath(ParseString(kv, "ies_profile"));
             }
             else if (currentSection == "spot_light") {
                 SpotLight* sl = CreateSpotLightObject();
                 if (!sl) return;
+                adoptIdentity(*sl, kv);
                 sl->Transform().position.x      = ParseFloat(kv, "x");
                 sl->Transform().position.y      = ParseFloat(kv, "y");
                 sl->Transform().position.z      = ParseFloat(kv, "z");
@@ -461,6 +568,9 @@ namespace SasamiEngine::Application::Runtime
                 sl->ColorData()[0] = ParseFloat(kv, "r", 1.0f);
                 sl->ColorData()[1] = ParseFloat(kv, "g", 1.0f);
                 sl->ColorData()[2] = ParseFloat(kv, "b", 1.0f);
+                const float sourceRadius = ParseFloat(kv, "source_radius", 0.0f);
+                sl->SetSourceRadius(sourceRadius > 0.0f && std::isfinite(sourceRadius) ? sourceRadius : 0.0f);
+                sl->SetIesProfilePath(ParseString(kv, "ies_profile"));
             }
             else if (currentSection == "reflection_probe") {
                 sceneProbes.push_back(ParseReflectionProbeSection(kv));
@@ -468,6 +578,18 @@ namespace SasamiEngine::Application::Runtime
         });
         // Replaces the renderer's probes, also with none (a scene without probes clears them).
         m_pendingSceneProbes = std::move(sceneProbes);
+
+        for (SObject* object : unnumbered) {
+            object->m_id = m_nextObjectId++;
+        }
+        for (const auto& [child, parentFileId] : pendingParents) {
+            const auto found = objectsByFileId.find(parentFileId);
+            SObject* parent = (found != objectsByFileId.end()) ? found->second : nullptr;
+            if (!parent || !SetObjectParent(child, parent)) {
+                DebugLog(("[Scene] object " + std::to_string(child->GetId()) + ": parent " + std::to_string(parentFileId) +
+                          (parent ? " would form a cycle" : " not in the scene") + ", kept as a root\n").c_str());
+            }
+        }
 
         // ClearObjects() destroyed the old camera. A file without a [camera] section used to leave
         // the app with none, so no frame rendered and ImGui's frame was never closed (its font
@@ -520,6 +642,7 @@ namespace SasamiEngine::Application::Runtime
                 dl.farBiasScale = ParseFloat(kv, "far_bias_scale", dl.farBiasScale);
                 dl.contactShadowEnabled =
                     ParseFloat(kv, "contact_shadow", dl.contactShadowEnabled ? 1.0f : 0.0f) != 0.0f;
+                dl.vsmLayered = ParseFloat(kv, "vsm_layered", dl.vsmLayered ? 1.0f : 0.0f) != 0.0f;
                 SetDirectionalLight(dl);
             }
             else if (currentSection == "camera") {
@@ -540,6 +663,9 @@ namespace SasamiEngine::Application::Runtime
                 pl->ColorData()[0] = ParseFloat(kv, "r", 1.0f);
                 pl->ColorData()[1] = ParseFloat(kv, "g", 1.0f);
                 pl->ColorData()[2] = ParseFloat(kv, "b", 1.0f);
+                const float sourceRadius = ParseFloat(kv, "source_radius", 0.0f);
+                pl->SetSourceRadius(sourceRadius > 0.0f && std::isfinite(sourceRadius) ? sourceRadius : 0.0f);
+                pl->SetIesProfilePath(ParseString(kv, "ies_profile"));
             }
             else if (currentSection == "spot_light") {
                 SpotLight* sl = CreateSpotLightObject();
@@ -556,6 +682,9 @@ namespace SasamiEngine::Application::Runtime
                 sl->ColorData()[0] = ParseFloat(kv, "r", 1.0f);
                 sl->ColorData()[1] = ParseFloat(kv, "g", 1.0f);
                 sl->ColorData()[2] = ParseFloat(kv, "b", 1.0f);
+                const float sourceRadius = ParseFloat(kv, "source_radius", 0.0f);
+                sl->SetSourceRadius(sourceRadius > 0.0f && std::isfinite(sourceRadius) ? sourceRadius : 0.0f);
+                sl->SetIesProfilePath(ParseString(kv, "ies_profile"));
             }
             else if (currentSection == "reflection_probe") {
                 sceneProbes.push_back(ParseReflectionProbeSection(kv));

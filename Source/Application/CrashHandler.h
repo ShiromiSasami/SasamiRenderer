@@ -11,7 +11,7 @@
 // so a stack overflow (no stack left on the faulting thread) still gets one. The log line bypasses DebugLogSystem:
 // the faulting thread may hold its mutex. Not caught: crashes under a debugger, abort() / std::terminate and CRT
 // invalid-parameter / purecall handlers (they do not raise an SEH exception).
-namespace SasamiEngine::Application::Runtime::CrashHandler
+namespace SasamiEngine::inline Application::Runtime::CrashHandler
 {
     struct State
     {

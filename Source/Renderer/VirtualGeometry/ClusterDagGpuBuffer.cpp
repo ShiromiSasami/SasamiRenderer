@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <cstdio>
 #include <limits>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     ClusterDagGpuBuffer::~ClusterDagGpuBuffer()
     {

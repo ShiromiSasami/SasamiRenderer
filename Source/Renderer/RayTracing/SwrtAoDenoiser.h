@@ -1,11 +1,11 @@
 #pragma once
 
-#include "Renderer/Config/SwrtAoDenoiseSettings.h"
+#include "Renderer/Settings/SwrtAoDenoiseSettings.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Denoises the SWRT AO texture in place after SWRT_AO_CS has written it (SWRT_AO_Temporal_CS +
     // SWRT_AO_Blur_CS). Keeps its own ping-pong history (R16G16F: ao, history length), a copy of the
@@ -38,9 +38,10 @@ namespace SasamiEngine::Renderer
         static constexpr uint32_t kDispatchesPerFrame = 4u;   // temporal + up to 3 blur
 
         bool m_pipelinesFailed = false;
-        RootSignature m_rootSignature;
-        PipelineState m_temporalPso;
-        PipelineState m_blurPso;
+        // Borrowed from the device (CreateRhiPipelineLayout / CreateRhiComputePipeline own them).
+        ID3D12RootSignature* m_rootSignature = nullptr;
+        ID3D12PipelineState* m_temporalPso = nullptr;
+        ID3D12PipelineState* m_blurPso = nullptr;
         DescriptorHeap m_heap;
         UINT m_increment = 0;
         Resource m_constants;

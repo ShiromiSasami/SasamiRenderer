@@ -27,7 +27,7 @@ import Sasami.Common;
 
 using namespace std;
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     namespace
     {
@@ -394,8 +394,11 @@ namespace SasamiEngine::Renderer::Runtime
                 meshDesc.runtimeAoIntensity = m_settings.runtimeAoIntensity;
                 meshDesc.runtimeAoThickness = m_settings.runtimeAoThickness;
                 meshDesc.runtimeAoQuality = m_settings.runtimeAoQuality;
-                meshDesc.runtimeAoGtao =
-                    (m_settings.runtimeAoMethod == RendererEnums::RuntimeAmbientOcclusionMethod::GTAO);
+                meshDesc.runtimeAoGtao = RendererEnums::IsGtaoOrCortao(m_settings.runtimeAoMethod);
+                meshDesc.runtimeAoCortao =
+                    (m_settings.runtimeAoMethod == RendererEnums::RuntimeAmbientOcclusionMethod::CORTAO);
+                meshDesc.runtimeAoGtaoDepthMips = m_settings.runtimeAoGtaoDepthMips;
+                meshDesc.runtimeAoGtaoBentNormal = m_settings.runtimeAoGtaoBentNormal;
                 // Only the DX11 backend reads these so far (CS-2b/2c: Vulkan, OpenGL).
                 meshDesc.enableContactShadow = light.contactShadowEnabled;
                 meshDesc.contactShadowBlur = m_contactShadowBlurEnabled;

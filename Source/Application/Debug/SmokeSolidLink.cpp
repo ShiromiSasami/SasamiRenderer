@@ -12,7 +12,7 @@ import Sasami.Common;
 #include <cstdio>
 #include <sstream>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {

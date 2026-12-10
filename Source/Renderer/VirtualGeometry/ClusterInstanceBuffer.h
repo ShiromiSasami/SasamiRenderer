@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Scene { class MeshBuffer; }
     using Scene::MeshBuffer;
@@ -101,5 +101,3 @@ namespace SasamiEngine::Renderer
         std::vector<CpuDescriptorHandle> m_vertexSrvSlotCpu;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

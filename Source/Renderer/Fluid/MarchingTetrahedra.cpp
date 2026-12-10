@@ -11,7 +11,7 @@ import Sasami.Common;
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     namespace
     {

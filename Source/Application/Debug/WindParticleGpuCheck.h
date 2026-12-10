@@ -1,9 +1,11 @@
 #pragma once
 
+#include "Renderer/Voxel/SparseWindLattice.h"
+
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -22,6 +24,10 @@ namespace SasamiEngine::Application
         // wall hit agrees, localSplitSteps= and splitLocalMaxErr= over the steps whose wall hit splits. Small
         // position AND velocity defects = the shader computes the same step and the trajectory amplifies the
         // rounding differences.
-        std::string RunWindParticleGpuCheck(ApplicationCore& app, bool petals, uint32_t count, uint32_t steps);
+        // `sparse` non-null uploads the field as NanoVDB grids (GpuWindFieldBuffers::UploadSparse) and adds
+        // sparse=1 denseKB= sparseKB= leaves= tiles= latticeMaxErr= sparseBuildMs= to the reply; with both
+        // tolerances 0 the GPU result must match the dense upload bit for bit.
+        std::string RunWindParticleGpuCheck(ApplicationCore& app, bool petals, uint32_t count, uint32_t steps,
+                                            const Renderer::Voxel::SparseWindFieldOptions* sparse = nullptr);
     }
 }

@@ -15,7 +15,7 @@
 #include <windows.h>
 #endif
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
 #if RHI_DIRECTX11
     class Dx11GraphicsDevice final : public IRHIDevice
@@ -155,6 +155,8 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
                 RhiShaderStageFlags visibility = RhiShaderStageFlags::None;
                 uint32_t shaderRegister = 0;
             };
+            // Register of each binding slot, so compute descriptor tables bind by register.
+            std::vector<uint32_t> bindingRegisters;
             uint32_t bindingCount = 0;
             std::vector<StaticSampler> staticSamplers;
         };
@@ -319,7 +321,3 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
     };
 #endif
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

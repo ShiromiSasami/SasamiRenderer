@@ -18,7 +18,7 @@ import Sasami.Common;
 #include "Object/StaticModel.h"
 #include "Renderer/Runtime/Renderer.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     namespace
     {
@@ -192,9 +192,83 @@ namespace SasamiEngine::Application::Runtime
                 m_assetLoadService->CancelFor(meshComponent);
             }
         }
+        for (const auto& entry : m_objects) {
+            if (entry->m_parentId == object->m_id) {
+                entry->m_parentId = 0;
+            }
+        }
         UnregisterObjectInEcs(object);
         m_objects.erase(it);
         m_objectsDirty = true;
+        return true;
+    }
+
+    SObject* ApplicationCore::FindObjectById(uint64_t id) const
+    {
+        if (id == 0) {
+            return nullptr;
+        }
+        for (const auto& entry : m_objects) {
+            if (entry->m_id == id) {
+                return entry.get();
+            }
+        }
+        return nullptr;
+    }
+
+    bool ApplicationCore::SetObjectParent(SObject* child, SObject* parent)
+    {
+        if (!child || FindObjectById(child->m_id) != child) {
+            return false;
+        }
+        if (parent) {
+            if (FindObjectById(parent->m_id) != parent) {
+                return false;
+            }
+            // Links are only made here, so the existing chain above `parent` is acyclic and ends.
+            for (const SObject* ancestor = parent; ancestor; ancestor = FindObjectById(ancestor->m_parentId)) {
+                if (ancestor == child) {
+                    return false;
+                }
+            }
+        }
+        child->m_parentId = parent ? parent->m_id : 0;
+        m_objectsDirty = true;
+        return true;
+    }
+
+    void ApplicationCore::ComputeWorldMatrix(const SObject& object, float outWorld[16]) const
+    {
+        const auto localMatrix = [](const SObject& o, float out[16]) {
+            static constexpr float IDENTITY[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+            std::copy(IDENTITY, IDENTITY + 16, out);
+            if (const MeshComponent* mesh = o.GetComponent<MeshComponent>()) {
+                std::copy(mesh->GetModelMatrix(), mesh->GetModelMatrix() + 16, out);
+            } else if (const TransformComponent* transform = o.GetComponent<TransformComponent>()) {
+                out[12] = transform->position.x;
+                out[13] = transform->position.y;
+                out[14] = transform->position.z;
+            }
+        };
+
+        // A loop, not recursion: a scene file can describe an arbitrarily deep chain (SetObjectParent keeps it acyclic).
+        localMatrix(object, outWorld);
+        for (const SObject* parent = FindObjectById(object.m_parentId); parent; parent = FindObjectById(parent->m_parentId)) {
+            float parentLocal[16];
+            float world[16];
+            localMatrix(*parent, parentLocal);
+            Math::Mul4x4(outWorld, parentLocal, world);
+            std::copy(world, world + 16, outWorld);
+        }
+    }
+
+    bool ApplicationCore::ComputeParentWorld(const SObject& object, float outParentWorld[16]) const
+    {
+        const SObject* parent = FindObjectById(object.m_parentId);
+        if (!parent) {
+            return false;
+        }
+        ComputeWorldMatrix(*parent, outParentWorld);
         return true;
     }
 
@@ -243,14 +317,27 @@ namespace SasamiEngine::Application::Runtime
 
     void ApplicationCore::SyncModelsToRenderer(RenderEngine& renderer)
     {
+        // Moving a parent (a light from Details, a camera) does not mark the objects dirty, so the parent transforms the
+        // last rebuild used are compared each frame. Only models with a parent are looked at.
+        const auto staticModelEntities = m_ecsRegistry.ViewPreset(EcsRegistry::EntityPreset::StaticModel);
+        for (size_t i = 0; i < staticModelEntities.size() && !m_objectsDirty; ++i) {
+            const auto* objectRef = m_ecsRegistry.GetComponent<ObjectRefComponent>(staticModelEntities[i]);
+            float parentWorld[16];
+            if (!objectRef || !objectRef->object || !objectRef->object->IsVisible() ||
+                !ComputeParentWorld(*objectRef->object, parentWorld)) {
+                continue;
+            }
+            const auto found = m_submittedParentWorlds.find(objectRef->object);
+            m_objectsDirty = found == m_submittedParentWorlds.end() || !std::equal(parentWorld, parentWorld + 16, found->second.begin());
+        }
         if (!m_objectsDirty) {
             return;
         }
 
         renderer.ClearRenderObjects();
+        m_submittedParentWorlds.clear();
 
         std::vector<RenderEngine::RenderProxy> proxies;
-        const auto staticModelEntities = m_ecsRegistry.ViewPreset(EcsRegistry::EntityPreset::StaticModel);
         for (const EntityId entity : staticModelEntities) {
             auto* objectRef = m_ecsRegistry.GetComponent<ObjectRefComponent>(entity);
             if (!objectRef || !objectRef->object) {
@@ -258,7 +345,15 @@ namespace SasamiEngine::Application::Runtime
             }
 
             auto* model = static_cast<StaticModel*>(objectRef->object);
-            auto modelProxies = model->BuildRenderProxies();
+            if (!model->IsVisible()) {
+                continue;
+            }
+            float parentWorld[16];
+            const bool hasParent = ComputeParentWorld(*model, parentWorld);
+            if (hasParent) {
+                std::copy(parentWorld, parentWorld + 16, m_submittedParentWorlds[model].begin());
+            }
+            auto modelProxies = model->BuildRenderProxies(hasParent ? parentWorld : nullptr);
             proxies.reserve(proxies.size() + modelProxies.size());
             for (auto& proxy : modelProxies) {
                 proxies.push_back(std::move(proxy));
@@ -282,7 +377,13 @@ namespace SasamiEngine::Application::Runtime
             }
 
             auto* model = static_cast<SkinnedModel*>(objectRef->object);
-            model->UpdateAnimation(m_deltaTime);
+            // Update and draw are decided separately: a hidden model keeps animating, a paused one is drawn in its last pose.
+            if (model->IsUpdateEnabled()) {
+                model->UpdateAnimation(m_deltaTime);
+            }
+            if (!model->IsVisible()) {
+                continue;
+            }
             auto modelProxies = model->BuildRenderProxies();
             proxies.reserve(proxies.size() + modelProxies.size());
             for (auto& proxy : modelProxies) {
@@ -308,7 +409,19 @@ namespace SasamiEngine::Application::Runtime
                 continue;
             }
             const auto* point = static_cast<const PointLight*>(objectRef->object);
+            if (!point->IsVisible()) {
+                continue;
+            }
             pointLights.push_back(point->BuildRenderLightProxy());
+            float parentWorld[16];
+            if (ComputeParentWorld(*point, parentWorld)) {
+                const float local[3] = { pointLights.back().pos[0], pointLights.back().pos[1], pointLights.back().pos[2] };
+                Math::TransformPoint(parentWorld, local, pointLights.back().pos);
+            }
+            // LoadIesProfile reads a path once and caches the slot (or the failure) afterwards.
+            if (!point->IesProfilePath().empty()) {
+                pointLights.back().iesProfile = renderer.LoadIesProfile(point->IesProfilePath());
+            }
         }
 
         for (const EntityId entity : spotLightEntities) {
@@ -317,7 +430,19 @@ namespace SasamiEngine::Application::Runtime
                 continue;
             }
             const auto* spot = static_cast<const SpotLight*>(objectRef->object);
+            if (!spot->IsVisible()) {
+                continue;
+            }
             spotLights.push_back(spot->BuildRenderLightProxy());
+            // Only the position follows the parent; yaw / pitch stay in world space.
+            float parentWorld[16];
+            if (ComputeParentWorld(*spot, parentWorld)) {
+                const float local[3] = { spotLights.back().pos[0], spotLights.back().pos[1], spotLights.back().pos[2] };
+                Math::TransformPoint(parentWorld, local, spotLights.back().pos);
+            }
+            if (!spot->IesProfilePath().empty()) {
+                spotLights.back().iesProfile = renderer.LoadIesProfile(spot->IesProfilePath());
+            }
         }
 
         m_fireworks.AppendLights(pointLights);

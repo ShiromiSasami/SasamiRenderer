@@ -3,12 +3,12 @@
 #include "Renderer/ParticleCharacter/MolecularBody.h"
 #include "Renderer/Voxel/CpuSurfaceVoxelizer.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
 }
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     // Stage 5c: a sphere moved from `from` to `to` during one step of dt seconds. Sampled as the capsule
     // the sphere swept, so a fast sphere does not jump over particles between two frames; the surface
@@ -45,5 +45,3 @@ namespace SasamiEngine::Renderer::ParticleCharacter
         float m_invVoxel;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

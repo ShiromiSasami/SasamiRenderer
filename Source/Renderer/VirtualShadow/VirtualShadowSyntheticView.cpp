@@ -6,7 +6,7 @@ import Sasami.Common;
 
 #include <cmath>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     SyntheticGroundView::SyntheticGroundView(uint32_t w, uint32_t h)
         : width(w), height(h)

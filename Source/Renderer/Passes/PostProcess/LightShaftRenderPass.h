@@ -7,7 +7,7 @@
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // God rays (crepuscular rays) as a screen-space radial blur of the tone-mapped image
     // toward the sun -- Mitchell, "Volumetric Light Scattering as a Post-Process",
@@ -67,7 +67,3 @@ namespace SasamiEngine::Renderer
         ID3D12Resource* m_backBufferResource = nullptr;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

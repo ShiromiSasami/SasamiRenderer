@@ -6,18 +6,51 @@
 #include <exception>
 #include <fstream>
 #include <string>
+#if defined(_WIN32)
 #include <windows.h>
+#endif
 
 #include "Common/Tools/DebugLogSystem.h"
 
-namespace SasamiEngine::Common::Logging
+namespace SasamiEngine::inline Common::Logging
 {
+#if defined(_WIN32)
+    using DialogFlags = UINT;
+    inline constexpr DialogFlags kDialogInfoFlags = MB_OK | MB_ICONINFORMATION;
+    inline constexpr DialogFlags kDialogErrorFlags = MB_OK | MB_ICONERROR;
+#else
+    // No message box outside Windows: the dialog functions only log.
+    using DialogFlags = unsigned int;
+    inline constexpr DialogFlags kDialogInfoFlags = 0;
+    inline constexpr DialogFlags kDialogErrorFlags = 0;
+#endif
+
     inline std::wstring NarrowToWideBestEffort(const char* text)
     {
         if (!text || *text == '\0') {
             return L"";
         }
 
+#if !defined(_WIN32)
+        // wchar_t is UTF-32 here. Decode UTF-8; an invalid byte becomes U+FFFD.
+        std::wstring wide;
+        const auto* p = reinterpret_cast<const unsigned char*>(text);
+        while (*p) {
+            const unsigned char lead = *p++;
+            int extra = lead < 0x80 ? 0 : (lead >> 5) == 0x6 ? 1 : (lead >> 4) == 0xE ? 2 : (lead >> 3) == 0x1E ? 3 : -1;
+            char32_t code = extra == 0 ? lead : extra == 1 ? (lead & 0x1Fu) : extra == 2 ? (lead & 0x0Fu) : (lead & 0x07u);
+            for (; extra > 0; --extra, ++p) {
+                if ((*p & 0xC0u) != 0x80u) {
+                    extra = -1;
+                    break;
+                }
+                code = (code << 6) | (*p & 0x3Fu);
+            }
+            // An overlong NUL (C0 80) would end the string at the logcat sink, so it is invalid too.
+            wide.push_back(extra < 0 || code == 0 ? L'\xFFFD' : static_cast<wchar_t>(code));
+        }
+        return wide;
+#else
         const int utf8Required = ::MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
         if (utf8Required > 0) {
             std::wstring wide(static_cast<size_t>(utf8Required), L'\0');
@@ -39,6 +72,19 @@ namespace SasamiEngine::Common::Logging
         }
 
         return L"(failed to convert exception message to wide string)";
+#endif
+    }
+
+    inline int ShowMessageDialog(const wchar_t* message, const wchar_t* title, DialogFlags flags)
+    {
+#if defined(_WIN32)
+        return ::MessageBoxW(nullptr, message, title, flags);
+#else
+        (void)message;
+        (void)title;
+        (void)flags;
+        return 0;
+#endif
     }
 
     inline void DebugLog(const char* message)
@@ -59,7 +105,7 @@ namespace SasamiEngine::Common::Logging
 
     inline int DebugLogDialog(const wchar_t* message,
                               const wchar_t* title = L"Sasami Engine Debug",
-                              UINT flags = MB_OK | MB_ICONINFORMATION)
+                              DialogFlags flags = kDialogInfoFlags)
     {
         if (!message) {
             return 0;
@@ -67,12 +113,12 @@ namespace SasamiEngine::Common::Logging
 
         DebugLog(message);
         const wchar_t* dialogTitle = (title && *title) ? title : L"Sasami Engine Debug";
-        return ::MessageBoxW(nullptr, message, dialogTitle, flags);
+        return ShowMessageDialog(message, dialogTitle, flags);
     }
 
     inline int DebugLogDialog(const char* message,
                               const wchar_t* title = L"Sasami Engine Debug",
-                              UINT flags = MB_OK | MB_ICONINFORMATION)
+                              DialogFlags flags = kDialogInfoFlags)
     {
         if (!message) {
             return 0;
@@ -81,7 +127,7 @@ namespace SasamiEngine::Common::Logging
         DebugLog(message);
         const std::wstring wideMessage = NarrowToWideBestEffort(message);
         const wchar_t* dialogTitle = (title && *title) ? title : L"Sasami Engine Debug";
-        return ::MessageBoxW(nullptr, wideMessage.c_str(), dialogTitle, flags);
+        return ShowMessageDialog(wideMessage.c_str(), dialogTitle, flags);
     }
 
     inline void ReportException(const wchar_t* context, const std::exception& ex, bool showDialog)
@@ -97,7 +143,7 @@ namespace SasamiEngine::Common::Logging
         DebugLog(fullMessage.c_str());
 
         if (showDialog) {
-            ::MessageBoxW(nullptr, fullMessage.c_str(), L"Sasami Engine Exception", MB_OK | MB_ICONERROR);
+            ShowMessageDialog(fullMessage.c_str(), L"Sasami Engine Exception", kDialogErrorFlags);
         }
     }
 
@@ -113,7 +159,7 @@ namespace SasamiEngine::Common::Logging
         DebugLog(fullMessage.c_str());
 
         if (showDialog) {
-            ::MessageBoxW(nullptr, fullMessage.c_str(), L"Sasami Engine Exception", MB_OK | MB_ICONERROR);
+            ShowMessageDialog(fullMessage.c_str(), L"Sasami Engine Exception", kDialogErrorFlags);
         }
     }
 

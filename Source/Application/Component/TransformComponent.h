@@ -3,7 +3,7 @@
 #include "Application/Component/IComponent.h"
 import Sasami.Common;
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     struct TransformComponent : public IComponent
     {
@@ -12,4 +12,3 @@ namespace SasamiEngine::Application
         Vector3 scale = Vector3(1.0f, 1.0f, 1.0f);
     };
 }
-namespace SasamiEngine { using namespace Application; }

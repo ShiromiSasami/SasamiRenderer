@@ -6,7 +6,7 @@
 // Third-person character locomotion driven by critically damped springs (Holden, "Spring-It-On" and
 // "Code vs Data Driven Displacement", theorangeduck.com): input -> desired velocity -> spring on
 // velocity and facing, plus gravity/jump. Collision against geometry is limited to a ground query.
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using Renderer::Anim::Quat;
     using Renderer::Anim::Vec3;
@@ -82,5 +82,3 @@ namespace SasamiEngine::Application::Gameplay
         float m_timeSinceGrounded = 0.0f;
     };
 }
-
-namespace SasamiEngine { using namespace Application; }

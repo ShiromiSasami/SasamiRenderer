@@ -8,7 +8,8 @@
 // Mirrors Shaders/Raster/Lighting/Deferred/DeferredLighting_PS.hlsl:
 //   rawAo = saturate(materialAo * runtimeAo); ao = lerp(aoFloor, 1, rawAo)
 //   direct *= directionalVisibility * dirMicroShadow (Chan 2018)
-// Requires NativePbr.hlsli and Shared/Common/MicroShadowing.hlsli to be included first.
+// Requires NativePbr.hlsli, NativeTonemap.hlsli and Shared/Common/MicroShadowing.hlsli to be
+// included first.
 
 // Lower bound ambient occlusion multiplier, mirroring DX12's u_shadowParams.w -- fully occluded
 // texels are dimmed to this fraction of the ambient rather than going fully black.
@@ -58,4 +59,25 @@ float3 NativeShadeSurface(float3 albedo, float metallic, float roughness, float3
     float3 lit = direct + ambient;
     lit += emissive * ao;
     return lit;
+}
+
+// The rest of a native mesh PSMain once it has read its backend's constants and sampled its
+// textures: view and light vectors, material clamps, NativeShadeSurface, then the optional tonemap
+// and gamma encode. Constants and bindings stay per backend (DX11 packs one MeshCB, Vulkan splits
+// push constants from a set=1 frame buffer), so callers pass plain values. lightTravelDir is the
+// direction the light travels; it is negated here to get l. Returns the display colour in [0, 1].
+float3 NativeShadePixel(float3 albedo, float metallic, float roughness, float3 emissive, float3 n,
+                        float3 worldPos, float3 cameraPos, float3 lightTravelDir, float3 lightColor,
+                        float lightIntensity, float shadowTerm, float ao, bool ambientEnabled,
+                        float3 ambientRadiance, bool postProcess, float exposure)
+{
+    float3 v = normalize(cameraPos - worldPos);
+    float3 l = normalize(-lightTravelDir);
+    float3 lit = NativeShadeSurface(albedo, saturate(metallic), saturate(roughness), n, v, l, lightColor,
+                                    lightIntensity, shadowTerm, ao, ambientEnabled, ambientRadiance, emissive);
+    if (postProcess) {
+        lit = NativeTonemap(lit, exposure);
+        lit = pow(saturate(lit), 1.0f / 2.2f);
+    }
+    return saturate(lit);
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // Holds the in-progress value of the one widget currently being edited.
     //
@@ -33,4 +33,3 @@ namespace SasamiEngine::Application::UI
     // Frame-spanning UI state. The UI is built from the main thread only.
     EditBuffer& GetEditBuffer();
 }
-namespace SasamiEngine { using namespace Application; }

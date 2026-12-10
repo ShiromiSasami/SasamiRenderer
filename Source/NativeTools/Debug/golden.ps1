@@ -92,6 +92,7 @@ function Stop-LaunchedProcess {
 $results = @()
 $exitCode = 0
 $uiHidden = $false
+$restoreAutoExposure = $false
 
 try {
     # A stray instance owns the single debug pipe, so our commands would drive the wrong app.
@@ -179,6 +180,14 @@ try {
     try {
         Write-Host (Send-Cmd 'app.ui hide')
         $uiHidden = $true
+        # PBRApp defaults to auto exposure, which adapts over time; baselines use the manual
+        # exposure. The user's auto setting is put back in the finally block (the app saves it).
+        $autoStatus = Send-Cmd 'render.exposure auto status'
+        if (-not $autoStatus.StartsWith('OK')) { throw "render.exposure auto status rejected: $autoStatus" }
+        $restoreAutoExposure = $autoStatus -match '\bauto=1\b'
+        $autoOff = Send-Cmd 'render.exposure auto off'
+        Write-Host $autoOff
+        if ($autoOff -notmatch '^OK auto=0\b') { throw "render.exposure auto off rejected: $autoOff" }
 
         foreach ($view in $viewList) {
             $name = [string]$view.name
@@ -245,6 +254,7 @@ try {
     if ($null -ne $writer) {
         # Restore the UI even after a failure; a hidden panel would confuse the next manual session.
         try { [void](Send-Cmd 'app.ui show') } catch { }
+        if ($restoreAutoExposure) { try { [void](Send-Cmd 'render.exposure auto on') } catch { } }
     }
     if ($null -ne $pipe) { $pipe.Dispose() }
     if (-not $KeepRunning) {

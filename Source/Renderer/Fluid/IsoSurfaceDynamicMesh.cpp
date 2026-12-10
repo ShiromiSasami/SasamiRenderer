@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     void IsoSurfaceDynamicMesh::Configure(uint32_t maxTriangles)
     {

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool EditBuffer::TryLoad(unsigned int id, float* values, int count) const
     {

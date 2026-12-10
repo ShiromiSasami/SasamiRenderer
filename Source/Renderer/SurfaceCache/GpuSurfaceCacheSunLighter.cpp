@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     namespace
     {

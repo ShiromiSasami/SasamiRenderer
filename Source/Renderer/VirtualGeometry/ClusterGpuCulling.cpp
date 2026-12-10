@@ -65,7 +65,7 @@ namespace
     }
 }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     ClusterGpuCulling::~ClusterGpuCulling()
     {
@@ -83,6 +83,15 @@ namespace SasamiEngine::Renderer
 
         m_device = &device;
         m_frameCount = frameCount;
+        // The device keeps what it creates, so a retry on the same device reuses what already exists.
+        if (m_pipelineDevice != &device) {
+            m_pipelineDevice = &device;
+            m_layout = {};
+            m_rootSignature = nullptr;
+            m_selectPso = nullptr;
+            m_argsPso = nullptr;
+            m_retestPso = nullptr;
+        }
 
         if (!CreateZeroBuffer()) {
             DebugLog("ClusterGpuCulling::Initialize: failed to create the reset zero-buffer.\n");
@@ -133,10 +142,6 @@ namespace SasamiEngine::Renderer
         m_zeroBufferCompat = nullptr;
 
         m_commandSignature.Reset();
-        m_selectPso.Reset();
-        m_argsPso.Reset();
-        m_retestPso.Reset();
-        m_rootSignature.Reset();
 
         m_frameCount = 0;
         m_valid = false;
@@ -172,7 +177,7 @@ namespace SasamiEngine::Renderer
         ID3D12Device* dev = m_device->GetDevice();
         if (!dev) return false;
 
-        // Root signature:
+        // Root signature, all inline root descriptors (visibility ALL, flags NONE):
         //  [0] Root CBV (b0): ClusterSelectCB
         //  [1] Root SRV (t0): clusters
         //  [2] Root SRV (t1): groups
@@ -187,147 +192,70 @@ namespace SasamiEngine::Renderer
         //  [11] Root SRV (t6): VG-a HZB pyramid
         //  [12] Root UAV (u4): VG-a occlusion candidates
         //  [13] Root UAV (u5): VG-a candidate counter
-        D3D12_ROOT_PARAMETER params[14]{};
-
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].Descriptor.RegisterSpace  = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[1].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[1].Descriptor.ShaderRegister = 0;
-        params[1].Descriptor.RegisterSpace  = 0;
-        params[1].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[2].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[2].Descriptor.ShaderRegister = 1;
-        params[2].Descriptor.RegisterSpace  = 0;
-        params[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[3].Descriptor.ShaderRegister = 2;
-        params[3].Descriptor.RegisterSpace  = 0;
-        params[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[4].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[4].Descriptor.ShaderRegister = 3;
-        params[4].Descriptor.RegisterSpace  = 0;
-        params[4].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[5].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[5].Descriptor.ShaderRegister = 0;
-        params[5].Descriptor.RegisterSpace  = 0;
-        params[5].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[6].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[6].Descriptor.ShaderRegister = 1;
-        params[6].Descriptor.RegisterSpace  = 0;
-        params[6].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[7].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[7].Descriptor.ShaderRegister = 2;
-        params[7].Descriptor.RegisterSpace  = 0;
-        params[7].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[8].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[8].Descriptor.ShaderRegister = 3;
-        params[8].Descriptor.RegisterSpace  = 0;
-        params[8].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[9].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[9].Descriptor.ShaderRegister = 4;
-        params[9].Descriptor.RegisterSpace  = 0;
-        params[9].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[10].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[10].Descriptor.ShaderRegister = 5;
-        params[10].Descriptor.RegisterSpace  = 0;
-        params[10].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[11].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[11].Descriptor.ShaderRegister = 6;
-        params[11].Descriptor.RegisterSpace  = 0;
-        params[11].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[12].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[12].Descriptor.ShaderRegister = 4;
-        params[12].Descriptor.RegisterSpace  = 0;
-        params[12].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[13].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[13].Descriptor.ShaderRegister = 5;
-        params[13].Descriptor.RegisterSpace  = 0;
-        params[13].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 14;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError && rsError->GetBufferSize() > 0) {
-                DebugLog(static_cast<const char*>(rsError->GetBufferPointer()));
+        // Built through IRhiDevice; the device owns the root signature and PSOs, this class borrows them
+        // and reuses them when Initialize runs again on the same device. CreateRhiPipelineLayout makes
+        // one root parameter per binding, in this order. The DispatchMesh command signature stays D3D12.
+        if (!m_rootSignature) {
+            const RhiBindingType types[14] = {
+                RhiBindingType::ConstantBuffer,
+                RhiBindingType::ShaderResource, RhiBindingType::ShaderResource,
+                RhiBindingType::ShaderResource, RhiBindingType::ShaderResource,
+                RhiBindingType::UnorderedAccess, RhiBindingType::UnorderedAccess,
+                RhiBindingType::UnorderedAccess, RhiBindingType::UnorderedAccess,
+                RhiBindingType::ShaderResource, RhiBindingType::ShaderResource, RhiBindingType::ShaderResource,
+                RhiBindingType::UnorderedAccess, RhiBindingType::UnorderedAccess };
+            const uint32_t registers[14] = { 0, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 4, 5 };
+            RhiBindingRangeDesc bindings[14]{};
+            for (int i = 0; i < 14; ++i) {
+                bindings[i].type = types[i];
+                bindings[i].baseRegister = registers[i];
+                bindings[i].inlineRootDescriptor = true;
+                bindings[i].bufferResource = true;
             }
-            DebugLog("ClusterGpuCulling: root signature serialize failed.\n");
-            return false;
-        }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSignature.ReleaseAndGetAddressOf())))) {
-            DebugLog("ClusterGpuCulling: CreateRootSignature failed.\n");
-            return false;
+            RhiPipelineLayoutDesc layoutDesc{};
+            layoutDesc.bindings = bindings;
+            layoutDesc.bindingCount = 14;
+            layoutDesc.allowInputAssembler = false;
+            m_layout = m_device->CreateRhiPipelineLayout(layoutDesc);
+            const RhiPipelineLayoutHandle bindableLayout =
+                m_layout.IsValid() ? m_device->GetBindablePipelineLayoutHandle(m_layout) : RhiPipelineLayoutHandle{};
+            if (!bindableLayout.IsValid()) {
+                DebugLog("ClusterGpuCulling: CreateRhiPipelineLayout failed.\n");
+                return false;
+            }
+            m_rootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
         }
 
         const std::string profile = "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-
-        std::vector<uint8_t> selectBytecode;
-        if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                "ClusterSelect", kClusterSelectShaderPath, "CS_ClusterSelect", profile.c_str(), selectBytecode)) {
-            DebugLog("ClusterGpuCulling: failed to compile CS_ClusterSelect.\n");
-            return false;
-        }
-
-        D3D12_COMPUTE_PIPELINE_STATE_DESC selectPsoDesc{};
-        selectPsoDesc.pRootSignature = m_rootSignature.Get();
-        selectPsoDesc.CS             = { selectBytecode.data(), selectBytecode.size() };
-        if (FAILED(dev->CreateComputePipelineState(&selectPsoDesc, IID_PPV_ARGS(m_selectPso.ReleaseAndGetAddressOf())))) {
-            DebugLog("ClusterGpuCulling: CreateComputePipelineState (CS_ClusterSelect) failed.\n");
-            return false;
-        }
-
-        std::vector<uint8_t> argsBytecode;
-        if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                "ClusterSelect", kClusterSelectShaderPath, "CS_ClusterSelectArgs", profile.c_str(), argsBytecode)) {
-            DebugLog("ClusterGpuCulling: failed to compile CS_ClusterSelectArgs.\n");
-            return false;
-        }
-
-        D3D12_COMPUTE_PIPELINE_STATE_DESC argsPsoDesc{};
-        argsPsoDesc.pRootSignature = m_rootSignature.Get();
-        argsPsoDesc.CS             = { argsBytecode.data(), argsBytecode.size() };
-        if (FAILED(dev->CreateComputePipelineState(&argsPsoDesc, IID_PPV_ARGS(m_argsPso.ReleaseAndGetAddressOf())))) {
-            DebugLog("ClusterGpuCulling: CreateComputePipelineState (CS_ClusterSelectArgs) failed.\n");
-            return false;
-        }
-
-        std::vector<uint8_t> retestBytecode;
-        if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                "ClusterSelect", kClusterSelectShaderPath, "CS_ClusterOcclusionRetest", profile.c_str(), retestBytecode)) {
-            DebugLog("ClusterGpuCulling: failed to compile CS_ClusterOcclusionRetest.\n");
-            return false;
-        }
-
-        D3D12_COMPUTE_PIPELINE_STATE_DESC retestPsoDesc{};
-        retestPsoDesc.pRootSignature = m_rootSignature.Get();
-        retestPsoDesc.CS             = { retestBytecode.data(), retestBytecode.size() };
-        if (FAILED(dev->CreateComputePipelineState(&retestPsoDesc, IID_PPV_ARGS(m_retestPso.ReleaseAndGetAddressOf())))) {
-            DebugLog("ClusterGpuCulling: CreateComputePipelineState (CS_ClusterOcclusionRetest) failed.\n");
-            return false;
-        }
-
-        return true;
+        auto createPso = [&](const char* entry, ID3D12PipelineState*& outPso) {
+            if (outPso) {
+                return true;
+            }
+            std::vector<uint8_t> bytecode;
+            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                    "ClusterSelect", kClusterSelectShaderPath, entry, profile.c_str(), bytecode)) {
+                DebugLog((std::string("ClusterGpuCulling: failed to compile ") + entry + ".\n").c_str());
+                return false;
+            }
+            RhiComputePipelineDesc desc{};
+            desc.layout = m_layout;
+            desc.shader.bytecode = bytecode.data();
+            desc.shader.bytecodeSize = bytecode.size();
+            desc.shader.entryPoint = entry;
+            desc.shader.stage = RhiShaderStageFlags::Compute;
+            const RhiPipelineHandle pipeline = m_device->CreateRhiComputePipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? m_device->GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog((std::string("ClusterGpuCulling: CreateRhiComputePipeline (") + entry + ") failed.\n").c_str());
+                return false;
+            }
+            outPso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+            return true;
+        };
+        return createPso("CS_ClusterSelect", m_selectPso) &&
+               createPso("CS_ClusterSelectArgs", m_argsPso) &&
+               createPso("CS_ClusterOcclusionRetest", m_retestPso);
     }
 
     bool ClusterGpuCulling::CreateCommandSignature()
@@ -702,8 +630,8 @@ namespace SasamiEngine::Renderer
         endDetail();
 
         beginDetail("Select");
-        cl->SetComputeRootSignature(m_rootSignature.Get());
-        cl->SetPipelineState(m_selectPso.Get());
+        cl->SetComputeRootSignature(m_rootSignature);
+        cl->SetPipelineState(m_selectPso);
         cl->SetComputeRootConstantBufferView(0, slot->cbCompat->GetGPUVirtualAddress());
         cl->SetComputeRootShaderResourceView(1, clustersVA);
         cl->SetComputeRootShaderResourceView(2, groupsVA);
@@ -737,7 +665,7 @@ namespace SasamiEngine::Renderer
         endDetail();
 
         beginDetail("Args");
-        cl->SetPipelineState(m_argsPso.Get());
+        cl->SetPipelineState(m_argsPso);
         cl->SetComputeRootUnorderedAccessView(8, slot->wantedCompat->GetGPUVirtualAddress());
         cl->SetComputeRootShaderResourceView(9, params.pageOffsetTableVA);
         cl->SetComputeRootShaderResourceView(10, params.pagePoolVA);
@@ -898,8 +826,8 @@ namespace SasamiEngine::Renderer
 
         // Only the bindings the two kernels read; the rest keep any valid address.
         const D3D12_GPU_VIRTUAL_ADDRESS zeroVA = m_zeroBufferCompat->GetGPUVirtualAddress();
-        cl->SetComputeRootSignature(m_rootSignature.Get());
-        cl->SetPipelineState(m_retestPso.Get());
+        cl->SetComputeRootSignature(m_rootSignature);
+        cl->SetPipelineState(m_retestPso);
         cl->SetComputeRootConstantBufferView(0, slot->cbCompat->GetGPUVirtualAddress() + kRetestCbOffset);
         cl->SetComputeRootShaderResourceView(1, zeroVA);
         cl->SetComputeRootShaderResourceView(2, zeroVA);
@@ -918,7 +846,7 @@ namespace SasamiEngine::Renderer
 
         const D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(nullptr);
         cl->ResourceBarrier(1, &uavBarrier);
-        cl->SetPipelineState(m_argsPso.Get());
+        cl->SetPipelineState(m_argsPso);
         cl->Dispatch(1, 1, 1);
 
         D3D12_RESOURCE_BARRIER toConsumed[4] = {

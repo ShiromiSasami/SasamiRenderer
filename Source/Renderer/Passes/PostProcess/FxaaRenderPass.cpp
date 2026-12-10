@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool FxaaRenderPass::EnsureResources(GraphicsDevice& device, const SrvAllocFn& allocateSrv, UINT width, UINT height)
     {

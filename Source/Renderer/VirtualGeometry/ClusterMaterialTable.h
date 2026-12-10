@@ -1,11 +1,11 @@
 #pragma once
 #include "Renderer/Resources/PerFrameGrowableUploadBuffer.h"
 #include "Renderer/Scene/SceneSubmitter.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Resources { class SrvDescriptorAllocator; }
     using Resources::SrvDescriptorAllocator;
@@ -72,5 +72,3 @@ namespace SasamiEngine::Renderer
         bool     m_overflowed    = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

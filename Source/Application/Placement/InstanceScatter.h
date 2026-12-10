@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     // Generates instance placements on the XZ plane from a density map. Pure data in, matrices out:
     // it knows nothing about models, scenes or files, so the result can be fed straight into
@@ -45,4 +45,4 @@ namespace SasamiEngine::Application::Placement
     DensityScatterResult ScatterByDensity(const DensityScatterDesc& desc);
 }
 
-namespace SasamiEngine::Application { using namespace Placement; }
+namespace SasamiEngine::inline Application { using namespace Placement; }

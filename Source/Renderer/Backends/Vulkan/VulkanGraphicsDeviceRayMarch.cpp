@@ -3,7 +3,6 @@
 // and per-image framebuffers, none of which the mesh paths touch.
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDevice.h"
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
-#include "Renderer/Resources/ShaderCompilationService.h"
 
 #if RHI_VULKAN
 
@@ -15,7 +14,7 @@ import Sasami.Common;
 #include <filesystem>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -230,15 +229,14 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         }
 
         // Compile ray march HLSL shaders to SPIR-V
-        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
-        Microsoft::WRL::ComPtr<ID3DBlob> psBlob;
-        const std::filesystem::path shaderRoot = ShaderCompilationService::GetShaderSourceRoot();
-        if (!ShaderCompilationService::CompileShader(
-                shaderRoot / L"Effects" / L"RayMarch" / L"RayMarch_VS.hlsl",
-                "VSMain", "vs_6_0", vsBlob, true) ||
-            !ShaderCompilationService::CompileShader(
-                shaderRoot / L"Effects" / L"RayMarch" / L"RayMarch_PS.hlsl",
-                "PSMain", "ps_6_0", psBlob, true)) {
+        std::vector<uint32_t> vsSpirv;
+        std::vector<uint32_t> psSpirv;
+        if (!LoadVulkanShaderSpirv(
+                std::filesystem::path(L"Effects") / L"RayMarch" / L"RayMarch_VS.hlsl",
+                "VSMain", "vs_6_0", vsSpirv) ||
+            !LoadVulkanShaderSpirv(
+                std::filesystem::path(L"Effects") / L"RayMarch" / L"RayMarch_PS.hlsl",
+                "PSMain", "ps_6_0", psSpirv)) {
             DebugLog("VulkanGraphicsDevice::EnsureRayMarchResources: SPIR-V shader compile failed.\n");
             DestroyRayMarchResources();
             return false;
@@ -246,8 +244,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         VkShaderModuleCreateInfo vsInfo{};
         vsInfo.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        vsInfo.codeSize = vsBlob->GetBufferSize();
-        vsInfo.pCode    = static_cast<const uint32_t*>(vsBlob->GetBufferPointer());
+        vsInfo.codeSize = vsSpirv.size() * sizeof(uint32_t);
+        vsInfo.pCode    = vsSpirv.data();
         VkShaderModule vsModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &vsInfo, nullptr, &vsModule) != VK_SUCCESS) {
             DestroyRayMarchResources();
@@ -256,8 +254,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         VkShaderModuleCreateInfo psInfo{};
         psInfo.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        psInfo.codeSize = psBlob->GetBufferSize();
-        psInfo.pCode    = static_cast<const uint32_t*>(psBlob->GetBufferPointer());
+        psInfo.codeSize = psSpirv.size() * sizeof(uint32_t);
+        psInfo.pCode    = psSpirv.data();
         VkShaderModule psModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &psInfo, nullptr, &psModule) != VK_SUCCESS) {
             vkDestroyShaderModule(m_device, vsModule, nullptr);

@@ -1,11 +1,13 @@
 // RenderPipelineStateCacheSkinned.cpp
-// GPU-skinned mesh pipelines: opaque, GBuffer, transparent (+OIT, +backface-distance)
-// and shadow (D32/D16) variants. Split out of Initialize() purely to keep that
-// function from growing without bound; behaviour is identical to the inline code
-// it replaced.
+// GPU-skinned mesh pipelines: GBuffer, transparent (+OIT, +backface-distance)
+// and shadow (D32/D16) variants. Split out of Initialize() to keep that function
+// from growing without bound. GBuffer, shadow, backface distance and toon outline
+// go through IRhiDevice; the GBuffer desc is a copy of the static one with the
+// skinned VS and layout. Transparent and OIT are still D3D12 descs.
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Resources/RenderPipelineStateCacheLog.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "Renderer/Meshes/SkinnedVertex.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <d3dcompiler.h>
@@ -18,7 +20,7 @@ import Sasami.Common;
 
 #pragma comment(lib, "d3dcompiler.lib")
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     using Microsoft::WRL::ComPtr;
 
@@ -138,19 +140,46 @@ namespace SasamiEngine::Renderer::Resources
             { "WEIGHTS_", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 52, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         };
 
-        // Opaque skinned PSO
+        // Same 68-byte layout for the IRhiDevice pipelines below.
+        RhiVertexAttributeDesc attributes[6]{};
+        attributes[0] = { "POSITION", 0, RhiFormat::R32G32B32Float, 0, offsetof(SkinnedVertex, position) };
+        attributes[1] = { "NORMAL", 0, RhiFormat::R32G32B32Float, 0, offsetof(SkinnedVertex, normal) };
+        attributes[2] = { "COLOR", 0, RhiFormat::R32G32B32A32Float, 0, offsetof(SkinnedVertex, color) };
+        attributes[3] = { "TEXCOORD", 0, RhiFormat::R32G32Float, 0, offsetof(SkinnedVertex, uv) };
+        attributes[4] = { "JOINTS_", 0, RhiFormat::R8G8B8A8UInt, 0, offsetof(SkinnedVertex, boneIndices) };
+        attributes[5] = { "WEIGHTS_", 0, RhiFormat::R32G32B32A32Float, 0, offsetof(SkinnedVertex, boneWeights) };
+        RhiVertexBindingDesc vertexBinding{};
+        vertexBinding.stride = sizeof(SkinnedVertex);
+
+        // Base of the skinned transparent descs below; not built into a PSO of its own (nothing binds
+        // an opaque forward skinned PSO, the skinned opaque path is the GBuffer one).
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinned = inputs.psoDesc;
         psoSkinned.InputLayout    = { skinnedInputLayout, _countof(skinnedInputLayout) };
         psoSkinned.pRootSignature = GetSkinnedRootSignature();
         psoSkinned.VS             = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
-        if (!createPipelineState("SkinnedOpaque", psoSkinned, m_skinnedPipelineState)) { return false; }
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedGBuffer = inputs.psoGBuffer;
-        psoSkinnedGBuffer.InputLayout = { skinnedInputLayout, _countof(skinnedInputLayout) };
-        psoSkinnedGBuffer.pRootSignature = GetSkinnedRootSignature();
-        psoSkinnedGBuffer.VS = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
-        if (!createPipelineState("SkinnedOpaqueGBuffer", psoSkinnedGBuffer, m_skinnedGBufferPipelineState)) { return false; }
-        CreateCullVariants(device, "SkinnedOpaqueGBuffer", psoSkinnedGBuffer, m_skinnedGBufferCullVariants);
+        // Skinned GBuffer, built through IRhiDevice (todo083 phase 1): the static GBuffer state
+        // (OpaqueGBuffer_PS, five targets, D32, cull none) with the skinned VS, vertex and layout.
+        // The members hold the encoder-bindable handles; a failed cull variant stays invalid and
+        // SelectCull falls back to the cull-none base.
+        {
+            RhiShaderModuleDesc gbufferShaders[2]{};
+            gbufferShaders[0].bytecode = skinnedVS->GetBufferPointer();
+            gbufferShaders[0].bytecodeSize = skinnedVS->GetBufferSize();
+            gbufferShaders[0].entryPoint = "VSMain";
+            gbufferShaders[0].stage = RhiShaderStageFlags::Vertex;
+            gbufferShaders[1] = inputs.gbufferDesc.shaders[1]; // OpaqueGBuffer_PS
+
+            RhiGraphicsPipelineDesc gbufferDesc = inputs.gbufferDesc;
+            gbufferDesc.layout = skinnedLayout;
+            gbufferDesc.shaders = gbufferShaders;
+            gbufferDesc.vertexAttributes = attributes;
+            gbufferDesc.vertexAttributeCount = 6;
+            gbufferDesc.vertexBindings = &vertexBinding;
+            gbufferDesc.vertexBindingCount = 1;
+            if (!CreateBindablePipeline(device, "SkinnedOpaqueGBuffer", gbufferDesc, m_skinnedGBufferPipeline)) { return false; }
+            CreateBindableCullVariants(device, "SkinnedOpaqueGBuffer", gbufferDesc, m_skinnedGBufferCullVariants);
+        }
 
         // Transparent skinned PSO
         D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedTransparent = psoSkinned;
@@ -174,59 +203,101 @@ namespace SasamiEngine::Renderer::Resources
         }
         if (!createPipelineState("SkinnedTransparentOIT", psoSkinnedTransparentOit, m_skinnedTransparentOitPipelineState)) { return false; }
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedTransparentBackfaceDistance = psoSkinnedTransparent;
-        psoSkinnedTransparentBackfaceDistance.PS = { inputs.transparentBackfaceDistancePS->GetBufferPointer(), inputs.transparentBackfaceDistancePS->GetBufferSize() };
-        psoSkinnedTransparentBackfaceDistance.RasterizerState = inputs.backfaceDistanceRast;
-        psoSkinnedTransparentBackfaceDistance.BlendState = inputs.blendDesc;
-        psoSkinnedTransparentBackfaceDistance.RTVFormats[0] = DXGI_FORMAT_R32_FLOAT;
-        if (!createPipelineState("SkinnedTransparentBackfaceDistance", psoSkinnedTransparentBackfaceDistance, m_skinnedTransparentBackfaceDistancePipelineState)) { return false; }
+        // Skinned backface distance and toon outline, built through IRhiDevice (todo083 phase 1): the
+        // static TransparentBackfaceDistance / ToonOutline state (createMeshOverlayPso in
+        // RenderPipelineStateCache.cpp: front cull, GREATER_EQUAL against D32, one colour target, no
+        // blend) with the skinned VS, vertex and layout. No outline-normal stream for skinned meshes.
+        auto createSkinnedOverlayPipeline = [&](const char* label, ID3DBlob* vs, ID3DBlob* ps, bool depthWrite,
+                                                RhiFormat colorFormat, RhiPipelineHandle& outBindable) -> bool {
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = vs->GetBufferPointer();
+            shaders[0].bytecodeSize = vs->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = ps->GetBufferPointer();
+            shaders[1].bytecodeSize = ps->GetBufferSize();
+            shaders[1].entryPoint = "PSMain";
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
 
-        // Shadow skinned PSO (depth-only, same shadow rasterizer bias)
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedShadow = {};
-        psoSkinnedShadow.InputLayout    = { skinnedInputLayout, _countof(skinnedInputLayout) };
-        psoSkinnedShadow.pRootSignature = GetSkinnedRootSignature();
-        psoSkinnedShadow.VS             = { skinnedVS->GetBufferPointer(), skinnedVS->GetBufferSize() };
-        psoSkinnedShadow.RasterizerState = inputs.shadowRast;
-        psoSkinnedShadow.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        psoSkinnedShadow.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        psoSkinnedShadow.DepthStencilState.DepthEnable = TRUE;
-        // Reverse-Z: near=1.0, far=0.0, so a fragment passes when its depth is >= what's stored.
-        psoSkinnedShadow.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL;
-        ApplyCommonPsoDefaults(psoSkinnedShadow);
-        psoSkinnedShadow.NumRenderTargets = 0;
-        psoSkinnedShadow.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-        if (!createPipelineState("SkinnedShadow", psoSkinnedShadow, m_skinnedShadowPipelineState)) { return false; }
-        CreateCullVariants(device, "SkinnedShadow", psoSkinnedShadow, m_skinnedShadowCullVariants);
+            RhiGraphicsPipelineDesc desc{};
+            desc.layout = skinnedLayout;
+            desc.shaders = shaders;
+            desc.shaderCount = 2;
+            desc.vertexAttributes = attributes;
+            desc.vertexAttributeCount = 6;
+            desc.vertexBindings = &vertexBinding;
+            desc.vertexBindingCount = 1;
+            desc.raster.cullMode = RhiCullMode::Front;
+            desc.depthStencil.depthWriteEnabled = depthWrite;
+            desc.depthStencil.depthCompare = RhiCompareOp::GreaterEqual;
+            desc.colorFormats = &colorFormat;
+            desc.colorFormatCount = 1;
+            desc.depthStencilFormat = RhiFormat::D32Float;
+            return CreateBindablePipeline(device, label, desc, outBindable);
+        };
 
-        // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedShadowD16 = psoSkinnedShadow;
-        psoSkinnedShadowD16.DSVFormat = DXGI_FORMAT_D16_UNORM;
-        psoSkinnedShadowD16.RasterizerState = inputs.pointSpotShadowRast;
-        if (!createPipelineState("SkinnedShadowD16", psoSkinnedShadowD16, m_skinnedShadowD16PipelineState)) { return false; }
-        CreateCullVariants(device, "SkinnedShadowD16", psoSkinnedShadowD16, m_skinnedShadowD16CullVariants);
+        // Back faces only, depth tested without writes, R32_FLOAT distance target.
+        if (!createSkinnedOverlayPipeline("SkinnedTransparentBackfaceDistance", skinnedVS.Get(),
+                                          inputs.transparentBackfaceDistancePS.Get(), false, RhiFormat::R32Float,
+                                          m_skinnedTransparentBackfaceDistancePipeline)) { return false; }
 
-        // Alpha-tested (glTF MASK) variants. SkinnedMesh_VS already outputs the UV and colour that
-        // ShadowAlphaMask_PS reads, so only the PS is added.
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedShadowAlphaMask = psoSkinnedShadow;
-        psoSkinnedShadowAlphaMask.PS = { inputs.shadowAlphaMaskPS->GetBufferPointer(), inputs.shadowAlphaMaskPS->GetBufferSize() };
-        if (!createPipelineState("SkinnedShadowAlphaMask", psoSkinnedShadowAlphaMask, m_skinnedShadowAlphaMaskPipelineState)) { return false; }
+        // Shadow skinned pipelines (depth-only, same shadow rasterizer bias), built through IRhiDevice
+        // (todo083 phase 1) like the static shadow ones; the members borrow the bindable D3D12 pointers.
+        {
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = skinnedVS->GetBufferPointer();
+            shaders[0].bytecodeSize = skinnedVS->GetBufferSize();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = inputs.shadowAlphaMaskPS->GetBufferPointer();
+            shaders[1].bytecodeSize = inputs.shadowAlphaMaskPS->GetBufferSize();
+            shaders[1].entryPoint = "PSMain";
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedShadowAlphaMaskD16 = psoSkinnedShadowD16;
-        psoSkinnedShadowAlphaMaskD16.PS = psoSkinnedShadowAlphaMask.PS;
-        if (!createPipelineState("SkinnedShadowAlphaMaskD16", psoSkinnedShadowAlphaMaskD16, m_skinnedShadowAlphaMaskD16PipelineState)) { return false; }
+            RhiGraphicsPipelineDesc shadowDesc{};
+            shadowDesc.layout = skinnedLayout;
+            shadowDesc.shaders = shaders;
+            shadowDesc.shaderCount = 1;
+            shadowDesc.vertexAttributes = attributes;
+            shadowDesc.vertexAttributeCount = 6;
+            shadowDesc.vertexBindings = &vertexBinding;
+            shadowDesc.vertexBindingCount = 1;
+            shadowDesc.raster = inputs.shadowRaster;
+            // Reverse-Z: near=1.0, far=0.0, so a fragment passes when its depth is >= what's stored.
+            shadowDesc.depthStencil.depthCompare = RhiCompareOp::GreaterEqual;
+            shadowDesc.depthStencilFormat = RhiFormat::D32Float;
 
-        // Toon inverted-hull outline: the static ToonOutline state (front cull, SceneColor only) with the
-        // skinned VS, layout and root signature. No outline-normal stream for skinned meshes.
+            // Back / front variants for `render.cull`: optional, a failed one leaves nullptr and
+            // SelectCull falls back to the cull-none base.
+            if (!CreateBorrowedPipeline(device, "SkinnedShadow", shadowDesc, m_skinnedShadowPipelineState)) { return false; }
+            CreateBorrowedCullVariants(device, "SkinnedShadow", shadowDesc, m_skinnedShadowCullVariants);
+
+            // D16_UNORM DSV版(スポット/ポイントライトの512x512シャドウマップ用)。
+            RhiGraphicsPipelineDesc shadowD16Desc = shadowDesc;
+            shadowD16Desc.depthStencilFormat = RhiFormat::D16UNorm;
+            shadowD16Desc.raster = inputs.pointSpotShadowRaster;
+            if (!CreateBorrowedPipeline(device, "SkinnedShadowD16", shadowD16Desc, m_skinnedShadowD16PipelineState)) { return false; }
+            CreateBorrowedCullVariants(device, "SkinnedShadowD16", shadowD16Desc, m_skinnedShadowD16CullVariants);
+
+            // Alpha-tested (glTF MASK) variants. SkinnedMesh_VS already outputs the UV and colour that
+            // ShadowAlphaMask_PS reads, so only the PS is added.
+            RhiGraphicsPipelineDesc shadowAlphaMaskDesc = shadowDesc;
+            shadowAlphaMaskDesc.shaderCount = 2;
+            if (!CreateBorrowedPipeline(device, "SkinnedShadowAlphaMask", shadowAlphaMaskDesc, m_skinnedShadowAlphaMaskPipelineState)) { return false; }
+
+            RhiGraphicsPipelineDesc shadowAlphaMaskD16Desc = shadowD16Desc;
+            shadowAlphaMaskD16Desc.shaderCount = 2;
+            if (!CreateBorrowedPipeline(device, "SkinnedShadowAlphaMaskD16", shadowAlphaMaskD16Desc, m_skinnedShadowAlphaMaskD16PipelineState)) { return false; }
+        }
+
+        // Toon inverted-hull outline: SceneColor only, writes depth like the static one.
         ComPtr<ID3DBlob> skinnedToonOutlineVS;
         if (!LoadShaderBlob(m_shaderBlobCache, L"Raster/Toon/ToonOutlineSkinned_VS.hlsl", "VSMain",
                             inputs.vertexProfile.c_str(), skinnedToonOutlineVS)) {
             return false;
         }
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC psoSkinnedToonOutline = inputs.psoToonOutline;
-        psoSkinnedToonOutline.InputLayout    = { skinnedInputLayout, _countof(skinnedInputLayout) };
-        psoSkinnedToonOutline.pRootSignature = GetSkinnedRootSignature();
-        psoSkinnedToonOutline.VS = { skinnedToonOutlineVS->GetBufferPointer(), skinnedToonOutlineVS->GetBufferSize() };
-        if (!createPipelineState("SkinnedToonOutline", psoSkinnedToonOutline, m_skinnedToonOutlinePipelineState)) { return false; }
+        if (!createSkinnedOverlayPipeline("SkinnedToonOutline", skinnedToonOutlineVS.Get(), inputs.toonOutlinePS.Get(),
+                                          true, RhiFormat::R16G16B16A16Float, m_skinnedToonOutlinePipeline)) { return false; }
 
         return true;
     }

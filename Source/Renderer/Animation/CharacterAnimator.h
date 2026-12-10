@@ -10,7 +10,7 @@
 // Per-character animation pipeline, in the order UE's AnimGraph / ozz samples run it:
 //   state machine (clips, blend spaces, transitions) -> root motion to the world transform
 //   -> look-at (aim IK chain) -> foot IK -> skinning palette.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     struct CharacterAnimatorSettings
     {
@@ -75,5 +75,3 @@ namespace SasamiEngine::Renderer::Anim
         RootMotionDelta m_lastMotion{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

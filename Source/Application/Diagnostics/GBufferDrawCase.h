@@ -11,14 +11,14 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
     class StaticModel;
 }
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // GPU time of the GBuffer pass ("OpaqueGBuffer" in Renderer::GetGpuPassTimings) for the loader
     // order (Baseline) and the meshopt vertex cache + overdraw + fetch order (Optimized) of the same

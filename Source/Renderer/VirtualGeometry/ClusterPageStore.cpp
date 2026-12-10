@@ -14,7 +14,7 @@ import Sasami.Common;
 #include <system_error>
 #include <thread>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

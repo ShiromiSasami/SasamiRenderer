@@ -4,7 +4,7 @@
 #include "Renderer/Passes/Core/RenderPassConstants.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 #include <array>
 #include <functional>
 #include <memory>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class RenderPassRegistry
     {
@@ -93,7 +93,3 @@ namespace SasamiEngine::Renderer
         std::vector<RenderPassType>               m_renderPassQueueTypes;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

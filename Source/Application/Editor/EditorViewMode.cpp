@@ -6,7 +6,7 @@
 
 #include <cstring>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     // Colour of one iso-surface vertex from its interpolated attribute, linear RGBA (multiplies the albedo).
     using IsoSurfaceVertexColor = void (*)(float attribute, float outRgba[4]);
@@ -54,6 +54,3 @@ namespace SasamiEngine::Renderer::Fluid
         std::vector<float> m_colors;    // scratch, 4 per extractor vertex
     };
 }
-
-
-namespace SasamiEngine { using namespace Renderer; }

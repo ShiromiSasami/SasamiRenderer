@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // RAII scope guard around ImGui::BeginTabItem/EndTabItem (a single
     // "tab" of content). Must be constructed while a tab bar is active
@@ -31,4 +31,3 @@ namespace SasamiEngine::Application::UI
         bool m_captured = false;   // built in the remote UI capture: nothing to close
     };
 }
-namespace SasamiEngine { using namespace Application; }

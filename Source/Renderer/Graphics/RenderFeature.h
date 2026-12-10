@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Graphics
 {
     // A renderer feature as the UI thinks about it: one entry per group of controls that becomes
     // meaningless when the backend cannot run it.

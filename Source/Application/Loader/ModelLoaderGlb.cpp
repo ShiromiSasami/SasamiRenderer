@@ -1,7 +1,7 @@
 #include "ModelLoaderGlb.h"
 #include <cstring>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     namespace {
         constexpr uint32_t kGlbMagic     = 0x46546C67u; // "glTF"

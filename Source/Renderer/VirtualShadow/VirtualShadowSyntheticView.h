@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::VirtualShadow
+namespace SasamiEngine::inline Renderer::VirtualShadow
 {
     // Test input shared by the CPU self test and the GPU page check: a camera 20 m above the
     // ground plane y = 0, looking down 20 degrees toward +z (60 deg vertical FOV, reverse-Z),
@@ -21,5 +21,3 @@ namespace SasamiEngine::Renderer::VirtualShadow
         std::vector<float> depth;   // width * height, row 0 = top
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

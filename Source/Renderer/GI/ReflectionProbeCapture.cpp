@@ -9,7 +9,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

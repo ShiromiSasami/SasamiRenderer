@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     struct SampleEliminationStats
     {
@@ -32,5 +32,3 @@ namespace SasamiEngine::Renderer::ParticleCharacter
     void NearestNeighbourStats(const SurfaceSampleSet& set, const float* positions, float cell,
                                float& outMean, float& outMin);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

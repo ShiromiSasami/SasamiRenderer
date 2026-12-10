@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Geometry
+namespace SasamiEngine::inline Renderer::Geometry
 {
     namespace
     {

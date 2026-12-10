@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class OccupancyBitGrid;
 
@@ -48,5 +48,3 @@ namespace SasamiEngine::Renderer::Voxel
         std::vector<uint32_t> m_words;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

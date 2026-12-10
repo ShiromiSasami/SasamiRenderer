@@ -1,19 +1,19 @@
 #pragma once
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // AP-1 (Hillaire 2020 section 5.4, UE SkyAtmosphere "aerial perspective"): scene pixels are hazed by the
     // GPU sky atmosphere between the camera and the surface. AtmosphereSkyGenerator builds the 32^3 froxel
     // volume each frame (Renderer feeds it the camera); this pass samples it once per pixel and composites
     // final = scene * T + S over SceneColor. Active only while the atmosphere sky is on (CinemaApp day cycle).
     // Inserted after the sky (and clouds) and before VolumetricFog. No shadowing of the medium, DX12 only.
-    using Renderer::Graphics::AerialPerspectiveSettings;
+    using Renderer::Settings::AerialPerspectiveSettings;
 
     class AerialPerspectiveRenderPass : public IRenderPass
     {
@@ -36,5 +36,3 @@ namespace SasamiEngine::Renderer
         GpuDescriptorHandle m_volumeSrv{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

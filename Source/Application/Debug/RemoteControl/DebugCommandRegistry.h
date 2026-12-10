@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Handles the arguments of a single command (command name already stripped)
     // and returns the line to send back.
@@ -37,4 +37,3 @@ namespace SasamiEngine::Application::Debug
         std::map<std::string, Entry, std::less<>> m_commands;
     };
 }
-namespace SasamiEngine { using namespace Application; }

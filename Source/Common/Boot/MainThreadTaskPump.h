@@ -7,7 +7,7 @@
 #include <deque>
 #include <functional>
 
-namespace SasamiEngine::Common::Boot
+namespace SasamiEngine::inline Common::Boot
 {
     // Result of one resumable step of a main-thread init task.
     enum class InitStepResult : uint8_t
@@ -54,5 +54,4 @@ namespace SasamiEngine::Common::Boot
 // The SasamiRenderer -> SasamiEngine::<layer> namespace migration it was written for is finished; what
 // is left is deciding whether the layers should qualify Common:: explicitly instead. That is not a
 // mechanical change (roughly 76 files name these types unqualified), so the directive stays until then.
-namespace SasamiEngine::Common { using namespace Boot; }
-namespace SasamiEngine { using namespace Common; }
+namespace SasamiEngine::inline Common { using namespace Boot; }

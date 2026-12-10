@@ -46,7 +46,7 @@ import Sasami.Common;
 
 using namespace std;
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     namespace
     {
@@ -414,7 +414,6 @@ namespace SasamiEngine::Renderer::Runtime
             return m_srvAllocator.Allocate(count, outCpu, outGpu);
         };
         if (!m_frameCoordinator.Initialize(*m_device,
-                                           m_pipelineStateCache,
                                            m_lightSystem,
                                            GetBackBufferCount(),
                                            allocateSrv)) {

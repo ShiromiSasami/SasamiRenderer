@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
 
@@ -64,5 +64,3 @@ namespace SasamiEngine::Renderer::Voxel
                              std::vector<uint8_t>& outBgra, SdfTraceImageStats& outStats,
                              std::vector<float>* outDepth = nullptr, std::vector<uint32_t>* outSteps = nullptr);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

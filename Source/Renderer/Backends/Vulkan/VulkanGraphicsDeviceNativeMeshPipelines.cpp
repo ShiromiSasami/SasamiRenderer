@@ -2,7 +2,6 @@
 // Frame constants, pipeline layout, pipelines and depth/framebuffers of the static native mesh path.
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDevice.h"
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
-#include "Renderer/Resources/ShaderCompilationService.h"
 
 #if RHI_VULKAN
 
@@ -13,7 +12,7 @@ import Sasami.Common;
 #include <cstring>
 #include <filesystem>
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     // Called from EnsureNativeMeshResources after the shadow map and AO are initialized.
     bool VulkanGraphicsDevice::CreateNativeMeshFrameConstants()
@@ -133,12 +132,12 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             return false;
         }
 
-        Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
-        Microsoft::WRL::ComPtr<ID3DBlob> psBlob;
+        std::vector<uint32_t> vsSpirv;
+        std::vector<uint32_t> psSpirv;
         const std::filesystem::path shaderPath =
-            ShaderCompilationService::GetShaderSourceRoot() / L"Backend" / L"Native" / L"NativeMesh.hlsl";
-        if (!ShaderCompilationService::CompileShader(shaderPath, "VSMain", "vs_6_0", vsBlob, true) ||
-            !ShaderCompilationService::CompileShader(shaderPath, "PSMain", "ps_6_0", psBlob, true)) {
+            std::filesystem::path(L"Backend") / L"Native" / L"NativeMesh.hlsl";
+        if (!LoadVulkanShaderSpirv(shaderPath, "VSMain", "vs_6_0", vsSpirv) ||
+            !LoadVulkanShaderSpirv(shaderPath, "PSMain", "ps_6_0", psSpirv)) {
             DebugLog("VulkanGraphicsDevice::EnsureNativeMeshResources: SPIR-V shader compile failed.\n");
             DestroyNativeMeshResources();
             return false;
@@ -146,8 +145,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         VkShaderModuleCreateInfo vsInfo{};
         vsInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        vsInfo.codeSize = vsBlob->GetBufferSize();
-        vsInfo.pCode = static_cast<const uint32_t*>(vsBlob->GetBufferPointer());
+        vsInfo.codeSize = vsSpirv.size() * sizeof(uint32_t);
+        vsInfo.pCode = vsSpirv.data();
         VkShaderModule vsModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &vsInfo, nullptr, &vsModule) != VK_SUCCESS) {
             DestroyNativeMeshResources();
@@ -156,8 +155,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         VkShaderModuleCreateInfo psInfo{};
         psInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        psInfo.codeSize = psBlob->GetBufferSize();
-        psInfo.pCode = static_cast<const uint32_t*>(psBlob->GetBufferPointer());
+        psInfo.codeSize = psSpirv.size() * sizeof(uint32_t);
+        psInfo.pCode = psSpirv.data();
         VkShaderModule psModule = VK_NULL_HANDLE;
         if (vkCreateShaderModule(m_device, &psInfo, nullptr, &psModule) != VK_SUCCESS) {
             vkDestroyShaderModule(m_device, vsModule, nullptr);

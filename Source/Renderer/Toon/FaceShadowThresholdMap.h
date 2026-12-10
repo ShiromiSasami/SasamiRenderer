@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Toon
+namespace SasamiEngine::inline Renderer::Toon
 {
     // One hand-drawn binary face-shadow mask (1 = lit), row-major, width * height texels.
     struct FaceShadowMask
@@ -40,5 +40,3 @@ namespace SasamiEngine::Renderer::Toon
     // when the light is on the other side (dot(faceRight, L) < 0).
     float SampleFaceShadow(float threshold, float lightParam01, float softness);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

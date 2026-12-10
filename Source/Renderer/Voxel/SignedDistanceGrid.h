@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class OccupancyBitGrid;
 
@@ -52,5 +52,3 @@ namespace SasamiEngine::Renderer::Voxel
         std::vector<float> m_values;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

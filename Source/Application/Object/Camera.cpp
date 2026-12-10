@@ -4,7 +4,7 @@
 #include <cstring>
 import Sasami.Common;
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     using Math::Cross;
     using Math::Deg;

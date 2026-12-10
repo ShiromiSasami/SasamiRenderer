@@ -4,11 +4,11 @@
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
-#include "Renderer/Config/RenderSettings.h"
+#include "Renderer/Settings/RenderSettings.h"
 
 #include <functional>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Ghost-based lens flare -- Kawase (Silicon Studio), "物理ベース？アート指向？
     // ～尤もらしさと自由度を両立するレンズフレア表現～", CEDEC 2019.
@@ -112,7 +112,3 @@ namespace SasamiEngine::Renderer
         ID3D12Resource* m_backBufferResource = nullptr;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

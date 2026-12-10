@@ -6,7 +6,7 @@
 
 #include "Loader/ModelLoader.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // Binary cache of already-parsed, already-converted static meshes.
     //
@@ -43,6 +43,5 @@ namespace SasamiEngine::Application::Loader
                   const std::vector<LoadedStaticMesh>& meshes);
     }
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

@@ -6,7 +6,7 @@
 #include <deque>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // GPU layout of ReflectionProbeCB (b4, PBR_ReflectionProbe.hlsli). Probes are sorted by box volume,
     // smallest first, and only enabled + captured probes are listed.
@@ -72,5 +72,3 @@ namespace SasamiEngine::Renderer
         uint32_t m_faceSize = 128;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

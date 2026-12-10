@@ -3,7 +3,7 @@
 import Sasami.Common;
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     bool WatercolorRenderPass::EnsureResources(GraphicsDevice& device, const SrvAllocFn& allocateSrv, UINT width, UINT height)
     {
@@ -148,8 +148,8 @@ namespace SasamiEngine::Renderer
         };
         const float params1[4] = { s.edgeWidthPx, s.granulation, s.bleed, s.bleedRadiusPx };
         const float params2[4] = { s.bleedDepth, s.paperScalePx, s.paperShade, 0.0f };
-        const float params3[4] = { s.paperColor[0], s.paperColor[1], s.paperColor[2], 0.0f };
-        const float params4[4] = { s.wobblePx, s.wobbleScalePx, s.dryBrush, 0.0f };
+        const float params3[4] = { s.paperColor[0], s.paperColor[1], s.paperColor[2], s.kuwaharaSharpness };
+        const float params4[4] = { s.wobblePx, s.wobbleScalePx, s.dryBrush, s.kuwaharaRadiusPx };
         const D3D12_GPU_VIRTUAL_ADDRESS cbGpu = inputs.execution.frameConstants->PushCameraCB(
             kIdentity, kIdentity, params0, params1, params2, params3, params4);
         if (cbGpu == 0) {

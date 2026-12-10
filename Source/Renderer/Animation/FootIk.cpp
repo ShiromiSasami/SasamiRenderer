@@ -8,7 +8,7 @@
 
 // Reference: ozz-animation IKTwoBoneJob for the leg solve (see TwoBoneIk.cpp); the pelvis-drop approach
 // follows Rune Skovbo Johansen's "Locomotion System" and UE/Unity foot IK.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {

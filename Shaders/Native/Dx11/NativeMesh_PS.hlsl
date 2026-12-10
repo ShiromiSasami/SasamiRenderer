@@ -8,6 +8,7 @@
 // Chan 2018 micro-shadowing, shared verbatim with the D3D12 lighting passes. Reached by the
 // shader-root branch of Dx11ShaderIncludeHandler, the same way the other shared headers are.
 #include "Shared/Common/MicroShadowing.hlsli"
+#include "Shared/Common/AoBentNormal.hlsli"
 // AO floor, hemisphere fallback and the lighting composition, shared with Vulkan's NativeMesh.hlsl.
 #include "../NativeLighting.hlsli"
 
@@ -24,11 +25,6 @@ float4 PSMain(PSInput input) : SV_TARGET
     }
 
     float3 n = normalize(input.worldN);
-    float3 v = normalize(u_cameraPosMetallic.xyz - input.worldPos);
-    float3 l = normalize(-u_lightDirIntensity.xyz);
-
-    float roughness = saturate(u_emissiveRoughness.w);
-    float metallic = saturate(u_cameraPosMetallic.w);
     float3 albedo = input.color.rgb * texColor.rgb;
 
     float shadowTerm = (u_featureFlags.w > 0.5)
@@ -45,11 +41,17 @@ float4 PSMain(PSInput input) : SV_TARGET
     // stays 1.0 when SSAO is off or no AO texture was produced this frame.
     float materialAo = OcclusionTex.Sample(LinearWrap, input.uv).r;
     float runtimeAo = 1.0f;
+    // u_featureFlags.z = 2: the AO texture also carries the GTAO bent normal (H4c); the ambient looks up along it.
+    float3 ambientN = n;
     if (u_featureFlags.z > 0.5) {
         // SV_POSITION in a pixel shader is in pixels, so scaling by the inverse render size gives
         // the screen UV the full-resolution AO texture is addressed by.
         float2 screenUv = input.position.xy * u_featureFlags2.zw;
-        runtimeAo = RuntimeAOTex.SampleLevel(LinearWrap, screenUv, 0).r;
+        const float4 aoSample = RuntimeAOTex.SampleLevel(LinearWrap, screenUv, 0);
+        runtimeAo = aoSample.r;
+        if (u_featureFlags.z > 1.5) {
+            ambientN = DecodeAoBentNormal(aoSample, n);
+        }
     }
     float ao = NativeResolveAo(materialAo, runtimeAo);
 
@@ -58,17 +60,12 @@ float4 PSMain(PSInput input) : SV_TARGET
     bool ambientEnabled = u_featureFlags.y > 0.5;
     float3 hemi = float3(0.0, 0.0, 0.0);
     if (ambientEnabled) {
-        hemi = (u_featureFlags2.y > 0.5) ? AmbientCube.Sample(LinearWrap, n).rgb : NativeHemisphereAmbient(n);
+        hemi = (u_featureFlags2.y > 0.5) ? AmbientCube.Sample(LinearWrap, ambientN).rgb : NativeHemisphereAmbient(ambientN);
     }
 
-    float3 lit = NativeShadeSurface(albedo, metallic, roughness, n, v, l, u_lightColor.rgb,
-                                    u_lightDirIntensity.w, shadowTerm, ao, ambientEnabled, hemi,
-                                    u_emissiveRoughness.rgb);
-
-    if (u_featureFlags2.x > 0.5) {
-        lit = NativeTonemap(lit, u_exposureParams.x);
-        lit = pow(saturate(lit), 1.0 / 2.2);
-    }
-
-    return float4(saturate(lit), input.color.a * texColor.a);
+    float3 lit = NativeShadePixel(albedo, u_cameraPosMetallic.w, u_emissiveRoughness.w, u_emissiveRoughness.rgb,
+                                  n, input.worldPos, u_cameraPosMetallic.xyz, u_lightDirIntensity.xyz,
+                                  u_lightColor.rgb, u_lightDirIntensity.w, shadowTerm, ao, ambientEnabled, hemi,
+                                  u_featureFlags2.x > 0.5, u_exposureParams.x);
+    return float4(lit, input.color.a * texColor.a);
 }

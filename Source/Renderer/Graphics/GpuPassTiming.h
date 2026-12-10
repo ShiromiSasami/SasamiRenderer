@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Graphics
 {
     struct GpuPassTiming
     {

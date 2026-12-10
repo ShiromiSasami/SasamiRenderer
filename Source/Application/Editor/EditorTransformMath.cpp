@@ -3,7 +3,7 @@
 #include <cmath>
 #include <algorithm>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

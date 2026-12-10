@@ -5,7 +5,7 @@
 import Sasami.Common;
 #include "Renderer/RenderGraph/RenderGraph.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void DeferredLightingRenderPass::BuildRequirements(RenderPassRequirementBuilder& builder) const
     {
@@ -28,11 +28,16 @@ namespace SasamiEngine::Renderer
         builder.Read("SSRReflection");
         builder.Read("SoftwareReflection");
         builder.Read("ContactShadow");   // only imported while the contact shadow mask is active
+        builder.Read("LightmapScreen");  // only imported while `lightmap mode vis|irr` has a resolve to show
         // Spot/point/VSM shadow maps are owned by LightSystem/ShadowMapManager and are not
         // imported into the render graph, so they can't be declared here; they remain an
         // implicit dependency (known, tracked issue).
         builder.Write("SceneColor");
         builder.UseColorTarget("SceneColor");
+        if (m_subsurfaceActive) {
+            builder.Write("SubsurfaceDiffuse");
+            builder.UseColorTarget("SubsurfaceDiffuse");
+        }
         builder.DependsOnPrevious();
     }
 
@@ -57,8 +62,11 @@ namespace SasamiEngine::Renderer
                                 policy.gBufferDebugView == RendererEnums::GBufferDebugView::DirectLighting ||
                                 policy.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectIrradiance ||
                                 policy.gBufferDebugView == RendererEnums::GBufferDebugView::IndirectTotal;
-        enc->SetGraphicsPipeline(lightingPs ? pipelineStateCache.GetDeferredLightingPipeline()
-                                            : pipelineStateCache.GetGBufferDebugPipeline());
+        // The Renderer turns the subsurface split on only for the final lit view, so the two-target PSO
+        // always matches the two targets Setup declared.
+        enc->SetGraphicsPipeline(m_subsurfaceActive ? pipelineStateCache.GetDeferredLightingSubsurfacePipeline()
+                                 : lightingPs       ? pipelineStateCache.GetDeferredLightingPipeline()
+                                                    : pipelineStateCache.GetGBufferDebugPipeline());
         enc->SetViewports(reinterpret_cast<const RhiViewport*>(inputs.execution.viewport), 1);
         enc->SetScissors(reinterpret_cast<const RhiRect*>(inputs.execution.scissorRect), 1);
         enc->SetPrimitiveTopology(RhiPrimitiveTopology::TriangleList);
@@ -120,6 +128,24 @@ namespace SasamiEngine::Renderer
         // t23: SWRT ReSTIR DI result, read only while LightCB lightCounts[3] bit 8 is set; otherwise any
         // valid Texture2D (unread).
         enc->SetGraphicsDescriptorTable(25, { (inputs.restirLightingSrv.ptr != 0 ? inputs.restirLightingSrv
+                                                                                 : inputs.gbuffer.depthSrv).ptr });
+        // t24: SWRT ReSTIR GI indirect diffuse, read only while bit 32 is set; same fallback.
+        enc->SetGraphicsDescriptorTable(26, { (inputs.restirGISrv.ptr != 0 ? inputs.restirGISrv
+                                                                           : inputs.gbuffer.depthSrv).ptr });
+        // t25 / t26: LTC area lights and tables, read only while LightCB u_areaLightParams.x > 0 (LightSystem
+        // writes 0 when either buffer is missing).
+        if (inputs.lighting.areaLightGpu != 0) {
+            enc->SetGraphicsShaderResourceView(27, inputs.lighting.areaLightGpu);
+        }
+        if (inputs.lighting.ltcTableGpu != 0) {
+            enc->SetGraphicsShaderResourceView(28, inputs.lighting.ltcTableGpu);
+        }
+        // t27: IES profiles, read only for lights with an IES slot (LightSystem hands out none without the buffer).
+        if (inputs.lighting.iesProfileGpu != 0) {
+            enc->SetGraphicsShaderResourceView(29, inputs.lighting.iesProfileGpu);
+        }
+        // t28: Lightmap L2 screen resolve, read only while LightCB lightCounts[3] bit 128 or 256 is set.
+        enc->SetGraphicsDescriptorTable(30, { (inputs.lightmapScreenSrv.ptr != 0 ? inputs.lightmapScreenSrv
                                                                                  : inputs.gbuffer.depthSrv).ptr });
         enc->Draw({ 3u, 1u, 0u, 0u });
         return true;

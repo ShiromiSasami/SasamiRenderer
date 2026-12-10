@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Resources { class SrvDescriptorAllocator; }
 
@@ -56,5 +56,3 @@ namespace SasamiEngine::Renderer
         bool m_enabled = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

@@ -7,6 +7,9 @@
 #include "Renderer/Passes/Geometry/WireframeOverlayRenderPass.h"
 #include "Renderer/Passes/Geometry/DeferredDecalRenderPass.h"
 #include "Renderer/Passes/Lighting/ContactShadowRenderPass.h"
+#include "Renderer/Passes/Lighting/LightmapResolveRenderPass.h"
+#include "Renderer/Passes/Lighting/SubsurfaceScatteringRenderPass.h"
+#include "Renderer/Passes/Lighting/DeferredLightingRenderPass.h"
 #include "Renderer/Passes/Particles/ParticleRenderPass.h"
 #include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
 #include "Renderer/Passes/Lighting/VolumetricFogRenderPass.h"
@@ -15,7 +18,7 @@
 
 // Settings accessors that forward to optional render passes. They live here, not inline in
 // Renderer.h, so that header only needs forward declarations of the pass classes.
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     void RenderEngine::SetCloudCover(float v)
     {
@@ -206,6 +209,23 @@ namespace SasamiEngine::Renderer::Runtime
         }
     }
 
+    void RenderEngine::SetLightmapScreenActive(bool active)
+    {
+        m_lightmapScreenActiveThisFrame = active;
+        m_lightSystem.SetLightmapSunMode(active ? m_lightmapMode : 0u);
+        if (m_passes.lightmapResolveRenderPass) m_passes.lightmapResolveRenderPass->SetActive(active);
+    }
+
+    void RenderEngine::SetSubsurfaceActive(bool active)
+    {
+        m_subsurfaceActiveThisFrame = active;
+        m_lightSystem.SetSubsurfaceParams(active, m_subsurfaceMaxRadius, m_subsurfaceTransmission);
+        if (m_passes.lightingRenderPass) m_passes.lightingRenderPass->SetSubsurfaceActive(active);
+        for (const auto& pass : m_passes.subsurfaceRenderPasses) {
+            if (pass) pass->SetActive(active);
+        }
+    }
+
     bool RenderEngine::GetWireframeOverlayEnabled() const
     {
         return m_passes.wireframeOverlayRenderPass ? m_passes.wireframeOverlayRenderPass->IsEnabled() : false;
@@ -222,7 +242,8 @@ namespace SasamiEngine::Renderer::Runtime
 
     int RenderEngine::GetDecalMode() const
     {
-        return m_passes.deferredDecalRenderPass && m_passes.deferredDecalRenderPass->IsEnabled() ? 1 : 0;
+        if (m_passes.deferredDecalRenderPass && m_passes.deferredDecalRenderPass->IsEnabled()) return 1;
+        return m_lightSystem.GetClusteredDecals() != nullptr ? 2 : 0;
     }
 
     void RenderEngine::SetDecalMode(int mode)
@@ -231,6 +252,8 @@ namespace SasamiEngine::Renderer::Runtime
         {
             m_passes.deferredDecalRenderPass->SetEnabled(mode == 1);
             if (mode == 1) EnsureDeferredDecalPassInserted();
+            // Clustered reads the pass's list in place; the pass object lives as long as the engine.
+            m_lightSystem.SetClusteredDecals(mode == 2 ? &m_passes.deferredDecalRenderPass->GetDecals() : nullptr);
         }
     }
 }

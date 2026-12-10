@@ -14,7 +14,8 @@
 //   comparisons (a < b on vectors differs between the languages), compare components instead.
 // The entry point is float4 PSBody(float2 uv, float2 pixel): uv has D3D's top-left origin and pixel
 // is SV_Position.xy, on GL too (the generated main() flips both, and Sample_* flips back), so the
-// code is written once in D3D conventions. GL needs a float4 u_screenSize member for that flip.
+// code is written once in D3D conventions. GL needs a float4 u_screenSize member for that flip; a
+// shader whose target is not screen sized names the GLSL target height with "@glsl_target_height <expr>".
 
 @output hlsl Shaders/Effects/AmbientOcclusion/SSAO/SSAO_Blur_PS.hlsl
 @output glsl Source/Renderer/Backends/OpenGL/Generated/SsaoBlurFS.glsl.inl
@@ -63,7 +64,8 @@ float4 PSBody(float2 uv, float2 pixel)
     // Reverse-Z: far plane is depth == 0.0, so background/empty pixels satisfy depth <= 0.0.
     if (centerDepth <= 0.0)
     {
-        return float4(1.0, 1.0, 1.0, 1.0);
+        // Same as SSAO.sir: an encoded zero bent normal, which the lookups replace by their own normal.
+        return (u_ssaoStability2.w > 0.5) ? float4(1.0, 0.5, 0.5, 0.5) : float4(1.0, 1.0, 1.0, 1.0);
     }
 
     const float3 centerNormal = DecodeNormal(uv);
@@ -79,7 +81,9 @@ float4 PSBody(float2 uv, float2 pixel)
     const int lo = -2;
     const int hi = (blurMode == 2u) ? 1 : 2;
 
-    float result = 0.0;
+    // All four channels: GTAO keeps its encoded bent normal in .gba (SSAO.sir, u_ssaoStability2.w); the SSAO
+    // kernel writes (ao, ao, ao, 1), which blurs to the old (blurred, blurred, blurred, 1).
+    float4 result = float4(0.0, 0.0, 0.0, 0.0);
     float weightSum = 0.0;
 
     LOOP
@@ -90,7 +94,7 @@ float4 PSBody(float2 uv, float2 pixel)
         {
             const float2 sampleUv = uv + float2(float(x), float(y)) * texelSize;
             const float sampleDepth = Sample_t_depth(sampleUv);
-            const float sampleAo = Sample_t_ssao(sampleUv).r;
+            const float4 sampleAo = Sample_t_ssao(sampleUv);
             const float3 sampleNormal = DecodeNormal(sampleUv);
 
             float depthWeight;
@@ -116,6 +120,5 @@ float4 PSBody(float2 uv, float2 pixel)
         }
     }
 
-    const float blurred = result / max(weightSum, 1e-4);
-    return float4(blurred, blurred, blurred, 1.0);
+    return result / max(weightSum, 1e-4);
 }

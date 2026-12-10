@@ -1,6 +1,6 @@
 #pragma once
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Config/RenderSettings.h"
+#include "Renderer/Settings/RenderSettings.h"
 #include "Renderer/Config/RayTracingStats.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/RayTracing/SwrtAoDenoiser.h"
@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Resources { class RenderTargetPool; }
     using Resources::RenderTargetPool;
@@ -78,6 +78,8 @@ namespace SasamiEngine::Renderer
         bool IsAmbientOcclusionValid() const { return m_cache.aoValid; }
         // True once ExecuteReSTIRLighting has written the ReSTIR lighting texture at its current size.
         bool IsReSTIRLightingWritten() const { return m_cache.restirLightingWritten; }
+        // True once ExecuteReSTIRGI has written the ReSTIR GI texture at its current size.
+        bool IsReSTIRGIWritten() const { return m_cache.restirGIWritten; }
 
         // Invalidate from outside (e.g. after scene clear).
         void InvalidateCache();
@@ -95,6 +97,8 @@ namespace SasamiEngine::Renderer
         void OnAmbientOcclusionTextureReallocated() { m_cache.aoValid = false; }
         // The ReSTIR lighting texture was (re)created or skipped: do not read it until rewritten.
         void OnReSTIRLightingTextureReallocated() { m_cache.restirLightingWritten = false; }
+        // Same for the ReSTIR GI texture; the next run also starts without temporal history.
+        void OnReSTIRGITextureReallocated() { m_cache.restirGIWritten = false; }
         void InvalidateShadowCache()          { m_cache.shadowValid     = false; }
 
         // Execute software directional shadow (GPU BVH).
@@ -124,6 +128,13 @@ namespace SasamiEngine::Renderer
                                    const RenderSettings& settings,
                                    RayTracingStats& outStats);
 
+        // ReSTIR GI indirect diffuse on the raster GBuffer (SWRT_ReSTIR_GI_CS), read by the deferred
+        // lighting pass in place of the probe / sky ambient diffuse. Runs before Lighting. DX12 only.
+        bool ExecuteReSTIRGI(CommandList* cmdList,
+                             const FrameContext& ctx,
+                             const RenderSettings& settings,
+                             RayTracingStats& outStats);
+
         // Execute hardware DXR ray tracing.
         bool ExecuteHardware(CommandList* cmdList,
                              UINT backIndex,
@@ -141,6 +152,7 @@ namespace SasamiEngine::Renderer
             bool     reflectionWritten                = false;
             bool     aoValid                          = false;
             bool     restirLightingWritten            = false;
+            bool     restirGIWritten                  = false;
             uint32_t framesSinceShadowUpdate         = 0u;
             uint32_t framesSinceReflectionUpdate      = 0u;
             uint32_t reflectionPhaseIndex             = 0u;
@@ -189,7 +201,3 @@ namespace SasamiEngine::Renderer
         SwrtAoDenoiser m_aoDenoiser;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

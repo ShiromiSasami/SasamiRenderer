@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     struct SolidVoxelizeStats
     {
@@ -44,5 +44,3 @@ namespace SasamiEngine::Renderer::Voxel
                                            const VoxelizerMeshInput& mesh,
                                            OccupancyBitGrid& grid);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

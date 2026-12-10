@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     namespace
     {

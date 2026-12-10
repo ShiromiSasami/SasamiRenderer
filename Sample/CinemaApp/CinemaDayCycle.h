@@ -28,8 +28,9 @@ namespace SasamiEngine::Sample::Cinema
         float referenceElevation = 0.16f;   // rad; the old fixed sunset (MakeCinemaSunLight)
         float switchElevation = -0.05f;     // rad of the SUN where the light swaps sun <-> moon
         float sunFadeBelow = 0.05f;         // rad over which the sun fades out before switchElevation
-        float moonIntensity = 0.45f;
-        float moonColor[3] = { 0.55f, 0.68f, 1.0f };
+        // TD-4 (2026-12-06, user: the night read bright and grey): 0.45 -> 0.2 and a bluer tint; look values.
+        float moonIntensity = 0.2f;
+        float moonColor[3] = { 0.42f, 0.58f, 1.0f };
         float moonFade = 0.15f;             // rad of moon elevation over which moonlight fades in
         // TD-4a: sun-moon angle short of opposition (rad, 0 = full moon, pi/2 ~ quarter). The moon runs this
         // much behind the sun on the same diurnal circle (a waning moon rises later); not an ephemeris.
@@ -37,7 +38,12 @@ namespace SasamiEngine::Sample::Cinema
         float baseExposure = 1.3f;          // RenderSettings::exposure at the reference elevation
         float adaptation = 0.6f;            // 0 = fixed exposure, 1 = full adaptation
         float minExposure = 0.6f;
-        float maxExposure = 4.0f;
+        float maxExposure = 2.0f;           // TD-4: was 4, which lifted the night back to a grey dusk
+        // TD-4: the renderer's sky ambient (render.skyambient, fixed hemisphere colours) lit the night sand as
+        // brightly as the sunset one. It is scaled by sky mean / reference sky mean, capped at 1, so the day and
+        // the reference frame keep skyAmbient and the night loses it with the sky. false = the day cycle leaves it alone.
+        float skyAmbient = 0.5f;            // RenderSettings::skyAmbientIntensity at the reference elevation
+        bool ambientFollowsSky = true;
     };
 
     struct DayCycleLight
@@ -61,6 +67,7 @@ namespace SasamiEngine::Sample::Cinema
         const DayCycleSettings& Settings() const { return m_settings; }
         // TD-4a: only the moon's place changes; the exposure reference (sun at referenceElevation) stays as is.
         void SetMoonPhase(float radians) { m_settings.moonPhase = radians; }
+        void SetAmbientFollowsSky(bool on) { m_settings.ambientFollowsSky = on; }
 
         // hour in [0, 24); 06 sunrise, 12 noon, 18 sunset, 00 midnight.
         DayCycleLight Evaluate(float hour) const;
@@ -69,7 +76,13 @@ namespace SasamiEngine::Sample::Cinema
         // Exposure for a frame whose sky has mean luminance skyMean (SunsetSky::meanRadiance).
         float Exposure(const DayCycleLight& light, float skyMean) const;
         // Exposure of the reference frame needs its sky mean once (from a bake at referenceElevation).
-        void SetReferenceSkyMean(float skyMean) { m_referenceKey = Key(m_referenceLight, skyMean); }
+        void SetReferenceSkyMean(float skyMean)
+        {
+            m_referenceSkyMean = skyMean;
+            m_referenceKey = Key(m_referenceLight, skyMean);
+        }
+        // Sky ambient intensity for a frame whose sky has mean luminance skyMean.
+        float SkyAmbient(float skyMean) const;
 
     private:
         void SunDirection(float hour, float out[3]) const;
@@ -80,5 +93,6 @@ namespace SasamiEngine::Sample::Cinema
         float m_referencePeak = 1.0f;    // max channel of the sun's transmittance at referenceElevation
         DayCycleLight m_referenceLight;
         float m_referenceKey = 1.0f;
+        float m_referenceSkyMean = 0.0f; // 0 = not known yet: SkyAmbient leaves skyAmbient unscaled
     };
 }

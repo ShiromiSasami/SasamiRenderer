@@ -12,7 +12,7 @@
 // Motion matching after Clavet (GDC 2016) and Holden et al. "Learned Motion Matching" (SIGGRAPH 2020).
 // Feature layout, normalization and the two-level AABB search follow Holden's public sample
 // (orangeduck/Motion-Matching, MIT), re-written for this runtime's types.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {

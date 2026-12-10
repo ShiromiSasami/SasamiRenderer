@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Mesh-space bounding sphere plus the accumulated simplification error (mesh units).
     struct ClusterDagBounds
@@ -88,5 +88,3 @@ namespace SasamiEngine::Renderer
         uint32_t hierarchyNodeWidth = 8; // children per BVH node
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

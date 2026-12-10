@@ -6,7 +6,7 @@
 import Sasami.Common;
 #include "Renderer/Scene/LightSystem.h"
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::inline Renderer::Resources
 {
     void RenderTargetPool::ReleaseCompatibleRhiTexture(IRHIDevice& device, Resource& texture, RhiTextureHandle& textureHandle)
     {
@@ -142,7 +142,7 @@ namespace SasamiEngine::Renderer::Resources
                                      RhiFormat::R16G16B16A16Float,
                                      RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::UnorderedAccess,
                                      D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-                                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                     D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
                                      RhiResourceState::ShaderResource,
                                      nullptr,
                                      m_softwareReflectionTexture,
@@ -269,7 +269,7 @@ namespace SasamiEngine::Renderer::Resources
                                      RhiFormat::R8G8B8A8UNorm,
                                      RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::UnorderedAccess,
                                      D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-                                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                     D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
                                      RhiResourceState::ShaderResource,
                                      nullptr,
                                      m_softwareAmbientOcclusionTexture,
@@ -573,6 +573,138 @@ namespace SasamiEngine::Renderer::Resources
         return true;
     }
 
+    bool RenderTargetPool::EnsureSubsurface(IRHIDevice& device, uint32_t width, uint32_t height)
+    {
+        if (width == 0u || height == 0u || m_subsurfaceSrvCpu[0].ptr == 0) {
+            return false;
+        }
+        if (m_subsurfaceTexture[SUBSURFACE_TARGET_COUNT - 1].IsValid() &&
+            m_subsurfaceWidth == width && m_subsurfaceHeight == height) {
+            return true;
+        }
+
+        const auto releaseAll = [&]() {
+            for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+                ReleaseCompatibleRhiTexture(device, m_subsurfaceTexture[i], m_subsurfaceTextureHandle[i]);
+            }
+            m_subsurfaceWidth = 0u;
+            m_subsurfaceHeight = 0u;
+        };
+        releaseAll();
+
+        if (!m_subsurfaceRtvHeap.Get()) {
+            D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
+            rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            rtvHeapDesc.NumDescriptors = SUBSURFACE_TARGET_COUNT;
+            rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            if (FAILED(device.CreateDescriptorHeap(rtvHeapDesc, m_subsurfaceRtvHeap))) {
+                return false;
+            }
+            const UINT rtvStride = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+            for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+                m_subsurfaceRtv[i] = m_subsurfaceRtvHeap->GetCPUDescriptorHandleForHeapStart();
+                m_subsurfaceRtv[i].ptr += static_cast<SIZE_T>(rtvStride) * i;
+            }
+        }
+
+        // Never cleared: DeferredLighting PSMainSubsurface and the horizontal blur write every pixel.
+        D3D12_CLEAR_VALUE clearValue{};
+        clearValue.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        for (uint32_t i = 0; i < SUBSURFACE_TARGET_COUNT; ++i) {
+            if (!CreateCompatibleTexture(device,
+                                         width,
+                                         height,
+                                         1,
+                                         DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                         RhiFormat::R16G16B16A16Float,
+                                         RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::RenderTarget,
+                                         D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                                         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                         RhiResourceState::ShaderResource,
+                                         &clearValue,
+                                         m_subsurfaceTexture[i],
+                                         m_subsurfaceTextureHandle[i])) {
+                releaseAll();
+                return false;
+            }
+
+            D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+            rtvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            device.CreateRenderTargetView(m_subsurfaceTexture[i], &rtvDesc, m_subsurfaceRtv[i]);
+
+            D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+            srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            srvDesc.Texture2D.MipLevels = 1;
+            device.CreateShaderResourceView(m_subsurfaceTexture[i], &srvDesc, m_subsurfaceSrvCpu[i]);
+        }
+
+        m_subsurfaceWidth = width;
+        m_subsurfaceHeight = height;
+        return true;
+    }
+
+    bool RenderTargetPool::EnsureLightmapScreen(IRHIDevice& device, uint32_t width, uint32_t height)
+    {
+        if (width == 0u || height == 0u || m_lightmapScreenSrvCpu.ptr == 0) {
+            return false;
+        }
+        if (m_lightmapScreenTexture.IsValid() && m_lightmapScreenWidth == width && m_lightmapScreenHeight == height) {
+            return true;
+        }
+        ReleaseCompatibleRhiTexture(device, m_lightmapScreenTexture, m_lightmapScreenTextureHandle);
+        m_lightmapScreenWidth = 0u;
+        m_lightmapScreenHeight = 0u;
+
+        if (!m_lightmapScreenRtvHeap.Get()) {
+            D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
+            rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            rtvHeapDesc.NumDescriptors = 1;
+            rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+            if (FAILED(device.CreateDescriptorHeap(rtvHeapDesc, m_lightmapScreenRtvHeap))) {
+                return false;
+            }
+            m_lightmapScreenRtv = m_lightmapScreenRtvHeap->GetCPUDescriptorHandleForHeapStart();
+        }
+
+        // Cleared to 0 on first use each frame (A = 0: no lightmap at that pixel).
+        D3D12_CLEAR_VALUE clearValue{};
+        clearValue.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        if (!CreateCompatibleTexture(device,
+                                     width,
+                                     height,
+                                     1,
+                                     DXGI_FORMAT_R8G8B8A8_UNORM,
+                                     RhiFormat::R8G8B8A8UNorm,
+                                     RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::RenderTarget,
+                                     D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                     RhiResourceState::ShaderResource,
+                                     &clearValue,
+                                     m_lightmapScreenTexture,
+                                     m_lightmapScreenTextureHandle)) {
+            return false;
+        }
+
+        D3D12_RENDER_TARGET_VIEW_DESC rtvDesc{};
+        rtvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        rtvDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+        device.CreateRenderTargetView(m_lightmapScreenTexture, &rtvDesc, m_lightmapScreenRtv);
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+        srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srvDesc.Texture2D.MipLevels = 1;
+        device.CreateShaderResourceView(m_lightmapScreenTexture, &srvDesc, m_lightmapScreenSrvCpu);
+
+        m_lightmapScreenWidth = width;
+        m_lightmapScreenHeight = height;
+        return true;
+    }
+
     bool RenderTargetPool::EnsureTransparentOit(IRHIDevice& device, uint32_t width, uint32_t height)
     {
         if (width == 0u || height == 0u ||
@@ -717,6 +849,48 @@ namespace SasamiEngine::Renderer::Resources
 
         m_softwareShadowReSTIRWidth  = width;
         m_softwareShadowReSTIRHeight = height;
+        return true;
+    }
+
+    bool RenderTargetPool::EnsureReSTIRGI(IRHIDevice& device, uint32_t width, uint32_t height)
+    {
+        if (width == 0u || height == 0u || m_restirGISrvCpu.ptr == 0) {
+            return false;
+        }
+
+        if (m_restirGITexture.IsValid() && m_restirGIWidth == width && m_restirGIHeight == height) {
+            return true;
+        }
+
+        ReleaseCompatibleRhiTexture(device, m_restirGITexture, m_restirGITextureHandle);
+        m_restirGIWidth  = 0u;
+        m_restirGIHeight = 0u;
+
+        if (!CreateCompatibleTexture(device,
+                                     width,
+                                     height,
+                                     1,
+                                     DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                     RhiFormat::R16G16B16A16Float,
+                                     RhiTextureUsageFlags::ShaderResource | RhiTextureUsageFlags::UnorderedAccess,
+                                     D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                     RhiResourceState::ShaderResource,
+                                     nullptr,
+                                     m_restirGITexture,
+                                     m_restirGITextureHandle)) {
+            return false;
+        }
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+        srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srvDesc.Format                  = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        srvDesc.ViewDimension           = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srvDesc.Texture2D.MipLevels     = 1;
+        device.CreateShaderResourceView(m_restirGITexture, &srvDesc, m_restirGISrvCpu);
+
+        m_restirGIWidth  = width;
+        m_restirGIHeight = height;
         return true;
     }
 

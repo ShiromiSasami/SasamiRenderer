@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props')" />
+  <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props')" />
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
       <Configuration>Debug</Configuration>
@@ -80,6 +80,7 @@
     <ClInclude Include="Source\Application\Placement\SplinePlacement.h" />
     <ClInclude Include="Source\Application\Loader\ModelLoader.h" />
     <ClInclude Include="Source\Application\Loader\ModelLoaderGlb.h" />
+    <ClInclude Include="Source\Application\Loader\GltfSkinRig.h" />
     <ClInclude Include="Source\Application\Loader\ModelLoaderEmbeddedImages.h" />
     <ClInclude Include="Source\Application\Loader\ModelLoaderGltfUtility.h" />
     <ClInclude Include="Source\Application\Object\SObject.h" />
@@ -128,6 +129,7 @@
     <ClInclude Include="Source\Application\Loader\ModelLoaderFbx.h" />
     <ClInclude Include="Source\Application\Loader\SplitModelParts.h" />
     <ClInclude Include="Source\Application\Loader\StaticMeshCache.h" />
+    <ClInclude Include="Source\Application\Loader\AssetMeta.h" />
     <ClInclude Include="Source\Application\Loader\DdsTextureLoader.h" />
     <ClInclude Include="Libraries\ufbx\ufbx.h" />
     <ClInclude Include="Libraries\bcdec\bcdec.h" />
@@ -149,6 +151,10 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugParticleCharacterCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugAnimCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugToonCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugStylizedPbrCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSubsurfaceCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugClearCoatCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugMeshMaterialEdit.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugFluidCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSmokeMeshCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugCullingCommands.h" />
@@ -158,14 +164,18 @@
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.h" />
     <ClInclude Include="Source\Application\Gameplay\CharacterMovement.h" />
-    <ClInclude Include="Source\Application\Gameplay\FollowCamera.h" />
     <ClInclude Include="Source\Application\Gameplay\MotionRetarget.h" />
+    <ClInclude Include="Source\Application\Gameplay\FollowCamera.h" />
     <ClInclude Include="Source\Application\Gameplay\CameraShake.h" />
     <ClInclude Include="Source\Application\Gameplay\TriangleBvh.h" />
     <ClInclude Include="Source\Application\Gameplay\CapsuleCharacterController.h" />
     <ClInclude Include="Source\Application\Gameplay\XpbdSolver.h" />
-    <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h" />
     <ClInclude Include="Source\Application\Gameplay\XpbdSolverInternal.h" />
+    <ClInclude Include="Source\Application\Gameplay\Ragdoll.h" />
+    <ClInclude Include="Source\Application\Gameplay\GameplaySelfTest.h" />
+    <ClInclude Include="Source\Application\Gameplay\SpringBone.h" />
+    <ClInclude Include="Source\Application\Gameplay\SkinPoseBaker.h" />
+    <ClInclude Include="Source\Application\Gameplay\ParticleBody.h" />
     <ClInclude Include="Source\Application\Debug\VoxelOccupancyViewer.h" />
     <ClInclude Include="Source\Application\Debug\FrameRecorder.h" />
     <ClInclude Include="Source\Application\Debug\VoxelStreamOverlay.h" />
@@ -201,6 +211,7 @@
     <ClInclude Include="Source\Application\Editor\EditorStartupSettings.h" />
     <ClInclude Include="Source\Application\Editor\EditorUndoHistory.h" />
     <ClInclude Include="Source\Application\Editor\EditorViewportIcons.h" />
+    <ClInclude Include="Source\Application\Editor\EditorStatsOverlay.h" />
     <ClInclude Include="Source\Application\Editor\EditorObjectRecipe.h" />
     <ClInclude Include="Source\Application\Editor\IEditorObjectLifecycle.h" />
     <ClInclude Include="Source\Application\Editor\EditorSceneEditor.h" />
@@ -212,6 +223,7 @@
     <ClInclude Include="Source\Application\Editor\EditorSelectionOverlay.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugEditorCommands.h" />
     <ClInclude Include="Source\Application\Debug\RemoteControl\DebugMeshSliceCommands.h" />
+    <ClInclude Include="Source\Application\Debug\RemoteControl\DebugRagdollCommands.h" />
     <ClInclude Include="Source\Application\Debug\WindFlowOverlay.h" />
     <ClInclude Include="Source\Application\Debug\WindOverlayProjection.h" />
     <ClInclude Include="Source\Application\Debug\MotionClipOverlay.h" />
@@ -241,6 +253,7 @@
     <ClCompile Include="Source\Application\Loader\ModelLoaderFbx.cpp" />
     <ClCompile Include="Source\Application\Loader\SplitModelParts.cpp" />
     <ClCompile Include="Source\Application\Loader\StaticMeshCache.cpp" />
+    <ClCompile Include="Source\Application\Loader\AssetMeta.cpp" />
     <ClCompile Include="Source\Application\Loader\DdsTextureLoader.cpp" />
     <ClCompile Include="Source\Application\UI\BootProgressWindow.cpp" />
     <ClCompile Include="Source\Application\Object\Camera.cpp" />
@@ -250,6 +263,7 @@
     <ClCompile Include="Source\Application\Placement\SplinePlacement.cpp" />
     <ClCompile Include="Source\Application\Loader\ModelLoader.cpp" />
     <ClCompile Include="Source\Application\Loader\ModelLoaderGlb.cpp" />
+    <ClCompile Include="Source\Application\Loader\GltfSkinRig.cpp" />
     <ClCompile Include="Source\Application\Loader\ModelLoaderEmbeddedImages.cpp" />
     <ClCompile Include="Source\Application\Loader\ModelLoaderGltfUtility.cpp" />
     <ClCompile Include="Source\Application\Loader\ModelLoaderSkinned.cpp" />
@@ -344,6 +358,9 @@
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugParticleCharacterCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugAnimCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugToonCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugStylizedPbrCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSubsurfaceCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugClearCoatCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugFluidCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSmokeMeshCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugCullingCommands.cpp" />
@@ -353,15 +370,19 @@
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugDecalCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugSplatCommands.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CharacterMovement.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\MotionRetarget.cpp" />
     <ClCompile Include="Source\Application\Gameplay\FollowCamera.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CameraShake.cpp" />
-    <ClCompile Include="Source\Application\Gameplay\MotionRetarget.cpp" />
     <ClCompile Include="Source\Application\Gameplay\TriangleBvh.cpp" />
     <ClCompile Include="Source\Application\Gameplay\CapsuleCharacterController.cpp" />
     <ClCompile Include="Source\Application\Gameplay\XpbdSolver.cpp" />
-    <ClCompile Include="Source\Application\Gameplay\GameplaySelfTest.cpp" />
-    <ClCompile Include="Source\Application\Debug\VoxelOccupancyViewer.cpp" />
     <ClCompile Include="Source\Application\Gameplay\XpbdSolverConvex.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\Ragdoll.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\GameplaySelfTest.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\SpringBone.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\SkinPoseBaker.cpp" />
+    <ClCompile Include="Source\Application\Gameplay\ParticleBody.cpp" />
+    <ClCompile Include="Source\Application\Debug\VoxelOccupancyViewer.cpp" />
     <ClCompile Include="Source\Application\Debug\FrameRecorder.cpp" />
     <ClCompile Include="Source\Application\Debug\VoxelStreamOverlay.cpp" />
     <ClCompile Include="Source\Application\Debug\ParticleCharacterModel.cpp" />
@@ -395,6 +416,7 @@
     <ClCompile Include="Source\Application\Editor\EditorStartupSettings.cpp" />
     <ClCompile Include="Source\Application\Editor\EditorUndoHistory.cpp" />
     <ClCompile Include="Source\Application\Editor\EditorViewportIcons.cpp" />
+    <ClCompile Include="Source\Application\Editor\EditorStatsOverlay.cpp" />
     <ClCompile Include="Source\Application\Editor\EditorObjectRecipe.cpp" />
     <ClCompile Include="Source\Application\Editor\EditorSceneEditor.cpp" />
     <ClCompile Include="Source\Application\Editor\EditorEditRecorder.cpp" />
@@ -404,6 +426,7 @@
     <ClCompile Include="Source\Application\Editor\EditorSelectionOverlay.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugEditorCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\RemoteControl\DebugMeshSliceCommands.cpp" />
+    <ClCompile Include="Source\Application\Debug\RemoteControl\DebugRagdollCommands.cpp" />
     <ClCompile Include="Source\Application\Debug\WindFlowOverlay.cpp" />
     <ClCompile Include="Source\Application\Debug\WindOverlayProjection.cpp" />
     <ClCompile Include="Source\Application\Debug\MotionClipOverlay.cpp" />
@@ -701,13 +724,13 @@
   <Import Project="SasamiPch.targets" />
   <Import Project="SasamiFeatureLibraries.targets" />
   <ImportGroup Label="ExtensionTargets">
-    <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" />
+    <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets')" />
   </ImportGroup>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>This project references NuGet package files that are missing on this computer. Restore NuGet packages before building. Missing file: {0}</ErrorText>
     </PropertyGroup>
-    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props'))" />
-    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets'))" />
+    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props'))" />
+    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets'))" />
   </Target>
 </Project>

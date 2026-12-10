@@ -2,7 +2,7 @@
 
 #include "Renderer/RHI/GraphicsDevice.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace Resources { class SrvDescriptorAllocator; }
     using Resources::SrvDescriptorAllocator;

@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <wrl/client.h>
 
-namespace SasamiEngine::Renderer::Resources
+namespace SasamiEngine::NativeTools::Compile
 {
     // Memoizes resolved shader bytecode blobs keyed by (source rel path, entry, target)
     // so the same shader is disk-loaded/compiled once per run even when several
@@ -27,8 +27,7 @@ namespace SasamiEngine::Renderer::Resources
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
+// Compatibility alias: the renderer keeps naming it Renderer::Resources::ShaderBlobCache.
+namespace SasamiEngine::inline Renderer::Resources { using NativeTools::Compile::ShaderBlobCache; }
 
-namespace SasamiEngine::Renderer { using namespace Resources; }
+namespace SasamiEngine::inline Renderer { using namespace Resources; }

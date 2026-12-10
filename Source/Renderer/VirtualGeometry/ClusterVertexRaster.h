@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // render.vgraster: how ClusterDrawSubmitter::Draw selects and rasterizes the clusters.
     enum class ClusterRasterMode : uint32_t
@@ -75,7 +75,7 @@ namespace SasamiEngine::Renderer
         // GBuffer PSO, topology and the visible list. Call after Select.
         // cullVariant: 0 = cull none (render.cull gbuffer=none|material), 1 = back, 2 = front.
         bool BindGraphics(CommandList& cmdList, uint32_t cullVariant);
-        ID3D12RootSignature* GetRootSignature() const { return m_graphicsRootSignature.Get(); }
+        ID3D12RootSignature* GetRootSignature() const { return m_graphicsRootSignature; }
 
         // Draws item itemIndex of the last Select (DrawCB root constants already set).
         void DrawItem(CommandList& cmdList, uint32_t itemIndex, const Selection& selection);
@@ -118,10 +118,15 @@ namespace SasamiEngine::Renderer
         std::vector<FrameSlot> m_slots;
         std::vector<std::vector<uint32_t>> m_cpuVisible; // CPU mode: per-item results of the workers
 
-        ComPtr<ID3D12RootSignature> m_graphicsRootSignature;
-        ComPtr<ID3D12PipelineState> m_gbufferPso[3]; // cull none / back / front
-        ComPtr<ID3D12RootSignature> m_cullRootSignature;
-        ComPtr<ID3D12PipelineState> m_cullPso;
+        // Borrowed from the device (created through IRhiDevice, released with it). Kept across
+        // Release() so a later Initialize on the same device reuses them instead of creating more.
+        GraphicsDevice* m_pipelineDevice = nullptr;
+        RhiPipelineLayoutHandle m_graphicsLayout{};
+        ID3D12RootSignature* m_graphicsRootSignature = nullptr;
+        ID3D12PipelineState* m_gbufferPso[3] = {}; // cull none / back / front
+        RhiPipelineLayoutHandle m_cullLayout{};
+        ID3D12RootSignature* m_cullRootSignature = nullptr;
+        ID3D12PipelineState* m_cullPso = nullptr;
         ComPtr<ID3D12CommandSignature> m_drawSignature;
 
         // Work graph mode (render.vgraster workgraph). One backing memory, used by one
@@ -143,7 +148,3 @@ namespace SasamiEngine::Renderer
         uint64_t m_argsOffset = 0;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

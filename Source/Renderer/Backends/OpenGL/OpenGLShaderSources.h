@@ -8,7 +8,7 @@
 // gl_VertexID), and #version 330 core where they draw a fullscreen triangle from the vertex id
 // alone. The two groups cannot be merged for that reason.
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
     // Native static mesh, GLSL 1.20.
     extern const char* const kOpenGLNativeMeshVS;
@@ -60,6 +60,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 
     // Depth- and normal-aware blur over the raw SSAO, generated with SSAO_Blur_PS.hlsl from SSAO_Blur.sir.
     extern const char* const kOpenGLSsaoBlurFS;
+
+    // GTAO's depth mip atlas (levels 1..4), generated with SSAO_DepthMips_PS.hlsl from SSAO_DepthMips.sir.
+    extern const char* const kOpenGLSsaoDepthMipsFS;
 
     // Grey-scale ambient-occlusion view for SASAMI_GL_AO_DEBUG=1.
     extern const char* const kOpenGLAoDebugFS;

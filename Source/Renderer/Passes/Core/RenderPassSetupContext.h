@@ -1,27 +1,26 @@
 #pragma once
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/FrameConstantRing.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 #include "Renderer/Scene/LightSystem.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 
 #include <cstdint>
 #include <functional>
 #include <string_view>
 
-namespace SasamiEngine::Renderer::Config { struct RayTracingStats; }
+namespace SasamiEngine::inline Renderer::Config { struct RayTracingStats; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
-    using Renderer::Graphics::OceanSurfaceShading;
+    using Renderer::Settings::OceanSurfaceShading;
     namespace Resources { class RenderPipelineStateCache; }
     using Resources::RenderPipelineStateCache;
     namespace Scene { class Skybox; }
     using Scene::Skybox;
-
 
     struct RenderPassExecutionPolicy
     {
@@ -96,6 +95,12 @@ namespace SasamiEngine::Renderer
         RhiGpuAddress lightCbGpu = 0;
         RhiGpuAddress giProbeGridCbGpu = 0;
         RhiGpuAddress giProbeDataGpu = 0;
+        // LTC area lights (PBR_AreaLight.hlsli): deferred root SRVs t25 (lights) and t26 (LTC tables).
+        // The count is LightCB u_areaLightParams.x; 0 there means these may be unbound.
+        RhiGpuAddress areaLightGpu = 0;
+        RhiGpuAddress ltcTableGpu = 0;
+        // IES profiles (LightSystem::LoadIesProfile): deferred root SRV t27.
+        RhiGpuAddress iesProfileGpu = 0;
         // Ocean caustics on underwater receivers (stage 4e-2, WaterCaustics.hlsli). The constants go to b3
         // every frame (all zero = off); the two buffers are bound only when waterCausticsActive.
         bool waterCausticsActive = false;
@@ -142,6 +147,12 @@ namespace SasamiEngine::Renderer
         GpuDescriptorHandle ssaoBlurSrv{};
         GpuDescriptorHandle ssaoTemporalHistorySrv{};
         RhiGpuAddress ssaoTemporalCbGpu = 0;
+        // GTAO depth mip atlas: resource null when GTAO does not read it this frame; the SRV is then a null SRV.
+        ID3D12Resource* ssaoDepthMipsResource = nullptr;
+        CpuDescriptorHandle ssaoDepthMipsRtv{};
+        GpuDescriptorHandle ssaoDepthMipsSrv{};
+        uint32_t ssaoDepthMipsWidth = 0;
+        uint32_t ssaoDepthMipsHeight = 0;
     };
 
     // Denoised directional contact shadow (ContactShadowRenderPass). srv = [0] raw, [1] horizontal
@@ -149,6 +160,13 @@ namespace SasamiEngine::Renderer
     struct RenderPassContactShadowData {
         bool active = false;
         GpuDescriptorHandle srv[3]{};
+    };
+
+    // Screen-space subsurface scattering (SubsurfaceScatteringRenderPass). srv = [0] split diffuse written
+    // by DeferredLighting PSMainSubsurface, [1] horizontal blur; null SRVs while inactive.
+    struct RenderPassSubsurfaceData {
+        bool active = false;
+        GpuDescriptorHandle srv[2]{};
     };
 
     struct RenderPassSsrData {
@@ -170,6 +188,7 @@ namespace SasamiEngine::Renderer
         RenderPassAoData           ao;
         RenderPassSsrData          ssr;
         RenderPassContactShadowData contactShadow;
+        RenderPassSubsurfaceData   subsurface;
 
         // Flat fields with no natural group
         Skybox* skybox = nullptr;
@@ -177,6 +196,12 @@ namespace SasamiEngine::Renderer
         // SWRT ReSTIR DI result (x = light index + 1, y = W * visibility), DeferredLighting t23;
         // null SRV unless LightCB lightCounts[3] bit 8 is set.
         GpuDescriptorHandle restirLightingSrv{};
+        // SWRT ReSTIR GI indirect diffuse (rgb = irradiance / pi before albedo, a = M), DeferredLighting
+        // t24; null SRV unless LightCB lightCounts[3] bit 32 is set.
+        GpuDescriptorHandle restirGISrv{};
+        // Lightmap L2 screen resolve (LightmapResolveRenderPass), DeferredLighting t28; null SRV unless
+        // LightCB lightCounts[3] bit 128 or 256 is set.
+        GpuDescriptorHandle lightmapScreenSrv{};
         GpuDescriptorHandle transmissionSceneColorSrv{};
         GpuDescriptorHandle transparentBackfaceDistanceSrv{};
         GpuDescriptorHandle foamThicknessSrv{};   // null SRV until the foam thickness composite allocates it
@@ -204,6 +229,7 @@ namespace SasamiEngine::Renderer
         std::function<bool()> executeSoftwareReflections;
         std::function<bool()> executeSoftwareAmbientOcclusion; // SWRT AO + denoise; empty while RTAO is off
         std::function<bool()> executeSoftwareReSTIRLighting;   // SWRT ReSTIR DI for Lighting; empty while off
+        std::function<bool()> executeSoftwareReSTIRGI;         // SWRT ReSTIR GI for Lighting; empty while off
         std::function<bool()> compositeSoftwareReflections;
         std::function<bool()> copySceneColorForTransmission;
         std::function<bool()> toneMapSceneColor;
@@ -379,7 +405,3 @@ namespace SasamiEngine::Renderer
         RenderPassRequirements m_requirements{};
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

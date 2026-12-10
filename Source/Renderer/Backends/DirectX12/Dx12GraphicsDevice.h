@@ -7,7 +7,7 @@
 #include <vector>
 #include <windows.h>
 
-namespace SasamiEngine::Renderer::Backends::DirectX12
+namespace SasamiEngine::inline Renderer::Backends::DirectX12
 {
 #if RHI_DIRECTX12
     class Dx12GraphicsDevice final : public IRHIDevice
@@ -200,7 +200,3 @@ namespace SasamiEngine::Renderer::Backends::DirectX12
     };
 #endif
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

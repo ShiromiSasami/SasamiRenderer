@@ -7,7 +7,7 @@
 #include "Application/UI/UIParts.h"
 #include "Application/UI/UIButton.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {

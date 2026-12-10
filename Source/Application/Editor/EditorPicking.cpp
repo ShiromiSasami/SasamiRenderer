@@ -1,4 +1,5 @@
 #include "Application/Editor/EditorPicking.h"
+#include "Application/Internal/RendererAccess.h"
 
 #include "Application/ApplicationCore.h"
 #include "Application/Object/Camera.h"
@@ -6,6 +7,7 @@
 #include "Application/Object/SkinnedModel.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
+#include "Renderer/Runtime/Renderer.h"
 import Sasami.Common;
 
 #include <algorithm>
@@ -14,7 +16,7 @@ import Sasami.Common;
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -133,6 +135,21 @@ namespace SasamiEngine::Application::Editor
         return tEnter <= tExit && tExit >= 0.0f;
     }
 
+    bool IntersectRaySphere(const EditorRay& ray, const float center[3], float radius, float& t)
+    {
+        const float oc[3] = { center[0] - ray.origin[0], center[1] - ray.origin[1], center[2] - ray.origin[2] };
+        const float along = Dot3(oc, ray.direction);
+        const float perpSq = Dot3(oc, oc) - along * along;
+        const float radiusSq = radius * radius;
+        if (perpSq > radiusSq)
+        {
+            return false;
+        }
+        const float half = std::sqrt(radiusSq - perpSq);
+        t = along - half >= 0.0f ? along - half : along + half;
+        return t >= 0.0f;
+    }
+
     void TransformBoxCorners(const float boxMin[3], const float boxMax[3], const float model[16], float outCorners[8][3])
     {
         for (int i = 0; i < 8; ++i)
@@ -185,6 +202,10 @@ namespace SasamiEngine::Application::Editor
         float bestLight = std::numeric_limits<float>::infinity();
         for (PointLight* light : app.GetPointLightObjects())
         {
+            if (!light->IsVisible())
+            {
+                continue;   // no icon is drawn for it (EditorViewportIcons)
+            }
             const Vector3& p = light->Transform().position;
             const float position[3] = { p.x, p.y, p.z };
             float depth = 0.0f;
@@ -196,6 +217,10 @@ namespace SasamiEngine::Application::Editor
         }
         for (SpotLight* light : app.GetSpotLightObjects())
         {
+            if (!light->IsVisible())
+            {
+                continue;
+            }
             const Vector3& p = light->Transform().position;
             const float position[3] = { p.x, p.y, p.z };
             float depth = 0.0f;
@@ -224,16 +249,66 @@ namespace SasamiEngine::Application::Editor
                 result = { EditorObjectKind::Camera, other, depth };
             }
         }
+        // Wind sources and the smoke emitter by their markers (EditorViewportIcons).
+        for (const Renderer::Simulation::DynamicWindSource& source : app.GetDynamicWind().Sources())
+        {
+            float depth = 0.0f;
+            if (PickLightPoint(camera, source.position, x, y, width, height, lightRadiusPixels, depth) && depth < bestLight)
+            {
+                bestLight = depth;
+                result = { EditorObjectKind::WindSource, nullptr, depth, source.id };
+            }
+        }
+        if (app.GetSmokeEnabled())
+        {
+            float position[3];
+            float radius = 0.0f;
+            app.GetSmokeEmitter(position, radius);
+            float depth = 0.0f;
+            if (PickLightPoint(camera, position, x, y, width, height, lightRadiusPixels, depth) && depth < bestLight)
+            {
+                bestLight = depth;
+                result = { EditorObjectKind::SmokeSource, nullptr, depth };
+            }
+        }
         if (result.kind != EditorObjectKind::None)
         {
             return result;
         }
 
         const EditorRay ray = MakeEditorPickRay(camera, x, y, width, height);
+
+        // GI probes, only while their spheres are drawn (DebugProbeGridRenderPass draws the stored ones).
+        const IrradianceProbeGrid& grid = Internal::RendererAccess::Get(app).GetProbeGrid();
+        if (app.GetDebugProbeGridEnabled() && grid.IsInitialized())
+        {
+            const float radius = std::max(app.GetDebugProbeRadius(), 0.01f);  // DebugProbeGrid_VS draws at least 0.01
+            float bestProbe = std::numeric_limits<float>::infinity();
+            for (uint32_t gridIndex : grid.GetStoredGridIndices())
+            {
+                float center[3];
+                grid.GetGridPointPosition(gridIndex, center);
+                float t = 0.0f;
+                if (IntersectRaySphere(ray, center, radius, t) && t < bestProbe)
+                {
+                    bestProbe = t;
+                    result = { EditorObjectKind::GIProbe, nullptr, t, gridIndex };
+                }
+            }
+            if (result.kind != EditorObjectKind::None)
+            {
+                return result;
+            }
+        }
+
         bool found = false;
         ModelCandidate best;
         auto consider = [&](EditorObjectKind kind, SObject* object)
         {
+            if (!object->IsVisible())
+            {
+                return;   // not drawn, so a click in the view does not hit it (WorldObjects still selects it)
+            }
             EditorSelection probe;
             probe.Select(kind, object, 0);
             float localMin[3], localMax[3], worldMin[3], worldMax[3];
@@ -334,6 +409,34 @@ namespace SasamiEngine::Application::Editor
         expect(BetterModel(inFront, enclosing) && !BetterModel(enclosing, inFront));
         ModelCandidate sameSmall{ 3.0f, 0.5f };
         expect(BetterModel(sameSmall, inFront));
+
+        // GI probe spheres: front hit, miss to the side, exit point from inside, sphere behind.
+        EditorRay probeRay;
+        const float sphereCenter[3] = { 0.0f, 0.0f, 5.0f };
+        float t = 0.0f;
+        expect(IntersectRaySphere(probeRay, sphereCenter, 1.0f, t) && nearlyEqual(t, 4.0f));
+        const float sideCenter[3] = { 1.5f, 0.0f, 5.0f };
+        expect(!IntersectRaySphere(probeRay, sideCenter, 1.0f, t));
+        probeRay.origin[2] = 5.0f;
+        expect(IntersectRaySphere(probeRay, sphereCenter, 1.0f, t) && nearlyEqual(t, 1.0f));
+        probeRay.origin[2] = 7.0f;
+        expect(!IntersectRaySphere(probeRay, sphereCenter, 1.0f, t));
+
+        // CPU SH evaluation (twin of GI_EvaluateProbeSH): band 0 alone is the same in every direction,
+        // and the L1 y term lights +y and is clamped to 0 on -y.
+        float sh[IrradianceProbeGrid::kShCoefficientCount][4] = {};
+        sh[0][0] = 1.0f;
+        const float up[3] = { 0.0f, 1.0f, 0.0f };
+        const float down[3] = { 0.0f, -1.0f, 0.0f };
+        float rgbUp[3], rgbDown[3];
+        IrradianceProbeGrid::EvaluateIrradianceSh(sh, up, rgbUp);
+        IrradianceProbeGrid::EvaluateIrradianceSh(sh, down, rgbDown);
+        expect(nearlyEqual(rgbUp[0], 0.282095f * 3.14159265f) && nearlyEqual(rgbDown[0], rgbUp[0]) && rgbUp[1] == 0.0f);
+        sh[0][0] = 0.0f;
+        sh[1][0] = 1.0f;
+        IrradianceProbeGrid::EvaluateIrradianceSh(sh, up, rgbUp);
+        IrradianceProbeGrid::EvaluateIrradianceSh(sh, down, rgbDown);
+        expect(nearlyEqual(rgbUp[0], 0.488603f * 2.09439510f * 0.75f) && rgbDown[0] == 0.0f);
 
         return failures;
     }

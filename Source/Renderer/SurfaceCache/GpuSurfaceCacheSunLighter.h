@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     // Mirrors SurfaceCacheTexelSample in Shaders/RayTracing/SurfaceCache/SurfaceCacheSunShadow_CS.hlsl.
     struct SurfaceCacheTexelSampleGpu
@@ -55,5 +55,3 @@ namespace SasamiEngine::Renderer::SurfaceCache
         RhiPipelineHandle m_pipeline{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

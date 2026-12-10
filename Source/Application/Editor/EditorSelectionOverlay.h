@@ -7,15 +7,15 @@
 struct ImDrawList;
 struct ImVec2;
 
-namespace SasamiEngine::Renderer { using Renderer::Graphics::RenderCameraProxy; }
+namespace SasamiEngine::inline Renderer { using Renderer::Graphics::RenderCameraProxy; }
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     struct EditorSelection;
 
@@ -39,4 +39,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

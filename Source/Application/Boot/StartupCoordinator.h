@@ -5,9 +5,9 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Application::Runtime { class ApplicationCore; }
+namespace SasamiEngine::inline Application::Runtime { class ApplicationCore; }
 
-namespace SasamiEngine::Application::Boot
+namespace SasamiEngine::inline Application::Boot
 {
 
     // Boot phase state machine. ApplicationCore::Run() calls Pump() once per main-loop
@@ -77,6 +77,5 @@ namespace SasamiEngine::Application::Boot
         UINT m_pendingResizeHeight = 0;
     };
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Boot; }
+namespace SasamiEngine::inline Application { using namespace Boot; }

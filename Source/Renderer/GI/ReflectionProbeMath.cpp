@@ -7,7 +7,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::ReflectionProbeMath
+namespace SasamiEngine::inline Renderer::ReflectionProbeMath
 {
     namespace
     {

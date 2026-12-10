@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // GPU counterpart of VoxelizeSurface (CpuSurfaceVoxelizer.h): one thread per triangle tests
     // every voxel in the triangle's clamped AABB with the same 13-axis SAT as
@@ -54,5 +54,3 @@ namespace SasamiEngine::Renderer::Voxel
         RhiDescriptorAllocation m_descriptors{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

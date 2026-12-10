@@ -7,7 +7,7 @@ import Sasami.Common;
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

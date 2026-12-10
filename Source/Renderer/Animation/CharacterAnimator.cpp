@@ -12,7 +12,7 @@
 
 // Per-character pipeline in the order of UE's AnimGraph / the ozz samples:
 // state machine -> root motion -> look-at (ozz IKAimJob chain) -> foot IK -> skinning palette.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {
@@ -120,12 +120,19 @@ namespace SasamiEngine::Renderer::Anim
         int firstHip = -1;
         for (int i = 0; i < count; ++i)
         {
-            if (!NameContainsAny(skeleton, i, { "upleg", "thigh" }))
+            // "upperleg": VRoid / VRM (J_Bip_L_UpperLeg). Its childless J_Sec_ twins (also under the
+            // hip, also named "...Leg") are skipped by taking the knee candidate that has an ankle child.
+            if (!NameContainsAny(skeleton, i, { "upleg", "upperleg", "thigh" }))
                 continue;
-            const int knee = FindChildContaining(skeleton, i, { "leg", "calf", "knee", "shin" });
-            if (knee < 0)
-                continue;
-            const int ankle = FindChildContaining(skeleton, knee, { "foot", "ankle" });
+            int knee = -1;
+            int ankle = -1;
+            for (int k = 0; k < count && ankle < 0; ++k)
+            {
+                if (skeleton.parentIndex[k] != i || !NameContainsAny(skeleton, k, { "leg", "calf", "knee", "shin" }))
+                    continue;
+                knee = k;
+                ankle = FindChildContaining(skeleton, k, { "foot", "ankle" });
+            }
             if (ankle < 0)
                 continue;
 

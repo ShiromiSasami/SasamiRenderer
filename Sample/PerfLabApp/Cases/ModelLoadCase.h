@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Application::Runtime { class ApplicationCore; }
+namespace SasamiEngine::inline Application::Runtime { class ApplicationCore; }
 
 namespace SasamiEngine::Sample::PerfLab
 {

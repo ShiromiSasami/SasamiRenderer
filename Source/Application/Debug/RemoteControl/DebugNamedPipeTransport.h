@@ -6,7 +6,7 @@
 
 #include "Application/Debug/RemoteControl/IDebugTransport.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Windows named-pipe implementation of IDebugTransport. Runs a dedicated
     // worker thread that accepts one client connection at a time, reads
@@ -36,4 +36,3 @@ namespace SasamiEngine::Application::Debug
         void* m_stopEvent = nullptr;
     };
 }
-namespace SasamiEngine { using namespace Application; }

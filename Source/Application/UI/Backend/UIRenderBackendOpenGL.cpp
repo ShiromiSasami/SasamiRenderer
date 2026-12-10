@@ -5,7 +5,7 @@
 #include "imgui.h"
 #include "backends/imgui_impl_opengl3.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool UIRenderBackendOpenGL::Initialize(const UIRenderBackendInitDesc& desc)
     {

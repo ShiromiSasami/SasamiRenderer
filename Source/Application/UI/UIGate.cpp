@@ -2,7 +2,7 @@
 
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     Gate::Gate(bool supported, const char* reason)
         : m_supported(supported)

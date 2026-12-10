@@ -31,13 +31,17 @@
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #if RHI_VULKAN
+#if defined(__ANDROID__)
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#else
 #define VK_USE_PLATFORM_WIN32_KHR 1
+#endif
 #include <vulkan/vulkan.h>
 #include <cstdint>
 
 #include "Renderer/Backends/Vulkan/VulkanShadowMap.h"
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     // The prepass needs exactly what the shadow caster pass needs -- vertex/index buffers, counts,
     // index width, a model matrix and an optional bone palette -- so it consumes the device's
@@ -62,6 +66,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             float thickness = 0.15f;
             uint32_t quality = 1u;  // clamped to 0..2 by SSAO_PS.hlsl's ResolveSampleCount
             bool gtao = false;      // u_ssaoStability2.y: GtaoVisibility instead of the SSAO kernel
+            bool cortao = false;    // with gtao: CortaoVisibility instead (u_ssaoStability2.y = 2)
+            bool gtaoDepthMips = false;  // u_ssaoStability2.z: GTAO's far taps read the depth mip atlas
+            bool gtaoBentNormal = false; // u_ssaoStability2.w: GTAO writes its bent normal to .gba
         };
 
         bool Initialize(VkDevice device,
@@ -130,6 +137,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         void RecordFullscreenPass(VkCommandBuffer cmd,
                                   VkRenderPass renderPass,
                                   VkFramebuffer framebuffer,
+                                  VkExtent2D extent,
                                   VkPipeline pipeline,
                                   VkPipelineLayout pipelineLayout,
                                   VkDescriptorSet descriptorSet) const;
@@ -139,7 +147,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         bool CreatePrepassSkinnedPipeline();
         bool CreateSsaoPipeline();
         bool CreateBlurPipeline();
-        // Shared by the four pipeline builders above: compiles one HLSL entry point to SPIR-V and
+        bool CreateDepthMipsPipeline();
+        // Shared by the pipeline builders above: compiles one HLSL entry point to SPIR-V and
         // wraps it in a shader module. Returns VK_NULL_HANDLE on failure (already logged).
         VkShaderModule CreateShaderModule(const wchar_t* relativeShaderPath,
                                           const char* entryPoint,
@@ -178,6 +187,17 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         VkImage m_blurImage = VK_NULL_HANDLE;
         VkImageView m_blurView = VK_NULL_HANDLE;
         VkDeviceMemory m_blurMemory = VK_NULL_HANDLE;
+        // GTAO depth mip atlas (SSAO_DepthMips_PS, GetGtaoDepthMipAtlasSize of m_extent), R32_SFLOAT. Drawn
+        // before the SSAO pass while GTAO reads it; the SSAO set binds it at t2 (102) either way.
+        VkImage m_depthMipsImage = VK_NULL_HANDLE;
+        VkImageView m_depthMipsView = VK_NULL_HANDLE;
+        VkDeviceMemory m_depthMipsMemory = VK_NULL_HANDLE;
+        VkExtent2D m_depthMipsExtent{ 0u, 0u };
+        VkRenderPass m_depthMipsRenderPass = VK_NULL_HANDLE;
+        VkFramebuffer m_depthMipsFramebuffer = VK_NULL_HANDLE;
+        // Uses the SSAO descriptor set (b0, t0 depth, s0); the shader does not declare t2.
+        VkPipelineLayout m_depthMipsPipelineLayout = VK_NULL_HANDLE;
+        VkPipeline m_depthMipsPipeline = VK_NULL_HANDLE;
 
         VkRenderPass m_prepassRenderPass = VK_NULL_HANDLE;
         VkRenderPass m_ssaoRenderPass = VK_NULL_HANDLE;

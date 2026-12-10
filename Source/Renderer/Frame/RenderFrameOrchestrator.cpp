@@ -11,9 +11,10 @@
 #endif
 
 import Sasami.Common;
+#include "Renderer/Diagnostics/GpuDumpFile.h"
 #include "Renderer/Frame/RendererFrameCoordinator.h"
 
-namespace SasamiEngine::Renderer::Frame
+namespace SasamiEngine::inline Renderer::Frame
 {
 #if defined(_DEBUG)
     namespace
@@ -115,6 +116,7 @@ namespace SasamiEngine::Renderer::Frame
 
         ID3D12CommandList* lists[] = { cmdList->Get() };
         device.GetCommandQueue()->ExecuteCommandLists(1, lists);
+        Diagnostics::GpuDumpFile::NoteFrameSubmitted();
         // Do not discard this. When the GPU watchdog resets the device -- which a single
         // multi-second frame can trigger, and a runtime scene reload has produced frames of 22
         // seconds -- Present is the first call that reports it, and the process then dies with
@@ -132,6 +134,7 @@ namespace SasamiEngine::Renderer::Frame
                       static_cast<unsigned int>(presentHr),
                       static_cast<unsigned int>(removedReason));
             DebugLog(message);
+            Diagnostics::GpuDumpFile::OnDeviceRemoved(removedReason);
             return false;
         }
         frameCoordinator.SignalFrame(frameIndex);

@@ -14,7 +14,7 @@ import Sasami.Common;
 #include <fstream>
 #include <new>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     namespace
     {

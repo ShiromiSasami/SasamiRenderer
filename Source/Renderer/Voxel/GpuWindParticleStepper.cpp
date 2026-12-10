@@ -6,11 +6,14 @@
 #include "Renderer/Voxel/SignedDistanceGrid.h"
 #include "Renderer/Voxel/StaggeredVelocityGrid.h"
 
+import Sasami.Common;
+
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     namespace
     {
@@ -43,11 +46,31 @@ namespace SasamiEngine::Renderer::Voxel
             return false;
         }
 
+        Pipelines dense;
+        if (!CreatePipelines(device, L"Compute/Voxel/WindParticleStep_CS.hlsl", dense, outError)) {
+            return false;
+        }
+        const RhiDescriptorAllocation descriptors =
+            device.AllocateRhiDescriptors(RhiDescriptorHeapType::CbvSrvUav, kBindingCount, true);
+        if (!descriptors.IsValid() || descriptors.heap.id == 0) {
+            outError = MakeError("failed to allocate descriptors");
+            return false;
+        }
+
+        m_dense = dense;
+        m_descriptors = descriptors;
+        m_device = &device;
+        return true;
+    }
+
+    bool GpuWindParticleStepper::CreatePipelines(IRhiDevice& device, const wchar_t* shaderPath, Pipelines& out,
+                                                 std::string& outError)
+    {
         std::vector<uint8_t> bytecode;
-        if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc("Voxel", L"Compute/Voxel/WindParticleStep_CS.hlsl",
-                                                                     "CSMain", "cs_6_0", bytecode)
+        if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc("Voxel", shaderPath, "CSMain", "cs_6_0", bytecode)
             || bytecode.empty()) {
-            outError = MakeError("failed to compile WindParticleStep_CS.hlsl");
+            const std::wstring path(shaderPath);
+            outError = MakeError("failed to compile ") + std::string(path.begin(), path.end());
             return false;
         }
 
@@ -98,13 +121,6 @@ namespace SasamiEngine::Renderer::Voxel
             return false;
         }
 
-        const RhiDescriptorAllocation descriptors =
-            device.AllocateRhiDescriptors(RhiDescriptorHeapType::CbvSrvUav, kBindingCount, true);
-        if (!descriptors.IsValid() || descriptors.heap.id == 0) {
-            outError = MakeError("failed to allocate descriptors");
-            return false;
-        }
-
         RhiBindingRangeDesc inlineBindings[kBindingCount]{};
         for (uint32_t i = 0; i < kBindingCount; ++i) {
             inlineBindings[i] = bindings[i];
@@ -134,25 +150,47 @@ namespace SasamiEngine::Renderer::Voxel
             return false;
         }
 
-        m_bindableLayout = bindableLayout;
-        m_bindablePipeline = bindablePipeline;
-        m_inlineLayout = bindableInlineLayout;
-        m_inlinePipeline = bindableInlinePipeline;
-        m_descriptors = descriptors;
-        m_device = &device;
+        out.bindableLayout = bindableLayout;
+        out.bindablePipeline = bindablePipeline;
+        out.inlineLayout = bindableInlineLayout;
+        out.inlinePipeline = bindableInlinePipeline;
         return true;
     }
 
     bool GpuWindParticleStepper::UploadField(const SignedDistanceGrid& sdf, const StaggeredVelocityGrid& velocity,
-                                             const VoxelGridDesc& desc, std::string& outError)
+                                             const VoxelGridDesc& desc, std::string& outError,
+                                             const SparseWindFieldOptions* sparse, SparseLatticeStats* outStats)
     {
         if (m_device == nullptr) {
             outError = MakeError("not initialized");
             return false;
         }
-        if (!m_field.Upload(*m_device, sdf, velocity, desc, outError)) {
+        if (sparse == nullptr) {
+            return m_field.Upload(*m_device, sdf, velocity, desc, outError);
+        }
+        // Logged because the first sparse upload compiles the NanoVDB shader and builds four grids on this thread.
+        using Clock = std::chrono::steady_clock;
+        const auto ms = [](Clock::time_point from) {
+            return std::to_string(std::chrono::duration<double, std::milli>(Clock::now() - from).count());
+        };
+        const Clock::time_point start = Clock::now();
+        DebugLog(("[WindNanoVdb] sparse upload start dims=" + std::to_string(desc.dimX) + "x" + std::to_string(desc.dimY)
+                  + "x" + std::to_string(desc.dimZ) + " nanoPipelines=" + (m_nano.bindablePipeline.IsValid() ? "1" : "0")
+                  + "\n").c_str());
+        if (!m_nano.bindablePipeline.IsValid()) {
+            if (!CreatePipelines(*m_device, L"Compute/Voxel/WindParticleStepNano_CS.hlsl", m_nano, outError)) {
+                DebugLog(("[WindNanoVdb] sparse upload failed: " + outError + "\n").c_str());
+                m_field.Release();
+                return false;
+            }
+            DebugLog(("[WindNanoVdb] nano pipelines created ms=" + ms(start) + "\n").c_str());
+        }
+        const Clock::time_point uploadStart = Clock::now();
+        if (!m_field.UploadSparse(*m_device, sdf, velocity, desc, *sparse, outError, outStats)) {
+            DebugLog(("[WindNanoVdb] sparse upload failed: " + outError + "\n").c_str());
             return false;
         }
+        DebugLog(("[WindNanoVdb] sparse upload done gridsMs=" + ms(uploadStart) + " totalMs=" + ms(start) + "\n").c_str());
         return true;
     }
 
@@ -226,8 +264,8 @@ namespace SasamiEngine::Renderer::Voxel
         }
         encoder->BeginDebugLabel("Voxel.WindParticleStep");
         encoder->SetDescriptorHeap(m_descriptors.heap);
-        encoder->SetComputePipelineLayout(m_bindableLayout);
-        encoder->SetComputePipeline(m_bindablePipeline);
+        encoder->SetComputePipelineLayout(ActivePipelines().bindableLayout);
+        encoder->SetComputePipeline(ActivePipelines().bindablePipeline);
         for (uint32_t i = 0; i < kBindingCount; ++i) {
             encoder->SetComputeDescriptorTable(i, RhiGpuDescriptorHandle{ m_descriptors.gpu.ptr + i * increment });
         }
@@ -337,8 +375,8 @@ namespace SasamiEngine::Renderer::Voxel
         }
 
         encoder.BeginDebugLabel("Voxel.WindParticleStep");
-        encoder.SetComputePipelineLayout(m_inlineLayout);
-        encoder.SetComputePipeline(m_inlinePipeline);
+        encoder.SetComputePipelineLayout(ActivePipelines().inlineLayout);
+        encoder.SetComputePipeline(ActivePipelines().inlinePipeline);
         for (uint32_t i = 0; i < kFieldBindingCount; ++i) {
             encoder.SetComputeShaderResourceView(i, fieldAddresses[i]);
         }

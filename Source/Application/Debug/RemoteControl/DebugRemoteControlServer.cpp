@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     DebugRemoteControlServer::~DebugRemoteControlServer()
     {

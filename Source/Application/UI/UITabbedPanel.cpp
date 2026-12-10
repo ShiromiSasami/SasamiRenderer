@@ -3,7 +3,7 @@
 #include "UITab.h"
 #include "UITabBar.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     TabbedPanel::TabbedPanel(std::string tabBarId)
         : m_tabBarId(std::move(tabBarId))

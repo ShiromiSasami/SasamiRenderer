@@ -311,8 +311,7 @@ namespace SasamiEngine::Sample::Wave
     void WaveFlipTank::DrawUi(float pushMs, bool& paused)
     {
         const FlipWaterStats& st = m_solver.Stats();
-        UI::Text("FPS: %.1f  step %.2f ms (solve %.2f)  push %.2f ms", ImGui::GetIO().Framerate, m_stepMs,
-            st.solveMs, pushMs);
+        UI::Text("step %.2f ms (solve %.2f)  push %.2f ms", m_stepMs, st.solveMs, pushMs);
         UI::Text("particles %u  unknowns %u  iters %u  substeps %u", st.particles, st.unknowns, st.iterations,
             st.substeps);
         UI::Text("tall columns %u  merged cells %u  max |div| %.1e", st.tallColumns, st.mergedCells,

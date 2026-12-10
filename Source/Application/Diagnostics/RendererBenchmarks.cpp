@@ -6,7 +6,7 @@
 #include "RendererBenchmarks.h"
 #include <utility>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     std::unique_ptr<IPerfCase> MakeBrickGridCase(std::string name, std::string assetPath, uint32_t maxDim, bool solid)
     {

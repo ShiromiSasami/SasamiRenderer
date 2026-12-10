@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer/Graphics/FluidSettings.h"
+#include "Renderer/Settings/FluidSettings.h"
 
 #include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/Fluid/GpuBufferReadbackRing.h"
@@ -12,7 +12,7 @@
 #include <vector>
 #include <wrl.h>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // =========================================================================
     // SmokeVolumeSim
@@ -140,6 +140,9 @@ namespace SasamiEngine::Renderer
         bool IsInitialized() const { return m_initialized; }
 
         void SetEnabled(bool enabled) { m_enabled = enabled; }
+        // Empties density, velocity, pressure and temperature on the next Update (for presets that
+        // must not inherit the previous plume).
+        void ClearField() { m_needsClear = true; }
         bool IsEnabled() const { return m_enabled; }
 
         // Grid resolution. Reallocates on the next PrepareFrame; clamped to
@@ -159,7 +162,7 @@ namespace SasamiEngine::Renderer
 
         // Which quantity drives buoyancy. Density is the legacy model and stays the default so
         // existing scenes are unchanged; Temperature carries a separate advected scalar.
-        using BuoyancyMode = Renderer::Graphics::SmokeBuoyancyMode;
+        using BuoyancyMode = Renderer::Settings::SmokeBuoyancyMode;
         void SetBuoyancyMode(BuoyancyMode mode) { m_pending.buoyancyMode = static_cast<uint32_t>(mode); }
         BuoyancyMode GetBuoyancyMode() const { return static_cast<BuoyancyMode>(m_pending.buoyancyMode); }
         // Temperature-mode coefficients; negative inputs are clamped to 0 by the setter.
@@ -189,6 +192,10 @@ namespace SasamiEngine::Renderer
         // Not part of the simulation CB; clamped to [0.01, 100].
         void SetRenderOpacity(float scale) { m_renderOpacity = scale < 0.01f ? 0.01f : (scale > 100.0f ? 100.0f : scale); }
         float GetRenderOpacity() const { return m_renderOpacity; }
+        // Render-only blend from the grey smoke look (0) to a white, brightly lit fog look (1),
+        // read by SmokeVolumeRenderPass. Clamped to [0, 1].
+        void SetRenderFogLook(float amount) { m_renderFogLook = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount); }
+        float GetRenderFogLook() const { return m_renderFogLook; }
         // 0 disables confinement. Large values inject energy faster than dissipation removes it
         // and the field becomes noise, so this is clamped by the setter.
         void SetVorticity(float vorticity);
@@ -280,6 +287,7 @@ namespace SasamiEngine::Renderer
         VoxelWindFieldBinding m_voxelWind{};
         uint32_t m_jacobiIterations = 24u;
         float m_renderOpacity = 1.0f;
+        float m_renderFogLook = 0.0f;
 
         Resource m_state[2];
         Resource m_pressure[2];
@@ -302,16 +310,13 @@ namespace SasamiEngine::Renderer
         GpuBufferReadbackRing m_densityStream;
         bool m_densityStreaming = false;
 
-        Microsoft::WRL::ComPtr<ID3D12RootSignature> m_rootSig;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_clearPso;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_advectPso;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_divergencePso;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_jacobiPso;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_projectPso;
+        // Created through IRhiDevice and owned by the device; borrowed here.
+        ID3D12RootSignature* m_rootSig = nullptr;
+        ID3D12PipelineState* m_clearPso = nullptr;
+        ID3D12PipelineState* m_advectPso = nullptr;
+        ID3D12PipelineState* m_divergencePso = nullptr;
+        ID3D12PipelineState* m_jacobiPso = nullptr;
+        ID3D12PipelineState* m_projectPso = nullptr;
         bool m_psoMissingLogged = false;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

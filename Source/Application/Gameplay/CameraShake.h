@@ -7,7 +7,7 @@
 // With Math", GDC 2016): events add trauma in [0, 1], trauma decays linearly, and the shake amount
 // is trauma^2 so small hits stay subtle. Offsets come from smooth 1D noise rather than random(),
 // which keeps the motion continuous at any frame rate.
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using Renderer::Anim::Vec3;
 
@@ -52,5 +52,3 @@ namespace SasamiEngine::Application::Gameplay
         Vec3 m_offset{};
     };
 }
-
-namespace SasamiEngine { using namespace Application; }

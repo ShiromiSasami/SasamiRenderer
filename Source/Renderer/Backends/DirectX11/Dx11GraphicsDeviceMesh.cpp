@@ -15,7 +15,7 @@ import Sasami.Common;
 
 #include <d3dcompiler.h>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     namespace
     {
@@ -459,6 +459,9 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         tuning.thickness = desc.runtimeAoThickness;
         tuning.quality = desc.runtimeAoQuality;
         tuning.gtao = desc.runtimeAoGtao;
+        tuning.cortao = desc.runtimeAoCortao;
+        tuning.gtaoDepthMips = desc.runtimeAoGtaoDepthMips;
+        tuning.gtaoBentNormal = desc.runtimeAoGtaoBentNormal;
         m_ssaoGenerator.Render(m_context.Get(),
                                m_aoPrepass.DepthSrv(),
                                m_aoPrepass.NormalSrv(),
@@ -642,7 +645,9 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             // is behind them -- applying it would darken glass by the occlusion of the wall it is
             // in front of. DX12 reaches the same place from the other direction: its runtimeAo
             // lives in the deferred lighting pass, which only ever shades opaque geometry.
-            constants.featureFlags[2] = (m_ssaoReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
+            // 2 = the AO texture also carries the GTAO bent normal (SSAO .gba, H4c).
+            constants.featureFlags[2] = (m_ssaoReadyThisFrame && !draw.transparent)
+                ? ((desc.runtimeAoGtao && desc.runtimeAoGtaoBentNormal) ? 2.0f : 1.0f) : 0.0f;
             // The mask is built from opaque depth only, so blended surfaces do not read it.
             constants.exposureParams[1] = (m_contactShadowReadyThisFrame && !draw.transparent) ? 1.0f : 0.0f;
             constants.featureFlags[3] = desc.enableShadow ? 1.0f : 0.0f;
@@ -752,18 +757,18 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         // Pass 1: opaque draws, in submission order, blend disabled, depth write on.
         m_context->OMSetBlendState(m_meshOpaqueBlendState.Get(), blendFactor, 0xffffffffu);
         m_context->OMSetDepthStencilState(m_meshDepthStencilState.Get(), 0);
+        m_context->RSSetState(SelectMeshRasterizerState(desc.gbufferCull));
         for (uint32_t index : m_meshOpaqueDrawOrder) {
             issueDraw(index);
         }
 
-        m_context->RSSetState(SelectMeshRasterizerState(desc.gbufferCull));
         // Pass 2: transparent draws, back-to-front, alpha blend on, depth write off (depth test
         // stays on so transparents still cull behind opaque geometry).
+        m_context->RSSetState(m_meshRasterizerState.Get());
         m_context->OMSetBlendState(m_meshBlendState.Get(), blendFactor, 0xffffffffu);
         m_context->OMSetDepthStencilState(m_meshTransparentDepthState.Get(), 0);
         for (uint32_t index : m_meshTransparentDrawOrder) {
             issueDraw(index);
-        m_context->RSSetState(m_meshRasterizerState.Get());
         }
 
         // The transparent bucket is tiny in practice, and whether a draw belongs in it at all is

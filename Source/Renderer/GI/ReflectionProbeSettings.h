@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // One box reflection probe (RP-1/RP-2, static, DX12 raster path). A cube capture of the lit scene
     // (SceneColor before tone mapping) at `position`, GGX-prefiltered, sampled by DeferredLighting_PS with
@@ -21,5 +21,3 @@ namespace SasamiEngine::Renderer
         float nearClip = 0.05f;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

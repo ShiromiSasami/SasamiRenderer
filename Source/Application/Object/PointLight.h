@@ -1,13 +1,14 @@
 #pragma once
 
 #include <cassert>
+#include <string>
 
 #include "Object/SObject.h"
 #include "Application/Component/TransformComponent.h"
 import Sasami.Common;
 #include "Renderer/Scene/RenderLightProxy.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class PointLight : public SObject
     {
@@ -33,6 +34,14 @@ namespace SasamiEngine::Application
         float Intensity() const { return m_intensity; }
         void SetIntensity(float value) { m_intensity = value; }
 
+        // Sphere light radius (RenderPointLight::sourceRadius); 0 = punctual.
+        float SourceRadius() const { return m_sourceRadius; }
+        void SetSourceRadius(float value) { m_sourceRadius = value; }
+
+        // IES file path ("" = none). SyncLightObjectsToRenderer turns it into RenderPointLight::iesProfile.
+        const std::string& IesProfilePath() const { return m_iesProfilePath; }
+        void SetIesProfilePath(const std::string& path) { m_iesProfilePath = path; }
+
         float* ColorData() { return m_color.Data(); }
         const float* ColorData() const { return m_color.Data(); }
 
@@ -48,13 +57,15 @@ namespace SasamiEngine::Application
             out.color[1] = m_color.g;
             out.color[2] = m_color.b;
             out.intensity = m_intensity;
+            out.sourceRadius = m_sourceRadius;
             return out;
         }
 
     private:
         float m_range = 5.0f;
+        float m_sourceRadius = 0.0f;
+        std::string m_iesProfilePath;
         Color m_color = Color(1.0f, 1.0f, 1.0f, 1.0f);
         float m_intensity = 1.0f;
     };
 }
-namespace SasamiEngine { using namespace Application; }

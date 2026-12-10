@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     class ApplicationCore;
 

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     // Places instances at a fixed arc-length spacing along a curve through control points on the
     // XZ plane. Like ScatterByDensity it is pure data in, matrices out, for
@@ -46,4 +46,4 @@ namespace SasamiEngine::Application::Placement
     SplinePlacementResult PlaceAlongSpline(const SplinePlacementDesc& desc);
 }
 
-namespace SasamiEngine::Application { using namespace Placement; }
+namespace SasamiEngine::inline Application { using namespace Placement; }

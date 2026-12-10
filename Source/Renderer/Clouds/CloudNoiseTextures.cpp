@@ -6,7 +6,7 @@ import Sasami.Common;
 #include <chrono>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     namespace
     {

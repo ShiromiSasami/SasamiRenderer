@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     struct BvhImportSettings
     {
@@ -37,5 +37,3 @@ namespace SasamiEngine::Renderer::Anim
     // Parser checks on inline files (rotation order, position channels, mirroring, End Site, errors).
     std::string RunBvhSelfTest();
 }
-
-namespace SasamiEngine { using namespace Renderer; }

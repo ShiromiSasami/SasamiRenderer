@@ -4,7 +4,7 @@ import Sasami.Common;
 
 #include <algorithm>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void RenderPassRegistry::SetBuiltinPasses(std::array<std::shared_ptr<IRenderPass>, kBuiltinPassCount> passes)
     {

@@ -18,101 +18,22 @@ import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace DxrRayTracerUtility
     {
         using Microsoft::WRL::ComPtr;
 
-        std::filesystem::path GetExecutableDir()
-        {
-            wchar_t exePath[MAX_PATH] = {};
-            const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-            if (len == 0 || len == MAX_PATH) {
-                return std::filesystem::current_path();
-            }
-            return std::filesystem::path(exePath).parent_path();
-        }
-
-        std::filesystem::path FindProjectRootWithShaders(const std::filesystem::path& startDir)
-        {
-            std::filesystem::path dir = startDir;
-            for (;;) {
-                const std::filesystem::path shaderDir = dir / L"Shaders";
-                const std::filesystem::path legacyShaderDir = dir / L"Source" / L"Renderer" / L"Shaders";
-                std::error_code ec;
-                if (std::filesystem::is_directory(shaderDir, ec) ||
-                    std::filesystem::is_directory(legacyShaderDir, ec)) {
-                    return dir;
-                }
-                const std::filesystem::path parent = dir.parent_path();
-                if (parent.empty() || parent == dir) {
-                    break;
-                }
-                dir = parent;
-            }
-            return std::filesystem::path();
-        }
-
-        const std::filesystem::path& GetShaderSourceRoot()
-        {
-            static const std::filesystem::path shaderRoot = []() -> std::filesystem::path {
-                const std::filesystem::path projectRoot = FindProjectRootWithShaders(GetExecutableDir());
-                if (!projectRoot.empty()) {
-                    const std::filesystem::path shaderDir = projectRoot / L"Shaders";
-                    std::error_code ec;
-                    if (std::filesystem::exists(shaderDir, ec) &&
-                        std::filesystem::is_directory(shaderDir, ec)) {
-                        return shaderDir;
-                    }
-                    return projectRoot / L"Source" / L"Renderer" / L"Shaders";
-                }
-                return std::filesystem::path(L"Shaders");
-            }();
-            return shaderRoot;
-        }
-
-        std::filesystem::path GetBundledDxcRoot()
-        {
-            const std::filesystem::path projectRoot = FindProjectRootWithShaders(GetExecutableDir());
-            if (!projectRoot.empty()) {
-                return projectRoot / L"Source" / L"NativeTools" / L"Compile" / L"DXC" / L"bin" / L"x64";
-            }
-            return GetExecutableDir() / L"Source" / L"NativeTools" / L"Compile" / L"DXC" / L"bin" / L"x64";
-        }
-
-        HRESULT CreateDxcInstance(REFCLSID clsid, REFIID iid, void** outObject)
-        {
-            static HMODULE dxcompilerModule = []() -> HMODULE {
-                const std::filesystem::path bundledDllPath = GetBundledDxcRoot() / L"dxcompiler.dll";
-                if (HMODULE module = LoadLibraryW(bundledDllPath.c_str())) {
-                    return module;
-                }
-                return LoadLibraryW(L"dxcompiler.dll");
-            }();
-
-            static auto dxcCreateInstance = dxcompilerModule
-                ? reinterpret_cast<HRESULT(WINAPI*)(REFCLSID, REFIID, LPVOID*)>(
-                    GetProcAddress(dxcompilerModule, "DxcCreateInstance"))
-                : nullptr;
-
-            if (!dxcCreateInstance) {
-                return HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
-            }
-
-            return dxcCreateInstance(clsid, iid, outObject);
-        }
-
         bool CompileShaderLibrary(const std::filesystem::path& shaderPath, ComPtr<IDxcBlob>& outLibraryBlob)
         {
             ComPtr<IDxcUtils> utils;
-            if (FAILED(CreateDxcInstance(CLSID_DxcUtils, IID_PPV_ARGS(&utils)))) {
+            if (FAILED(ShaderCompilationService::CreateDxcInstance(CLSID_DxcUtils, IID_PPV_ARGS(&utils)))) {
                 DebugLog("DxrRayTracer: failed to create DXC utils.\n");
                 return false;
             }
 
             std::error_code ec;
-            std::filesystem::path relPath = std::filesystem::relative(shaderPath, GetShaderSourceRoot(), ec);
+            std::filesystem::path relPath = std::filesystem::relative(shaderPath, ShaderCompilationService::GetShaderSourceRoot(), ec);
             if (ec || relPath.empty()) {
                 relPath = shaderPath.filename();
             }

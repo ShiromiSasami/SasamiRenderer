@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // Mirrors VoxelCloudCB in Shaders/Effects/Volumetric/Cloud/VoxelCloud_March.hlsli. `ray` is the PS's inverse
     // view-projection or the CS's camera rows; params[0..10] are u_camera .. u_grid. The PS pushes it through
@@ -52,5 +52,3 @@ namespace SasamiEngine::Renderer::Clouds
         float m_noFeatureDistance = 0.0f;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

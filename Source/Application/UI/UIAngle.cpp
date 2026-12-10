@@ -6,7 +6,7 @@
 #include "UIRemote.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool Angle(const char* label, float* radians, float degreesMin, float degreesMax, const char* format)
     {

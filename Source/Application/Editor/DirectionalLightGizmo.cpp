@@ -7,7 +7,7 @@ import Sasami.Common;
 
 #include <cmath>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     void DirectionalLightGizmo::Draw(ApplicationCore& app) const
     {

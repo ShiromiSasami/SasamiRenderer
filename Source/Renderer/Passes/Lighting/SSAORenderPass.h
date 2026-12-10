@@ -5,7 +5,7 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class SSAORenderPass : public IRenderPass
     {
@@ -22,6 +22,7 @@ namespace SasamiEngine::Renderer
                      const Viewport& viewport,
                      GpuDescriptorHandle depthSrv,
                      GpuDescriptorHandle normalSrv,
+                     GpuDescriptorHandle depthMipsSrv,
                      CpuDescriptorHandle ssaoRtv,
                      ID3D12Resource* ssaoResource,
                      D3D12_GPU_VIRTUAL_ADDRESS ssaoCbGpu) const;
@@ -48,7 +49,3 @@ namespace SasamiEngine::Renderer
                          D3D12_GPU_VIRTUAL_ADDRESS ssaoCbGpu) const;
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

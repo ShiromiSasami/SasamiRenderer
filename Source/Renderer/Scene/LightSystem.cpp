@@ -15,12 +15,16 @@
 
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <limits>
 
 import Sasami.Common;
+#include "Renderer/Scene/IesProfile.h"
 #include "Renderer/Scene/LightCBData.h"
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
+#include "ltc/LtcGgxTables.h"
 
 namespace
 {
@@ -49,7 +53,7 @@ namespace
     using SasamiEngine::Common::Math::Clamp01;
 }
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // =========================================================================
     // Initialize
@@ -66,7 +70,75 @@ namespace SasamiEngine::Renderer::Scene
             return false;
         }
 
+        // LTC GGX tables for area lights: written once, read as StructuredBuffer<float4> t26.
+        // A failure only leaves area lights unlit (the deferred pass skips them without the table).
+        {
+            constexpr size_t table1Bytes = sizeof(Ltc::kGgxTable1);
+            constexpr size_t table2Bytes = sizeof(Ltc::kGgxTable2);
+            void* mapped = nullptr;
+            if (ResourceUploadUtility::CreateUploadBuffer(device, table1Bytes + table2Bytes, m_ltcTable, &mapped) && mapped) {
+                std::memcpy(mapped, Ltc::kGgxTable1, table1Bytes);
+                std::memcpy(static_cast<uint8_t*>(mapped) + table1Bytes, Ltc::kGgxTable2, table2Bytes);
+                m_ltcTable.Unmap(0, nullptr);
+            } else {
+                m_ltcTable.Reset();
+                DebugLog("LightSystem::Initialize: LTC table buffer creation failed; area lights are off.\n");
+            }
+        }
+
+        // IES profile slots (t27), filled by LoadIesProfile. A failure only makes every IES load fail.
+        {
+            void* mapped = nullptr;
+            constexpr std::uint64_t bytes = static_cast<std::uint64_t>(kMaxIesProfiles) * IesProfile::kValueCount * sizeof(float);
+            if (ResourceUploadUtility::CreateUploadBuffer(device, bytes, m_iesProfiles, &mapped) && mapped) {
+                m_iesProfilesMapped = static_cast<float*>(mapped);
+                std::memset(mapped, 0, static_cast<size_t>(bytes));
+            } else {
+                m_iesProfiles.Reset();
+                DebugLog("LightSystem::Initialize: IES profile buffer creation failed; IES profiles are off.\n");
+            }
+        }
+
         return true;
+    }
+
+    uint32_t LightSystem::LoadIesProfile(const std::string& path, std::string* error)
+    {
+        auto it = m_iesProfileByPath.find(path);
+        if (it == m_iesProfileByPath.end()) {
+            uint32_t slot = 0;
+            std::string reason;
+            IesProfile profile;
+            // Real IES files are a few KB to a few hundred KB; the cap keeps a wrong path from reading a huge file.
+            constexpr std::streamoff kMaxIesFileBytes = 4 << 20;
+            std::ifstream file(path, std::ios::binary | std::ios::ate);
+            if (!m_iesProfilesMapped) {
+                reason = "IES profile buffer is missing";
+            } else if (m_iesProfileCount >= kMaxIesProfiles) {
+                reason = "all " + std::to_string(kMaxIesProfiles) + " IES slots are used";
+            } else if (!file.is_open()) {
+                reason = "cannot open " + path;
+            } else if (file.tellg() > kMaxIesFileBytes) {
+                reason = "file is larger than 4 MiB";
+            } else {
+                file.seekg(0);
+                const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                if (ParseIesProfile(text, profile, reason)) {
+                    std::memcpy(m_iesProfilesMapped + static_cast<size_t>(m_iesProfileCount) * IesProfile::kValueCount,
+                                profile.values.data(), IesProfile::kValueCount * sizeof(float));
+                    slot = ++m_iesProfileCount;
+                }
+            }
+            DebugLog(("[IES] " + path + (slot != 0 ? " -> slot " + std::to_string(slot) + " (vertical "
+                          + std::to_string(profile.verticalAngles) + ", horizontal " + std::to_string(profile.horizontalAngles)
+                          + ", peak " + std::to_string(profile.peakCandela) + " cd)\n"
+                                                    : " failed: " + reason + "\n")).c_str());
+            it = m_iesProfileByPath.emplace(path, std::make_pair(slot, reason)).first;
+        }
+        if (it->second.first == 0 && error) {
+            *error = it->second.second;
+        }
+        return it->second.first;
     }
 
     // =========================================================================
@@ -127,6 +199,15 @@ namespace SasamiEngine::Renderer::Scene
         frame.pointSrvCpu  = lightSrvCpu;
         frame.spotSrvCpu   = { lightSrvCpu.ptr + static_cast<SIZE_T>(inc) }; // 隣のスロット
         frame.lightSrvTable = lightSrvGpu; // ディスクリプタテーブルの先頭
+
+        // --- 面光源バッファ（固定 kMaxAreaLights 件、root SRV t25）---
+        // 失敗しても面光源が描かれないだけなので初期化は止めない。
+        if (!ResourceUploadUtility::CreateUploadBuffer(*m_device, static_cast<std::uint64_t>(kMaxAreaLights) * 64u,
+                                                       frame.areaLightBuffer, &frame.areaLightBufferPtr)) {
+            frame.areaLightBuffer.Reset();
+            frame.areaLightBufferPtr = nullptr;
+            DebugLog("LightSystem::InitializeFrameResources: area light buffer creation failed; area lights are off.\n");
+        }
         return true;
     }
 
@@ -157,6 +238,12 @@ namespace SasamiEngine::Renderer::Scene
             }
             frame.spotLightBufferPtr = nullptr;
         }
+
+        if (frame.areaLightBufferPtr && frame.areaLightBuffer.IsValid()) {
+            frame.areaLightBuffer.Unmap(0, nullptr);
+        }
+        frame.areaLightBufferPtr = nullptr;
+        frame.areaLightBuffer.Reset();
 
         frame.lightCB.Reset();
         frame.pointLightBuffer.Reset();
@@ -376,6 +463,7 @@ namespace SasamiEngine::Renderer::Scene
         settings.normalBias = m_shadowNormalBias;
         settings.farBiasScale = m_shadowFarBiasScale;
         settings.contactShadowEnabled = m_contactShadowEnabled;
+        settings.vsmLayered = m_vsmLayered;
         return settings;
     }
 
@@ -401,5 +489,6 @@ namespace SasamiEngine::Renderer::Scene
         m_shadowNormalBias = (std::max)(0.0f, settings.normalBias);
         m_shadowFarBiasScale = (std::max)(1.0f, settings.farBiasScale);
         m_contactShadowEnabled = settings.contactShadowEnabled;
+        m_vsmLayered = settings.vsmLayered;
     }
 }

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "Renderer/Graphics/RenderSettings.h"
+#include "Renderer/Settings/RenderSettings.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 
 #include <functional>
 #include <memory>
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Inputs every temporal upscaler SDK (FSR, XeSS, DLSS) takes; the conventions are the ones
     // Docs/Notes/temporal-upscaling-prereqs.md set up for them.
@@ -46,6 +46,8 @@ namespace SasamiEngine::Renderer
     // AMD FSR through the FidelityFX API (FsrTemporalUpscaler.cpp). Loads the SDK DLL from the exe
     // folder; when it or the headers are missing, CreateContext fails with an error saying so.
     std::unique_ptr<ITemporalUpscalerBackend> CreateFsrTemporalUpscalerBackend();
+    // The renderer's own temporal AA (TaaTemporalUpscaler.cpp, TemporalAA_CS.hlsl); no SDK needed.
+    std::unique_ptr<ITemporalUpscalerBackend> CreateTaaTemporalUpscalerBackend();
 
     // Runs the selected SDK on SceneColor before the tone map and owns its output-size target
     // (RGBA16F, PIXEL_SHADER_RESOURCE between frames), which the tone map then samples instead of
@@ -93,7 +95,3 @@ namespace SasamiEngine::Renderer
         std::string m_status = "off";
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

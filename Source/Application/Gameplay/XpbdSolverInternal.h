@@ -1,19 +1,23 @@
 #pragma once
 #include "Gameplay/XpbdSolver.h"
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <vector>
 
 // Rigid body correction helpers shared by XpbdSolver.cpp and XpbdSolverConvex.cpp only.
-namespace SasamiEngine::Application::Gameplay::XpbdDetail
+namespace SasamiEngine::inline Application::Gameplay::XpbdDetail
 {
     using namespace Renderer::Anim;
 
-    // R (I^-1 (R^T v)) for a world vector v; 0 for the world / static bodies.
+    // Dynamic and awake: sleeping bodies are solved as static.
+    inline bool Moves(const XpbdBody* b) { return b && b->invMass > 0.0f && !b->asleep; }
+
+    // R (I^-1 (R^T v)) for a world vector v; 0 for the world / static / sleeping bodies.
     inline Vec3 InvInertiaWorld(const XpbdBody* b, const Vec3& v)
     {
-        if (!b || b->invMass <= 0.0f)
+        if (!Moves(b))
             return {};
         const Vec3 local = QuatRotate(QuatConjugate(b->rotation), v);
         return QuatRotate(b->rotation, MulComponents(local, b->invInertia));
@@ -29,7 +33,7 @@ namespace SasamiEngine::Application::Gameplay::XpbdDetail
 
     inline float PositionalW(const XpbdBody* b, const Vec3& r, const Vec3& n)
     {
-        if (!b || b->invMass <= 0.0f)
+        if (!Moves(b))
             return 0.0f;
         const Vec3 rn = Cross(r, n);
         return b->invMass + Dot(rn, InvInertiaWorld(b, rn));
@@ -50,25 +54,52 @@ namespace SasamiEngine::Application::Gameplay::XpbdDetail
         const float dl = (-c - alpha * lambda) / (w + alpha);
         lambda += dl;
         const Vec3 p = n * dl;
-        if (b0 && b0->invMass > 0.0f)
+        if (Moves(b0))
         {
             b0->position += p * b0->invMass;
             RotateBody(*b0, InvInertiaWorld(b0, Cross(r0, p)));
         }
-        if (b1 && b1->invMass > 0.0f)
+        if (Moves(b1))
         {
             b1->position -= p * b1->invMass;
             RotateBody(*b1, -InvInertiaWorld(b1, Cross(r1, p)));
         }
     }
 
+    inline Vec3 ClosestPointSegment(const Vec3& p, const Vec3& a, const Vec3& b)
+    {
+        const Vec3 ab = b - a;
+        const float len2 = LengthSq(ab);
+        return len2 < 1e-12f ? a : a + ab * std::clamp(Dot(p - a, ab) / len2, 0.0f, 1.0f);
+    }
+
     inline XpbdBody* BodyOf(std::vector<XpbdBody>& bodies, uint32_t id)
     {
         return id == XPBD_WORLD ? nullptr : &bodies[id];
     }
+
+    // An awake dynamic body wakes its sleeping joint partners, along the whole chain (one pass per
+    // link against the joint order, so up to joints^2 checks for a long reversed chain).
+    inline void WakeJointPartners(std::vector<XpbdBody>& bodies, const std::vector<XpbdJoint>& joints)
+    {
+        for (bool woke = true; woke;)
+        {
+            woke = false;
+            for (const XpbdJoint& j : joints)
+            {
+                XpbdBody* b0 = BodyOf(bodies, j.body0);
+                XpbdBody* b1 = BodyOf(bodies, j.body1);
+                if (!b0 || !b1 || b0->asleep == b1->asleep || b0->invMass <= 0.0f || b1->invMass <= 0.0f)
+                    continue;
+                b0->asleep = b1->asleep = false;
+                b0->stillTime = b1->stillTime = 0.0f;
+                woke = true;
+            }
+        }
+    }
 }
 
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     // Convex hull checks of RunXpbdSelfTest (box on the ground, stack, on a static box, broad phase).
     void RunXpbdConvexSelfTest(const std::function<void(const std::string&, bool, const std::string&)>& check);

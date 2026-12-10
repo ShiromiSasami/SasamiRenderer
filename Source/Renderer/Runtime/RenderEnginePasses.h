@@ -2,7 +2,7 @@
 #include <memory>
 
 // Render passes are held through shared_ptr only; their headers are included by the .cpp files that use them.
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class AerialPerspectiveRenderPass;
     class ContactShadowRenderPass;
@@ -17,6 +17,7 @@ namespace SasamiEngine::Renderer
     class GaussianSplatRenderPass;
     class FoamThicknessRenderPass;
     class GBufferRenderPass;
+    class LightmapResolveRenderPass;
     class MeshShaderRenderPass;
     class OceanSurfaceRenderPass;
     class ParticleRenderPass;
@@ -34,6 +35,7 @@ namespace SasamiEngine::Renderer
     class SSAOBlurRenderPass;
     class SSAORenderPass;
     class SSAOTemporalRenderPass;
+    class SubsurfaceScatteringRenderPass;
     class MotionVectorRenderPass;
     class TemporalUpscaler;
     class SwrtAmbientOcclusionRenderPass;
@@ -50,7 +52,12 @@ namespace SasamiEngine::Renderer
     class WireframeOverlayRenderPass;
 }
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::VirtualShadow
+{
+    class VirtualShadowRenderPass;
+}
+
+namespace SasamiEngine::inline Renderer::Runtime
 {
     // The render pass instances RenderEngine creates and drives (RenderEngine::m_passes). Created in the
     // RenderEngine constructor / RendererInitialization.cpp or on first use; the sequence and the render graph
@@ -73,6 +80,10 @@ namespace SasamiEngine::Renderer::Runtime
         std::shared_ptr<SSAOTemporalRenderPass> ssaoTemporalRenderPass;
         // Mask, horizontal blur, vertical blur (ContactShadowRenderPass::Stage order).
         std::shared_ptr<ContactShadowRenderPass> contactShadowRenderPasses[3];
+        // Screen-space subsurface scattering: horizontal blur, vertical blur + add (Stage order).
+        std::shared_ptr<SubsurfaceScatteringRenderPass> subsurfaceRenderPasses[2];
+        // Lightmap L2 screen resolve (`lightmap mode vis|irr`); always inserted, inactive while the mode is off.
+        std::shared_ptr<LightmapResolveRenderPass> lightmapResolveRenderPass;
         std::shared_ptr<SwrtAmbientOcclusionRenderPass> swrtAmbientOcclusionRenderPass;
         std::shared_ptr<SwrtReSTIRLightingRenderPass> swrtReSTIRLightingRenderPass;
         std::shared_ptr<ToonEdgeRenderPass> toonEdgeRenderPass;
@@ -104,5 +115,7 @@ namespace SasamiEngine::Renderer::Runtime
         std::shared_ptr<UnderwaterRenderPass> underwaterRenderPass;
         // Temporal upscaling camera motion vectors; created on first use (RendererTemporalUpscale.cpp).
         std::shared_ptr<MotionVectorRenderPass> motionVectorRenderPass;
+        // VSM-V3b frame path (`render.vsm frame 1`); also owns the device-lifetime one-shot check classes.
+        std::shared_ptr<VirtualShadow::VirtualShadowRenderPass> virtualShadowRenderPass;
     };
 }

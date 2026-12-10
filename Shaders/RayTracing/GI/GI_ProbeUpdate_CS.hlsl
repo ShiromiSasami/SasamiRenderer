@@ -37,7 +37,7 @@ cbuffer GIUpdateCB : register(b0)
     float  g_emaAlpha;            // EMA blend weight for new samples (e.g. 0.1)
     float  g_maxTraceDistance;    // Maximum ray distance (scene extent)
     float  g_shadowBias;
-    uint   g_frameIndex;          // Monotonic counter for jitter decoration
+    uint   g_frameIndex;          // Jitter seed: bake passes finished so far (same for every dispatch of a pass)
 
     // Directional light
     float3 g_dirLightDir;         // Direction *towards* the light (normalised)
@@ -60,6 +60,11 @@ cbuffer GIUpdateCB : register(b0)
     float  g_visibilityMinAlpha;  // lower bound of the per-pass blend weight (continuous mode = EMA alpha)
     float  g_probeBackfaceThreshold; // GI_ProbeClassWeight in the bounce lookup (>= 1 = off)
     float  g_skyRadianceScale;    // miss rays only (SA-3c, RenderSettings::giSkyRadianceScale)
+
+    // Probe relocation (GI_RelocateProbe)
+    uint   g_relocatePass;        // 1 = this dispatch only moves the probes (SH and visibility untouched)
+    uint   g_resetProbeOffset;    // 1 = start from the grid point instead of the stored offset
+    float2 g_relocationPad;
 }
 
 // --------------------------------------------------------------------------
@@ -78,7 +83,8 @@ StructuredBuffer<GpuSpotLightRT>  g_spotLights  : register(t7);
 // Groupshared buffers
 // Radiance:   9 SH coeffs x 64 threads x float3 = 9*64*12 = 6912 bytes
 // Visibility: 256 rays x float4 (dir, clamped distance)  = 256*16 = 4096 bytes
-// Total 11008 bytes < 32 KB limit
+// Sky visibility: 64 threads x float4 (L1 SH)              = 64*16  = 1024 bytes
+// Total 12032 bytes < 32 KB limit
 // --------------------------------------------------------------------------
 static const uint kRaysPerProbe = 64u;
 static const uint kSHCount      = 9u;
@@ -92,6 +98,8 @@ static const float kVisDistanceExponent = 50.0f;
 
 groupshared float3 gs_shAccum[kSHCount][kRaysPerProbe];
 groupshared float4 gs_visRays[kVisRaysPerProbe];
+// L1 SH of the sky visibility (1 = the radiance ray missed), reduced with gs_shAccum (GI_ProbeSkyVisibility).
+groupshared float4 gs_skyAccum[kRaysPerProbe];
 
 // --------------------------------------------------------------------------
 // SH projection helpers
@@ -101,6 +109,100 @@ groupshared float4 gs_visRays[kVisRaysPerProbe];
 #include "GI_ProbeTracing.hlsli"
 #include "GI_ProbeVisibility.hlsli"
 #include "GI_ProbeBounce.hlsli"
+
+// Probe relocation (RTXGI DDGIProbeRelocationCS; Majercik et al. 2021, "Scaling Probe-Based Real-Time
+// Dynamic Global Illumination for Production", JCGT 10(2)): a probe whose back-face share is above 0.25
+// sits inside geometry and moves through its closest back face; one closer than kRelocMinFrontface to a
+// front face moves toward its farthest front face; any other drifts back toward its grid point. A move is
+// kept only while the offset stays inside the ellipsoid of 0.45 x spacing, so the probe stays in its cell.
+// The offset is written to SH coefficients 1..3 .w (GI_ProbeOffset in GI_Common.hlsli).
+// Deviations from RTXGI: relocation runs in passes of its own before the bake (RTXGI reuses each frame's
+// trace), with all 256 visibility directions (RTXGI: the 32 fixed rays), the step toward the farthest
+// front face is capped at kRelocMinFrontface instead of 1 world unit, and a probe whose rays escape
+// (kRelocMaxMissShare) never moves through a back face: it sees open space, so the back faces belong to a
+// single-sided or inward-facing surface (Bistro roofs), and crossing one put the probe into the closed
+// attic below (todo114: the near-left roof turned fully black).
+static const float kRelocBackfaceThreshold = 0.25f; // RTXGI probeFixedRayBackfaceThreshold
+static const float kRelocMinFrontfaceShare = 0.1f;  // kRelocMinFrontface = this x min(spacing)
+static const float kRelocMaxMissShare      = 0.1f;
+
+void GI_RelocateProbe(uint threadId, uint shBase, float3 probePos, float3 offset, float2 jitter,
+                      float maxDistance, bool hasSceneBvh)
+{
+    [unroll]
+    for (uint vr = 0; vr < kVisRaysPerThread; ++vr)
+    {
+        const uint rayIdx = threadId + vr * kRaysPerProbe;
+        const float3 dir = FibonacciSphereDir(rayIdx, kVisRaysPerProbe, jitter);
+        float d = maxDistance * 2.0f; // a miss: a far front face, told apart by d > maxDistance
+        if (hasSceneBvh)
+        {
+            const HitResult hit = TraceClosestHit(probePos, dir, 0.01f, maxDistance);
+            if (hit.hit)
+            {
+                const bool back = dot(GetWorldNormal(hit), dir) > 0.0f && g_twoSidedHits != 1u;
+                d = back ? -max(hit.t, 1e-6f) : hit.t;
+            }
+        }
+        gs_visRays[rayIdx] = float4(dir, d);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (threadId != 0u)
+        return;
+
+    uint backCount = 0u, missCount = 0u;
+    float closestBack = 1e27f, closestFront = 1e27f, farthestFront = 0.0f;
+    float3 closestBackDir = 0.0f, closestFrontDir = 0.0f, farthestFrontDir = 0.0f;
+    [loop]
+    for (uint r = 0; r < kVisRaysPerProbe; ++r)
+    {
+        const float4 ray = gs_visRays[r];
+        missCount += ray.w > maxDistance ? 1u : 0u;
+        if (ray.w < 0.0f)
+        {
+            ++backCount;
+            if (-ray.w < closestBack) { closestBack = -ray.w; closestBackDir = ray.xyz; }
+        }
+        else
+        {
+            if (ray.w < closestFront)  { closestFront = ray.w;  closestFrontDir = ray.xyz; }
+            if (ray.w > farthestFront) { farthestFront = ray.w; farthestFrontDir = ray.xyz; }
+        }
+    }
+
+    const float minFrontface = kRelocMinFrontfaceShare * min(min(g_probeSpacing.x, g_probeSpacing.y), g_probeSpacing.z);
+    float3 fullOffset = offset;
+    if (backCount > 0u && float(backCount) / float(kVisRaysPerProbe) > kRelocBackfaceThreshold)
+    {
+        if (float(missCount) / float(kVisRaysPerProbe) <= kRelocMaxMissShare)
+        fullOffset = offset + closestBackDir * (closestBack + minFrontface * 0.5f);
+    }
+    else if (closestFront < minFrontface)
+    {
+        // Only when the farthest front face is on the other side, so the step never crosses it.
+        if (dot(closestFrontDir, farthestFrontDir) <= 0.0f)
+            fullOffset = offset + farthestFrontDir * min(farthestFront, minFrontface);
+    }
+    else
+    {
+        // Back toward the grid point, never closer than minFrontface to the nearest surface.
+        const float len = length(offset);
+        const float step = min(closestFront - minFrontface, len);
+        if (step > 0.0f)
+            fullOffset = offset - offset / len * step;
+    }
+    const float3 normalized = fullOffset / g_probeSpacing;
+    if (dot(normalized, normalized) < 0.45f * 0.45f)
+        offset = fullOffset;
+
+    [unroll]
+    for (uint c = 1u; c <= 3u; ++c)
+    {
+        float4 v = g_probeSHOutput[shBase + c];
+        v.w = offset[c - 1u];
+        g_probeSHOutput[shBase + c] = v;
+    }
+}
 
 [numthreads(64, 1, 1)]
 void CS_ProbeUpdate(
@@ -124,7 +226,30 @@ void CS_ProbeUpdate(
     coord.y = tmp % g_probeCountY; tmp /= g_probeCountY;
     coord.z = tmp;
 
-    float3 probePos = g_probeOrigin + float3(coord) * g_probeSpacing;
+    // Rays start at the relocated position (GI_RelocateProbe); a new bake without relocation clears it.
+    const uint shBase = globalIdx * kSHCount;
+    const float3 offset = g_resetProbeOffset != 0u ? (float3)0
+        : float3(g_probeSHOutput[shBase + 1u].w, g_probeSHOutput[shBase + 2u].w, g_probeSHOutput[shBase + 3u].w);
+    float3 probePos = g_probeOrigin + float3(coord) * g_probeSpacing + offset;
+
+    // Per-pass + probe-index jitter to decorrelate samples across passes and probes. Keyed on the
+    // grid index and the pass (not the dispatch frame) so a probe traces the same rays in the sparse
+    // and the dense layout.
+    float2 jitter = float2(
+        frac(float(g_frameIndex) * 0.61803398875f + float(gridIdx) * 0.31415926f),
+        frac(float(g_frameIndex) * 0.38196601125f + float(gridIdx) * 0.27182818f)
+    );
+    bool hasSceneBvh = (g_tlasNodes[0].leftChild != 0 || g_tlasNodes[0].rightOrCount != 0);
+    // DDGI distance: back-face hits are kept short (RTXGI stores -hitT * 0.2 and blends abs()), so
+    // they read as occluded; misses and far hits are clamped to 1.5x the cell diagonal (RTXGI
+    // probeMaxRayDistance in DDGIProbeBlendingCS), which bounds the variance a far wall adds.
+    const float visMaxDistance = length(g_probeSpacing) * 1.5f;
+
+    if (g_relocatePass != 0u)
+    {
+        GI_RelocateProbe(threadId, shBase, probePos, offset, jitter, visMaxDistance, hasSceneBvh);
+        return;
+    }
 
     // ---- Initialise groupshared ----
     [unroll]
@@ -135,16 +260,9 @@ void CS_ProbeUpdate(
     GroupMemoryBarrierWithGroupSync();
 
     // ---- Trace ray for this thread ----
-    // Temporal + probe-index jitter to decorrelate samples across frames and probes. Keyed on the
-    // grid index so a probe traces the same rays in the sparse and the dense layout.
-    float2 jitter = float2(
-        frac(float(g_frameIndex) * 0.61803398875f + float(gridIdx) * 0.31415926f),
-        frac(float(g_frameIndex) * 0.38196601125f + float(gridIdx) * 0.27182818f)
-    );
     float3 dir = FibonacciSphereDir(threadId, kRaysPerProbe, jitter);
 
     float3 radiance = (float3)0;
-    bool hasSceneBvh = (g_tlasNodes[0].leftChild != 0 || g_tlasNodes[0].rightOrCount != 0);
     HitResult hit = (HitResult)0;
     bool backFaceHit = false;
     if (hasSceneBvh)
@@ -194,11 +312,7 @@ void CS_ProbeUpdate(
     if (g_twoSidedHits == 2u)
         radiance = !hit.hit ? float3(0, 0, 1) : (backFaceHit ? float3(1, 0, 0) : float3(0, 1, 0));
 
-    // ---- Visibility rays (distance only) ----
-    // DDGI distance: back-face hits are kept short (RTXGI stores -hitT * 0.2 and blends abs()), so
-    // they read as occluded; misses and far hits are clamped to 1.5x the cell diagonal (RTXGI
-    // probeMaxRayDistance in DDGIProbeBlendingCS), which bounds the variance a far wall adds.
-    const float visMaxDistance = length(g_probeSpacing) * 1.5f;
+    // ---- Visibility rays (distance only, visMaxDistance above) ----
     [unroll]
     for (uint vr = 0; vr < kVisRaysPerThread; ++vr)
     {
@@ -232,6 +346,8 @@ void CS_ProbeUpdate(
     {
         gs_shAccum[ci][threadId] = contrib[ci];
     }
+    // A miss of the full-length radiance ray is open sky (the visibility rays stop at 1.5 cells).
+    gs_skyAccum[threadId] = hit.hit ? (float4)0 : GI_SkyVisibilityBasis(dir) * kWeight;
     GroupMemoryBarrierWithGroupSync();
 
     // ---- Visibility moments: thread i owns texel i (GI_VIS_TEXELS == kRaysPerProbe) ----
@@ -283,6 +399,7 @@ void CS_ProbeUpdate(
             {
                 gs_shAccum[ci][threadId] += gs_shAccum[ci][threadId + stride];
             }
+            gs_skyAccum[threadId] += gs_skyAccum[threadId + stride];
         }
         GroupMemoryBarrierWithGroupSync();
     }
@@ -292,22 +409,35 @@ void CS_ProbeUpdate(
     {
         // Back-face share of this pass's visibility rays (the geometry does not change between
         // passes, so it is overwritten, not blended). Read by GI_ProbeClassWeight.
-        uint backCount = 0u;
+        // A probe whose rays escape (kRelocMaxMissShare, as in GI_RelocateProbe) sees open space, so
+        // its back faces belong to a single-sided or inward-facing surface and it stays classified
+        // as usable (share 0): culling it left only the dark attic probes under the Bistro roofs.
+        uint backCount = 0u, missCount = 0u;
         [loop]
         for (uint r = 0; r < kVisRaysPerProbe; ++r)
         {
             backCount += gs_visRays[r].w < 0.0f ? 1u : 0u;
+            missCount += gs_visRays[r].w >= visMaxDistance ? 1u : 0u;
         }
-        const float backfaceShare = float(backCount) / float(kVisRaysPerProbe);
+        const bool seesOpenSpace = float(missCount) / float(kVisRaysPerProbe) > kRelocMaxMissShare;
+        const float backfaceShare = seesOpenSpace ? 0.0f : float(backCount) / float(kVisRaysPerProbe);
 
-        uint base = globalIdx * kSHCount;
+        // Sky visibility blends like the irradiance (full weight on the first pass of a bake).
+        const float4 newSky = gs_skyAccum[0];
         [unroll]
         for (uint ci = 0; ci < kSHCount; ++ci)
         {
             float3 newRad   = gs_shAccum[ci][0];
-            float3 oldRad   = g_probeSHOutput[base + ci].rgb;
-            float3 blendedRad = lerp(oldRad, newRad, g_emaAlpha);
-            g_probeSHOutput[base + ci] = float4(blendedRad, ci == 0u ? backfaceShare : 0.0f);
+            float4 old      = g_probeSHOutput[shBase + ci];
+            float3 blendedRad = lerp(old.rgb, newRad, g_emaAlpha);
+            float w = 0.0f;
+            if (ci == 0u)
+                w = backfaceShare;
+            else if (ci <= 3u)
+                w = offset[ci - 1u];
+            else if (ci <= 7u)
+                w = lerp(old.w, newSky[ci - 4u], g_emaAlpha);
+            g_probeSHOutput[shBase + ci] = float4(blendedRad, w);
         }
     }
 }

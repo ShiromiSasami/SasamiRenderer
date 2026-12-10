@@ -10,7 +10,7 @@
 #include <sstream>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Culling
+namespace SasamiEngine::inline Renderer::Culling
 {
     namespace
     {

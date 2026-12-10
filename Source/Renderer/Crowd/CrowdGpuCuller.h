@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     // Tunables of the GPU crowd culling (TODO stage 8d). Pattern switches stay runtime toggles.
     struct CrowdCullSettings
@@ -120,5 +120,3 @@ namespace SasamiEngine::Renderer::Crowd
         bool m_inDrawState = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

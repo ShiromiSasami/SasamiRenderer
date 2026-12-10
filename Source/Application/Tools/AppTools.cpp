@@ -19,6 +19,9 @@
 #include "Application/Debug/RemoteControl/DebugParticleCharacterCommands.h"
 #include "Application/Debug/RemoteControl/DebugAnimCommands.h"
 #include "Application/Debug/RemoteControl/DebugToonCommands.h"
+#include "Application/Debug/RemoteControl/DebugStylizedPbrCommands.h"
+#include "Application/Debug/RemoteControl/DebugSubsurfaceCommands.h"
+#include "Application/Debug/RemoteControl/DebugClearCoatCommands.h"
 #include "Application/Debug/RemoteControl/DebugFluidCommands.h"
 #include "Application/Debug/RemoteControl/DebugSmokeMeshCommands.h"
 #include "Application/Debug/RemoteControl/DebugCullingCommands.h"
@@ -26,6 +29,7 @@
 #include "Application/Debug/RemoteControl/DebugSurfaceCacheCommands.h"
 #include "Application/Debug/RemoteControl/DebugEditorCommands.h"
 #include "Application/Debug/RemoteControl/DebugMeshSliceCommands.h"
+#include "Application/Debug/RemoteControl/DebugRagdollCommands.h"
 #include "Application/Editor/DirectionalLightGizmo.h"
 #include "Application/Editor/EditorStartupSettings.h"
 #include "Application/Editor/EditorWindows.h"
@@ -35,7 +39,7 @@ import Sasami.Common;
 #include <stdexcept>
 #include <string>
 
-namespace SasamiEngine::Application::Tools
+namespace SasamiEngine::inline Application::Tools
 {
     namespace
     {
@@ -54,6 +58,9 @@ namespace SasamiEngine::Application::Tools
             { "ParticleCharacter", Debug::RegisterParticleCharacterCommands },
             { "Anim", Debug::RegisterAnimCommands },
             { "Toon", Debug::RegisterToonCommands },
+            { "StylizedPbr", Debug::RegisterStylizedPbrCommands },
+            { "Subsurface", Debug::RegisterSubsurfaceCommands },
+            { "ClearCoat", Debug::RegisterClearCoatCommands },
             { "Fluid", Debug::RegisterFluidCommands },
             { "SmokeMesh", Debug::RegisterSmokeMeshCommands },
             { "Culling", Debug::RegisterCullingCommands },
@@ -61,6 +68,7 @@ namespace SasamiEngine::Application::Tools
             { "SurfaceCache", Debug::RegisterSurfaceCacheCommands },
             { "Editor", Debug::RegisterEditorCommands },
             { "MeshSlice", Debug::RegisterMeshSliceCommands },
+            { "Ragdoll", Debug::RegisterRagdollCommands },
             { "App", Debug::RegisterAppCommands },
         };
     }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer/Graphics/FluidSettings.h"
+#include "Renderer/Settings/FluidSettings.h"
 
 #include "Renderer/Fluid/DynamicWindSources.h"
 #include "Renderer/RHI/GraphicsDevice.h"
@@ -9,7 +9,7 @@
 #include <string>
 #include <wrl.h>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // =========================================================================
     // FluidHeightfieldSim
@@ -91,12 +91,12 @@ namespace SasamiEngine::Renderer
         // No Miles/Jeffreys growth feedback (forcing only, so it cannot make the step unstable).
         static constexpr float AIR_DENSITY = 1.225f;
         static constexpr float WATER_DENSITY = 1000.0f;
-        using WindWaveSettings = Renderer::Graphics::FluidWindWaveSettings;
+        using WindWaveSettings = Renderer::Settings::FluidWindWaveSettings;
 
         // Wind-driven surface drift: about 3% of the 10 m wind (Keulegan 1951; Wu 1983 field data
         // 2.8-3.5%). `gain` exaggerates it for a small pool; tau is how fast the water follows.
         static constexpr float WIND_DRIFT_FACTOR = 0.03f;
-        using CurrentSettings = Renderer::Graphics::FluidCurrentSettings;
+        using CurrentSettings = Renderer::Settings::FluidCurrentSettings;
 
         struct SplashDesc
         {
@@ -269,8 +269,9 @@ namespace SasamiEngine::Renderer
 
         IRHIDevice* m_device = nullptr;
 
-        Microsoft::WRL::ComPtr<ID3D12RootSignature> m_rootSig;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_pso;
+        // Owned by the device (CreateRhiPipelineLayout / CreateRhiComputePipeline); borrowed here.
+        ID3D12RootSignature* m_rootSig = nullptr;
+        ID3D12PipelineState* m_pso = nullptr;
 
         bool m_initialized      = false;
         bool m_psoMissingLogged = false;
@@ -278,7 +279,3 @@ namespace SasamiEngine::Renderer
     };
 
 } // namespace SasamiEngine::Renderer
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

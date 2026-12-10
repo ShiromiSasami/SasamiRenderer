@@ -4,7 +4,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     namespace
     {

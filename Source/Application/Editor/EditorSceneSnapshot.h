@@ -8,7 +8,7 @@ import Sasami.Common;
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -19,7 +19,7 @@ namespace SasamiEngine::Application
     class StaticModel;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     struct EditorSceneRestoreReport
     {
@@ -29,7 +29,8 @@ namespace SasamiEngine::Application::Editor
     };
 
     // Copy of the editable scene state (what the Inspector edits): model matrices, point/spot light
-    // transform/colour/intensity/range/angles, the directional light and every camera's orbit state.
+    // transform/colour/intensity/range/angles, the Visible / Update flags of models and lights, the directional light, every camera's orbit state,
+    // the dynamic wind sources (matched by id) and the smoke emitter.
     // Restore writes it back to the objects that still exist; objects are matched by pointer, and the
     // pointer is only dereferenced after it is found in the application's current object lists.
     // Objects created after Capture are not removed (known limitation of the play session).
@@ -38,9 +39,10 @@ namespace SasamiEngine::Application::Editor
     public:
         void Capture(const ApplicationCore& app);
         // Only the one object an editor edit touches (undo, EditorUndoHistory): `object` for models,
-        // lights and cameras, the directional light for EditorObjectKind::DirectionalLight. Restore
-        // then writes back just that object and leaves everything else alone.
-        void CaptureObject(const ApplicationCore& app, EditorObjectKind kind, const void* object);
+        // lights and cameras, the directional light for EditorObjectKind::DirectionalLight, the wind
+        // source with id `index` for WindSource, the smoke emitter for SmokeSource. Restore then
+        // writes back just that object and leaves everything else alone.
+        void CaptureObject(const ApplicationCore& app, EditorObjectKind kind, const void* object, uint32_t index = 0);
         EditorSceneRestoreReport Restore(ApplicationCore& app) const;
         // Same captured objects with bit-identical values.
         bool SameAs(const EditorSceneSnapshot& other) const;
@@ -50,14 +52,23 @@ namespace SasamiEngine::Application::Editor
         void Clear();
 
     private:
+        // SObject::IsVisible / IsUpdateEnabled.
+        struct ActiveFlags
+        {
+            bool visible = true;
+            bool updateEnabled = true;
+            bool operator==(const ActiveFlags&) const = default;
+        };
         struct ModelState
         {
             const void* object = nullptr;
             std::array<float, 16> matrix{};
+            ActiveFlags flags;
         };
         struct LightState
         {
             const void* object = nullptr;
+            ActiveFlags flags;
             Vector3 position;
             Rotation3 rotation;
             std::array<float, 4> color{};
@@ -78,8 +89,28 @@ namespace SasamiEngine::Application::Editor
             float moveSpeed = 0.0f;
         };
 
+        // A DynamicWindSources entry, matched by id. Age is not kept: a restored source keeps its
+        // current age, and one that expired meanwhile counts as missing.
+        struct WindState
+        {
+            uint32_t id = 0;
+            std::array<float, 3> position{};
+            float radius = 0.0f;
+            std::array<float, 3> velocity{};
+            float lifetime = 0.0f;
+        };
+        struct SmokeState
+        {
+            std::array<float, 3> position{};
+            float radius = 0.0f;
+            bool active = false;
+        };
+
         bool m_captured = false;
         bool m_hasDirectionalLight = false;
+        bool m_hasSmoke = false;
+        std::vector<WindState> m_winds;
+        SmokeState m_smoke;
         std::vector<ModelState> m_staticModels;
         std::vector<ModelState> m_skinnedModels;
         std::vector<LightState> m_pointLights;
@@ -89,4 +120,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

@@ -12,7 +12,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Camera CB layout (PushCameraCB slots), mirrored in ParticleVolume_PS.hlsl:
     //   mvp    = inverse view-projection (ray reconstruction), world = forward view-projection

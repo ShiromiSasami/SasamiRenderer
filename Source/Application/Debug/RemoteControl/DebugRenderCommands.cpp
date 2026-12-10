@@ -12,7 +12,8 @@
 #include "Renderer/Passes/Sky/VolumetricCloudRenderPass.h"
 #include "Renderer/Passes/Lighting/VolumetricFogRenderPass.h"
 #include "Renderer/Passes/Sky/AerialPerspectiveRenderPass.h"
-#include "Renderer/VirtualShadow/GpuVirtualShadowSelfTest.h"
+#include "Renderer/RHI/RhiComputeSelfTest.h"
+#include "Renderer/RHI/RhiGpuHang.h"
 #include "Renderer/VirtualShadow/VirtualShadowSelfTest.h"
 import Sasami.Common;
 #include "Application/Debug/RemoteControl/DebugCommandArgs.h"
@@ -28,11 +29,11 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
-        // Names mirror RendererEnums::GBufferDebugView (Source/Renderer/Structures/RendererEnums.h).
+        // Names mirror RendererEnums::GBufferDebugView (Source/Renderer/Settings/RendererEnums.h).
         // Index order is authoritative there; this table exists only so the command can be driven by
         // name instead of a magic number.
         const char* const kGBufferViewNames[] = {
@@ -71,6 +72,62 @@ namespace SasamiEngine::Application::Debug
             }
             return std::to_string(index) + " (" + kGBufferViewNames[index] + ")";
         }
+
+        // render.fog haze ...: FG-2 wind haze (WindHazeField). The setters clamp; the reply reads them back.
+        std::string RunFogHazeCommand(RenderEngine& renderer, const std::vector<std::string>& args)
+        {
+            Renderer::Settings::WindHazeSettings haze = renderer.GetWindHazeSettings();
+            std::vector<std::string> keyValues;
+            for (const std::string& arg : args) {
+                if (arg == "status") {
+                    continue;
+                }
+                if (const auto onOff = ParseOnOff(arg)) {
+                    haze.enabled = *onOff;
+                } else {
+                    keyValues.push_back(arg);
+                }
+            }
+            std::map<std::string, std::string> kv;
+            if (!ParseKeyValues(keyValues, { "density", "rate", "tau", "noise", "height", "base", "cell", "res", "layers" }, kv)) {
+                return "ERR unknown argument";
+            }
+            for (const auto& [key, text] : kv) {
+                const auto value = ParseFloat(text);
+                if (!value || !std::isfinite(*value)) {
+                    return "ERR " + key + "= needs a number";
+                }
+                if ((key == "res" || key == "layers") && (*value < 1.0f || *value != std::floor(*value))) {
+                    return "ERR " + key + "= needs a positive integer";
+                }
+                if (key == "density") haze.density = *value;
+                else if (key == "rate") haze.rate = *value;
+                else if (key == "tau") haze.tau = *value;
+                else if (key == "noise") haze.noise = *value;
+                else if (key == "height") haze.height = *value;
+                else if (key == "base") haze.base = *value;
+                else if (key == "cell") haze.cell = *value;
+                else if (key == "res") haze.res = static_cast<uint32_t>((std::min)(*value, 4096.0f));
+                else if (key == "layers") haze.layers = static_cast<uint32_t>((std::min)(*value, 4096.0f));
+            }
+            renderer.SetWindHazeSettings(haze);
+            const Renderer::Settings::WindHazeSettings& s = renderer.GetWindHazeSettings();
+            const Renderer::Settings::WindHazeStats stats = renderer.GetWindHazeStats();
+            std::string out = std::string("OK haze=") + (s.enabled ? "1" : "0")
+                + " active=" + (renderer.IsWindHazeActive() ? "1" : "0")
+                + " fog=" + (renderer.GetVolumetricFogSettings().enabled ? "1" : "0")
+                + " cells=" + std::to_string(stats.countX) + "x" + std::to_string(stats.countY) + "x" + std::to_string(stats.countZ)
+                + " steps=" + std::to_string(stats.steps)
+                + " origin=" + FormatFloat(stats.origin[0]) + "," + FormatFloat(stats.origin[1]) + "," + FormatFloat(stats.origin[2])
+                + " density=" + FormatFloat(s.density) + " rate=" + FormatFloat(s.rate) + " tau=" + FormatFloat(s.tau)
+                + " noise=" + FormatFloat(s.noise) + " height=" + FormatFloat(s.height) + " base=" + FormatFloat(s.base)
+                + " cell=" + FormatFloat(s.cell) + " res=" + std::to_string(s.res) + " layers=" + std::to_string(s.layers);
+            const std::string& error = renderer.GetWindHazeError();
+            if (!error.empty()) {
+                out += " error=\"" + error + "\"";
+            }
+            return out;
+        }
     }
 
     // Every setter below reports the value it reads back from ApplicationCore rather than the
@@ -94,6 +151,36 @@ namespace SasamiEngine::Application::Debug
                      // otherwise look exactly like "the optimization made no difference".
                      + " vertexCacheOpt=" + (IsVertexCacheOptimizationEnabled() ? "1" : "0");
             });
+
+        // One compute kernel through the RHI on the current backend, compared with the CPU. Run it
+        // in each backend config to check descriptor-table buffer binding (RhiComputeShaderSource.h).
+        registry.Register("rhi.compute", "selftest - run one compute kernel through the RHI on the current backend and compare with the CPU (blocks until GPU idle)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (args.size() != 1 || args[0] != "selftest") {
+                    return "ERR usage: rhi.compute selftest";
+                }
+                IRHIDevice* device = Internal::RendererAccess::Get(app).GetRhiDevice();
+                if (!device) {
+                    return "ERR no RHI device";
+                }
+                return RHI::RunRhiComputeSelfTest(*device);
+            });
+
+#if defined(_DEBUG)
+        // Raises a TDR on purpose to check the DirectX Dump File path (GpuDumpFile.h). Debug builds only, so a
+        // stray call cannot take down a Release run.
+        registry.Register("gpu.hang", "confirm - DX12: submit a compute kernel that outlives the TDR limit (device is removed; Debug builds only)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (args.size() != 1 || args[0] != "confirm") {
+                    return "ERR usage: gpu.hang confirm";
+                }
+                IRHIDevice* device = Internal::RendererAccess::Get(app).GetRhiDevice();
+                if (!device) {
+                    return "ERR no RHI device";
+                }
+                return RHI::SubmitRhiGpuHang(*device);
+            });
+#endif
 
         // Answers "are the shadow pass's triangles smaller than a shadow-map texel?", the last
         // untested explanation for its 241 Mtri/s. Requires SASAMI_TRIANGLE_STATS=1 at launch
@@ -546,6 +633,60 @@ namespace SasamiEngine::Application::Debug
                 return report();
             });
 
+        registry.Register("render.depthsplit", "<0|1> [position 0..1] [range m] | view <name> - final image left, scene depth or a GBuffer input right of a divider (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty() && args[0] == "view") {
+                    // Picks what the right side shows; does not turn the split on by itself.
+                    int found = -1;
+                    for (int i = 0; i < static_cast<int>(SplitViewMode::Count); ++i) {
+                        if (args.size() == 2u && args[1] == SPLIT_VIEW_NAMES[i]) {
+                            found = i;
+                        }
+                    }
+                    if (found < 0) {
+                        std::string usage = "ERR usage: render.depthsplit view <";
+                        for (int i = 0; i < static_cast<int>(SplitViewMode::Count); ++i) {
+                            usage += (i == 0 ? "" : "|");
+                            usage += SPLIT_VIEW_NAMES[i];
+                        }
+                        return usage + ">";
+                    }
+                    renderer.SetDepthSplitView(static_cast<SplitViewMode>(found));
+                } else if (!args.empty()) {
+                    constexpr const char* USAGE = "ERR usage: render.depthsplit <0|1> [position 0..1] [range m > 0] | view <name>";
+                    const auto value = ParseInt(args[0]);
+                    if (!value || (*value != 0 && *value != 1)) {
+                        return USAGE;
+                    }
+                    std::optional<float> position;
+                    std::optional<float> range;
+                    if (args.size() >= 2u) {
+                        position = ParseFiniteFloat(args[1]);
+                        if (!position || *position < 0.0f || *position > 1.0f) {
+                            return USAGE;
+                        }
+                    }
+                    if (args.size() >= 3u) {
+                        range = ParsePositiveFloat(args[2]);
+                        if (!range) {
+                            return USAGE;
+                        }
+                    }
+                    renderer.SetDepthSplitEnabled(*value != 0);
+                    if (position) {
+                        renderer.SetDepthSplitPosition(*position);
+                    }
+                    if (range) {
+                        renderer.SetDepthSplitRange(*range);
+                    }
+                }
+                return std::string("OK depthSplit=") + (renderer.GetDepthSplitEnabled() ? "1" : "0") +
+                       " position=" + FormatFloat(renderer.GetDepthSplitPosition()) +
+                       " range=" + FormatFloat(renderer.GetDepthSplitRange()) +
+                       " view=" + SPLIT_VIEW_NAMES[static_cast<int>(renderer.GetDepthSplitView())];
+            });
+
         registry.Register("render.lightshaft", "<0|1> [intensity] - god rays (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
@@ -573,13 +714,13 @@ namespace SasamiEngine::Application::Debug
 
         registry.Register("render.watercolor",
             "[0|1] [density= edge= edgewidth= gran= bleed= bleedradius= bleeddepth= paper= shade= paperrgb=r,g,b "
-            "wobble= wobblescale= dry=] - W1/W2 watercolor post-process (no argument: report current)",
+            "wobble= wobblescale= dry= kuwahara= kuwaharaq=] - W1-W3 watercolor post-process (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 WatercolorSettings s = renderer.GetWatercolorSettings();
                 const char* const kUsage =
                     "ERR usage: render.watercolor [0|1] [density= edge= edgewidth= gran= bleed= bleedradius= "
-                    "bleeddepth= paper= shade= paperrgb=r,g,b wobble= wobblescale= dry=]";
+                    "bleeddepth= paper= shade= paperrgb=r,g,b wobble= wobblescale= dry= kuwahara= kuwaharaq=]";
                 std::vector<std::string> keyArgs = args;
                 if (!keyArgs.empty() && keyArgs[0].find('=') == std::string::npos) {
                     const auto value = ParseInt(keyArgs[0]);
@@ -592,7 +733,7 @@ namespace SasamiEngine::Application::Debug
                 std::map<std::string, std::string> kv;
                 if (!ParseKeyValues(keyArgs, { "density", "edge", "edgewidth", "gran", "bleed", "bleedradius",
                                                "bleeddepth", "paper", "shade", "paperrgb", "wobble", "wobblescale",
-                                               "dry" }, kv)) {
+                                               "dry", "kuwahara", "kuwaharaq" }, kv)) {
                     return kUsage;
                 }
                 const std::pair<const char*, float*> floats[] = {
@@ -600,6 +741,7 @@ namespace SasamiEngine::Application::Debug
                     { "gran", &s.granulation }, { "bleed", &s.bleed }, { "bleedradius", &s.bleedRadiusPx },
                     { "bleeddepth", &s.bleedDepth }, { "paper", &s.paperScalePx }, { "shade", &s.paperShade },
                     { "wobble", &s.wobblePx }, { "wobblescale", &s.wobbleScalePx }, { "dry", &s.dryBrush },
+                    { "kuwahara", &s.kuwaharaRadiusPx }, { "kuwaharaq", &s.kuwaharaSharpness },
                 };
                 for (const auto& [key, target] : floats) {
                     const auto it = kv.find(key);
@@ -620,6 +762,9 @@ namespace SasamiEngine::Application::Debug
                 s.wobblePx = std::min(s.wobblePx, 16.0f);
                 s.wobbleScalePx = std::max(s.wobbleScalePx, 1.0f);
                 s.dryBrush = std::min(s.dryBrush, 1.0f);
+                s.kuwaharaRadiusPx = s.kuwaharaRadiusPx > 0.0f ? std::clamp(s.kuwaharaRadiusPx, 2.0f, 12.0f) : 0.0f;
+                // ParseFloat accepts "nan", which passes the >= 0 test and std::clamp.
+                s.kuwaharaSharpness = std::isfinite(s.kuwaharaSharpness) ? std::clamp(s.kuwaharaSharpness, 1.0f, 16.0f) : 8.0f;
                 renderer.SetWatercolorSettings(s);
                 return std::string("OK watercolor=") + (s.enabled ? "1" : "0") +
                        " density=" + FormatFloat(s.density) + " edge=" + FormatFloat(s.edgeDarkening) +
@@ -629,7 +774,8 @@ namespace SasamiEngine::Application::Debug
                        " shade=" + FormatFloat(s.paperShade) + " paperrgb=" + FormatFloat(s.paperColor[0]) + "," +
                        FormatFloat(s.paperColor[1]) + "," + FormatFloat(s.paperColor[2]) +
                        " wobble=" + FormatFloat(s.wobblePx) + " wobblescale=" + FormatFloat(s.wobbleScalePx) +
-                       " dry=" + FormatFloat(s.dryBrush);
+                       " dry=" + FormatFloat(s.dryBrush) + " kuwahara=" + FormatFloat(s.kuwaharaRadiusPx) +
+                       " kuwaharaq=" + FormatFloat(s.kuwaharaSharpness);
             });
 
         registry.Register("render.bloom", "<0|1> [intensity] [radius] - mip-chain bloom before tone mapping (no argument: report current)",
@@ -702,26 +848,31 @@ namespace SasamiEngine::Application::Debug
                        " mvActive=" + (s.motionVectorsActive ? "1" : "0");
             });
 
-        registry.Register("render.upscaler", "[none|fsr] - temporal upscaler SDK run before the tone map (needs "
-                          "render.upscale jitter 1 and mv 1); no argument: report. Changes apply next frame",
+        registry.Register("render.upscaler", "[none|fsr|taa] - temporal upscaler run before the tone map (fsr: AMD SDK, "
+                          "taa: own temporal AA for scale 1; both need render.upscale jitter 1 and mv 1); no argument: "
+                          "report. Changes apply next frame",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 if (args.size() > 1u) {
-                    return "ERR usage: render.upscaler [none|fsr]";
+                    return "ERR usage: render.upscaler [none|fsr|taa]";
                 }
                 if (args.size() == 1u) {
                     if (args[0] == "none") {
                         renderer.SetTemporalUpscaler(TemporalUpscalerKind::None);
                     } else if (args[0] == "fsr") {
                         renderer.SetTemporalUpscaler(TemporalUpscalerKind::Fsr);
+                    } else if (args[0] == "taa") {
+                        renderer.SetTemporalUpscaler(TemporalUpscalerKind::Taa);
                     } else {
-                        return "ERR usage: render.upscaler [none|fsr]";
+                        return "ERR usage: render.upscaler [none|fsr|taa]";
                     }
                 }
                 // active and status are what the last recorded frame did; the status text goes last
                 // because it may contain spaces.
-                const bool fsr = renderer.GetTemporalUpscaler() == TemporalUpscalerKind::Fsr;
-                return std::string("OK upscaler=") + (fsr ? "fsr" : "none") +
+                const TemporalUpscalerKind kind = renderer.GetTemporalUpscaler();
+                const char* name = kind == TemporalUpscalerKind::Fsr ? "fsr"
+                                 : kind == TemporalUpscalerKind::Taa ? "taa" : "none";
+                return std::string("OK upscaler=") + name +
                        " active=" + (renderer.GetTemporalUpscaleState().upscalerActive ? "1" : "0") +
                        " status=" + renderer.GetTemporalUpscalerStatus();
             });
@@ -1144,7 +1295,7 @@ namespace SasamiEngine::Application::Debug
                 return "OK shadowDistance=" + FormatFloat(Internal::RendererAccess::Get(app).GetShadowDistance());
             });
 
-        registry.Register("render.vsm", "selftest | layout [height] | gpu [w h] - virtual shadow map (UE-style clipmap pages); gpu: GPU page marking + allocation vs the CPU reference on a synthetic view (blocks, DX12)",
+        registry.Register("render.vsm", "selftest | layout [height] | gpu [w h] | raster [w h] | frame [0|1] | status - virtual shadow map (UE-style clipmap pages); gpu: GPU page marking + allocation vs the CPU reference on a synthetic view; raster: caster pass into the physical pool vs a CPU rasteriser (both block, DX12); frame: mark, allocate and draw the scene's static casters every frame (DX12); status: page and pool counts of the frame path (3 frames late)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty() || args[0] == "selftest") {
                     return Renderer::VirtualShadow::RunVirtualShadowSelfTest();
@@ -1168,7 +1319,7 @@ namespace SasamiEngine::Application::Debug
                     const float pixelAngle = 2.0f * tanHalfFovY / height;
                     return Renderer::VirtualShadow::DescribeVirtualShadowLayout(lightForward, camera.cameraPosition, pixelAngle);
                 }
-                if (args[0] == "gpu") {
+                if (args[0] == "gpu" || args[0] == "raster") {
                     uint32_t width = 1280;
                     uint32_t height = 720;
                     if (args.size() == 3) {
@@ -1180,15 +1331,29 @@ namespace SasamiEngine::Application::Debug
                         width = static_cast<uint32_t>(*w);
                         height = static_cast<uint32_t>(*h);
                     } else if (args.size() != 1) {
-                        return "ERR usage: render.vsm gpu [w h]";
+                        return "ERR usage: render.vsm " + args[0] + " [w h]";
                     }
-                    IRHIDevice* device = Internal::RendererAccess::Get(app).GetRhiDevice();
-                    if (!device) {
-                        return "ERR no RHI device";
-                    }
-                    return Renderer::VirtualShadow::RunGpuVirtualShadowCheck(*device, width, height);
+                    return Internal::RendererAccess::Get(app).RunVirtualShadowCheck(args[0] == "raster", width, height);
                 }
-                return "ERR usage: render.vsm selftest | layout [height] | gpu [w h]";
+                if (args[0] == "frame") {
+                    RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                    if (args.size() == 2) {
+                        if (args[1] != "0" && args[1] != "1") {
+                            return "ERR usage: render.vsm frame [0|1]";
+                        }
+                        std::string error;
+                        if (!renderer.SetVirtualShadowFrameEnabled(args[1] == "1", error)) {
+                            return "ERR " + error;
+                        }
+                    } else if (args.size() != 1) {
+                        return "ERR usage: render.vsm frame [0|1]";
+                    }
+                    return std::string("OK frame=") + (renderer.IsVirtualShadowFrameEnabled() ? "1" : "0");
+                }
+                if (args[0] == "status") {
+                    return "OK " + Internal::RendererAccess::Get(app).DescribeVirtualShadowStatus();
+                }
+                return "ERR usage: render.vsm selftest | layout [height] | gpu [w h] | raster [w h] | frame [0|1] | status";
             });
 
         registry.Register("render.shadowcasters", "<0|1> - draw shadow casters (0: shadow maps are cleared but empty; no argument: report)",
@@ -1201,6 +1366,18 @@ namespace SasamiEngine::Application::Debug
                     Internal::RendererAccess::Get(app).SetSkipShadowCasters(arg == "0" || arg == "off");
                 }
                 return std::string("OK shadowCasters=") + (Internal::RendererAccess::Get(app).GetSkipShadowCasters() ? "0" : "1");
+            });
+
+        registry.Register("render.shadowalphamask", "<0|1> - clip glTF MASK casters by alphaCutoff in the raster shadow maps (0: draw them solid; no argument: report)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                if (!args.empty()) {
+                    const std::string& arg = args[0];
+                    if (arg != "0" && arg != "1" && !ParseOnOff(arg)) {
+                        return "ERR argument must be 0 or 1";
+                    }
+                    Internal::RendererAccess::Get(app).SetShadowAlphaMask(arg == "1" || arg == "on");
+                }
+                return std::string("OK shadowAlphaMask=") + (Internal::RendererAccess::Get(app).GetShadowAlphaMask() ? "1" : "0");
             });
 
         registry.Register("render.cull", "[gbuffer=none|back|front|material] [shadow=...] - rasterizer cull of the GBuffer / shadow-depth PSOs (material: back-cull all but doubleSided/MASK; no argument: report)",
@@ -1347,14 +1524,19 @@ namespace SasamiEngine::Application::Debug
 
         registry.Register("render.fog",
             "[on|off] [froxel|march] [density= falloff= base= albedo= g= dist= steps= sun= ambient=r,g,b shadows=0|1 "
-            "noise=0..1 temporal=0|1 blend= reject=0|1 local= localshadows=0|1 cull=0|1] | status - height fog lit by the sun through "
+            "noise=0..1 temporal=0|1 blend= reject=0|1 local= localshadows=0|1 cull=0|1] | status | haze [on|off] [density= "
+            "rate= tau= noise= height= base= cell= res= layers=] - height fog lit by the sun through "
             "the CSM; froxel = 160x90x64 volume (VF-1b, temporal reprojection VF-1c, history clamp reject VF-1c-2), march = "
-            "per-pixel ray march (VF-1a); local = point/spot scatter (VF-2), localshadows = their shadow maps (VF-2b), cull = per froxel column light list (VF-2c)",
+            "per-pixel ray march (VF-1a); local = point/spot scatter (VF-2), localshadows = their shadow maps (VF-2b), cull = per froxel column light list (VF-2c); "
+            "haze = 3D density around the camera carried by smoke.wind / fluid.wind / the voxel wind (FG-2, res x layers x res cells of cell m)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!app.IsRendererReady()) {
                     return "ERR renderer not ready";
                 }
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty() && args[0] == "haze") {
+                    return RunFogHazeCommand(renderer, std::vector<std::string>(args.begin() + 1, args.end()));
+                }
                 VolumetricFogSettings fog = renderer.GetVolumetricFogSettings();
                 std::vector<std::string> keyValues;
                 for (const std::string& arg : args) {
@@ -1461,9 +1643,12 @@ namespace SasamiEngine::Application::Debug
             });
 
         registry.Register("render.cloud",
-            "[on|off] [hash|texture] [cover= density= base= top= wind= shape= detail= weather= erosion=] | status | "
+            "[on|off] [hash|texture] [cover= density= base= top= wind= shape= detail= weather= erosion=] "
+            "[ms=1..4 fade=<m> temporal=0|1 ambient=0|1 ambientscale=] | status | "
             "selftest - volumetric clouds; texture = baked Nubis noise (CL-1), hash = the old per-sample noise; "
-            "shape/detail/weather are tile sizes in metres",
+            "shape/detail/weather are tile sizes in metres; texture mode only: ms = sun scattering octaves (1 = off), "
+            "fade = march end / distance fade in metres (0 = off), temporal = IGN offset per frame (for TAA), "
+            "ambient = top/base ambient from the environment SH or render.skyambient (0 = the old constant)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!app.IsRendererReady()) {
                     return "ERR renderer not ready";
@@ -1479,6 +1664,7 @@ namespace SasamiEngine::Application::Debug
                     return "ERR no volumetric cloud pass";
                 }
                 CloudNoiseShapeSettings shape = pass->GetNoiseShape();
+                CloudLightingSettings lighting = pass->GetLighting();
                 std::vector<std::string> keyValues;
                 for (const std::string& arg : args) {
                     if (arg == "status") {
@@ -1496,15 +1682,27 @@ namespace SasamiEngine::Application::Debug
                 }
                 std::map<std::string, std::string> kv;
                 if (!ParseKeyValues(keyValues, { "cover", "density", "base", "top", "wind", "shape", "detail",
-                                                 "weather", "erosion" }, kv)) {
+                                                 "weather", "erosion", "ms", "fade", "temporal", "ambient",
+                                                 "ambientscale" }, kv)) {
                     return "ERR unknown argument";
                 }
                 for (const auto& [key, text] : kv) {
-                    const auto value = ParseFloat(text);
+                    const auto value = ParseFiniteFloat(text);
                     if (!value) {
-                        return "ERR " + key + "= needs a number";
+                        return "ERR " + key + "= needs a finite number";
                     }
-                    if (key == "cover") renderer.SetCloudCover(*value);
+                    const bool isFlag = key == "temporal" || key == "ambient";
+                    if (isFlag && *value != 0.0f && *value != 1.0f) return "ERR " + key + "= must be 0 or 1";
+                    if (key == "ms" && (*value < 1.0f || *value > 4.0f || *value != std::floor(*value))) {
+                        return "ERR ms= must be 1..4";
+                    }
+                    if ((key == "fade" || key == "ambientscale") && *value < 0.0f) return "ERR " + key + "= must be >= 0";
+                    if (key == "ms") lighting.octaves = static_cast<uint32_t>(*value);
+                    else if (key == "fade") lighting.fadeMetres = *value;
+                    else if (key == "temporal") lighting.temporalJitter = *value != 0.0f;
+                    else if (key == "ambient") lighting.skyAmbient = *value != 0.0f;
+                    else if (key == "ambientscale") lighting.ambientScale = *value;
+                    else if (key == "cover") renderer.SetCloudCover(*value);
                     else if (key == "density") renderer.SetCloudDensity(*value);
                     else if (key == "base") renderer.SetCloudBaseAlt(*value);
                     else if (key == "top") renderer.SetCloudTopAlt(*value);
@@ -1516,7 +1714,13 @@ namespace SasamiEngine::Application::Debug
                     else if (key == "erosion") shape.erosion = *value;
                 }
                 pass->SetNoiseShape(shape);
+                pass->SetLighting(lighting);
                 const Renderer::Clouds::CloudNoiseTextures& noise = pass->GetNoiseTextures();
+                const char* ambientSource = "const";
+                if (pass->GetLastAmbientSource() == CloudAmbientSource::EnvironmentSh) ambientSource = "sh";
+                else if (pass->GetLastAmbientSource() == CloudAmbientSource::Hemisphere) ambientSource = "hemisphere";
+                const float* ambientTop = pass->GetLastAmbientTop();
+                const float* ambientBottom = pass->GetLastAmbientBottom();
                 return std::string("OK enabled=") + (renderer.GetVolumetricCloudEnabled() ? "1" : "0")
                      + " mode=" + (pass->GetNoiseMode() == CloudNoiseMode::Texture ? "texture" : "hash")
                      + " drawnWithTextures=" + (pass->UsedTextureNoiseLastFrame() ? "1" : "0")
@@ -1531,13 +1735,19 @@ namespace SasamiEngine::Application::Debug
                      + " base=" + FormatFloat(renderer.GetCloudBaseAlt()) + " top=" + FormatFloat(renderer.GetCloudTopAlt())
                      + " wind=" + FormatFloat(renderer.GetCloudWindSpeed())
                      + " shape=" + FormatFloat(shape.shapeTileMetres) + " detail=" + FormatFloat(shape.detailTileMetres)
-                     + " weather=" + FormatFloat(shape.weatherTileMetres) + " erosion=" + FormatFloat(shape.erosion);
+                     + " weather=" + FormatFloat(shape.weatherTileMetres) + " erosion=" + FormatFloat(shape.erosion)
+                     + " ms=" + std::to_string(lighting.octaves) + " fade=" + FormatFloat(lighting.fadeMetres)
+                     + " temporal=" + (lighting.temporalJitter ? "1" : "0") + " ambient=" + (lighting.skyAmbient ? "1" : "0")
+                     + " ambientscale=" + FormatFloat(lighting.ambientScale) + " ambientSource=" + ambientSource
+                     + " ambientTop=" + FormatFloat(ambientTop[0]) + "," + FormatFloat(ambientTop[1]) + ","
+                     + FormatFloat(ambientTop[2]) + " ambientBottom=" + FormatFloat(ambientBottom[0]) + ","
+                     + FormatFloat(ambientBottom[1]) + "," + FormatFloat(ambientBottom[2]);
             });
 
         registry.Register("render.skyambient",
-            "[intensity] [sky=r,g,b] [ground=r,g,b] [spec=0|1] - sky ambient: diffuse sky light from the environment SH (else a "
+            "[intensity] [sky=r,g,b] [ground=r,g,b] [spec=0|1] [vis=0|1] [min=0..1] - sky ambient: diffuse sky light from the environment SH (else a "
             "sky/ground hemisphere) scaled by AO, used while GI is off and IBL is 0; spec = also the environment specular "
-            "from it; 0 = off (no argument: report)",
+            "from it; vis = x the sky visibility of a finished GI probe bake, floored at min; 0 = off (no argument: report)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (!app.IsRendererReady()) {
                     return "ERR renderer not ready";
@@ -1562,6 +1772,18 @@ namespace SasamiEngine::Application::Debug
                             return "ERR spec=0|1";
                         }
                         renderer.SetSkyAmbientSpecular(v == "1");
+                    } else if (arg.rfind("vis=", 0) == 0) {
+                        const std::string v = arg.substr(4);
+                        if (v != "0" && v != "1") {
+                            return "ERR vis=0|1";
+                        }
+                        renderer.SetSkyAmbientProbeVisibility(v == "1");
+                    } else if (arg.rfind("min=", 0) == 0) {
+                        const auto value = ParseFiniteFloat(arg.substr(4));
+                        if (!value || *value < 0.0f || *value > 1.0f) {
+                            return "ERR min=<0..1>";
+                        }
+                        renderer.SetSkyAmbientProbeVisibilityMin(*value);
                     } else {
                         const auto value = ParseFloat(arg);
                         if (!value) {
@@ -1575,6 +1797,8 @@ namespace SasamiEngine::Application::Debug
                      + " sky=" + FormatFloat(sky[0]) + "," + FormatFloat(sky[1]) + "," + FormatFloat(sky[2])
                      + " ground=" + FormatFloat(ground[0]) + "," + FormatFloat(ground[1]) + "," + FormatFloat(ground[2])
                      + " spec=" + (renderer.GetSkyAmbientSpecular() ? "1" : "0")
+                     + " vis=" + (renderer.GetSkyAmbientProbeVisibility() ? "1" : "0")
+                     + " min=" + FormatFloat(renderer.GetSkyAmbientProbeVisibilityMin())
                      + " envSh=" + (renderer.HasEnvironmentDiffuseSh() ? "1" : "0")
                      + " iblIntensity=" + FormatFloat(app.GetIblIntensity());
             });
@@ -1600,7 +1824,7 @@ namespace SasamiEngine::Application::Debug
         // picks the probe branch whenever GI is enabled, so iblIntensity cannot be used to
         // isolate it. Setting this to 0 zeroes g_giIntensity, the final multiplier in
         // GI_SampleProbeGrid (GI_Common.hlsli), and whatever brightness survives is not GI.
-        registry.Register("render.gi", "<f> | on | off | sky=<scale> | bounce [passes] [gain=g] | backface reject|twosided|classify | classify <share>|off | bias <share> | probes 0|1 [radius=r] -set GI probe intensity, enable/disable the probes (off = sky ambient takes over; on turns SSR/SWRT reflections off), the multi-bounce bake, or the probe sphere debug draw (next bake; no argument: report current)",
+        registry.Register("render.gi", "<f> | on | off | sky=<scale> | bounce [passes] [gain=g] | backface reject|twosided|classify | classify <share>|off | bias <share> | relocate <passes> | probes 0|1 [radius=r] -set GI probe intensity, enable/disable the probes (off = sky ambient takes over; on turns SSR/SWRT reflections off), the multi-bounce bake, or the probe sphere debug draw (next bake; no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 RenderEngine& renderer = Internal::RendererAccess::Get(app);
                 static constexpr const char* kBackfaceNames[3] = { "reject", "twosided", "classify" };
@@ -1613,6 +1837,7 @@ namespace SasamiEngine::Application::Debug
                          + " backface=" + kBackfaceNames[renderer.GetGIBackfaceMode()]
                          + " classify=" + FormatFloat(renderer.GetGIBackfaceThreshold())
                          + " bias=" + FormatFloat(renderer.GetGINormalBias())
+                         + " relocate=" + std::to_string(renderer.GetGIRelocationPasses())
                          + " sky=" + FormatFloat(renderer.GetGISkyRadianceScale());
                 };
                 if (args.empty()) {
@@ -1654,6 +1879,15 @@ namespace SasamiEngine::Application::Debug
                         return "ERR bias <share of min spacing 0..2>";
                     }
                     renderer.SetGINormalBias(*b);
+                    return report();
+                }
+                // Probe relocation passes before the next bake (default 2, 0 = off: probes stay on the grid).
+                if (args[0] == "relocate" && args.size() == 2) {
+                    const auto n = ParseInt(args[1]);
+                    if (!n || *n < 0 || *n > 8) {
+                        return "ERR relocate <passes 0..8>";
+                    }
+                    renderer.SetGIRelocationPasses(static_cast<uint32_t>(*n));
                     return report();
                 }
                 if (args[0] == "bounce") {
@@ -1737,8 +1971,33 @@ namespace SasamiEngine::Application::Debug
                 return std::string("OK lightFalloff=") + falloffName(renderer.GetPunctualLightFalloff());
             });
 
+        // Task 20261204-local-shadow-atlas: A/B for the local shadow atlas (LightSystemShadow.cpp PlanLocalShadows).
+        // off = the old caps (8 spots / 4 points) at the largest tile, for comparison; selftest = packing checks.
+        registry.Register("render.localshadowatlas", "[on|off|selftest] - spot/point shadows in one atlas with per-light tile sizes (no argument: report stats)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                const std::string name = args.empty() ? std::string() : ToLower(args[0]);
+                if (name == "selftest") {
+                    std::string report;
+                    const bool passed = Renderer::Scene::LocalShadowAtlas::SelfTest(report);
+                    return (passed ? "OK " : "ERR ") + report;
+                }
+                if (name == "on" || name == "1")        { renderer.SetLocalShadowAtlasEnabled(true); }
+                else if (name == "off" || name == "0")  { renderer.SetLocalShadowAtlasEnabled(false); }
+                else if (!name.empty())                 { return "ERR argument must be on|off|selftest"; }
+                // Stats are from the last frame, so they follow a toggle one frame later.
+                const auto stats = renderer.GetLocalShadowAtlasStats();
+                char line[320];
+                std::snprintf(line, sizeof(line),
+                              "OK localShadowAtlas=%s spots=%u/%u points=%u/%u overCap=%u dropped=%u shrinkSteps=%u minTile=%u maxTile=%u",
+                              renderer.IsLocalShadowAtlasEnabled() ? "on" : "off",
+                              stats.spotShadowed, stats.spotCandidates, stats.pointShadowed, stats.pointCandidates,
+                              stats.overCap, stats.dropped, stats.shrinkSteps, stats.minTile, stats.maxTile);
+                return line;
+            });
+
         // Task 20260825-todo189: A/B for the spot / point shadow slot choice (LightSystemShadow.cpp
-        // SelectLocalShadowLights). order = the first lights of the list, as before the task.
+        // PlanLocalShadows). order = the first lights of the list, as before the task.
         registry.Register("render.localshadowslots", "[importance|order] - which spot/point lights get the shadow slots (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 using Mode = Renderer::LightSystem::LocalShadowSlotMode;
@@ -1755,6 +2014,21 @@ namespace SasamiEngine::Application::Debug
                 else if (name == "order")  { renderer.SetLocalShadowSlotMode(Mode::InOrder); }
                 else { return "ERR mode must be importance|order"; }
                 return report();
+            });
+
+        // Task 20261030-todo045 P2: PCSS on the directional cascades. The angle is the light's angular
+        // diameter in degrees (0.5357 = the sun, UE's default Source Angle); 0 keeps the fixed-radius PCF.
+        registry.Register("render.shadowsourceangle", "<deg> - directional light angular diameter for PCSS soft shadows, 0 = fixed PCF (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    const auto value = ParseFloat(args[0]);
+                    if (!value || !(*value >= 0.0f && *value <= 20.0f)) {
+                        return "ERR usage: render.shadowsourceangle <deg 0..20>";
+                    }
+                    renderer.SetDirectionalSourceAngleDegrees(*value);
+                }
+                return "OK shadowSourceAngle=" + FormatFloat(renderer.GetDirectionalSourceAngleDegrees());
             });
 
         // Task 20260829-todo144: directional cascades as the 4096^2 x4 array (0, default) or one atlas
@@ -1976,6 +2250,26 @@ namespace SasamiEngine::Application::Debug
                        " gi=" + (renderer.GetGIEnabled() ? "1" : "0");
             });
 
+        // NRD RELAX denoise of the SWRT ReSTIR reflection (task 20261107-restir-nrd-enable). active=1 once
+        // the NRI/NRD integration was created on a ReSTIR reflection frame; initFailed=1 means it fell
+        // back to the raw shaded result (see "[SWRT NRD]" lines in the exe log).
+        registry.Register("render.swrtnrd",
+            "<0|1> - NRD denoise of the SWRT ReSTIR reflection (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    const auto value = ParseInt(args[0]);
+                    if (!value || (*value != 0 && *value != 1)) {
+                        return "ERR usage: render.swrtnrd <0|1>";
+                    }
+                    renderer.SetSwrtNrdEnabled(*value != 0);
+                }
+                const auto& tracer = renderer.GetSoftwareRayTracer();
+                return std::string("OK swrtNrd=") + (tracer.IsNrdEnabled() ? "1" : "0") +
+                       " active=" + (tracer.IsNrdActive() ? "1" : "0") +
+                       " initFailed=" + (tracer.HasNrdInitFailed() ? "1" : "0");
+            });
+
         // SWRT ReSTIR DI (SwrtReSTIRLightingRenderPass): DeferredLighting shades one RIS-picked point / spot
         // light per pixel with a traced shadow ray instead of its point / spot loops. active=1 once the
         // texture has been written (one frame after enabling, and only after the SWRT BVH is ready).
@@ -1993,6 +2287,56 @@ namespace SasamiEngine::Application::Debug
                 return std::string("OK swrtRestirLighting=") +
                        (renderer.GetRasterSoftwareRayTracedReSTIRLightingEnabled() ? "1" : "0") +
                        " active=" + (renderer.IsSwrtReSTIRLightingActive() ? "1" : "0");
+            });
+
+        // SWRT ReSTIR GI (task 20260802-todo201): DeferredLighting takes its indirect diffuse from one
+        // resampled bounce per pixel instead of the GI probes / sky ambient. active=1 once written.
+        registry.Register("render.restirgi",
+            "[0|1] [temporal=0|1] [spatial=0..8] - SWRT ReSTIR GI indirect diffuse (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                const char* usage = "ERR usage: render.restirgi [0|1] [temporal=0|1] [spatial=0..8]";
+                // Validate every argument before applying any, so an ERR leaves the state unchanged.
+                std::optional<int> enabled;
+                std::vector<std::string> keyValues;
+                for (const std::string& arg : args) {
+                    if (arg == "0" || arg == "1") {
+                        enabled = arg == "1" ? 1 : 0;
+                    } else {
+                        keyValues.push_back(arg);
+                    }
+                }
+                std::map<std::string, std::string> kv;
+                if (!ParseKeyValues(keyValues, { "temporal", "spatial" }, kv)) {
+                    return usage;
+                }
+                std::optional<int> temporal;
+                std::optional<int> spatial;
+                if (kv.count("temporal")) {
+                    temporal = ParseInt(kv["temporal"]);
+                    if (!temporal || (*temporal != 0 && *temporal != 1)) {
+                        return usage;
+                    }
+                }
+                if (kv.count("spatial")) {
+                    spatial = ParseInt(kv["spatial"]);
+                    if (!spatial || *spatial < 0 || *spatial > 8) {
+                        return usage;
+                    }
+                }
+                if (enabled) {
+                    renderer.SetRasterSoftwareRayTracedReSTIRGIEnabled(*enabled != 0);
+                }
+                if (temporal) {
+                    renderer.SetReSTIRGITemporal(*temporal != 0);
+                }
+                if (spatial) {
+                    renderer.SetReSTIRGISpatialSamples(static_cast<uint32_t>(*spatial));
+                }
+                return std::string("OK restirgi=") + (renderer.GetRasterSoftwareRayTracedReSTIRGIEnabled() ? "1" : "0") +
+                       " active=" + (renderer.IsSwrtReSTIRGIActive() ? "1" : "0") +
+                       " temporal=" + (renderer.GetReSTIRGITemporal() ? "1" : "0") +
+                       " spatial=" + std::to_string(renderer.GetReSTIRGISpatialSamples());
             });
 
         // 2026-11-10 (Work Hub "RT reflections flicker whenever the camera moves"): the ReSTIR path had
@@ -2092,6 +2436,34 @@ namespace SasamiEngine::Application::Debug
                 return std::string("OK brdf=") + (bits == 0 ? "exact" : bits == 1 ? "vis" : bits == 2 ? "fresnel" :
                                                   bits == 3 ? "approx" : "neural") +
                        " bits=" + std::to_string(bits);
+            });
+
+        // Task 20261030-todo045 P10: Burley 2012 diffuse in place of Lambert for the directional, point and
+        // spot lights (DX12 deferred / forward PBR; area lights, native backends and ray tracing stay Lambert).
+        registry.Register("render.diffuse", "lambert | burley - direct-light diffuse lobe (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    if (args[0] != "lambert" && args[0] != "burley") {
+                        return "ERR usage: render.diffuse lambert|burley";
+                    }
+                    renderer.SetDiffuseBurley(args[0] == "burley");
+                }
+                return std::string("OK diffuse=") + (renderer.IsDiffuseBurley() ? "burley" : "lambert");
+            });
+
+        // Task 20261030-todo045 P9 9d: glTF transmission refracted through the thickness and blurred by roughness, or the
+        // older straight-through copy (DX12 forward / OIT; native backends do not draw transmission this way).
+        registry.Register("render.transmission", "rough | legacy - glTF transmission model (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    if (args.size() != 1 || (args[0] != "rough" && args[0] != "legacy")) {
+                        return "ERR usage: render.transmission rough|legacy";
+                    }
+                    renderer.SetRoughTransmission(args[0] == "rough");
+                }
+                return std::string("OK transmission=") + (renderer.IsRoughTransmission() ? "rough" : "legacy");
             });
 
         registry.Register("render.ssao",
@@ -2247,17 +2619,45 @@ namespace SasamiEngine::Application::Debug
                        " normal=" + FormatFloat(s.normalThreshold) + " plane=" + FormatFloat(s.planeTolerance);
             });
 
-        registry.Register("render.runtimeao.method", "<0=SSAO|1=RayTraced|2=GTAO> - runtime AO generator (no argument: report current)",
+        registry.Register("render.runtimeao.method", "<0=SSAO|1=RayTraced|2=GTAO|3=CORTAO> - runtime AO generator (no argument: report current)",
             [&app](const std::vector<std::string>& args) -> std::string {
                 if (args.empty()) {
                     return "OK runtimeAoMethod=" + std::to_string(app.GetRuntimeAOMethodIndex());
                 }
                 const auto value = ParseInt(args[0]);
-                if (!value || *value < 0 || *value > 2) {
-                    return "ERR usage: render.runtimeao.method <0|1|2>";
+                if (!value || *value < 0 || *value > 3) {
+                    return "ERR usage: render.runtimeao.method <0|1|2|3>";
                 }
                 app.SetRuntimeAOMethodIndex(*value);
                 return "OK runtimeAoMethod=" + std::to_string(app.GetRuntimeAOMethodIndex());
+            });
+
+        // GTAO's far horizon taps read a depth mip atlas (levels 1..4, SSAO_DepthMips.sir). 0 = every tap reads
+        // full-res depth (the GTAO before Hi-Z tracker H4b), for the image diff and timing of the two.
+        registry.Register("render.runtimeao.gtaomips", "[0|1] - GTAO reads far taps from the depth mip atlas (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    if (args[0] != "0" && args[0] != "1") {
+                        return "ERR usage: render.runtimeao.gtaomips [0|1]";
+                    }
+                    renderer.SetRuntimeAoGtaoDepthMips(args[0] == "1");
+                }
+                return std::string("OK gtaoDepthMips=") + (renderer.GetRuntimeAoGtaoDepthMips() ? "1" : "0");
+            });
+
+        // GTAO's bent normal (Hi-Z tracker H4c): the ambient diffuse looks up along it and, on DX12, a cone
+        // specular occlusion uses it. 0 = AO only (the GTAO before H4c), for the image diff.
+        registry.Register("render.runtimeao.bentnormal", "[0|1] - use the GTAO bent normal for ambient lighting (no argument: report current)",
+            [&app](const std::vector<std::string>& args) -> std::string {
+                RenderEngine& renderer = Internal::RendererAccess::Get(app);
+                if (!args.empty()) {
+                    if (args[0] != "0" && args[0] != "1") {
+                        return "ERR usage: render.runtimeao.bentnormal [0|1]";
+                    }
+                    renderer.SetRuntimeAoGtaoBentNormal(args[0] == "1");
+                }
+                return std::string("OK gtaoBentNormal=") + (renderer.GetRuntimeAoGtaoBentNormal() ? "1" : "0");
             });
 
         registry.Register("render.path", "<0=Raster|1=HardwareRayTracing> - set render path (no argument: report current)",

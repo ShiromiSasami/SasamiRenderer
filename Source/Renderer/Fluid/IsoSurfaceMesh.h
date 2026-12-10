@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     class ParticleSplatGrid;
     struct SplatGridDesc;
@@ -51,5 +51,3 @@ namespace SasamiEngine::Renderer::Fluid
     // Undirected edges not shared by exactly two triangles (0 for a closed, manifold mesh).
     uint32_t CountOpenEdges(const IsoSurfaceMesh& mesh);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

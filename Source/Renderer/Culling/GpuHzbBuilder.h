@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Culling
+namespace SasamiEngine::inline Renderer::Culling
 {
     // One level of a GPU HZB packed into a single float buffer.
     struct GpuHzbLevel

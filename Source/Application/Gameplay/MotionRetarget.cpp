@@ -8,7 +8,7 @@
 #include <cstring>
 #include <sstream>
 
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using namespace Renderer::Anim;
 

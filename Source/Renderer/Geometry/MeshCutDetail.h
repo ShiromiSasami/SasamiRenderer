@@ -10,7 +10,7 @@ import Sasami.Common;
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Geometry::Detail
+namespace SasamiEngine::inline Renderer::Geometry::Detail
 {
     using Math::Dot3;
 

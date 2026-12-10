@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Culling
+namespace SasamiEngine::inline Renderer::Culling
 {
     // Inclusive level-0 texel bounds of a screen rect.
     struct HzbRect

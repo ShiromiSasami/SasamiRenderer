@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props')" />
+  <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props')" />
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
       <Configuration>Debug</Configuration>
@@ -49,6 +49,7 @@
     <None Include="Shaders\Native\NativePbr.hlsli" />
     <None Include="Shaders\Native\NativeShadow.hlsli" />
     <None Include="Shaders\Native\NativeLighting.hlsli" />
+    <None Include="Shaders\Native\NativeSkyShade.hlsli" />
     <None Include="Shaders\Native\Dx11\NativeMesh_VS.hlsl" />
     <None Include="Shaders\Native\Dx11\NativeMeshSkinned_VS.hlsl" />
     <None Include="Shaders\Native\Dx11\NativeMesh_PS.hlsl" />
@@ -96,6 +97,7 @@
     <None Include="Shaders\Debug\ProbeGrid\DebugProbeGrid_PS.hlsl" />
     <None Include="Shaders\Compute\Fluid\FluidHeightfield_CS.hlsl" />
     <None Include="Shaders\Compute\Fluid\WaterFogSheet_CS.hlsl" />
+    <None Include="Shaders\Compute\Fluid\WindHaze_CS.hlsl" />
     <None Include="Shaders\Compute\Fluid\SmokeVolume_CS.hlsl" />
     <None Include="Shaders\Compute\Fluid\IsoSurfaceMT_CS.hlsl" />
     <None Include="Shaders\Compute\Sky\AtmosphereCommon.hlsli" />
@@ -116,6 +118,8 @@
     <None Include="Shaders\Compute\Culling\HzbDownsample_CS.hlsl" />
     <None Include="Shaders\RayTracing\SurfaceCache\SurfaceCacheSunShadow_CS.hlsl" />
     <None Include="Shaders\Compute\Shadow\VirtualShadowPages_CS.hlsl" />
+    <None Include="Shaders\Raster\Shadow\VirtualShadowRaster.hlsl" />
+    <None Include="Shaders\Raster\Shadow\VirtualShadowSceneRaster.hlsl" />
     <None Include="Shaders\Raster\Geometry\Crowd\CrowdVat_VS.hlsl" />
     <None Include="Shaders\Raster\Geometry\Crowd\CrowdVat_PS.hlsl" />
     <None Include="Shaders\Compute\Voxel\SolidVoxelize_CS.hlsl" />
@@ -127,8 +131,8 @@
     <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloud_March.hlsli" />
     <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloud_PS.hlsl" />
     <None Include="Shaders\Effects\Volumetric\Cloud\VoxelCloudImage_CS.hlsl" />
-    <None Include="Shaders\Particles\GaussianSplat_PS.hlsl" />
     <None Include="Shaders\Particles\GaussianSplat_VS.hlsl" />
+    <None Include="Shaders\Particles\GaussianSplat_PS.hlsl" />
     <None Include="Shaders\Fluid\FluidDebugParticles_PS.hlsl" />
     <None Include="Shaders\Fluid\OceanSurface_VS.hlsl" />
     <None Include="Shaders\Fluid\OceanSurface_PS.hlsl" />
@@ -161,6 +165,7 @@
     <None Include="Shaders\Raster\Lighting\Shadow\ShadowVSM_GaussBlur_CS.hlsl" />
     <None Include="Shaders\Raster\Geometry\SkinnedMesh\SkinnedMesh_VS.hlsl" />
     <None Include="Shaders\Backend\Native\NativeMesh.hlsl" />
+    <None Include="Shaders\Backend\Native\NativeMeshCommon.hlsli" />
     <None Include="Shaders\Backend\Native\NativeSky.hlsl" />
     <None Include="Shaders\Backend\Native\NativeAoPrepass.hlsl" />
     <None Include="Shaders\Backend\Native\NativeAoPrepassSkinned.hlsl" />
@@ -187,6 +192,9 @@
     <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowSyntheticView.h" />
     <ClInclude Include="Source\Renderer\VirtualShadow\GpuVirtualShadowPageBuilder.h" />
     <ClInclude Include="Source\Renderer\VirtualShadow\GpuVirtualShadowSelfTest.h" />
+    <ClInclude Include="Source\Renderer\VirtualShadow\GpuVirtualShadowRasterizer.h" />
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowFrameRenderer.h" />
+    <ClInclude Include="Source\Renderer\VirtualShadow\VirtualShadowRenderPass.h" />
     <ClInclude Include="Source\Renderer\Clouds\TileableNoise.h" />
     <ClInclude Include="Source\Renderer\Clouds\VoxelCloudField.h" />
     <ClInclude Include="Source\Renderer\Clouds\VoxelCloudMarcher.h" />
@@ -199,7 +207,6 @@
     <ClInclude Include="Source\Renderer\Passes\Sky\AerialPerspectiveRenderPass.h" />
     <ClInclude Include="Source\Renderer\Fog\FroxelFogVolume.h" />
     <ClInclude Include="Source\Renderer\RayTracing\SwrtAoDenoiser.h" />
-    <ClInclude Include="Source\Renderer\Config\SwrtAoDenoiseSettings.h" />
     <ClInclude Include="Source\Renderer\Runtime\NativeBackendFrame.h" />
     <ClInclude Include="Source\Renderer\Backends\DirectX12\Dx12GraphicsDevice.h" />
     <ClInclude Include="Source\Renderer\RHI\GraphicsDevice.h" />
@@ -207,11 +214,13 @@
     <ClInclude Include="Source\Renderer\Backends\OpenGL\OpenGLShaderSources.h" />
     <ClInclude Include="Source\Renderer\Backends\OpenGL\OpenGLProcs.h" />
     <ClInclude Include="Source\Renderer\Backends\OpenGL\OpenGLProgramBuilder.h" />
+    <ClInclude Include="Source\Renderer\RHI\RhiComputeSelfTest.h" />
+    <ClInclude Include="Source\Renderer\RHI\RhiGpuHang.h" />
+    <ClInclude Include="Source\Renderer\RHI\RhiComputeShaderSource.h" />
     <ClInclude Include="Source\Renderer\RHI\RhiDevice.h" />
     <ClInclude Include="Source\Renderer\RHI\RhiTypes.h" />
     <ClInclude Include="Source\Renderer\RHI\RhiUIOverlay.h" />
     <ClInclude Include="Source\Renderer\Config\RenderFeatureSettings.h" />
-    <ClInclude Include="Source\Renderer\Config\SsaoStabilitySettings.h" />
     <ClInclude Include="Source\Renderer\Config\BackendFeatureSupport.h" />
     <ClInclude Include="Source\Renderer\Frame\RenderFrameOrchestrator.h" />
     <ClInclude Include="Source\Renderer\RenderGraph\RenderGraph.h" />
@@ -221,8 +230,6 @@
     <ClInclude Include="Source\Renderer\Resources\RenderPipelineStateCache.h" />
     <ClInclude Include="Source\Renderer\Resources\RenderPipelineStateCacheLog.h" />
     <ClInclude Include="Source\Renderer\Resources\ShaderCompilationService.h" />
-    <ClInclude Include="Source\Renderer\Config\AutoExposureSettings.h" />
-    <ClInclude Include="Source\Renderer\Config\RenderSettings.h" />
     <ClInclude Include="Source\Renderer\Resources\RenderTargetPool.h" />
     <ClInclude Include="Source\Renderer\Frame\RendererFrameCoordinator.h" />
     <ClInclude Include="Source\Renderer\Runtime\Renderer.h" />
@@ -263,6 +270,7 @@
     <ClInclude Include="Source\Renderer\GI\ReflectionProbeSettings.h" />
     <ClInclude Include="Source\Renderer\Fluid\FluidHeightfieldSim.h" />
     <ClInclude Include="Source\Renderer\Fluid\WaterFogSheet.h" />
+    <ClInclude Include="Source\Renderer\Fluid\WindHazeField.h" />
     <ClInclude Include="Source\Renderer\Fluid\VoxelWindFieldBinding.h" />
     <ClInclude Include="Source\Renderer\Fluid\SmokeVolumeSim.h" />
     <ClInclude Include="Source\Renderer\Fluid\DynamicWindSources.h" />
@@ -275,8 +283,10 @@
     <ClInclude Include="Source\Renderer\Scene\DeferredUploadSink.h" />
     <ClInclude Include="Source\Renderer\Runtime\RendererReadyState.h" />
     <ClInclude Include="Source\Renderer\Runtime\RenderEnginePasses.h" />
-    <ClInclude Include="Source\Renderer\Resources\ShaderBlobCache.h" />
+    <ClInclude Include="Source\NativeTools\Compile\Shader\ShaderBlobCache.h" />
+    <ClInclude Include="Source\NativeTools\Compile\Shader\ShaderCompiler.h" />
     <ClInclude Include="Source\Renderer\Scene\LightCBData.h" />
+    <ClInclude Include="Source\Renderer\Scene\ClusteredDecals.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\GBufferRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\WireframeOverlayRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Geometry\DeferredDecalRenderPass.h" />
@@ -295,6 +305,7 @@
     <ClInclude Include="Source\Renderer\Passes\PostProcess\TemporalUpscaler.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\WatercolorRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\PostProcess\DepthSplitRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\AutoExposure.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\BloomRenderer.h" />
     <ClInclude Include="Source\Renderer\Passes\PostProcess\LensFlareRenderPass.h" />
@@ -305,6 +316,8 @@
     <ClInclude Include="Source\Renderer\Passes\Lighting\SSAORenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Lighting\SSAOTemporalRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Lighting\ContactShadowRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\Lighting\SubsurfaceScatteringRenderPass.h" />
+    <ClInclude Include="Source\Renderer\Passes\Lighting\LightmapResolveRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Lighting\SwrtAmbientOcclusionRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Lighting\SwrtReSTIRLightingRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionCompositeRenderPass.h" />
@@ -363,6 +376,7 @@
     <ClInclude Include="Source\Renderer\Voxel\GpuSdfTextureReadback.h" />
     <ClInclude Include="Source\Renderer\Voxel\GpuWindParticleStepper.h" />
     <ClInclude Include="Source\Renderer\Voxel\GpuWindFieldBuffers.h" />
+    <ClInclude Include="Source\Renderer\Voxel\SparseWindLattice.h" />
     <ClInclude Include="Source\Renderer\Voxel\WindGustParamsGpu.h" />
     <ClInclude Include="Source\Renderer\Voxel\GpuWindParticleStream.h" />
     <ClInclude Include="Source\Renderer\Voxel\GpuSurfaceVoxelizer.h" />
@@ -424,8 +438,7 @@
     <ClInclude Include="Source\Renderer\Animation\PoseModelSpace.h" />
     <ClInclude Include="Source\Renderer\Animation\PoseBlend.h" />
     <ClInclude Include="Source\Renderer\Animation\BoneMask.h" />
-    <ClInclude Include="Source\Renderer\Animation\SpringDamper.h" />
-    <ClInclude Include="Source\Renderer\Animation\Inertialization.h" />
+    <ClInclude Include="Source\Renderer\Animation\SpringDamper.h" />    <ClInclude Include="Source\Renderer\Animation\Inertialization.h" />
     <ClInclude Include="Source\Renderer\Animation\RootMotion.h" />
     <ClInclude Include="Source\Renderer\Animation\TwoBoneIk.h" />
     <ClInclude Include="Source\Renderer\Animation\AimIk.h" />
@@ -460,6 +473,7 @@
     <ClInclude Include="Source\Renderer\Capture\TextureCapture.h" />
     <ClInclude Include="Source\Renderer\Capture\PngWriter.h" />
     <ClInclude Include="Source\Renderer\Diagnostics\AdapterDiagnostics.h" />
+    <ClInclude Include="Source\Renderer\Diagnostics\GpuDumpFile.h" />
     <ClInclude Include="Libraries\meshoptimizer\clusterlod.h" />
     <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterDag.h" />
     <ClInclude Include="Source\Renderer\VirtualGeometry\ClusterDagBuilder.h" />
@@ -484,8 +498,10 @@
     <ClInclude Include="Source\Renderer\Passes\RayMarch\RayMarchRenderPass.h" />
     <ClInclude Include="Source\Renderer\Passes\Sky\VolumetricCloudRenderPass.h" />
     <ClInclude Include="Source\Renderer\Scene\Material.h" />
+    <ClInclude Include="Source\Renderer\Scene\IesProfile.h" />
     <ClInclude Include="Source\Renderer\Scene\LightSystem.h" />
     <ClInclude Include="Source\Renderer\Scene\ShadowMapManager.h" />
+    <ClInclude Include="Source\Renderer\Scene\LocalShadowAtlas.h" />
     <ClInclude Include="Source\Renderer\Scene\AnimationController.h" />
     <ClInclude Include="Source\Renderer\Scene\DynamicVertexRing.h" />
     <ClInclude Include="Source\Renderer\Scene\MeshBuffer.h" />
@@ -498,7 +514,6 @@
     <ClInclude Include="Source\Renderer\Scene\SkyCubemapGenerator.h" />
     <ClInclude Include="Source\Renderer\Scene\AtmosphereSkyGenerator.h" />
     <ClInclude Include="Source\Renderer\Scene\BrightStarCatalog.h" />
-    <ClInclude Include="Source\Renderer\Scene\AtmosphereSkySettings.h" />
     <ClInclude Include="Source\Renderer\Scene\Skybox.h" />
     <ClInclude Include="Source\Renderer\Meshes\Mesh.h" />
     <ClInclude Include="Source\Renderer\Meshes\Vertex.h" />
@@ -518,7 +533,6 @@
     <ClInclude Include="Source\Renderer\Geometry\MeshCutDetail.h" />
     <ClInclude Include="Source\Renderer\Geometry\MeshStrokeCutter.h" />
     <ClInclude Include="Source\Renderer\Geometry\MeshPlaneSlicer.h" />
-    <ClInclude Include="Source\Renderer\Utilities\AdHocShaderCompileUtility.h" />
     <ClInclude Include="Source\Renderer\Utilities\HashUtility.h" />
   </ItemGroup>
   <ItemGroup>
@@ -553,8 +567,10 @@
     <ClCompile Include="Source\Renderer\Passes\PostProcess\MotionVectorRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\TemporalUpscaler.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\FsrTemporalUpscaler.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\TaaTemporalUpscaler.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\LightShaftRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\WatercolorRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\PostProcess\DepthSplitRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\AutoExposure.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\BloomRenderer.cpp" />
     <ClCompile Include="Source\Renderer\Passes\PostProcess\LensFlareRenderPass.cpp" />
@@ -565,6 +581,8 @@
     <ClCompile Include="Source\Renderer\Passes\Lighting\SSAORenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Lighting\SSAOTemporalRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Lighting\ContactShadowRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\Lighting\SubsurfaceScatteringRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Passes\Lighting\LightmapResolveRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Lighting\SwrtAmbientOcclusionRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Lighting\SwrtReSTIRLightingRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Reflections\ScreenSpaceReflectionCompositeRenderPass.cpp" />
@@ -602,6 +620,7 @@
     <ClCompile Include="Source\Renderer\GI\ReflectionProbeMath.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\FluidHeightfieldSim.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\WaterFogSheet.cpp" />
+    <ClCompile Include="Source\Renderer\Fluid\WindHazeField.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\SmokeVolumeSim.cpp" />
     <ClCompile Include="Source\Renderer\Simulation\DynamicWindSources.cpp" />
     <ClCompile Include="Source\Renderer\Fluid\GpuIsoSurfaceExtractor.cpp" />
@@ -611,21 +630,23 @@
     <ClCompile Include="Source\Renderer\Passes\Sky\ProceduralSkyRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\RayMarch\RayMarchRenderPass.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Sky\VolumetricCloudRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Scene\IesProfile.cpp" />
     <ClCompile Include="Source\Renderer\Scene\LightSystem.cpp" />
     <ClCompile Include="Source\Renderer\Scene\ShadowMapManager.cpp" />
+    <ClCompile Include="Source\Renderer\Scene\LocalShadowAtlas.cpp" />
     <ClCompile Include="Source\Renderer\Scene\IblSystem.cpp" />
     <ClCompile Include="Source\Renderer\Scene\SkyCubemapGenerator.cpp" />
     <ClCompile Include="Source\Renderer\Scene\AtmosphereSkyGenerator.cpp" />
     <ClCompile Include="Source\Renderer\Graphics\BrightStarCatalog.cpp" />
     <ClCompile Include="Source\Renderer\Scene\Skybox.cpp" />
     <ClCompile Include="Source\Renderer\Scene\LightSystemShadow.cpp" />
+    <ClCompile Include="Source\Renderer\Scene\ClusteredDecals.cpp" />
     <ClCompile Include="Source\Renderer\Scene\SkyboxIBL.cpp" />
     <ClCompile Include="Source\Renderer\Utilities\ResourceUploadUtility.cpp" />
     <ClCompile Include="Source\Renderer\Utilities\TextureMipChain.cpp" />
     <ClCompile Include="Source\Renderer\Utilities\RendererMathUtility.cpp" />
     <ClCompile Include="Source\Renderer\Geometry\MeshStrokeCutter.cpp" />
     <ClCompile Include="Source\Renderer\Geometry\MeshPlaneSlicer.cpp" />
-    <ClCompile Include="Source\Renderer\Utilities\AdHocShaderCompileUtility.cpp" />
     <ClCompile Include="Source\Renderer\RenderGraph\RenderGraph.cpp" />
     <ClCompile Include="Source\Renderer\RenderGraph\RenderGraphRegistry.cpp" />
     <ClCompile Include="Source\Renderer\Passes\Core\RenderPassBuilder.cpp" />
@@ -688,6 +709,13 @@
     <ClCompile Include="Source\Renderer\Voxel\GpuSdfTextureReadback.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\GpuWindParticleStepper.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\GpuWindFieldBuffers.cpp" />
+    <ClCompile Include="Source\Renderer\Voxel\SparseWindLattice.cpp">
+      <!-- NanoVDB's GridBuilder.h picks std::invoke_result only when __cplusplus reports C++17, and
+           /Zc:__cplusplus cannot share the PCH, so this file builds like the Libraries\ sources. -->
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles>$(ProjectDir)Source\StdFirst.h</ForcedIncludeFiles>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="Source\Renderer\Voxel\GpuWindParticleStream.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\GpuSurfaceVoxelizer.cpp" />
     <ClCompile Include="Source\Renderer\Voxel\OccupancyBitGrid.cpp" />
@@ -754,8 +782,7 @@
     <ClCompile Include="Source\Renderer\Animation\PoseModelSpace.cpp" />
     <ClCompile Include="Source\Renderer\Animation\PoseBlend.cpp" />
     <ClCompile Include="Source\Renderer\Animation\BoneMask.cpp" />
-    <ClCompile Include="Source\Renderer\Animation\SpringDamper.cpp" />
-    <ClCompile Include="Source\Renderer\Animation\Inertialization.cpp" />
+    <ClCompile Include="Source\Renderer\Animation\SpringDamper.cpp" />    <ClCompile Include="Source\Renderer\Animation\Inertialization.cpp" />
     <ClCompile Include="Source\Renderer\Animation\RootMotion.cpp" />
     <ClCompile Include="Source\Renderer\Animation\TwoBoneIk.cpp" />
     <ClCompile Include="Source\Renderer\Animation\AimIk.cpp" />
@@ -781,6 +808,7 @@
     <ClCompile Include="Source\Renderer\Capture\TextureCapture.cpp" />
     <ClCompile Include="Source\Renderer\Capture\PngWriter.cpp" />
     <ClCompile Include="Source\Renderer\Diagnostics\AdapterDiagnostics.cpp" />
+    <ClCompile Include="Source\Renderer\Diagnostics\GpuDumpFile.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererScreenshot.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\ViewOutputTarget.cpp" />
     <ClCompile Include="Libraries\meshoptimizer\allocator.cpp" />
@@ -829,8 +857,8 @@
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheContactShadow.cpp" />
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheMeshShader.cpp" />
     <ClCompile Include="Source\Renderer\Resources\ShaderCompilationService.cpp" />
-    <ClCompile Include="Source\Renderer\Resources\ShaderCompilationServiceDxc.cpp" />
-    <ClCompile Include="Source\Renderer\Resources\ShaderBlobCache.cpp" />
+    <ClCompile Include="Source\NativeTools\Compile\Shader\ShaderBlobCache.cpp" />
+    <ClCompile Include="Source\NativeTools\Compile\Shader\ShaderCompiler.cpp" />
     <ClCompile Include="Source\Renderer\Runtime\RendererBootFrame.cpp" />
     <ClCompile Include="Source\Renderer\Backends\DirectX11\Dx11GraphicsDevice.cpp" />
     <ClCompile Include="Source\Renderer\Backends\DirectX11\Dx11GraphicsDeviceCommandEncoder.cpp" />
@@ -849,6 +877,10 @@
     <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowSyntheticView.cpp" />
     <ClCompile Include="Source\Renderer\VirtualShadow\GpuVirtualShadowPageBuilder.cpp" />
     <ClCompile Include="Source\Renderer\VirtualShadow\GpuVirtualShadowSelfTest.cpp" />
+    <ClCompile Include="Source\Renderer\VirtualShadow\GpuVirtualShadowRasterizer.cpp" />
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowFrameRenderer.cpp" />
+    <ClCompile Include="Source\Renderer\VirtualShadow\VirtualShadowRenderPass.cpp" />
+    <ClCompile Include="Source\Renderer\Runtime\RendererVirtualShadow.cpp" />
     <ClCompile Include="Source\Renderer\Clouds\TileableNoise.cpp" />
     <ClCompile Include="Source\Renderer\Clouds\VoxelCloudField.cpp" />
     <ClCompile Include="Source\Renderer\Clouds\VoxelCloudMarcher.cpp" />
@@ -863,6 +895,9 @@
     <ClCompile Include="Source\Renderer\RayTracing\SwrtAoDenoiser.cpp" />
     <ClCompile Include="Source\Renderer\Resources\RenderPipelineStateCacheVolumetricFog.cpp" />
     <ClCompile Include="Source\Renderer\RHI\GraphicsRuntime.cpp" />
+    <ClCompile Include="Source\Renderer\RHI\RhiComputeSelfTest.cpp" />
+    <ClCompile Include="Source\Renderer\RHI\RhiGpuHang.cpp" />
+    <ClCompile Include="Source\Renderer\RHI\RhiComputeShaderSource.cpp" />
     <ClCompile Include="Source\Renderer\Backends\DirectX12\Dx12GraphicsDevice.cpp" />
     <ClCompile Include="Source\Renderer\Backends\OpenGL\OpenGLGraphicsDevice.cpp" />
     <ClCompile Include="Source\Renderer\Backends\OpenGL\OpenGLShaderSources.cpp" />
@@ -1074,8 +1109,9 @@
       <FileType>Document</FileType>
       <Message>DXC %(Filename)%(Extension)</Message>
       <Command>if not exist "$(OutDir)Shaders\Raster\Lighting\Deferred" mkdir "$(OutDir)Shaders\Raster\Lighting\Deferred"
-"$(DxcExecutable)" -E PSMain -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Raster\Lighting\Deferred\DeferredLighting_PS.PSMain.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
-      <Outputs>$(OutDir)Shaders\Raster\Lighting\Deferred\DeferredLighting_PS.PSMain.ps_$(RendererShaderModel).cso</Outputs>
+"$(DxcExecutable)" -E PSMain -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Raster\Lighting\Deferred\DeferredLighting_PS.PSMain.ps_$(RendererShaderModel).cso" "%(FullPath)"
+"$(DxcExecutable)" -E PSMainSubsurface -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Raster\Lighting\Deferred\DeferredLighting_PS.PSMainSubsurface.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
+      <Outputs>$(OutDir)Shaders\Raster\Lighting\Deferred\DeferredLighting_PS.PSMain.ps_$(RendererShaderModel).cso;$(OutDir)Shaders\Raster\Lighting\Deferred\DeferredLighting_PS.PSMainSubsurface.ps_$(RendererShaderModel).cso</Outputs>
       <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
     </CustomBuild>
     <CustomBuild Include="Shaders\Debug\GBuffer\GBufferDebug_PS.hlsl">
@@ -1215,6 +1251,15 @@
       <Outputs>$(OutDir)Shaders\Raster\Lighting\ContactShadow\ContactShadowBlur_PS.PSBlurH.ps_$(RendererShaderModel).cso;$(OutDir)Shaders\Raster\Lighting\ContactShadow\ContactShadowBlur_PS.PSBlurV.ps_$(RendererShaderModel).cso</Outputs>
       <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
     </CustomBuild>
+    <CustomBuild Include="Shaders\Raster\Lighting\Subsurface\SubsurfaceBlur_PS.hlsl">
+      <FileType>Document</FileType>
+      <Message>DXC %(Filename)%(Extension)</Message>
+      <Command>if not exist "$(OutDir)Shaders\Raster\Lighting\Subsurface" mkdir "$(OutDir)Shaders\Raster\Lighting\Subsurface"
+"$(DxcExecutable)" -E PSBlurH -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Raster\Lighting\Subsurface\SubsurfaceBlur_PS.PSBlurH.ps_$(RendererShaderModel).cso" "%(FullPath)"
+"$(DxcExecutable)" -E PSBlurV -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Raster\Lighting\Subsurface\SubsurfaceBlur_PS.PSBlurV.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
+      <Outputs>$(OutDir)Shaders\Raster\Lighting\Subsurface\SubsurfaceBlur_PS.PSBlurH.ps_$(RendererShaderModel).cso;$(OutDir)Shaders\Raster\Lighting\Subsurface\SubsurfaceBlur_PS.PSBlurV.ps_$(RendererShaderModel).cso</Outputs>
+      <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
+    </CustomBuild>
     <CustomBuild Include="Shaders\RayTracing\SWRT\SWRT_ReflectionComposite_PS.hlsl">
       <FileType>Document</FileType>
       <Message>DXC %(Filename)%(Extension)</Message>
@@ -1341,6 +1386,14 @@
       <Command>if not exist "$(OutDir)Shaders\Effects\PostProcess" mkdir "$(OutDir)Shaders\Effects\PostProcess"
 "$(DxcExecutable)" -E PSMain -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Effects\PostProcess\Watercolor_PS.PSMain.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
       <Outputs>$(OutDir)Shaders\Effects\PostProcess\Watercolor_PS.PSMain.ps_$(RendererShaderModel).cso</Outputs>
+      <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="Shaders\Effects\PostProcess\DepthSplit_PS.hlsl">
+      <FileType>Document</FileType>
+      <Message>DXC %(Filename)%(Extension)</Message>
+      <Command>if not exist "$(OutDir)Shaders\Effects\PostProcess" mkdir "$(OutDir)Shaders\Effects\PostProcess"
+"$(DxcExecutable)" -E PSMain -T ps_$(RendererShaderModel) -I "$(ShaderSourceRoot)" -WX -Fo "$(OutDir)Shaders\Effects\PostProcess\DepthSplit_PS.PSMain.ps_$(RendererShaderModel).cso" "%(FullPath)"</Command>
+      <Outputs>$(OutDir)Shaders\Effects\PostProcess\DepthSplit_PS.PSMain.ps_$(RendererShaderModel).cso</Outputs>
       <AdditionalInputs>%(FullPath);@(ShaderBuildDependency)</AdditionalInputs>
     </CustomBuild>
     <CustomBuild Include="Shaders\Effects\PostProcess\MotionVector_PS.hlsl">
@@ -1540,24 +1593,24 @@
     <ClInclude Include="Source\Renderer\Simulation\MolecularForce.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Renderer\Graphics\AutoExposureSettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\AutoExposureSettings.h" />
     <ClInclude Include="Source\Renderer\Graphics\GpuPassTiming.h" />
     <ClInclude Include="Source\Renderer\Graphics\GIBakeStatus.h" />
     <ClInclude Include="Source\Renderer\Graphics\GraphicsRuntime.h" />
-    <ClInclude Include="Source\Renderer\Graphics\RayTracingLimits.h" />
-    <ClInclude Include="Source\Renderer\Graphics\RendererEnums.h" />
+    <ClInclude Include="Source\Renderer\Settings\RayTracingLimits.h" />
+    <ClInclude Include="Source\Renderer\Settings\RendererEnums.h" />
     <ClInclude Include="Source\Renderer\Graphics\RenderFeature.h" />
-    <ClInclude Include="Source\Renderer\Graphics\RenderSettings.h" />
-    <ClInclude Include="Source\Renderer\Graphics\SsaoStabilitySettings.h" />
-    <ClInclude Include="Source\Renderer\Graphics\SwrtAoDenoiseSettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\RenderSettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\SsaoStabilitySettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\SwrtAoDenoiseSettings.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Source\Renderer\Graphics\AtmosphereSkySettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\AtmosphereSkySettings.h" />
     <ClInclude Include="Source\Renderer\Graphics\BrightStarCatalog.h" />
-    <ClInclude Include="Source\Renderer\Graphics\FluidSettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\FluidSettings.h" />
     <ClInclude Include="Source\Renderer\Graphics\GeneratedIblData.h" />
     <ClInclude Include="Source\Renderer\Graphics\RenderCameraProxy.h" />
-    <ClInclude Include="Source\Renderer\Graphics\WaterAndAtmosphereSettings.h" />
+    <ClInclude Include="Source\Renderer\Settings\WaterAndAtmosphereSettings.h" />
     <ClInclude Include="Source\Renderer\Simulation\DynamicWindSources.h" />
     <ClInclude Include="Source\Renderer\Simulation\VoxelGridDesc.h" />
   </ItemGroup>
@@ -1591,13 +1644,13 @@
     <Copy SourceFiles="$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_upscaler_dx12.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)Libraries\FidelityFX\bin\amd_fidelityfx_upscaler_dx12.dll')" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
-    <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" />
+    <Import Project="Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets')" />
   </ImportGroup>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>This project references NuGet package files that are missing on this computer. Restore NuGet packages before building. Missing file: {0}</ErrorText>
     </PropertyGroup>
-    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.props'))" />
-    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.616.1\build\native\Microsoft.Direct3D.D3D12.targets'))" />
+    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.props'))" />
+    <Error Condition="!Exists('Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets')" Text="$([System.String]::Format('$(ErrorText)', 'Libraries\packages\Microsoft.Direct3D.D3D12.1.620.2\build\native\Microsoft.Direct3D.D3D12.targets'))" />
   </Target>
 </Project>

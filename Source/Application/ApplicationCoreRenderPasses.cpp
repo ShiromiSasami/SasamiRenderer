@@ -8,7 +8,7 @@
 #include "Renderer/Passes/RayMarch/RayMarchRenderPass.h"
 #include "Renderer/Runtime/Renderer.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     void RayMarchControls::Install(ApplicationCore& app)
     {
@@ -124,6 +124,36 @@ namespace SasamiEngine::Application::Runtime
     void ApplicationCore::SetWatercolorSettings(const Renderer::Effects::WatercolorSettings& settings)
     {
         m_renderer->SetWatercolorSettings(settings);
+    }
+
+    Renderer::Effects::StylizedPbrSettings ApplicationCore::GetStylizedPbrSettings() const
+    {
+        return m_renderer->GetStylizedPbrSettings();
+    }
+
+    void ApplicationCore::SetStylizedPbrSettings(const Renderer::Effects::StylizedPbrSettings& settings)
+    {
+        m_renderer->SetStylizedPbrSettings(settings);
+    }
+
+    Renderer::Effects::ColorGradingSettings ApplicationCore::GetColorGradingSettings() const
+    {
+        return m_renderer->GetColorGradingSettings();
+    }
+
+    void ApplicationCore::SetColorGradingSettings(const Renderer::Effects::ColorGradingSettings& settings)
+    {
+        m_renderer->SetColorGradingSettings(settings);
+    }
+
+    Renderer::Effects::SkyGradientSettings ApplicationCore::GetSkyGradientSettings() const
+    {
+        return m_renderer->GetSkyGradientSettings();
+    }
+
+    void ApplicationCore::SetSkyGradientSettings(const Renderer::Effects::SkyGradientSettings& settings)
+    {
+        m_renderer->SetSkyGradientSettings(settings);
     }
 
     bool ApplicationCore::AddRenderPass(const std::shared_ptr<IRenderPass>& renderPass)

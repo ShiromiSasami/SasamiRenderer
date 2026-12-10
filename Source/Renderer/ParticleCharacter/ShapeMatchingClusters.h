@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     // Chunked shape matching (particle character stage 4b; Mueller, Heidelberger, Teschner & Gross 2005,
     // "Meshless Deformations Based on Shape Matching"). Capture() freezes a rest shape and splits the
@@ -53,5 +53,3 @@ namespace SasamiEngine::Renderer::ParticleCharacter
     // Row-major 3x3 rotation of a unit quaternion (x, y, z, w).
     void QuaternionToMatrix(const float q[4], float r[9]);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

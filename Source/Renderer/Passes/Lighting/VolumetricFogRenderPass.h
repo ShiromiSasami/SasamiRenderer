@@ -4,11 +4,12 @@
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class FroxelFogVolume;
     class FluidHeightfieldSim;
     class WaterFogSheet;
+    class WindHazeField;
 
     // VF-1a/1b: exponential height fog lit by the directional light through the CSM (Hillaire 2015
     // energy-conserving step integration). Froxel mode (default) first draws VolumetricFogInject_PS
@@ -16,7 +17,8 @@ namespace SasamiEngine::Renderer
     // full-screen VolumetricFog_PS samples it once per pixel; march mode ray-marches per pixel.
     // Either way the result is composited over SceneColor as final = scene * T + S. Froxel mode adds
     // temporal reprojection with a history clamp (VF-1c, VF-1c-2); point / spot lights scatter with
-    // their shadow maps (VF-2, VF-2b), culled per froxel column (VF-2c). DX12 only, like ContactShadow.
+    // their shadow maps (VF-2, VF-2b), culled per froxel column (VF-2c). Extra media: the water fog sheet
+    // (FG-1) and the wind haze (FG-2). DX12 only, like ContactShadow.
     struct VolumetricFogSettings
     {
         bool  enabled = false;
@@ -67,12 +69,16 @@ namespace SasamiEngine::Renderer
             m_waterFogSheet = sheet;
             m_water = water;
         }
+        // FG-2: the wind haze field (owned by the Renderer). While it is active its extinction is added to
+        // the medium in both modes (t9).
+        void SetWindHaze(const WindHazeField* haze) { m_windHaze = haze; }
 
     private:
         VolumetricFogSettings m_settings;
         FroxelFogVolume* m_froxelVolume = nullptr;
         const WaterFogSheet* m_waterFogSheet = nullptr;
         const FluidHeightfieldSim* m_water = nullptr;
+        const WindHazeField* m_windHaze = nullptr;
         // VF-1c: last frame's camera, for the reprojection. Execute is const in the pass interface.
         mutable float m_prevPV[16] = {};
         mutable float m_prevCameraPos[3] = {};
@@ -80,5 +86,3 @@ namespace SasamiEngine::Renderer
         mutable uint32_t m_frameCounter = 0;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

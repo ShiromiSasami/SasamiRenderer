@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Renderer::Meshes
+namespace SasamiEngine::inline Renderer::Meshes
 {
     struct Vertex
     {

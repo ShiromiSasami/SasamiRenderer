@@ -1,22 +1,33 @@
 module;
 
+#if defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
 #include <TraceLoggingProvider.h>
+#endif
 #include <atomic>
 #include <cstring>
 
 module Sasami.Common;
 
+// ETW TraceLogging is Windows only; elsewhere the events go to the CPU zone recorder alone.
+#if defined(_WIN32)
 #pragma comment(lib, "advapi32.lib")
 
 TRACELOGGING_DEFINE_PROVIDER(
     g_sasamiProfilerProvider,
     "SasamiEngine",
     (0x7f4d1fb4, 0x2cb4, 0x4c78, 0x9b, 0x2f, 0x40, 0x5c, 0x2b, 0x6e, 0x6d, 0x51));
+#endif
 
-namespace SasamiEngine::Common::Profiler
+namespace SasamiEngine::inline Common::Profiler
 {
+#if !defined(_WIN32)
+    void Initialize() {}
+    void Shutdown() {}
+    void BeginCpuEvent(const char* name) { RecordCpuZoneBegin(name); }
+    void EndCpuEvent(const char* name) { RecordCpuZoneEnd(name); }
+#else
     namespace
     {
         std::atomic_uint32_t g_registrationCount{ 0 };
@@ -64,5 +75,5 @@ namespace SasamiEngine::Common::Profiler
             TraceLoggingString(SafeName(name), "Name"));
         RecordCpuZoneEnd(name);
     }
-
+#endif
 }

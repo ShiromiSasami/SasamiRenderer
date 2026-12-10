@@ -4,7 +4,6 @@
 #include "d3dx12.h"
 import Sasami.Common;
 #include "Renderer/Culling/Frustum.h"
-#include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Resources/ShaderCompilationService.h"
 
 #include <algorithm>
@@ -15,7 +14,7 @@ import Sasami.Common;
 #include <cstring>
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -174,6 +173,18 @@ namespace SasamiEngine::Renderer
             return false;
         }
         m_device = &device;
+        // The device keeps what it creates, so a retry on the same device reuses what already exists.
+        if (m_pipelineDevice != &device) {
+            m_pipelineDevice = &device;
+            m_graphicsLayout = {};
+            m_graphicsRootSignature = nullptr;
+            for (auto& pso : m_gbufferPso) {
+                pso = nullptr;
+            }
+            m_cullLayout = {};
+            m_cullRootSignature = nullptr;
+            m_cullPso = nullptr;
+        }
         if (!CreatePipelines()) {
             DebugLog("ClusterVertexRaster::Initialize: pipeline creation failed; render.vgraster cpu|compute disabled.\n");
             Release();
@@ -202,12 +213,6 @@ namespace SasamiEngine::Renderer
         }
         m_slots.clear();
         m_cpuVisible.clear();
-        m_graphicsRootSignature.Reset();
-        for (auto& pso : m_gbufferPso) {
-            pso.Reset();
-        }
-        m_cullRootSignature.Reset();
-        m_cullPso.Reset();
         m_drawSignature.Reset();
         m_workGraph.Reset();
         m_workGraphProgram = {};
@@ -231,139 +236,156 @@ namespace SasamiEngine::Renderer
         ID3D12Device* dev = m_device ? m_device->GetDevice() : nullptr;
         if (!dev) return false;
 
+        // Built through IRhiDevice; the device owns the root signatures and PSOs, this class borrows them
+        // and reuses them when Initialize runs again on the same device. CreateRhiPipelineLayout makes
+        // one root parameter per binding, in binding order. The command signature and the work graph
+        // stay D3D12 (no IRhiDevice equivalent yet).
+        const auto createLayout = [&](const RhiPipelineLayoutDesc& desc, RhiPipelineLayoutHandle& outLayout,
+                                      ID3D12RootSignature*& outBorrowed, const char* what) {
+            if (outBorrowed) {
+                return true;
+            }
+            outLayout = m_device->CreateRhiPipelineLayout(desc);
+            const RhiPipelineLayoutHandle bindable =
+                outLayout.IsValid() ? m_device->GetBindablePipelineLayoutHandle(outLayout) : RhiPipelineLayoutHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog((std::string("ClusterVertexRaster: CreateRhiPipelineLayout failed: ") + what + "\n").c_str());
+                return false;
+            }
+            outBorrowed = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindable.id));
+            return true;
+        };
+        const auto borrowPipeline = [&](RhiPipelineHandle pipeline, ID3D12PipelineState*& outBorrowed, const char* what) {
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? m_device->GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog((std::string("ClusterVertexRaster: pipeline creation failed: ") + what + "\n").c_str());
+                return false;
+            }
+            outBorrowed = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
+            return true;
+        };
+
         // Graphics root signature: the mesh-shader GBuffer layout (RenderPipelineStateCacheMeshShader.cpp)
         // with the cluster buffers visible to the vertex shader and [13] t10 = visible list.
         // Root cost: 55 dwords of the mesh-shader layout + 2 = 57 <= 64.
-        D3D12_ROOT_PARAMETER params[14] = {};
-        const auto rootView = [&](int i, D3D12_ROOT_PARAMETER_TYPE type, UINT reg, D3D12_SHADER_VISIBILITY vis) {
-            params[i].ParameterType = type;
-            params[i].Descriptor.ShaderRegister = reg;
-            params[i].ShaderVisibility = vis;
+        RhiBindingRangeDesc params[14]{};
+        const auto rootView = [&](int i, RhiBindingType type, uint32_t reg, RhiShaderStageFlags vis) {
+            params[i].type = type;
+            params[i].baseRegister = reg;
+            params[i].visibility = vis;
+            params[i].inlineRootDescriptor = true;
+            params[i].bufferResource = true;
         };
-        rootView(0, D3D12_ROOT_PARAMETER_TYPE_SRV, 0, D3D12_SHADER_VISIBILITY_ALL);     // t0 clusters
-        rootView(1, D3D12_ROOT_PARAMETER_TYPE_SRV, 1, D3D12_SHADER_VISIBILITY_VERTEX);  // t1 vertices
-        rootView(2, D3D12_ROOT_PARAMETER_TYPE_SRV, 2, D3D12_SHADER_VISIBILITY_VERTEX);  // t2 cluster vertex ids
-        params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;           // b1 DrawCB
-        params[3].Constants.ShaderRegister = 1;
-        params[3].Constants.Num32BitValues = 36;
-        params[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        rootView(4, D3D12_ROOT_PARAMETER_TYPE_CBV, 0, D3D12_SHADER_VISIBILITY_ALL);     // b0 CameraCB
-        rootView(5, D3D12_ROOT_PARAMETER_TYPE_CBV, 2, D3D12_SHADER_VISIBILITY_PIXEL);   // b2 MaterialCB
-        D3D12_DESCRIPTOR_RANGE ranges[5] = {};
-        const UINT tableRegisters[5] = { 3, 4, 5, 8, 9 }; // albedo, occlusion, normal, emissive, face shadow
+        rootView(0, RhiBindingType::ShaderResource, 0, RhiShaderStageFlags::All);     // t0 clusters
+        rootView(1, RhiBindingType::ShaderResource, 1, RhiShaderStageFlags::Vertex);  // t1 vertices
+        rootView(2, RhiBindingType::ShaderResource, 2, RhiShaderStageFlags::Vertex);  // t2 cluster vertex ids
+        params[3].type = RhiBindingType::RootConstants;                               // b1 DrawCB
+        params[3].baseRegister = 1;
+        params[3].rootConstantCount = 36;
+        rootView(4, RhiBindingType::ConstantBuffer, 0, RhiShaderStageFlags::All);     // b0 CameraCB
+        rootView(5, RhiBindingType::ConstantBuffer, 2, RhiShaderStageFlags::Pixel);   // b2 MaterialCB
+        const uint32_t tableRegisters[5] = { 3, 4, 5, 8, 9 }; // albedo, occlusion, normal, emissive, face shadow
         const int tableParams[5] = { 6, 7, 8, 11, 12 };
         for (int i = 0; i < 5; ++i) {
-            ranges[i].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-            ranges[i].NumDescriptors = 1;
-            ranges[i].BaseShaderRegister = tableRegisters[i];
-            ranges[i].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-            D3D12_ROOT_PARAMETER& p = params[tableParams[i]];
-            p.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            p.DescriptorTable.NumDescriptorRanges = 1;
-            p.DescriptorTable.pDescriptorRanges = &ranges[i];
-            p.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            RhiBindingRangeDesc& p = params[tableParams[i]];
+            p.type = RhiBindingType::ShaderResource;
+            p.baseRegister = tableRegisters[i];
+            p.visibility = RhiShaderStageFlags::Pixel;
         }
-        rootView(9, D3D12_ROOT_PARAMETER_TYPE_SRV, 6, D3D12_SHADER_VISIBILITY_VERTEX);  // t6 cluster triangles
-        rootView(10, D3D12_ROOT_PARAMETER_TYPE_SRV, 7, D3D12_SHADER_VISIBILITY_ALL);    // t7 groups (bound, unused by VS)
-        rootView(13, D3D12_ROOT_PARAMETER_TYPE_SRV, 10, D3D12_SHADER_VISIBILITY_VERTEX); // t10 visible list
+        rootView(9, RhiBindingType::ShaderResource, 6, RhiShaderStageFlags::Vertex);  // t6 cluster triangles
+        rootView(10, RhiBindingType::ShaderResource, 7, RhiShaderStageFlags::All);    // t7 groups (bound, unused by VS)
+        rootView(13, RhiBindingType::ShaderResource, 10, RhiShaderStageFlags::Vertex); // t10 visible list
 
-        const D3D12_STATIC_SAMPLER_DESC sampler = MakeLinearWrapSampler();
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = _countof(params);
-        rsDesc.pParameters = params;
-        rsDesc.NumStaticSamplers = 1;
-        rsDesc.pStaticSamplers = &sampler;
-        rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
-                       D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
-                       D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
-
-        const auto createRootSignature = [&](const D3D12_ROOT_SIGNATURE_DESC& desc, ComPtr<ID3D12RootSignature>& out,
-                                             const char* what) {
-            ComPtr<ID3DBlob> blob, error;
-            if (FAILED(D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error))) {
-                if (error && error->GetBufferSize() > 0) {
-                    DebugLog(static_cast<const char*>(error->GetBufferPointer()));
-                }
-                DebugLog((std::string("ClusterVertexRaster: serialize root signature failed: ") + what + "\n").c_str());
-                return false;
-            }
-            if (FAILED(dev->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
-                                                IID_PPV_ARGS(out.ReleaseAndGetAddressOf())))) {
-                DebugLog((std::string("ClusterVertexRaster: CreateRootSignature failed: ") + what + "\n").c_str());
-                return false;
-            }
-            return true;
-        };
-        if (!createRootSignature(rsDesc, m_graphicsRootSignature, "graphics")) return false;
-
-        const std::string sm = ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-        std::vector<uint8_t> vsBytecode, psBytecode, csBytecode;
-        if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                "ClusterVertexVS", L"Raster/Geometry/MeshShader/ClusterVertex_VS.hlsl", "VSMain",
-                ("vs_" + sm).c_str(), vsBytecode) ||
-            !ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                "ClusterVertexPS", L"Raster/Geometry/MeshShader/MeshShaderGBuffer_PS.hlsl", "PSMain",
-                ("ps_" + sm).c_str(), psBytecode) ||
-            !ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                "ClusterVertexCull", L"Raster/Geometry/MeshShader/ClusterVertexCull_CS.hlsl", "CSMain",
-                ("cs_" + sm).c_str(), csBytecode)) {
-            DebugLog("ClusterVertexRaster: shader compilation failed.\n");
-            return false;
-        }
-
-        // Same fixed-function state as the mesh-shader GBuffer PSO (RenderPipelineStateCacheMeshShader.cpp).
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_graphicsRootSignature.Get();
-        pso.VS = { vsBytecode.data(), vsBytecode.size() };
-        pso.PS = { psBytecode.data(), psBytecode.size() };
-        pso.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-        pso.BlendState.RenderTarget[0].BlendEnable = FALSE;
-        pso.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-        pso.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        pso.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-        pso.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL; // reverse-Z
-        pso.DepthStencilState.StencilEnable = FALSE;
-        pso.SampleMask = UINT_MAX;
-        pso.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-        pso.NumRenderTargets = 5;
-        pso.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; // GBufferAlbedo
-        pso.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_FLOAT;  // GBufferNormal
-        pso.RTVFormats[2] = DXGI_FORMAT_R8G8B8A8_UNORM;      // GBufferMaterial
-        pso.RTVFormats[3] = DXGI_FORMAT_R16G16B16A16_FLOAT;  // GBufferEmissive
-        pso.RTVFormats[4] = DXGI_FORMAT_R8G8B8A8_UNORM;      // GBufferSpecularWorkflow
-        pso.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-        pso.SampleDesc.Count = 1;
-        const D3D12_CULL_MODE cullModes[3] = { D3D12_CULL_MODE_NONE, D3D12_CULL_MODE_BACK, D3D12_CULL_MODE_FRONT };
-        for (int i = 0; i < 3; ++i) {
-            pso.RasterizerState.CullMode = cullModes[i];
-            if (FAILED(dev->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(m_gbufferPso[i].ReleaseAndGetAddressOf())))) {
-                DebugLog("ClusterVertexRaster: CreateGraphicsPipelineState failed.\n");
-                return false;
-            }
-        }
+        // s0: MakeLinearWrapSampler (8x anisotropic, wrap, whole mip chain, pixel shader).
+        RhiStaticSamplerDesc sampler{};
+        sampler.maxAnisotropy = 8;
+        sampler.maxLod = RHI_SAMPLER_LOD_UNCLAMPED;
+        RhiPipelineLayoutDesc graphicsLayoutDesc{};
+        graphicsLayoutDesc.bindings = params;
+        graphicsLayoutDesc.bindingCount = 14;
+        graphicsLayoutDesc.staticSamplers = &sampler;
+        graphicsLayoutDesc.staticSamplerCount = 1;
+        graphicsLayoutDesc.allowInputAssembler = false;
+        if (!createLayout(graphicsLayoutDesc, m_graphicsLayout, m_graphicsRootSignature, "graphics")) return false;
 
         // Compute: [0] b0 CullCB, [1] t0 clusters, [2] t1 groups, [3] t2 items, [4] u0 visible, [5] u1 args.
-        D3D12_ROOT_PARAMETER cullParams[6] = {};
-        const D3D12_ROOT_PARAMETER_TYPE cullTypes[6] = {
-            D3D12_ROOT_PARAMETER_TYPE_CBV, D3D12_ROOT_PARAMETER_TYPE_SRV, D3D12_ROOT_PARAMETER_TYPE_SRV,
-            D3D12_ROOT_PARAMETER_TYPE_SRV, D3D12_ROOT_PARAMETER_TYPE_UAV, D3D12_ROOT_PARAMETER_TYPE_UAV };
-        const UINT cullRegisters[6] = { 0, 0, 1, 2, 0, 1 };
+        RhiBindingRangeDesc cullParams[6]{};
+        const RhiBindingType cullTypes[6] = {
+            RhiBindingType::ConstantBuffer, RhiBindingType::ShaderResource, RhiBindingType::ShaderResource,
+            RhiBindingType::ShaderResource, RhiBindingType::UnorderedAccess, RhiBindingType::UnorderedAccess };
+        const uint32_t cullRegisters[6] = { 0, 0, 1, 2, 0, 1 };
         for (int i = 0; i < 6; ++i) {
-            cullParams[i].ParameterType = cullTypes[i];
-            cullParams[i].Descriptor.ShaderRegister = cullRegisters[i];
-            cullParams[i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            cullParams[i].type = cullTypes[i];
+            cullParams[i].baseRegister = cullRegisters[i];
+            cullParams[i].inlineRootDescriptor = true;
+            cullParams[i].bufferResource = true;
         }
-        D3D12_ROOT_SIGNATURE_DESC cullRsDesc{};
-        cullRsDesc.NumParameters = _countof(cullParams);
-        cullRsDesc.pParameters = cullParams;
-        if (!createRootSignature(cullRsDesc, m_cullRootSignature, "cull")) return false;
+        RhiPipelineLayoutDesc cullLayoutDesc{};
+        cullLayoutDesc.bindings = cullParams;
+        cullLayoutDesc.bindingCount = 6;
+        cullLayoutDesc.allowInputAssembler = false;
+        if (!createLayout(cullLayoutDesc, m_cullLayout, m_cullRootSignature, "cull")) return false;
 
-        D3D12_COMPUTE_PIPELINE_STATE_DESC cullPso{};
-        cullPso.pRootSignature = m_cullRootSignature.Get();
-        cullPso.CS = { csBytecode.data(), csBytecode.size() };
-        if (FAILED(dev->CreateComputePipelineState(&cullPso, IID_PPV_ARGS(m_cullPso.ReleaseAndGetAddressOf())))) {
-            DebugLog("ClusterVertexRaster: CreateComputePipelineState failed.\n");
-            return false;
+        if (!m_gbufferPso[0] || !m_gbufferPso[1] || !m_gbufferPso[2] || !m_cullPso) {
+            const std::string sm = ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
+            std::vector<uint8_t> vsBytecode, psBytecode, csBytecode;
+            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                    "ClusterVertexVS", L"Raster/Geometry/MeshShader/ClusterVertex_VS.hlsl", "VSMain",
+                    ("vs_" + sm).c_str(), vsBytecode) ||
+                !ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                    "ClusterVertexPS", L"Raster/Geometry/MeshShader/MeshShaderGBuffer_PS.hlsl", "PSMain",
+                    ("ps_" + sm).c_str(), psBytecode) ||
+                !ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                    "ClusterVertexCull", L"Raster/Geometry/MeshShader/ClusterVertexCull_CS.hlsl", "CSMain",
+                    ("cs_" + sm).c_str(), csBytecode)) {
+                DebugLog("ClusterVertexRaster: shader compilation failed.\n");
+                return false;
+            }
+
+            // Same fixed-function state as the mesh-shader GBuffer PSO (RenderPipelineStateCacheMeshShader.cpp):
+            // no blending, reverse-Z GreaterEqual with depth writes, the five GBuffer targets and D32.
+            RhiShaderModuleDesc shaders[2]{};
+            shaders[0].bytecode = vsBytecode.data();
+            shaders[0].bytecodeSize = vsBytecode.size();
+            shaders[0].entryPoint = "VSMain";
+            shaders[0].stage = RhiShaderStageFlags::Vertex;
+            shaders[1].bytecode = psBytecode.data();
+            shaders[1].bytecodeSize = psBytecode.size();
+            shaders[1].entryPoint = "PSMain";
+            shaders[1].stage = RhiShaderStageFlags::Pixel;
+            const RhiFormat gbufferFormats[5] = {
+                RhiFormat::R8G8B8A8UNormSrgb,  // GBufferAlbedo
+                RhiFormat::R16G16B16A16Float,  // GBufferNormal
+                RhiFormat::R8G8B8A8UNorm,      // GBufferMaterial
+                RhiFormat::R16G16B16A16Float,  // GBufferEmissive
+                RhiFormat::R8G8B8A8UNorm,      // GBufferSpecularWorkflow
+            };
+            RhiGraphicsPipelineDesc pso{};
+            pso.layout = m_graphicsLayout;
+            pso.shaders = shaders;
+            pso.shaderCount = 2;
+            pso.depthStencil.depthCompare = RhiCompareOp::GreaterEqual; // reverse-Z
+            pso.colorFormats = gbufferFormats;
+            pso.colorFormatCount = 5;
+            pso.depthStencilFormat = RhiFormat::D32Float;
+            const RhiCullMode cullModes[3] = { RhiCullMode::None, RhiCullMode::Back, RhiCullMode::Front };
+            const char* cullNames[3] = { "gbuffer (cull none)", "gbuffer (cull back)", "gbuffer (cull front)" };
+            for (int i = 0; i < 3; ++i) {
+                if (m_gbufferPso[i]) continue;
+                pso.raster.cullMode = cullModes[i];
+                if (!borrowPipeline(m_device->CreateRhiGraphicsPipeline(pso), m_gbufferPso[i], cullNames[i])) return false;
+            }
+
+            if (!m_cullPso) {
+                RhiComputePipelineDesc cullPso{};
+                cullPso.layout = m_cullLayout;
+                cullPso.shader.bytecode = csBytecode.data();
+                cullPso.shader.bytecodeSize = csBytecode.size();
+                cullPso.shader.entryPoint = "CSMain";
+                cullPso.shader.stage = RhiShaderStageFlags::Compute;
+                if (!borrowPipeline(m_device->CreateRhiComputePipeline(cullPso), m_cullPso, "cull")) return false;
+            }
         }
 
         D3D12_INDIRECT_ARGUMENT_DESC argDesc{};
@@ -412,7 +434,7 @@ namespace SasamiEngine::Renderer
 
         D3D12_DXIL_LIBRARY_DESC libraryDesc{};
         libraryDesc.DXILLibrary = { library.data(), library.size() }; // no export list: all nodes
-        D3D12_GLOBAL_ROOT_SIGNATURE globalRootSignature{ m_cullRootSignature.Get() };
+        D3D12_GLOBAL_ROOT_SIGNATURE globalRootSignature{ m_cullRootSignature };
         D3D12_WORK_GRAPH_DESC graphDesc{};
         graphDesc.ProgramName = kWorkGraphName;
         graphDesc.Flags = D3D12_WORK_GRAPH_FLAG_INCLUDE_ALL_AVAILABLE_NODES;
@@ -779,9 +801,9 @@ namespace SasamiEngine::Renderer
         const D3D12_GPU_VIRTUAL_ADDRESS uploadVA = slot.upload.resource->GetGPUVirtualAddress();
         m_listVA = slot.gpuList.resource->GetGPUVirtualAddress() + listOffset;
         m_argsOffset = argsOffset;
-        cmdList->SetComputeRootSignature(m_cullRootSignature.Get());
+        cmdList->SetComputeRootSignature(m_cullRootSignature);
         if (!useWorkGraph) {
-            cmdList->SetPipelineState(m_cullPso.Get());
+            cmdList->SetPipelineState(m_cullPso);
         }
         cmdList->SetComputeRootConstantBufferView(0, uploadVA + cbOffset);
         cmdList->SetComputeRootShaderResourceView(1, clusters.GetClusterDescGpuVA());
@@ -840,8 +862,8 @@ namespace SasamiEngine::Renderer
         if (!m_current || cullVariant >= 3u) {
             return false;
         }
-        cmdList->SetGraphicsRootSignature(m_graphicsRootSignature.Get());
-        cmdList->SetPipelineState(m_gbufferPso[cullVariant].Get());
+        cmdList->SetGraphicsRootSignature(m_graphicsRootSignature);
+        cmdList->SetPipelineState(m_gbufferPso[cullVariant]);
         cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         cmdList->SetGraphicsRootShaderResourceView(13, m_listVA);
         return true;

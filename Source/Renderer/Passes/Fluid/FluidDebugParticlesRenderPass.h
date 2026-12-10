@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class FluidHeightfieldSim;
 
@@ -79,5 +79,3 @@ namespace SasamiEngine::Renderer
         bool      m_enabled       = false;  // Off by default
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

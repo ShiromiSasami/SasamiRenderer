@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Common::Math
+namespace SasamiEngine::inline Common::Math
 {
     // PCG32 XSH RR (O'Neill 2014), seeded like pcg32_srandom_r(initState, initSeq). Deterministic.
     // The default initSeq gives the increment 1442695040888963407 (Knuth's MMIX constant).

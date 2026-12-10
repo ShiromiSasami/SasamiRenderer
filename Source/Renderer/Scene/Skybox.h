@@ -1,19 +1,20 @@
 #pragma once
 
+#include "Renderer/Effects/StylizedSettings.h"
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Resources/RenderPipelineStateCache.h"
 #include "Renderer/Scene/AtmosphereSkyGenerator.h"
 #include "Renderer/Scene/IblSystem.h"
 #include "Renderer/Scene/RenderLightProxy.h"
 #include "Renderer/Scene/SkyCubemapGenerator.h"
-#include "Renderer/Structures/RendererEnums.h"
+#include "Renderer/Settings/RendererEnums.h"
 
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     class Skybox
     {
@@ -27,7 +28,10 @@ namespace SasamiEngine::Renderer::Scene
                                                                               const float world[16],
                                                                               const float extra0[4],
                                                                               const float extra1[4],
-                                                                              const float extra2[4])>;
+                                                                              const float extra2[4],
+                                                                              const float extra3[4],
+                                                                              const float extra4[4],
+                                                                              const float extra5[4])>;
 
         // srvHeap is the shader-visible CBV/SRV/UAV heap backing allocateSrvRange. The GPU
         // cubemap generator must bind it before dispatching: EnsureTexturesUploaded runs
@@ -124,6 +128,9 @@ namespace SasamiEngine::Renderer::Scene
         float GetDirectionalLightMarkerHaloAngularRadius() const { return m_directionalLightMarkerHaloAngularRadius; }
         float GetDirectionalLightMarkerBrightness() const { return m_directionalLightMarkerBrightness; }
         void SetDirectionalLightMarkerAngularRadius(float radians);
+        // Read by the HDR skybox shader only (the LDR panorama / cube-face path and ProceduralSky ignore it).
+        const Effects::SkyGradientSettings& GetSkyGradient() const { return m_skyGradient; }
+        void SetSkyGradient(const Effects::SkyGradientSettings& settings) { m_skyGradient = settings; }
 
         // Builds (once) an RHI cube texture of the HDR sky for the native backend paths, which cannot
         // use m_skyboxTexture because that lives in a D3D12 descriptor heap. Returns {} when there is
@@ -231,6 +238,7 @@ namespace SasamiEngine::Renderer::Scene
         float m_directionalLightMarkerAngularRadius = 0.02f;
         float m_directionalLightMarkerHaloAngularRadius = 0.08f;
         float m_directionalLightMarkerBrightness = 1.0f;
+        Effects::SkyGradientSettings m_skyGradient{};
 
         Resource m_skyboxVB;
         VertexBufferView m_skyboxVBV{};
@@ -239,8 +247,4 @@ namespace SasamiEngine::Renderer::Scene
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

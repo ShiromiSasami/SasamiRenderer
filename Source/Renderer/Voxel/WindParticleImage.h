@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     struct SdfTraceCamera;
     class WindParticleSystem;
@@ -17,5 +17,3 @@ namespace SasamiEngine::Renderer::Voxel
                                     uint32_t width, uint32_t height, const std::vector<float>& depth,
                                     float referenceSpeed, std::vector<uint8_t>& inOutBgra);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

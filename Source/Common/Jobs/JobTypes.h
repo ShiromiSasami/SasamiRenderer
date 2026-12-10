@@ -3,7 +3,7 @@
 #error This header belongs to the Sasami.Common module; write "import Sasami.Common;" instead.
 #endif
 
-namespace SasamiEngine::Common::JobSystem
+namespace SasamiEngine::inline Common::JobSystem
 {
     class JobCounter;
 
@@ -27,5 +27,4 @@ namespace SasamiEngine::Common::JobSystem
 // The SasamiRenderer -> SasamiEngine::<layer> namespace migration it was written for is finished; what
 // is left is deciding whether the layers should qualify Common:: explicitly instead. That is not a
 // mechanical change (roughly 76 files name these types unqualified), so the directive stays until then.
-namespace SasamiEngine::Common { using namespace JobSystem; }
-namespace SasamiEngine { using namespace Common; }
+namespace SasamiEngine::inline Common { using namespace JobSystem; }

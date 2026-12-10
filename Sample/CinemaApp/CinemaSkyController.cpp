@@ -26,7 +26,7 @@ namespace SasamiEngine::Sample::Cinema
     namespace
     {
         constexpr const char* kTimeUsage =
-            "cinema.time on|off|play|pause|status | [hour=H] [start=H] [period=S] [adapt=K] [moon=I] [noon=RAD]";
+            "cinema.time on|off|play|pause|status | [hour=H] [start=H] [period=S] [adapt=K] [moon=I] [maxexp=E] [ambient=0|1] [noon=RAD]";
         constexpr const char* kSkyUsage =
             "cinema.sky status | gpu 0|1 | stars=K | moon 0|1|[phase=DEG size=DEG radiance=L] | twinkle=S | iblfaces=N | catalog 0|1|status|selftest | mean gpu|cpu | regen [elev=RAD] [mie=K] [scale=K] [disc=MAX]";
         // Sky re-bake threshold: the sun moves 15 deg per hour, so 0.04 h is 0.6 deg.
@@ -61,6 +61,7 @@ namespace SasamiEngine::Sample::Cinema
         day.referenceElevation = m_sunElevation;
         day.sunIrradiance = MakeCinemaSunLight().intensity;
         day.baseExposure = app.GetExposure();
+        day.skyAmbient = app.GetSkyAmbientIntensity();
         m_dayCycle.Configure(day, &m_atmosphere);
         m_hour = m_dayCycle.EveningHourAtElevation(m_sunElevation);
         ApplySky(app);
@@ -339,6 +340,10 @@ namespace SasamiEngine::Sample::Cinema
         app.SetDirectionalLight(sun);
         m_sunElevation = light.sunElevation;
         app.SetExposure(m_dayCycle.Exposure(light, m_skyMean));
+        if (m_dayCycle.Settings().ambientFollowsSky)
+        {
+            app.SetSkyAmbientIntensity(m_dayCycle.SkyAmbient(m_skyMean));
+        }
     }
 
     void CinemaSkyController::ApplyGpuSky(ApplicationCore& app, float hour, LoopClock clock)
@@ -526,6 +531,7 @@ namespace SasamiEngine::Sample::Cinema
             m_skyBaker.Wait();
             DisableGpuSky(app);
             app.SetExposure(m_dayCycle.Settings().baseExposure);
+            app.SetSkyAmbientIntensity(m_dayCycle.Settings().skyAmbient);
             DirectionalLight sun = MakeCinemaSunLight();
             m_sunElevation = sun.pitch;
             app.SetDirectionalLight(sun);
@@ -556,7 +562,7 @@ namespace SasamiEngine::Sample::Cinema
             }
         }
         std::map<std::string, std::string> values;
-        if (!Debug::ParseKeyValues(options, { "hour", "start", "period", "adapt", "moon", "noon" }, values))
+        if (!Debug::ParseKeyValues(options, { "hour", "start", "period", "adapt", "moon", "maxexp", "ambient", "noon" }, values))
         {
             return std::string("ERR usage: ") + kTimeUsage;
         }
@@ -564,7 +570,7 @@ namespace SasamiEngine::Sample::Cinema
         bool reconfigure = false;
         for (const auto& [key, text] : values)
         {
-            const std::optional<float> v = Debug::ParseFloat(text);
+            const std::optional<float> v = Debug::ParseFiniteFloat(text);
             if (!v)
             {
                 return "ERR bad " + key;
@@ -604,6 +610,30 @@ namespace SasamiEngine::Sample::Cinema
                 settings.moonIntensity = (std::max)(*v, 0.0f);
                 reconfigure = true;
             }
+            else if (key == "maxexp")
+            {
+                if (*v < settings.minExposure)
+                {
+                    return "ERR maxexp must be >= minExposure";
+                }
+                settings.maxExposure = *v;
+                reconfigure = true;
+            }
+            else if (key == "ambient")
+            {
+                if (*v != 0.0f && *v != 1.0f)
+                {
+                    return "ERR ambient must be 0 or 1";
+                }
+                // Only how the kept sky means are applied changes: no Configure / reference re-bake.
+                m_dayCycle.SetAmbientFollowsSky(*v == 1.0f);
+                settings.ambientFollowsSky = *v == 1.0f;
+                if (*v == 0.0f)
+                {
+                    // Unscaled from here on; render.skyambient owns the value again.
+                    app.SetSkyAmbientIntensity(settings.skyAmbient);
+                }
+            }
             else if (key == "noon")
             {
                 settings.maxElevation = std::clamp(*v, 0.2f, 1.55f);
@@ -628,10 +658,11 @@ namespace SasamiEngine::Sample::Cinema
         char buffer[400];
         std::snprintf(buffer, sizeof(buffer),
             "OK on=%d playing=%d hour=%.3f period=%.1f sunElev=%.3f moon=%d intensity=%.3f color=%.2f,%.2f,%.2f exposure=%.3f "
-            "skyHour=%.3f skyMean=%.4f bakeMs=%.0f iblMs=%.0f applyMs=%.1f swaps=%u busy=%d",
+            "maxExp=%.2f ambient=%d skyAmbient=%.3f skyHour=%.3f skyMean=%.4f bakeMs=%.0f iblMs=%.0f applyMs=%.1f swaps=%u busy=%d",
             m_dayCycleOn ? 1 : 0, m_timePlaying ? 1 : 0, m_hour, m_dayCycle.Settings().periodSeconds, light.sunElevation,
             light.moonLight ? 1 : 0, light.intensity, light.color[0], light.color[1], light.color[2],
-            app.GetExposure(), m_skyHour, m_skyMean, m_skyBuildMs, m_skyIblMs, m_skyApplyMs, unsigned(m_skySwaps),
+            app.GetExposure(), m_dayCycle.Settings().maxExposure, m_dayCycle.Settings().ambientFollowsSky ? 1 : 0,
+            app.GetSkyAmbientIntensity(), m_skyHour, m_skyMean, m_skyBuildMs, m_skyIblMs, m_skyApplyMs, unsigned(m_skySwaps),
             m_skyBaker.IsBusy() ? 1 : 0);
         return buffer;
     }

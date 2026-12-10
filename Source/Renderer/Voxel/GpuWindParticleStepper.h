@@ -10,9 +10,9 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Simulation { class StaggeredVelocityGrid; }
+namespace SasamiEngine::inline Renderer::Simulation { class StaggeredVelocityGrid; }
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
     using Renderer::Simulation::StaggeredVelocityGrid;
@@ -68,9 +68,14 @@ namespace SasamiEngine::Renderer::Voxel
 
         // Copies the field into persistent GPU buffers (replacing any earlier upload). `sdf` is in
         // voxel units, on the same grid as `velocity` (ProjectedWindField::Grid()).
+        // `sparse` non-null stores it as NanoVDB grids instead (GpuWindFieldBuffers::UploadSparse) and steps
+        // with WindParticleStepNano_CS, compiled on the first such upload. `outStats` (optional,
+        // GpuWindFieldBuffers::BUFFER_COUNT entries) is filled only then.
         bool UploadField(const SignedDistanceGrid& sdf, const StaggeredVelocityGrid& velocity,
-                         const VoxelGridDesc& desc, std::string& outError);
+                         const VoxelGridDesc& desc, std::string& outError,
+                         const SparseWindFieldOptions* sparse = nullptr, SparseLatticeStats* outStats = nullptr);
         bool HasField() const { return m_field.IsValid(); }
+        bool IsFieldSparse() const { return m_field.IsSparse(); }
 
         // Steps every particle `steps` times with the same params (one dispatch per step, UAV barrier
         // in between), then reads them back into `states`.
@@ -93,11 +98,20 @@ namespace SasamiEngine::Renderer::Voxel
         void ReleaseField();
 
     private:
+        // One shader's descriptor-table and inline-root-descriptor pipelines.
+        struct Pipelines
+        {
+            RhiPipelineLayoutHandle bindableLayout{};
+            RhiPipelineHandle bindablePipeline{};
+            RhiPipelineLayoutHandle inlineLayout{};
+            RhiPipelineHandle inlinePipeline{};
+        };
+        static bool CreatePipelines(IRhiDevice& device, const wchar_t* shaderPath, Pipelines& out, std::string& outError);
+        const Pipelines& ActivePipelines() const { return m_field.IsSparse() ? m_nano : m_dense; }
+
         IRhiDevice* m_device = nullptr;
-        RhiPipelineLayoutHandle m_bindableLayout{};
-        RhiPipelineHandle m_bindablePipeline{};
-        RhiPipelineLayoutHandle m_inlineLayout{};
-        RhiPipelineHandle m_inlinePipeline{};
+        Pipelines m_dense;
+        Pipelines m_nano;   // WindParticleStepNano_CS, created by the first sparse UploadField
         // t0 sdf, t1 u, t2 v, t3 w, t4 params, u0 particles -- one descriptor per root table slot.
         RhiDescriptorAllocation m_descriptors{};
 

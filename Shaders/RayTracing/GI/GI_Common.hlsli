@@ -7,7 +7,9 @@
 //
 // Probe data layout: float4[9] per probe  (L2 Spherical Harmonics)
 //   .rgb = irradiance SH coefficients
-//   .w   = unused (0). Until 2026-11-08 it held an SH fit of the hit distance.
+//   .w   = coefficient 0: back-face share (GI_ProbeClassWeight); 1..3: relocation offset xyz
+//          (GI_ProbeOffset); 4..7: L1 SH of the sky visibility (GI_ProbeSkyVisibility); 8: 0.
+//          Until 2026-11-08 it held an SH fit of the hit distance.
 // Then, after all probes' SH: GI_VIS_TEXELS float4 per probe, the octahedral
 // distance moments (GI_ProbeVisibility.hlsli).
 // Total storage:     (9 + 64) × 16 = 1168 bytes per probe
@@ -37,7 +39,8 @@ cbuffer GIProbeGridCB : register(b2)
     uint   g_probeTotalCount; // stored probes (<= countX * countY * countZ)
     float  g_probeBackfaceThreshold; // GI_ProbeClassWeight (>= 1 = classification off)
     float  g_probeNormalBias;        // GI_SampleProbeGrid normal offset, x min(spacing)
-    float2 g_probeGridPad;
+    float  g_probeDataValid;         // 1.0 = a finished bake is in the buffer, also while GI is off
+    float  g_probeGridPad;
 }
 
 // Probe L2 SH data (read-only from PBR_PS; read-write from update CS via separate binding)
@@ -56,6 +59,13 @@ uint GI_ProbeLinearIndex(uint3 coord)
 int GI_GridProbeIndex(uint gridIdx)
 {
     return (int)g_probeSHData[GI_GridToProbeElement(g_probeTotalCount, gridIdx)][gridIdx & 3u];
+}
+
+// World-space offset of a stored probe from its grid point (probe relocation, GI_ProbeUpdate_CS).
+float3 GI_ProbeOffset(uint probeIdx)
+{
+    const uint base = probeIdx * GI_SH_COEFFICIENT_COUNT;
+    return float3(g_probeSHData[base + 1].w, g_probeSHData[base + 2].w, g_probeSHData[base + 3].w);
 }
 
 // Hanning window per SH band to suppress ringing (negative lobes) of the L2 fit:
@@ -126,15 +136,11 @@ float GI_ProbeVisibilityWeight(uint probeIdx, float3 probePos, float3 worldPos, 
     return GI_VisProbeWeight(normal, dirToProbe, GI_SampleProbeVisibilityMoments(probeIdx, dir), dist);
 }
 
-// Sample the probe grid at worldPos for the given surface normal, blending the
-// 8 surrounding probes with trilinear weight combined with a per-corner
-// visibility weight so probes on the far side of floors/ceilings/walls don't
-// bleed their irradiance through occluding geometry.
-float3 GI_SampleProbeGrid(float3 worldPos, float3 normal)
+// Weights of the 8 probes around worldPos for the given surface normal: trilinear weight combined
+// with a per-corner visibility weight so probes on the far side of floors/ceilings/walls don't
+// bleed through occluding geometry. probeIdx is -1 (weight 0) where no probe is stored.
+void GI_ProbeCornerWeights(float3 worldPos, float3 normal, out int probeIdxOut[8], out float weightOut[8])
 {
-    if (g_giEnabled < 0.5 || g_probeTotalCount == 0)
-        return (float3)0;
-
     // Push the sample point slightly off the surface along its normal so the
     // surface itself isn't misidentified as an occluder (DDGI-style normal bias).
     const float3 biasedPos = worldPos + normal * (g_probeNormalBias * min(min(g_probeSpacing.x, g_probeSpacing.y), g_probeSpacing.z));
@@ -169,30 +175,85 @@ float3 GI_SampleProbeGrid(float3 worldPos, float3 normal)
         t.x         * t.y         * t.z,
     };
 
-    float3 accumIrr = (float3)0;
-    float  accumW   = 0.0;
-
     [unroll]
     for (uint i = 0; i < 8; ++i)
     {
         const int storedIdx = GI_GridProbeIndex(GI_ProbeLinearIndex(coords[i]));
+        probeIdxOut[i] = storedIdx;
+        weightOut[i] = 0.0;
         if (storedIdx < 0)
             continue;
         const uint probeIdx = (uint)storedIdx;
-        float3 probePos = g_probeOrigin + float3(coords[i]) * g_probeSpacing;
+        // Relocated position for the direction and the visibility test; the trilinear weight stays
+        // on the grid point (RTXGI DDGIGetVolumeIrradiance).
+        float3 probePos = g_probeOrigin + float3(coords[i]) * g_probeSpacing + GI_ProbeOffset(probeIdx);
 
         // GI_VisProbeWeight never returns 0, so the sum stays positive while any corner is stored
         // (no trilinear fallback, whose switch-over was itself a visible edge). A cell with no
         // stored corner is away from all RT geometry and gets no probe GI.
-        float w = trilinearW[i] * GI_ProbeVisibilityWeight(probeIdx, probePos, worldPos, biasedPos, normal)
-                * GI_ProbeClassWeight(g_probeSHData[probeIdx * GI_SH_COEFFICIENT_COUNT].w, g_probeBackfaceThreshold);
+        weightOut[i] = trilinearW[i] * GI_ProbeVisibilityWeight(probeIdx, probePos, worldPos, biasedPos, normal)
+                     * GI_ProbeClassWeight(g_probeSHData[probeIdx * GI_SH_COEFFICIENT_COUNT].w, g_probeBackfaceThreshold);
+    }
+}
 
-        float3 irr = GI_EvaluateProbeSH(probeIdx, normal);
-        accumIrr += irr * w;
-        accumW   += w;
+// Sample the probe grid at worldPos for the given surface normal (GI_ProbeCornerWeights).
+// lookupDir is the direction the irradiance is evaluated along (the GTAO bent normal in DeferredLighting_PS);
+// the normal bias and the visibility weights keep the surface normal.
+float3 GI_SampleProbeGrid(float3 worldPos, float3 normal, float3 lookupDir)
+{
+    if (g_giEnabled < 0.5 || g_probeTotalCount == 0)
+        return (float3)0;
+
+    int probeIdx[8];
+    float weights[8];
+    GI_ProbeCornerWeights(worldPos, normal, probeIdx, weights);
+
+    float3 accumIrr = (float3)0;
+    float  accumW   = 0.0;
+    [unroll]
+    for (uint i = 0; i < 8; ++i)
+    {
+        if (probeIdx[i] < 0)
+            continue;
+        accumIrr += GI_EvaluateProbeSH((uint)probeIdx[i], lookupDir) * weights[i];
+        accumW   += weights[i];
     }
 
     return (accumIrr / max(accumW, 1e-12)) * g_giIntensity;
+}
+
+// Visible share of the sky around diffuseDir (.x) and specularDir (.y) at worldPos
+// (GI_EvaluateSkyVisibility), blended over the 8 probes with the irradiance weights. Read while GI is
+// off, for the sky ambient; 1 (no occlusion) without a finished bake or where no probe is stored.
+float2 GI_SampleProbeSkyVisibility(float3 worldPos, float3 normal, float3 diffuseDir, float3 specularDir)
+{
+    if (g_probeDataValid < 0.5 || g_probeTotalCount == 0)
+        return 1.0;
+
+    int probeIdx[8];
+    float weights[8];
+    GI_ProbeCornerWeights(worldPos, normal, probeIdx, weights);
+
+    float2 accumVis = 0.0;
+    float  accumW   = 0.0;
+    [unroll]
+    for (uint i = 0; i < 8; ++i)
+    {
+        if (probeIdx[i] < 0)
+            continue;
+        const uint base = (uint)probeIdx[i] * GI_SH_COEFFICIENT_COUNT;
+        const float4 sh = float4(g_probeSHData[base + 4].w, g_probeSHData[base + 5].w,
+                                 g_probeSHData[base + 6].w, g_probeSHData[base + 7].w);
+        accumVis += float2(GI_EvaluateSkyVisibility(sh, diffuseDir), GI_EvaluateSkyVisibility(sh, specularDir)) * weights[i];
+        accumW   += weights[i];
+    }
+
+    return accumW > 0.0 ? accumVis / accumW : (float2)1.0;
+}
+
+float3 GI_SampleProbeGrid(float3 worldPos, float3 normal)
+{
+    return GI_SampleProbeGrid(worldPos, normal, normal);
 }
 
 #endif // GI_COMMON_HLSLI

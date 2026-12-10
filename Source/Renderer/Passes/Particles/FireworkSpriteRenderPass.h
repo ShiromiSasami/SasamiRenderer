@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Firework stars (FireworkSystem) as camera-facing emissive sprites, added into the HDR SceneColor
     // (additive blending, the usual choice for self-lit particles: order-independent, no sorting), depth-tested
@@ -54,5 +54,3 @@ namespace SasamiEngine::Renderer
         bool m_initialized = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

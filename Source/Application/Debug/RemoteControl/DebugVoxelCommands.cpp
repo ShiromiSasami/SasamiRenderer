@@ -59,7 +59,7 @@ import Sasami.Common;
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     namespace
     {
@@ -1146,14 +1146,16 @@ namespace SasamiEngine::Application::Debug
                 return overlay.Start(app, settings);
             });
 
-        registry.Register("voxel.wind.fx","smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | fire reach [wind=x,y,z] | off | status | selftest | tracers 0|1 | surface 0|1|mesh | surface style [translucent=0|1] [emissive=0|1] | volume 0|1 | volume style [smoke=S] [flame=F] [emit=E] [soot=K] [detail=D] [period=P] [rise=R] [temporal=0|1] [blend=B] | volume gpu 0|1 | volume check | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N] - smoke, spreading fire and petal showers carried by the wind overlay's field (needs voxel.wind.overlay on). on restarts the effect with one source, add appends a source (rate is per source); screen= picks the surface under a viewport pixel, the default is where the camera looks. fire radius= caps the spread distance from the sources in voxels (default 12, 0 = unlimited). surface mesh draws the flame/smoke iso-surfaces as renderer meshes (works with either render.meshshader setting; the surfaces stay on the vertex path); surface style translucent=1 draws the flames through the transparent (OIT) path with vertex alpha falling with age (no shadow), emissive=1 makes their glow follow the age through an emissive gradient texture. volume style temporal=1 (default) accumulates the march over frames with a changing jitter (blend = weight of the current frame, default 0.1); volume gpu 1 (default) splats the particles on the GPU, volume check compares the GPU cells with a CPU splat of the same particles (result in status after two frames). status reports per source the mean drift of its particles and its cosine to the local wind. fire reach prints per fire source the downwind / upwind / side reach (m) of the burnt + burning cells against the overlay's wind (or wind=) and the local wind speed distribution at those cells",
+        registry.Register("voxel.wind.fx","smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | fire reach [wind=x,y,z] | off | status | selftest | tracers 0|1 | surface 0|1|mesh | surface style [translucent=0|1] [emissive=0|1] | volume 0|1 | volume style [smoke=S] [flame=F] [emit=E] [soot=K] [detail=D] [period=P] [rise=R] [temporal=0|1] [blend=B] | volume gpu 0|1 | volume check | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N] [sparse=0|1] [tol=V] [sdftol=V] - smoke, spreading fire and petal showers carried by the wind overlay's field (needs voxel.wind.overlay on). on restarts the effect with one source, add appends a source (rate is per source); screen= picks the surface under a viewport pixel, the default is where the camera looks. fire radius= caps the spread distance from the sources in voxels (default 12, 0 = unlimited). surface mesh draws the flame/smoke iso-surfaces as renderer meshes (works with either render.meshshader setting; the surfaces stay on the vertex path); surface style translucent=1 draws the flames through the transparent (OIT) path with vertex alpha falling with age (no shadow), emissive=1 makes their glow follow the age through an emissive gradient texture. volume style temporal=1 (default) accumulates the march over frames with a changing jitter (blend = weight of the current frame, default 0.1); volume gpu 1 (default) splats the particles on the GPU, volume check compares the GPU cells with a CPU splat of the same particles (result in status after two frames). status reports per source the mean drift of its particles and its cosine to the local wind. fire reach prints per fire source the downwind / upwind / side reach (m) of the burnt + burning cells against the overlay's wind (or wind=) and the local wind speed distribution at those cells. gpucheck sparse=1 uploads the field as NanoVDB grids (tol= m/s and sdftol= voxels bound the read error, default 0 = exact) and steps with WindParticleStepNano_CS",
             [&app](const std::vector<std::string>& args) -> std::string {
-                constexpr const char* USAGE = "ERR usage: voxel.wind.fx smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | fire reach [wind=x,y,z] | off | status | selftest | tracers 0|1 | surface 0|1|mesh | surface style [translucent=0|1] [emissive=0|1] | volume 0|1 | volume style ... [temporal=0|1] [blend=B] | volume gpu 0|1 | volume check | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N]";
+                constexpr const char* USAGE = "ERR usage: voxel.wind.fx smoke|fire|petals on|add [at=x,y,z | screen=x,y] [count=N] [rate=R] [radius=V] | <effect> undo | <effect> off | fire reach [wind=x,y,z] | off | status | selftest | tracers 0|1 | surface 0|1|mesh | surface style [translucent=0|1] [emissive=0|1] | volume 0|1 | volume style ... [temporal=0|1] [blend=B] | volume gpu 0|1 | volume check | gpu 0|1 | gpucheck [smoke|petals] [count=N] [steps=N] [sparse=0|1] [tol=V] [sdftol=V]";
                 Debug::WindEffectsOverlay& fx = Tools::GetDebugOverlays(app).GetWindEffectsOverlay();
                 if (!args.empty() && args[0] == "gpucheck") {
                     bool petals = false;
                     uint32_t count = 4000;
                     uint32_t steps = 120;
+                    bool sparse = false;
+                    Renderer::Voxel::SparseWindFieldOptions sparseOptions;
                     for (size_t i = 1; i < args.size(); ++i) {
                         if (i == 1 && (args[i] == "smoke" || args[i] == "petals")) {
                             petals = args[i] == "petals";
@@ -1164,13 +1166,26 @@ namespace SasamiEngine::Application::Debug
                             return USAGE;
                         }
                         const std::string key = args[i].substr(0, eq);
-                        const auto n = ParseInt(args[i].substr(eq + 1));
+                        const std::string value = args[i].substr(eq + 1);
+                        if (key == "sparse" && (value == "0" || value == "1")) {
+                            sparse = value == "1";
+                            continue;
+                        }
+                        if (key == "tol" || key == "sdftol") {
+                            const auto t = ParseFloat(value);
+                            if (!t || !(*t >= 0.0f) || !std::isfinite(*t)) {
+                                return USAGE;
+                            }
+                            (key == "tol" ? sparseOptions.velocityTolerance : sparseOptions.sdfTolerance) = *t;
+                            continue;
+                        }
+                        const auto n = ParseInt(value);
                         if (!n || *n <= 0 || (key != "count" && key != "steps")) {
                             return USAGE;
                         }
                         (key == "count" ? count : steps) = static_cast<uint32_t>(*n);
                     }
-                    return Debug::RunWindParticleGpuCheck(app, petals, count, steps);
+                    return Debug::RunWindParticleGpuCheck(app, petals, count, steps, sparse ? &sparseOptions : nullptr);
                 }
                 if (args.size() == 1 && args[0] == "selftest") {
                     return Renderer::Voxel::RunWindEffectsSelfTest();

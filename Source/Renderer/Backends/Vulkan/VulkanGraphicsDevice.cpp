@@ -2,7 +2,6 @@
 // Vulkan ExecuteBackendFrame, D3D12 compatibility wrappers.
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDevice.h"
 #include "Renderer/Backends/Vulkan/VulkanGraphicsDeviceUtils.h"
-#include "Renderer/Resources/ShaderCompilationService.h"
 #include "Renderer/Structures/Skeleton.h"
 import Sasami.Common;
 
@@ -16,10 +15,9 @@ import Sasami.Common;
 #include <cstring>
 #include <filesystem>
 #include <vector>
-#include <wrl/client.h>
 
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     bool VulkanGraphicsDevice::ExecuteBackendFrame(const RhiBackendFrameDesc& frameDesc)
     {
@@ -321,7 +319,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         }
 
         m_swapchainImageLayouts[imageIndex] = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        m_currentFrame = (m_currentFrame + 1u) % static_cast<UINT>(m_commandBuffers.size());
+        m_currentFrame = (m_currentFrame + 1u) % static_cast<uint32_t>(m_commandBuffers.size());
         if (recreateAfterPresent || presentNeedsRecreate) {
             return ResizeBackendSwapChain(m_swapchainExtent.width, m_swapchainExtent.height);
         }
@@ -552,6 +550,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         params.thickness = desc.runtimeAoThickness;
         params.quality = desc.runtimeAoQuality;
         params.gtao = desc.runtimeAoGtao;
+        params.cortao = desc.runtimeAoCortao;
+        params.gtaoDepthMips = desc.runtimeAoGtaoDepthMips;
+        params.gtaoBentNormal = desc.runtimeAoGtaoBentNormal;
 
         return m_nativeAmbientOcclusion.Render(cmd, m_nativeShadowCasters.data(), occluderCount, params);
     }
@@ -673,7 +674,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             // the two differ: both passes project with the same matrix, so dividing each by its
             // own viewport size yields the same normalised NDC -- which is exactly the UV over the
             // AO image, since the AO chain draws across the whole of it.
-            frameConstants.aoParams[0] = m_nativeAmbientOcclusionReadyThisFrame ? 1.0f : 0.0f;
+            // 2 = the AO image also carries the GTAO bent normal (SSAO .gba, H4c).
+            frameConstants.aoParams[0] = m_nativeAmbientOcclusionReadyThisFrame
+                ? ((desc.runtimeAoGtao && desc.runtimeAoGtaoBentNormal) ? 2.0f : 1.0f) : 0.0f;
             frameConstants.aoParams[1] = renderW > 0.0f ? 1.0f / renderW : 0.0f;
             frameConstants.aoParams[2] = renderH > 0.0f ? 1.0f / renderH : 0.0f;
             frameConstants.aoParams[3] = desc.exposure; // RenderSettings::exposure
@@ -885,6 +888,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return true;
     }
 
+#if SASAMI_RHI_D3D12_COMPAT
     HRESULT VulkanGraphicsDevice::CreateDescriptorHeap(const DescriptorHeapDesc&, DescriptorHeap&)
     {
         return E_NOTIMPL;
@@ -905,7 +909,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return E_NOTIMPL;
     }
 
-    HRESULT VulkanGraphicsDevice::CreateCommandList(UINT, CommandListType, CommandAllocator&, PipelineState*, CommandList&)
+    HRESULT VulkanGraphicsDevice::CreateCommandList(uint32_t, CommandListType, CommandAllocator&, PipelineState*, CommandList&)
     {
         return E_NOTIMPL;
     }
@@ -925,7 +929,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         return E_NOTIMPL;
     }
 
-    HRESULT VulkanGraphicsDevice::CreateRootSignature(UINT, const void*, size_t, RootSignature&)
+    HRESULT VulkanGraphicsDevice::CreateRootSignature(uint32_t, const void*, size_t, RootSignature&)
     {
         return E_NOTIMPL;
     }
@@ -954,6 +958,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
     {
         return E_NOTIMPL;
     }
+#endif // SASAMI_RHI_D3D12_COMPAT
 
 } // namespace SasamiEngine::Renderer::Backends::Vulkan
 #endif

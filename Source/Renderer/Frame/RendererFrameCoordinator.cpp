@@ -4,10 +4,9 @@
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Frame
+namespace SasamiEngine::inline Renderer::Frame
 {
     bool RendererFrameCoordinator::Initialize(IRHIDevice& device,
-                                              RenderPipelineStateCache& pipelineStateCache,
                                               LightSystem& lightSystem,
                                               UINT frameCount,
                                               const AllocateSrvRangeCallback& allocateSrvRange)
@@ -18,7 +17,6 @@ namespace SasamiEngine::Renderer::Frame
         }
 
         m_device = &device;
-        m_pipelineStateCache = &pipelineStateCache;
 
         m_frames.clear();
         m_frames.resize(frameCount);
@@ -47,7 +45,7 @@ namespace SasamiEngine::Renderer::Frame
         HRESULT hr = m_device->CreateCommandList(0,
                                                  D3D12_COMMAND_LIST_TYPE_DIRECT,
                                                  m_frames[0].cmdAllocator,
-                                                 &m_pipelineStateCache->GetPipelineState(),
+                                                 nullptr,
                                                  m_mainCommandList);
         if (FAILED(hr)) {
             DebugLogDialog("RendererFrameCoordinator::Initialize: Main command list creation failed.\n", L"Sasami Engine Initialize Error", MB_OK | MB_ICONERROR);
@@ -88,7 +86,6 @@ namespace SasamiEngine::Renderer::Frame
         m_mainCommandList = {};
         m_mainCommandListReady = false;
         m_nextFenceValue = 1;
-        m_pipelineStateCache = nullptr;
         m_device = nullptr;
     }
 
@@ -135,7 +132,7 @@ namespace SasamiEngine::Renderer::Frame
     bool RendererFrameCoordinator::BeginFrame(UINT frameIndex, CommandList*& outCmdList)
     {
         outCmdList = nullptr;
-        if (frameIndex >= m_frames.size() || !m_mainCommandListReady || !m_pipelineStateCache) {
+        if (frameIndex >= m_frames.size() || !m_mainCommandListReady) {
             return false;
         }
 
@@ -150,7 +147,7 @@ namespace SasamiEngine::Renderer::Frame
             return false;
         }
 
-        hr = m_mainCommandList.Reset(m_frames[frameIndex].cmdAllocator, &m_pipelineStateCache->GetPipelineState());
+        hr = m_mainCommandList.Reset(m_frames[frameIndex].cmdAllocator);
         if (FAILED(hr)) {
             DebugLog("RendererFrameCoordinator::BeginFrame: Failed to reset command list.\n");
             return false;

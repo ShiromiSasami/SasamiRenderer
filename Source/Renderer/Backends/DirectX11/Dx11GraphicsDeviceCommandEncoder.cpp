@@ -15,7 +15,7 @@ import Sasami.Common;
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     class Dx11RhiCommandEncoder final : public IRhiCommandEncoder
     {
@@ -45,6 +45,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
 
         void SetComputePipelineLayout(RhiPipelineLayoutHandle handle) override
         {
+            m_computeLayoutId = handle.id;
             const auto it = m_device.m_rhiPipelineLayouts.find(handle.id);
             if (!m_device.m_context || it == m_device.m_rhiPipelineLayouts.end()) return;
             for (const auto& sampler : it->second.staticSamplers) {
@@ -234,17 +235,23 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
             if (!m_device.m_context || !table.IsValid()) {
                 return;
             }
+            // tN / uN of the layout's binding at this slot; the slot itself when the layout has none.
+            uint32_t shaderRegister = slot;
+            const auto layoutIt = m_device.m_rhiPipelineLayouts.find(m_computeLayoutId);
+            if (layoutIt != m_device.m_rhiPipelineLayouts.end() && slot < layoutIt->second.bindingRegisters.size()) {
+                shaderRegister = layoutIt->second.bindingRegisters[slot];
+            }
             const auto srvIt = m_device.m_rhiSrvs.find(table.ptr);
             if (srvIt != m_device.m_rhiSrvs.end()) {
                 ID3D11ShaderResourceView* srv = srvIt->second.Get();
-                m_device.m_context->CSSetShaderResources(slot, 1, &srv);
+                m_device.m_context->CSSetShaderResources(shaderRegister, 1, &srv);
                 return;
             }
             const auto uavIt = m_device.m_rhiUavs.find(table.ptr);
             if (uavIt != m_device.m_rhiUavs.end()) {
                 ID3D11UnorderedAccessView* uav = uavIt->second.Get();
                 const UINT initialCount = UINT_MAX;
-                m_device.m_context->CSSetUnorderedAccessViews(slot, 1, &uav, &initialCount);
+                m_device.m_context->CSSetUnorderedAccessViews(shaderRegister, 1, &uav, &initialCount);
             }
         }
 
@@ -436,6 +443,7 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
     private:
         Dx11GraphicsDevice& m_device;
         RhiQueueType m_queueType = RhiQueueType::Graphics;
+        uint64_t m_computeLayoutId = 0;
         std::vector<Microsoft::WRL::ComPtr<ID3D11RenderTargetView>> m_renderTargets;
         Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_depthStencil;
         std::vector<Microsoft::WRL::ComPtr<ID3D11RenderTargetView>> m_boundRenderTargets;

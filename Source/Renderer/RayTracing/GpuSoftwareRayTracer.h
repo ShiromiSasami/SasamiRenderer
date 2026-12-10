@@ -13,7 +13,7 @@ import Sasami.Common;
 // Forward-declare NRD Integration to avoid pulling NRI/NRD headers into every TU.
 namespace nrd { struct Integration; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     //
     // GpuSoftwareRayTracer
@@ -189,6 +189,13 @@ namespace SasamiEngine::Renderer
         SwrtMode GetMode() const { return m_swrtMode; }
         void     SetMode(SwrtMode mode) { m_swrtMode = mode; }
 
+        // NRD RELAX denoise of the ReSTIR reflection (render.swrtnrd). Off by default: while off, or
+        // when the NRI/NRD integration fails to initialise, the raw shaded result is used instead.
+        void SetNrdEnabled(bool enabled) { m_nrdRestart |= enabled && !m_nrdEnabled; m_nrdEnabled = enabled; }
+        bool IsNrdEnabled() const { return m_nrdEnabled; }
+        bool IsNrdActive() const { return m_nrdEnabled && m_nrdReady && m_nrdIntegration != nullptr; }
+        bool HasNrdInitFailed() const { return m_nrdInitFailed; }
+
         // Called once at startup.
         bool Initialize(IRHIDevice& device);
 
@@ -245,6 +252,20 @@ namespace SasamiEngine::Renderer
                                 CommandList& cmdList,
                                 Resource& outTexture,
                                 RayTracingRuntimeStats& outStats);
+
+        // Dispatches SWRT_ReSTIR_GI_CS (ReSTIR GI, Ouyang et al. 2021) on the raster GBufferNormal
+        // (desc.gbufferNormalTex, NON_PIXEL_SHADER_RESOURCE): initial cosine sample + temporal reuse,
+        // then spatial reuse. Writes indirect irradiance E/pi (rgb) and M (a) to outTexture for
+        // DeferredLighting_PS. temporal = reuse last frame's reservoirs; spatialSamples = neighbours
+        // per pixel (0 = none). Owns its reservoirs, constant slots and descriptor pass. DX12 only.
+        // outTexture must have UAV flag and be in UAV state on entry; left in UAV state on return.
+        bool RenderReSTIRGI(const ReflectionTextureDesc& desc,
+                            IRHIDevice& device,
+                            CommandList& cmdList,
+                            Resource& outTexture,
+                            bool temporal,
+                            uint32_t spatialSamples);
+        bool IsReSTIRGIReady() const { return m_restirGITemporalPso && m_restirGISpatialPso; }
 
     public:
         // ---- CPU BVH node (32 bytes, matches HLSL BvhNode in SWRT_Common.hlsli) ----
@@ -562,25 +583,28 @@ namespace SasamiEngine::Renderer
         static constexpr UINT kReSTIRPassDescStride = 7u;   // 4 SRV + 3 UAV per pass
         // Pass0-Pass5(NRD Pack) + Pass6/7(A-Trous ping/pong) + Pass8/9 (colour temporal: 6 SRV
         // table in pass 8's 7 slots, 3 UAV table in pass 9's first 3) + Pass10 (ReSTIR raster
-        // lighting, RenderShadowReSTIR).
-        static constexpr UINT kReSTIRPassCount      = 11u;
+        // lighting, RenderShadowReSTIR) + Pass11 (ReSTIR GI, RenderReSTIRGI: SRV 0 = GBufferNormal,
+        // UAV 0 = output; both GI dispatches use the same table).
+        static constexpr UINT kReSTIRPassCount      = 12u;
         static constexpr int  kReSTIRColorTemporalSrvPass = 8;
         static constexpr int  kReSTIRColorTemporalUavPass = 9;
         static constexpr UINT kReSTIRShadowPass     = 10u;
+        static constexpr UINT kReSTIRGIPass         = 11u;
         static constexpr UINT kReSTIRFrameSlots     = 2u;   // double-buffer to avoid WaitForGPU
-        static constexpr UINT kTotalDescriptors     = kReSTIRPassDescBase + kReSTIRFrameSlots * kReSTIRPassCount * kReSTIRPassDescStride; // 23+154=177
+        static constexpr UINT kTotalDescriptors     = kReSTIRPassDescBase + kReSTIRFrameSlots * kReSTIRPassCount * kReSTIRPassDescStride; // 23+168=191
 
         // ---- Legacy Compute PSOs ----
-        ComPtr<ID3D12RootSignature> m_rootSignature;
-        ComPtr<ID3D12PipelineState> m_shadowPso;
-        ComPtr<ID3D12PipelineState> m_reflectionPso;
-        ComPtr<ID3D12PipelineState> m_aoPso;
+        // Root signatures and PSOs below are created through IRhiDevice; the device owns them and this class borrows them.
+        ID3D12RootSignature* m_rootSignature = nullptr;
+        ID3D12PipelineState* m_shadowPso = nullptr;
+        ID3D12PipelineState* m_reflectionPso = nullptr;
+        ID3D12PipelineState* m_aoPso = nullptr;
 
         // ---- Temporal EMA pass (Legacy reflection only) ----
-        ComPtr<ID3D12RootSignature> m_reflTemporalRootSignature;
-        ComPtr<ID3D12PipelineState> m_reflTemporalPso;
-        ComPtr<ID3D12RootSignature> m_reflAtrousRootSignature;
-        ComPtr<ID3D12PipelineState> m_reflAtrousPso;
+        ID3D12RootSignature* m_reflTemporalRootSignature = nullptr;
+        ID3D12PipelineState* m_reflTemporalPso = nullptr;
+        ID3D12RootSignature* m_reflAtrousRootSignature = nullptr;
+        ID3D12PipelineState* m_reflAtrousPso = nullptr;
         Resource m_reflHistoryA;     // R16G16B16A16_FLOAT, ping-pong A
         Resource m_reflHistoryB;     // R16G16B16A16_FLOAT, ping-pong B
         Resource m_reflHistoryMetaA; // R16G16B16A16_FLOAT, encoded normal + camera distance
@@ -609,14 +633,16 @@ namespace SasamiEngine::Renderer
         static constexpr UINT kTemporalUavBase = 20u;  // u0-u2
 
         // ---- ReSTIR root signature + PSOs ----
-        ComPtr<ID3D12RootSignature> m_restirRootSignature;
-        ComPtr<ID3D12PipelineState> m_restirInitialPso;
-        ComPtr<ID3D12PipelineState> m_restirTemporalPso;
-        ComPtr<ID3D12PipelineState> m_restirSpatialPso;
-        ComPtr<ID3D12PipelineState> m_restirShadePso;
-        ComPtr<ID3D12PipelineState> m_nrdPackPso;
-        ComPtr<ID3D12PipelineState> m_shadowReSTIRPso;
-        ComPtr<ID3D12PipelineState> m_restirATrousPso;  // A-Trous spatial denoiser
+        ID3D12RootSignature* m_restirRootSignature = nullptr;
+        ID3D12PipelineState* m_restirInitialPso = nullptr;
+        ID3D12PipelineState* m_restirTemporalPso = nullptr;
+        ID3D12PipelineState* m_restirSpatialPso = nullptr;
+        ID3D12PipelineState* m_restirShadePso = nullptr;
+        ID3D12PipelineState* m_nrdPackPso = nullptr;
+        ID3D12PipelineState* m_shadowReSTIRPso = nullptr;
+        ID3D12PipelineState* m_restirATrousPso = nullptr;  // A-Trous spatial denoiser
+        ID3D12PipelineState* m_restirGITemporalPso = nullptr;  // optional: null leaves ReSTIR DI working
+        ID3D12PipelineState* m_restirGISpatialPso = nullptr;
 
         // ---- ReSTIR GPU resources ----
         Resource m_gBufferTexture;         // R16G16B16A16_FLOAT  W×H
@@ -648,10 +674,23 @@ namespace SasamiEngine::Renderer
         // Slots 1-5: A-Trous variants (stepWidth=1,2,4,8,16)
         // Slot 6: shadow ReSTIR constants (RenderShadowReSTIR only)
         // Slot 7: ReSTIR colour temporal reprojection (b1, ReflectionTemporalReprojectionConstants)
+        // Slots 8/9: ReSTIR GI constants, alternating by frame (RenderReSTIRGI only)
         Resource m_restirConstantsBuffer;
         uint8_t* m_restirConstantsMapped = nullptr;
-        static constexpr uint32_t kReSTIRCbufSlotCount = 8u;
+        static constexpr uint32_t kReSTIRCbufSlotCount = 10u;
         static constexpr uint32_t kReSTIRColorTemporalCbufSlot = 7u;
+        static constexpr uint32_t kReSTIRGICbufSlot = 8u;
+
+        // ---- ReSTIR GI state (RenderReSTIRGI) ----
+        // Two per-pixel reservoir buffers, ping-ponged by frame: this frame's temporal output and
+        // last frame's (history). 48 bytes each, GIReservoir in SWRT_ReSTIR_GI_CS.hlsl.
+        static constexpr UINT64 kReSTIRGIReservoirStride = 48u;
+        Resource m_restirGIReservoir[2];
+        uint32_t m_restirGIWidth  = 0;
+        uint32_t m_restirGIHeight = 0;
+        uint32_t m_restirGIFrameIndex = 0;
+        bool     m_restirGIHistoryValid = false;
+        float    m_restirGIPrevVP[16] = {};
 
         // ---- ReSTIR frame state ----
         uint32_t m_restirWidth       = 0;
@@ -665,6 +704,10 @@ namespace SasamiEngine::Renderer
 
         // ---- NRD integration ----
         std::unique_ptr<nrd::Integration> m_nrdIntegration;
+        bool     m_nrdEnabled    = false;
+        bool     m_nrdInitFailed = false;   // no retry every frame after a failed RecreateD3D12
+        uint32_t m_nrdFrameIndex = 0;       // NRD wants +1 per NewFrame; m_restirFrameIndex also moves in Legacy
+        bool     m_nrdRestart    = false;   // set on 0 -> 1: the history is from before the camera moved while off
 
         SwrtMode m_swrtMode = SwrtMode::Legacy;
         bool m_initialized = false;
@@ -709,7 +752,3 @@ namespace SasamiEngine::Renderer
     };
 
 } // namespace SasamiEngine::Renderer
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

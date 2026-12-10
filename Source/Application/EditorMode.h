@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     // Which world the user is looking at (stage E1, after UE's editor / PIE split).
     //   Game: the editor is hidden; the app runs exactly as without an editor (the default).

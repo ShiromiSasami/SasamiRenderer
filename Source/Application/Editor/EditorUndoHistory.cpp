@@ -2,7 +2,7 @@
 
 #include "Application/Editor/IEditorObjectLifecycle.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     void EditorUndoHistory::Push(Entry entry)
     {

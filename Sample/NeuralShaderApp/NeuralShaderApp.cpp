@@ -94,9 +94,6 @@ namespace SasamiEngine::Sample::NeuralShader
         ImGuiCoordinator::Instance().RegisterTab("Neural Shader", "Neural", "Neural Shader", [this, &app]() {
             if (!m_camera) { UI::TextDisabled("Camera unavailable."); return; }
 
-            // FPS
-            UI::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-
             // Camera position
             const auto& pos = m_camera->Transform().position;
             UI::Text("Pos: (%.2f, %.2f, %.2f)", pos.x, pos.y, pos.z);

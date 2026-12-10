@@ -6,7 +6,7 @@
 #include "Renderer/Meshes/Vertex.h"
 #include "Renderer/Meshes/SkinnedVertex.h"
 
-namespace SasamiEngine::Renderer::Meshes
+namespace SasamiEngine::inline Renderer::Meshes
 {
     // Data-only mesh. Holds primitives (indices) and vertices.
     struct Mesh

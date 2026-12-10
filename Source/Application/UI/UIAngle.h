@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // "Angle" part: a bounded scalar control in radians displayed in degrees
     // (an ImGui slider angle under the hood). Returns true only when the
@@ -10,4 +10,3 @@ namespace SasamiEngine::Application::UI
     bool Angle(const char* label, float* radians, float degreesMin = -360.0f, float degreesMax = 360.0f,
                const char* format = "%.0f deg");
 }
-namespace SasamiEngine { using namespace Application; }

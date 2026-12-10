@@ -1,13 +1,13 @@
 #pragma once
 
 #include "Renderer/RHI/GraphicsDevice.h"
-#include "Renderer/Resources/ShaderBlobCache.h"
+#include "NativeTools/Compile/Shader/ShaderBlobCache.h"
 
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // GPU port of RendererMathUtility::GenerateSkyCubemapFromEquirect and its mip
     // chain builder (see Skybox::UploadHdrSkyboxTexture). Runs two compute shaders --
@@ -45,6 +45,9 @@ namespace SasamiEngine::Renderer::Scene
     private:
         bool CreateFromEquirectPipeline(IRHIDevice& device, const std::string& computeProfile);
         bool CreateDownsamplePipeline(IRHIDevice& device, const std::string& computeProfile);
+        bool CreatePipeline(IRHIDevice& device, const std::string& computeProfile, const RhiStaticSamplerDesc* sampler,
+                            const wchar_t* path, RhiPipelineLayoutHandle& layout, ID3D12RootSignature*& rootSignature,
+                            ID3D12PipelineState*& pipeline);
         bool UploadEquirectTexture(CommandList* cmdList, const std::vector<float>& equirectRgb, UINT srcWidth, UINT srcHeight);
         bool EnsureDescriptors(UINT faceSize, UINT mipLevels);
 
@@ -53,10 +56,13 @@ namespace SasamiEngine::Renderer::Scene
         DescriptorHeap* m_srvHeap = nullptr;
         bool m_ready = false;
 
-        RootSignature m_fromEquirectRootSignature;
-        PipelineState m_fromEquirectPipelineState;
-        RootSignature m_downsampleRootSignature;
-        PipelineState m_downsamplePipelineState;
+        // Built through IRhiDevice; the device owns the root signatures and PSOs, this class borrows them.
+        RhiPipelineLayoutHandle m_fromEquirectLayout{};
+        ID3D12RootSignature* m_fromEquirectRootSignature = nullptr;
+        ID3D12PipelineState* m_fromEquirectPipelineState = nullptr;
+        RhiPipelineLayoutHandle m_downsampleLayout{};
+        ID3D12RootSignature* m_downsampleRootSignature = nullptr;
+        ID3D12PipelineState* m_downsamplePipelineState = nullptr;
 
         // Memoizes shader blobs across both pipeline-init functions above.
         ShaderBlobCache m_shaderBlobCache;
@@ -83,8 +89,4 @@ namespace SasamiEngine::Renderer::Scene
     };
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

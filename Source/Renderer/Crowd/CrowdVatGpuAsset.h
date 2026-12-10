@@ -9,7 +9,7 @@
 
 #define CROWD_MAX_LODS 3
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     // One row of the clip table the crowd VS reads (StructuredBuffer<CrowdClipGpu>, t3).
     struct CrowdClipGpu
@@ -107,5 +107,3 @@ namespace SasamiEngine::Renderer::Crowd
         float m_boundsMax[3] = { 0.0f, 0.0f, 0.0f };
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

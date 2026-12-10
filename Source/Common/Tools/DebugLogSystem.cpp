@@ -1,7 +1,11 @@
 module;
 
+#if defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__ANDROID__)
+#include <android/log.h>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -13,6 +17,7 @@ module;
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <vector>
 
 module Sasami.Common;
 
@@ -20,7 +25,7 @@ module Sasami.Common;
 #include "../../NativeTools/Logging/LogSinks.inl"
 #undef SASAMI_COMPILE_LOG_SINKS
 
-namespace SasamiEngine::Common::Logging
+namespace SasamiEngine::inline Common::Logging
 {
     using namespace NativeTools::Logging;
 

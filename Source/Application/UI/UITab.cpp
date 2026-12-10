@@ -3,7 +3,7 @@
 #include "UIRemote.h"
 #include "imgui.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     Tab::Tab(const char* label)
     {

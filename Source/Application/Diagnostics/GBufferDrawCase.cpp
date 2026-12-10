@@ -13,7 +13,7 @@ import Sasami.Common;
 #include <algorithm>
 #include <cstdio>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     namespace
     {

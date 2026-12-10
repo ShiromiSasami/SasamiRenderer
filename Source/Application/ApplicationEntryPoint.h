@@ -12,7 +12,7 @@
 import Sasami.Common;
 #include "backends/imgui_impl_win32.h"
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     inline wchar_t ToLowerAscii(wchar_t ch)
     {
@@ -122,5 +122,4 @@ namespace SasamiEngine::Application::Runtime
     {                                                                \
         return ::SasamiEngine::Application::RunApplication<AppType>(Width, Height, Title, argc, argv); \
     }
-namespace SasamiEngine::Application { using namespace Runtime; }
-namespace SasamiEngine { using namespace Application; }
+namespace SasamiEngine::inline Application { using namespace Runtime; }

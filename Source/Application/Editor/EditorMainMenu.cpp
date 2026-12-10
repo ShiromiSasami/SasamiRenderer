@@ -18,7 +18,7 @@
 #include "Application/UI/UIText.h"
 #include "Application/UI/UILayout.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -160,6 +160,12 @@ namespace SasamiEngine::Application::Editor
                 {
                     ApplyEditorViewMode(app, item.mode);
                 }
+            }
+            UI::Separator();
+            EditorStatsOverlay& stats = Tools::GetEditorWindows(app).StatsOverlay();
+            if (ImGui::MenuItem("Show FPS", nullptr, stats.IsVisible()))
+            {
+                stats.SetVisible(!stats.IsVisible());
             }
             ImGui::EndMenu();
         }

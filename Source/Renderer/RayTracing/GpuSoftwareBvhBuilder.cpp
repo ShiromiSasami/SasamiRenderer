@@ -12,7 +12,7 @@ import Sasami.Common;
 #include <cstring>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

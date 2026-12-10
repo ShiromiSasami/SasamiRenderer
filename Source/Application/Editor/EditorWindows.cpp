@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -65,7 +65,7 @@ namespace SasamiEngine::Application::Editor
         }
         else
         {
-            m_selection.Select(hit.kind, hit.object, app.GetSceneGeneration());
+            m_selection.Select(hit.kind, hit.object, app.GetSceneGeneration(), hit.index);
         }
         return hit.kind;
     }
@@ -279,6 +279,8 @@ namespace SasamiEngine::Application::Editor
         }
 
         SceneHierarchyPanel::ValidateSelection(app, m_selection);
+        // Shown with the editor hidden or playing too: it replaces the apps' own FPS lines.
+        m_statsOverlay.Draw(app);
         const bool editing = IsVisible() && !m_playSession.IsPlaying();
         if (editing)
         {

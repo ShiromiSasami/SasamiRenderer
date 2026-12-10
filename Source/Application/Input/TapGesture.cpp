@@ -1,6 +1,6 @@
 #include "Input/TapGesture.h"
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     void TapGesture::Press(float x, float y)
     {

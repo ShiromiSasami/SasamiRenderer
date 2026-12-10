@@ -7,7 +7,7 @@
 #include <string>
 #include <thread>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Runs Source/NativeTools/Kimodo/kimodo-gen.sh in WSL on a worker thread (`wsl.exe --cd <repo> --exec bash ...`,
     // hidden console) and reports the BVH it wrote. One job at a time; the caller polls TakeFinished()

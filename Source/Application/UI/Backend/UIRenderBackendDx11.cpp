@@ -7,7 +7,7 @@
 
 #include <d3d11.h>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     bool UIRenderBackendDx11::Initialize(const UIRenderBackendInitDesc& desc)
     {

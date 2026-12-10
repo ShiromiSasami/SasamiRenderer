@@ -1,6 +1,6 @@
 #include "UIMaximizeState.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     int RunMaximizeStateSelfTest(int& checks)
     {

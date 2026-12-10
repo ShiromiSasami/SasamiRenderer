@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SasamiEngine::Application::Input
+namespace SasamiEngine::inline Application::Input
 {
     // One pointer's press -> move -> release, classified the way Web pointer handlers do it: the
     // gesture is a tap while the pointer has never left a slop circle around the press point, and a

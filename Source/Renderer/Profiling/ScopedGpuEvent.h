@@ -1,11 +1,11 @@
 #pragma once
 
-namespace SasamiEngine::Renderer::RHI
+namespace SasamiEngine::inline Renderer::RHI
 {
     class CommandList;
 }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // PIX GPU event markers. They live in Renderer rather than next to the CPU events in
     // Common/Profiling/Profiler.h because they take a CommandList, and Common must not depend on

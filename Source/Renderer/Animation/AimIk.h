@@ -4,7 +4,7 @@
 
 // Aim IK and a multi-joint look-at chain, following ozz-animation's IKAimJob
 // (ozz/animation/runtime/ik_aim_job.cc, MIT) and its "look_at" sample.
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     struct AimIkInput
     {
@@ -43,5 +43,3 @@ namespace SasamiEngine::Renderer::Anim
     bool SolveLookAt(const Skeleton& skeleton, const LookAtChain& chain, const Vec3& targetModel,
                      LocalPose& pose, ModelPose& model);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

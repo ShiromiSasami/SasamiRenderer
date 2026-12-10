@@ -2,7 +2,7 @@
 
 #include "Renderer/Graphics/BrightStarCatalog.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Graphics::BrightStarCatalogStats;
     using Renderer::Graphics::BuildBrightStarGrid;
@@ -12,5 +12,3 @@ namespace SasamiEngine::Renderer
     using Renderer::Graphics::kStarGridMaxPerCell;
     using Renderer::Graphics::kStarBrightnessScale;
 }
-
-namespace SasamiEngine { using namespace Renderer; }

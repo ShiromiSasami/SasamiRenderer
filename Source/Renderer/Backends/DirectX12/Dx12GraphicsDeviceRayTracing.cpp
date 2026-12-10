@@ -21,7 +21,7 @@ import Sasami.Common;
 #include "Renderer/Utilities/ResourceUploadUtility.h"
 #include "d3dx12.h"
 
-namespace SasamiEngine::Renderer::Backends::DirectX12
+namespace SasamiEngine::inline Renderer::Backends::DirectX12
 {
     using Microsoft::WRL::ComPtr;
 

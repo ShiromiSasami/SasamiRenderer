@@ -15,7 +15,7 @@ import Sasami.Common;
 
 #include <d3dcompiler.h>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     bool Dx11GraphicsDevice::EnsureSkyResources()
     {

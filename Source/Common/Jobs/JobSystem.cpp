@@ -12,7 +12,7 @@ module;
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::JobSystem
+namespace SasamiEngine::inline Common::JobSystem
 {
     namespace
     {

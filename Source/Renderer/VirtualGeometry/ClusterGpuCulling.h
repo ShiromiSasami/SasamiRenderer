@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class GpuTimestampProfiler;
 
@@ -239,12 +239,14 @@ namespace SasamiEngine::Renderer
         RhiBufferHandle m_zeroBufferHandle{};
         Resource* m_zeroBufferCompat = nullptr;
 
-        ComPtr<ID3D12RootSignature> m_rootSignature;
-        ComPtr<ID3D12PipelineState> m_selectPso;
-        ComPtr<ID3D12PipelineState> m_argsPso;
-        ComPtr<ID3D12PipelineState> m_retestPso;
+        // Borrowed from the device (created through IRhiDevice, released with it). Kept across
+        // Release() so a later Initialize on the same device reuses them instead of creating more.
+        GraphicsDevice* m_pipelineDevice = nullptr;
+        RhiPipelineLayoutHandle m_layout{};
+        ID3D12RootSignature* m_rootSignature = nullptr;
+        ID3D12PipelineState* m_selectPso = nullptr;
+        ID3D12PipelineState* m_argsPso = nullptr;
+        ID3D12PipelineState* m_retestPso = nullptr;
         ComPtr<ID3D12CommandSignature> m_commandSignature;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

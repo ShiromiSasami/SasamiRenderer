@@ -3,7 +3,7 @@
 #error This header belongs to the Sasami.Common module; write "import Sasami.Common;" instead.
 #endif
 
-namespace SasamiEngine::Common::Math
+namespace SasamiEngine::inline Common::Math
 {
     // Eigen decomposition of a symmetric 3x3 matrix A = R diag(values) R^T by cyclic Jacobi rotations
     // (Golub & Van Loan, "Matrix Computations", 4th ed., sec. 8.5). a holds the upper triangle

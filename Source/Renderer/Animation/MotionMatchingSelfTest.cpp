@@ -13,7 +13,7 @@
 #include <sstream>
 
 // Checks for MotionMatching.cpp on synthetic clips, plus a numeric report on BVH files (anim.mm).
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     namespace
     {

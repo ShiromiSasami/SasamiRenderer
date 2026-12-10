@@ -12,7 +12,7 @@ import Sasami.Common;
 #include <chrono>
 #include <cstdio>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

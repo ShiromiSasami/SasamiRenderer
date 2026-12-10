@@ -7,7 +7,7 @@
 #include <iterator>
 #include <memory>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     namespace
     {

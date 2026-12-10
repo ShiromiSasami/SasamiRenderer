@@ -3,7 +3,7 @@
 #include "Application/Object/Camera.h"
 #include "Renderer/Scene/RenderCameraProxy.h"
 
-namespace SasamiEngine::Application::Viewport
+namespace SasamiEngine::inline Application::Viewport
 {
     // Which view a viewport shows (view framework V1, after UE's level editor viewport / PIE game viewport).
     //   Scene: the editor's own camera (ViewportManager owns it); shown in EditorMode::Edit.
@@ -45,4 +45,4 @@ namespace SasamiEngine::Application::Viewport
     };
 }
 
-namespace SasamiEngine::Application { using namespace Viewport; }
+namespace SasamiEngine::inline Application { using namespace Viewport; }

@@ -1,13 +1,14 @@
 #pragma once
 
 #include <cassert>
+#include <string>
 
 #include "Object/SObject.h"
 #include "Application/Component/TransformComponent.h"
 import Sasami.Common;
 #include "Renderer/Scene/RenderLightProxy.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class SpotLight : public SObject
     {
@@ -39,6 +40,14 @@ namespace SasamiEngine::Application
         float OuterAngle() const { return m_outerAngle; }
         void SetOuterAngle(float value) { m_outerAngle = value; }
 
+        // Sphere light radius (RenderSpotLight::sourceRadius); 0 = punctual.
+        float SourceRadius() const { return m_sourceRadius; }
+        void SetSourceRadius(float value) { m_sourceRadius = value; }
+
+        // IES file path ("" = none), as PointLight::IesProfilePath.
+        const std::string& IesProfilePath() const { return m_iesProfilePath; }
+        void SetIesProfilePath(const std::string& path) { m_iesProfilePath = path; }
+
         float* ColorData() { return m_color.Data(); }
         const float* ColorData() const { return m_color.Data(); }
 
@@ -58,6 +67,7 @@ namespace SasamiEngine::Application
             out.intensity = m_intensity;
             out.innerAngle = m_innerAngle;
             out.outerAngle = m_outerAngle;
+            out.sourceRadius = m_sourceRadius;
             return out;
         }
 
@@ -67,6 +77,7 @@ namespace SasamiEngine::Application
         float m_intensity = 1.0f;
         float m_innerAngle = 0.261799f;
         float m_outerAngle = 0.436332f;
+        float m_sourceRadius = 0.0f;
+        std::string m_iesProfilePath;
     };
 }
-namespace SasamiEngine { using namespace Application; }

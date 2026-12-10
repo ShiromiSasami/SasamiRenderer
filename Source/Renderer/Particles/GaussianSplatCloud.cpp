@@ -7,7 +7,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

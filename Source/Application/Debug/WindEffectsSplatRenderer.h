@@ -13,12 +13,12 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     class SignedDistanceGrid;
 }
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
@@ -128,4 +128,3 @@ namespace SasamiEngine::Application
         };
     }
 }
-namespace SasamiEngine { using namespace Application; }

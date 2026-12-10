@@ -1,5 +1,6 @@
 // ShadowVSM_GaussBlur_CS.hlsl
 // Separable 7-tap Gaussian blur (sigma=1.5) for VSM shadow maps.
+// Blurs all four channels, so both Layered VSM layers (xy, zw) are filtered together.
 // H pass: reads vsmMap, writes vsmMapTemp.
 // V pass: reads vsmMapTemp, writes vsmMap.
 // Dispatched only when VSM blur is enabled.
@@ -12,8 +13,8 @@ cbuffer BlurConstants : register(b0)
     uint g_pad;
 };
 
-Texture2DArray<float2>   g_srcTex : register(t0);
-RWTexture2DArray<float2> g_dstTex : register(u0);
+Texture2DArray<float4>   g_srcTex : register(t0);
+RWTexture2DArray<float4> g_dstTex : register(u0);
 
 // 7-tap Gaussian weights, sigma=1.5, kernel radius=3.
 // Weights are pre-normalized.
@@ -26,7 +27,7 @@ void CS_BlurH(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= g_width || id.y >= g_height) return;
 
-    float2 result = float2(0.0f, 0.0f);
+    float4 result = float4(0.0f, 0.0f, 0.0f, 0.0f);
     [unroll]
     for (int i = -3; i <= 3; ++i)
     {
@@ -41,7 +42,7 @@ void CS_BlurV(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= g_width || id.y >= g_height) return;
 
-    float2 result = float2(0.0f, 0.0f);
+    float4 result = float4(0.0f, 0.0f, 0.0f, 0.0f);
     [unroll]
     for (int i = -3; i <= 3; ++i)
     {

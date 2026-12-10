@@ -8,7 +8,7 @@ import Sasami.Common;
 #include <fstream>
 #include <system_error>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

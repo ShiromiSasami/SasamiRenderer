@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Builds the editor's default dock layout on the main dock space, after UE5's Level Editor:
     // WorldObjects top right, Details below it, Content Browser along the bottom, the 3D view in the
@@ -35,4 +35,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

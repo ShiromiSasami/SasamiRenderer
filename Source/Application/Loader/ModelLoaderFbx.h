@@ -5,7 +5,7 @@
 
 #include "Loader/ModelLoader.h"
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // FBX loading via the vendored ufbx library (Libraries/ufbx). Produces the same
     // LoadedStaticMesh list as the glTF/OBJ paths, so everything downstream
@@ -17,6 +17,5 @@ namespace SasamiEngine::Application::Loader
                             float uniformScale,
                             std::vector<LoadedStaticMesh>& outMeshes);
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

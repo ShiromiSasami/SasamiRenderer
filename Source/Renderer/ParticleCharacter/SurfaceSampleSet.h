@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     // One point on the surface of a skinned model, stored as a triangle of the concatenated vertex list
     // (vertices of every mesh in mesh order, the same order BakeVat uses) plus barycentric weights.
@@ -44,5 +44,3 @@ namespace SasamiEngine::Renderer::ParticleCharacter
     void InterpolateSamples(const SurfaceSampleSet& set, const float* positions, const float* normals,
                             uint32_t strideFloats, float* outPositions, float* outNormals);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

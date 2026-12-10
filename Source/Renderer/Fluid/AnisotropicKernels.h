@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Fluid
+namespace SasamiEngine::inline Renderer::Fluid
 {
     // Settings of Yu & Turk 2013 ("Reconstructing Surfaces of Particle-Based Fluids Using Anisotropic
     // Kernels", ACM TOG 32(1); sec. 4-5, eq. 6 and 9-16). Defaults are the paper's values except kS and edgeFade (paper: 0, here 2).
@@ -66,5 +66,3 @@ namespace SasamiEngine::Renderer::Fluid
     // Neighbours (self excluded) of a particle inside an infinite cubic lattice of `spacing`, within `radius`.
     uint32_t LatticeNeighbourCount(float spacing, float radius);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

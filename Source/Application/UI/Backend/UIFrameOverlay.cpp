@@ -2,7 +2,7 @@
 
 #include "IUIRenderBackend.h"
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     void UIFrameOverlay::RecordOverlay(const Renderer::RhiOverlayFrameContext& context)
     {

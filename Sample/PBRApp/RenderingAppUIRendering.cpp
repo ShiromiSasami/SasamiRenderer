@@ -313,14 +313,14 @@ namespace SasamiEngine::Sample::PBR
                 int runtimeAoMethod = app.GetRuntimeAOMethodIndex();
                 const bool forceRtaoOnly = (aoMode == 2);
                 if (aoUsesRuntimeAo && !forceRtaoOnly) {
-                    if (UI::Combo("Runtime AO Method", &runtimeAoMethod, "SSAO\0RTAO\0GTAO\0")) {
+                    if (UI::Combo("Runtime AO Method", &runtimeAoMethod, "SSAO\0RTAO\0GTAO\0CORTAO\0")) {
                         app.SetRuntimeAOMethodIndex(runtimeAoMethod);
                     }
                 }
                 aoUsesRtao = aoUsesRuntimeAo && (forceRtaoOnly || runtimeAoMethod == 1);
                 const bool aoUsesSsao = aoUsesRuntimeAo && !aoUsesRtao;
-                // GTAO ignores bias and thickness (Docs/Notes/ao-contact-shadow.md), so their sliders are hidden.
-                const bool aoUsesGtao = aoUsesSsao && runtimeAoMethod == 2;
+                // GTAO and CORTAO ignore bias and thickness (Docs/Notes/ao-contact-shadow.md), so their sliders are hidden.
+                const bool aoUsesGtao = aoUsesSsao && (runtimeAoMethod == 2 || runtimeAoMethod == 3);
                 if (aoUsesRuntimeAo) {
                     float runtimeAoRadius = app.GetRuntimeAORadius();
                     if (UI::Volume("Runtime AO Radius",

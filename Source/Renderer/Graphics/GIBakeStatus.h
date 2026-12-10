@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Graphics
 {
     enum class GIBakeState
     {

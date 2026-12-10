@@ -11,6 +11,7 @@
 #include <cstring>
 #include <iterator>
 
+#if defined(_WIN32)
 #include <windows.h>  // GetEnvironmentVariableA, for the debug-view opt-in below
 
 // windows.h defines min/max as macros, which breaks any later use of the std:: templates. Same
@@ -21,10 +22,13 @@
 #ifdef max
 #undef max
 #endif
+#else
+#include <cstdlib>
+#endif
 
 import Sasami.Common;
 
-namespace SasamiEngine::Renderer::Backends::Vulkan
+namespace SasamiEngine::inline Renderer::Backends::Vulkan
 {
     namespace
     {
@@ -39,9 +43,14 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         // DirectX 11's SASAMI_DX11_AO_DEBUG (std::getenv trips C4996, which this project treats
         // as an error). Read once: the value cannot change mid-run in any way worth honouring.
         static const bool enabled = [] {
+#if defined(_WIN32)
             char value[8] = {};
             const DWORD length = GetEnvironmentVariableA("SASAMI_VK_AO_DEBUG", value, sizeof(value));
             return length > 0 && length < static_cast<DWORD>(sizeof(value)) && value[0] == '1';
+#else
+            const char* value = std::getenv("SASAMI_VK_AO_DEBUG");
+            return value && value[0] == '1' && value[1] == '\0';
+#endif
         }();
         return enabled;
     }
@@ -311,12 +320,23 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
                          m_blurImage, m_blurMemory, m_blurView)) {
             return false;
         }
+        GetGtaoDepthMipAtlasSize(m_extent.width, m_extent.height,
+                                 m_depthMipsExtent.width, m_depthMipsExtent.height);
+        if (!CreateImage(VK_FORMAT_R32_SFLOAT,
+                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                         VK_IMAGE_ASPECT_COLOR_BIT,
+                         m_depthMipsExtent,
+                         m_depthMipsImage, m_depthMipsMemory, m_depthMipsView)) {
+            return false;
+        }
 
         // The blurred target is what AoImageView() hands out, and a caller may bind it before the
         // first Render() ever runs, so give it a defined layout up front. Its contents stay
         // undefined until the first Render(), which is why callers gate on the device's
         // "AO refreshed this frame" flag rather than on the view being non-null.
-        return TransitionImageToShaderReadOnly(m_blurImage, VK_IMAGE_ASPECT_COLOR_BIT);
+        // The atlas likewise: the SSAO set binds it whether or not GTAO draws it this frame.
+        return TransitionImageToShaderReadOnly(m_blurImage, VK_IMAGE_ASPECT_COLOR_BIT) &&
+               TransitionImageToShaderReadOnly(m_depthMipsImage, VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
     bool VulkanAmbientOcclusion::CreateRenderPasses()
@@ -388,10 +408,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         }
 
         // --- passes 2 and 3: single colour attachment, fully overwritten every frame ---
-        const auto createFullscreenRenderPass = [this](VkImageUsageFlags readerUsage,
+        const auto createFullscreenRenderPass = [this](VkFormat format,
+                                                       VkImageUsageFlags readerUsage,
                                                        VkRenderPass& outRenderPass) -> bool {
             VkAttachmentDescription colorAttachment{};
-            colorAttachment.format = VK_FORMAT_R8G8B8A8_UNORM;
+            colorAttachment.format = format;
             colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
             // DONT_CARE, not CLEAR: the fullscreen triangle covers every pixel in the render area.
             colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -438,8 +459,10 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             return true;
         };
 
-        return createFullscreenRenderPass(0, m_ssaoRenderPass) &&
-               createFullscreenRenderPass(VK_IMAGE_USAGE_TRANSFER_SRC_BIT, m_blurRenderPass);
+        return createFullscreenRenderPass(VK_FORMAT_R8G8B8A8_UNORM, 0, m_ssaoRenderPass) &&
+               createFullscreenRenderPass(VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                          m_blurRenderPass) &&
+               createFullscreenRenderPass(VK_FORMAT_R32_SFLOAT, 0, m_depthMipsRenderPass);
     }
 
     bool VulkanAmbientOcclusion::CreateFramebuffers()
@@ -447,14 +470,15 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         const auto createFramebuffer = [this](VkRenderPass renderPass,
                                               const VkImageView* views,
                                               uint32_t viewCount,
+                                              VkExtent2D extent,
                                               VkFramebuffer& outFramebuffer) -> bool {
             VkFramebufferCreateInfo framebufferInfo{};
             framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
             framebufferInfo.renderPass = renderPass;
             framebufferInfo.attachmentCount = viewCount;
             framebufferInfo.pAttachments = views;
-            framebufferInfo.width = m_extent.width;
-            framebufferInfo.height = m_extent.height;
+            framebufferInfo.width = extent.width;
+            framebufferInfo.height = extent.height;
             framebufferInfo.layers = 1;
             if (vkCreateFramebuffer(m_device, &framebufferInfo, nullptr, &outFramebuffer) != VK_SUCCESS) {
                 DebugLog("VulkanAmbientOcclusion: framebuffer creation failed.\n");
@@ -464,9 +488,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         };
 
         const VkImageView prepassViews[] = { m_normalView, m_depthView };
-        return createFramebuffer(m_prepassRenderPass, prepassViews, 2, m_prepassFramebuffer) &&
-               createFramebuffer(m_ssaoRenderPass, &m_ssaoView, 1, m_ssaoFramebuffer) &&
-               createFramebuffer(m_blurRenderPass, &m_blurView, 1, m_blurFramebuffer);
+        return createFramebuffer(m_prepassRenderPass, prepassViews, 2, m_extent, m_prepassFramebuffer) &&
+               createFramebuffer(m_ssaoRenderPass, &m_ssaoView, 1, m_extent, m_ssaoFramebuffer) &&
+               createFramebuffer(m_blurRenderPass, &m_blurView, 1, m_extent, m_blurFramebuffer) &&
+               createFramebuffer(m_depthMipsRenderPass, &m_depthMipsView, 1, m_depthMipsExtent,
+                                 m_depthMipsFramebuffer);
     }
 
     bool VulkanAmbientOcclusion::CreateConstantBuffer()
@@ -505,8 +531,9 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
     bool VulkanAmbientOcclusion::CreateDescriptorSets()
     {
         // Binding numbers follow DXC's Vulkan register-shift table (ShaderCompilationService.cpp):
-        // b# -> #, t# -> 100 + #, s# -> 200 + #. So SSAO_PS.hlsl's b0/t0/t1/s0 land on 0/100/101/200
-        // and SSAO_Blur_PS.hlsl's b0/t0/t1/t2/s0 on 0/100/101/102/200.
+        // b# -> #, t# -> 100 + #, s# -> 200 + #. So SSAO_PS.hlsl's b0/t0/t1/t2/s0 land on
+        // 0/100/101/102/200 and SSAO_Blur_PS.hlsl's likewise. SSAO_DepthMips_PS.hlsl (b0/t0/s0) reuses
+        // the SSAO set.
         const auto makeImageBinding = [](uint32_t binding) {
             VkDescriptorSetLayoutBinding result{};
             result.binding = binding;
@@ -532,11 +559,12 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
 
         {
             const VkDescriptorSetLayoutBinding bindings[] = {
-                uniformBinding, makeImageBinding(100), makeImageBinding(101), samplerBinding,
+                uniformBinding, makeImageBinding(100), makeImageBinding(101), makeImageBinding(102),
+                samplerBinding,
             };
             VkDescriptorSetLayoutCreateInfo layoutInfo{};
             layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-            layoutInfo.bindingCount = 4;
+            layoutInfo.bindingCount = 5;
             layoutInfo.pBindings = bindings;
             if (vkCreateDescriptorSetLayout(m_device, &layoutInfo, nullptr, &m_ssaoDescSetLayout) != VK_SUCCESS) {
                 DebugLog("VulkanAmbientOcclusion: SSAO descriptor set layout failed.\n");
@@ -562,7 +590,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         poolSizes[0].descriptorCount = 2;
         poolSizes[1].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        poolSizes[1].descriptorCount = 5;  // 2 for SSAO + 3 for the blur
+        poolSizes[1].descriptorCount = 6;  // 3 for SSAO + 3 for the blur
         poolSizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLER;
         poolSizes[2].descriptorCount = 2;
         VkDescriptorPoolCreateInfo poolInfo{};
@@ -605,6 +633,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         const VkDescriptorImageInfo depthInfo = imageInfoFor(m_depthView);
         const VkDescriptorImageInfo normalInfo = imageInfoFor(m_normalView);
         const VkDescriptorImageInfo ssaoInfo = imageInfoFor(m_ssaoView);
+        const VkDescriptorImageInfo depthMipsInfo = imageInfoFor(m_depthMipsView);
         VkDescriptorImageInfo samplerInfo{};
         samplerInfo.sampler = m_pointClampSampler;
 
@@ -628,6 +657,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             makeWrite(m_ssaoDescSet, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, nullptr, &constantInfo),
             makeWrite(m_ssaoDescSet, 100, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &depthInfo, nullptr),
             makeWrite(m_ssaoDescSet, 101, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &normalInfo, nullptr),
+            makeWrite(m_ssaoDescSet, 102, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &depthMipsInfo, nullptr),
             makeWrite(m_ssaoDescSet, 200, VK_DESCRIPTOR_TYPE_SAMPLER, &samplerInfo, nullptr),
             makeWrite(m_blurDescSet, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, nullptr, &constantInfo),
             makeWrite(m_blurDescSet, 100, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &ssaoInfo, nullptr),
@@ -673,7 +703,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         if (!CreateTargets() || !CreateRenderPasses() || !CreateFramebuffers() ||
             !CreateConstantBuffer() || !CreateDescriptorSets() ||
             !CreatePrepassStaticPipeline() || !CreatePrepassSkinnedPipeline() ||
-            !CreateSsaoPipeline() || !CreateBlurPipeline()) {
+            !CreateSsaoPipeline() || !CreateBlurPipeline() || !CreateDepthMipsPipeline()) {
             // Non-fatal, exactly as a failed shadow map is: the frame renders without runtime AO
             // rather than not rendering. Everything half-built is torn down and the fallback
             // resources are rebuilt so the bindable-view contract still holds.
@@ -703,6 +733,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             if (m_ssaoPipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(m_device, m_ssaoPipelineLayout, nullptr);
             if (m_blurPipeline != VK_NULL_HANDLE) vkDestroyPipeline(m_device, m_blurPipeline, nullptr);
             if (m_blurPipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(m_device, m_blurPipelineLayout, nullptr);
+            if (m_depthMipsPipeline != VK_NULL_HANDLE) vkDestroyPipeline(m_device, m_depthMipsPipeline, nullptr);
+            if (m_depthMipsPipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(m_device, m_depthMipsPipelineLayout, nullptr);
             if (m_prepassStaticPipeline != VK_NULL_HANDLE) vkDestroyPipeline(m_device, m_prepassStaticPipeline, nullptr);
             if (m_prepassStaticPipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(m_device, m_prepassStaticPipelineLayout, nullptr);
             if (m_prepassSkinnedPipeline != VK_NULL_HANDLE) vkDestroyPipeline(m_device, m_prepassSkinnedPipeline, nullptr);
@@ -724,9 +756,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             if (m_prepassFramebuffer != VK_NULL_HANDLE) vkDestroyFramebuffer(m_device, m_prepassFramebuffer, nullptr);
             if (m_ssaoFramebuffer != VK_NULL_HANDLE) vkDestroyFramebuffer(m_device, m_ssaoFramebuffer, nullptr);
             if (m_blurFramebuffer != VK_NULL_HANDLE) vkDestroyFramebuffer(m_device, m_blurFramebuffer, nullptr);
+            if (m_depthMipsFramebuffer != VK_NULL_HANDLE) vkDestroyFramebuffer(m_device, m_depthMipsFramebuffer, nullptr);
             if (m_prepassRenderPass != VK_NULL_HANDLE) vkDestroyRenderPass(m_device, m_prepassRenderPass, nullptr);
             if (m_ssaoRenderPass != VK_NULL_HANDLE) vkDestroyRenderPass(m_device, m_ssaoRenderPass, nullptr);
             if (m_blurRenderPass != VK_NULL_HANDLE) vkDestroyRenderPass(m_device, m_blurRenderPass, nullptr);
+            if (m_depthMipsRenderPass != VK_NULL_HANDLE) vkDestroyRenderPass(m_device, m_depthMipsRenderPass, nullptr);
 
             const auto destroyImage = [this](VkImage& image, VkImageView& view, VkDeviceMemory& memory) {
                 if (view != VK_NULL_HANDLE) vkDestroyImageView(m_device, view, nullptr);
@@ -740,6 +774,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
             destroyImage(m_normalImage, m_normalView, m_normalMemory);
             destroyImage(m_ssaoImage, m_ssaoView, m_ssaoMemory);
             destroyImage(m_blurImage, m_blurView, m_blurMemory);
+            destroyImage(m_depthMipsImage, m_depthMipsView, m_depthMipsMemory);
             destroyImage(m_whiteImage, m_whiteView, m_whiteMemory);
 
             if (m_pointClampSampler != VK_NULL_HANDLE) vkDestroySampler(m_device, m_pointClampSampler, nullptr);
@@ -750,6 +785,8 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         m_ssaoPipelineLayout = VK_NULL_HANDLE;
         m_blurPipeline = VK_NULL_HANDLE;
         m_blurPipelineLayout = VK_NULL_HANDLE;
+        m_depthMipsPipeline = VK_NULL_HANDLE;
+        m_depthMipsPipelineLayout = VK_NULL_HANDLE;
         m_prepassStaticPipeline = VK_NULL_HANDLE;
         m_prepassStaticPipelineLayout = VK_NULL_HANDLE;
         m_prepassSkinnedPipeline = VK_NULL_HANDLE;
@@ -772,9 +809,12 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         m_prepassFramebuffer = VK_NULL_HANDLE;
         m_ssaoFramebuffer = VK_NULL_HANDLE;
         m_blurFramebuffer = VK_NULL_HANDLE;
+        m_depthMipsFramebuffer = VK_NULL_HANDLE;
         m_prepassRenderPass = VK_NULL_HANDLE;
         m_ssaoRenderPass = VK_NULL_HANDLE;
         m_blurRenderPass = VK_NULL_HANDLE;
+        m_depthMipsRenderPass = VK_NULL_HANDLE;
+        m_depthMipsExtent = { 0u, 0u };
         m_pointClampSampler = VK_NULL_HANDLE;
         m_linearClampSampler = VK_NULL_HANDLE;
         m_extent = { 0u, 0u };
@@ -864,6 +904,7 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
     void VulkanAmbientOcclusion::RecordFullscreenPass(VkCommandBuffer cmd,
                                                       VkRenderPass renderPass,
                                                       VkFramebuffer framebuffer,
+                                                      VkExtent2D extent,
                                                       VkPipeline pipeline,
                                                       VkPipelineLayout pipelineLayout,
                                                       VkDescriptorSet descriptorSet) const
@@ -873,11 +914,11 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         beginInfo.renderPass = renderPass;
         beginInfo.framebuffer = framebuffer;
         beginInfo.renderArea.offset = { 0, 0 };
-        beginInfo.renderArea.extent = m_extent;
+        beginInfo.renderArea.extent = extent;
         beginInfo.clearValueCount = 0;  // loadOp is DONT_CARE
         vkCmdBeginRenderPass(cmd, &beginInfo, VK_SUBPASS_CONTENTS_INLINE);
 
-        SetFlippedViewportAndScissor(cmd, m_extent);
+        SetFlippedViewportAndScissor(cmd, extent);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 0, nullptr);
         // SSAO_VS.hlsl builds its own oversized triangle from SV_VertexID; no vertex buffer.
@@ -916,13 +957,20 @@ namespace SasamiEngine::Renderer::Backends::Vulkan
         constants.cameraPos[1] = params.cameraPos[1];
         constants.cameraPos[2] = params.cameraPos[2];
         constants.cameraPos[3] = static_cast<float>(params.quality);
-        constants.ssaoStability2[1] = params.gtao ? 1.0f : 0.0f;
+        constants.ssaoStability2[1] = params.gtao ? (params.cortao ? 2.0f : 1.0f) : 0.0f;
+        const bool gtaoDepthMips = params.gtao && params.gtaoDepthMips;
+        constants.ssaoStability2[2] = gtaoDepthMips ? 1.0f : 0.0f;
+        constants.ssaoStability2[3] = (params.gtao && params.gtaoBentNormal) ? 1.0f : 0.0f;
         std::memcpy(m_constantMapped, &constants, sizeof(constants));
 
         RecordPrepass(cmd, geometry, geometryCount, params);
-        RecordFullscreenPass(cmd, m_ssaoRenderPass, m_ssaoFramebuffer,
+        if (gtaoDepthMips) {
+            RecordFullscreenPass(cmd, m_depthMipsRenderPass, m_depthMipsFramebuffer, m_depthMipsExtent,
+                                 m_depthMipsPipeline, m_depthMipsPipelineLayout, m_ssaoDescSet);
+        }
+        RecordFullscreenPass(cmd, m_ssaoRenderPass, m_ssaoFramebuffer, m_extent,
                              m_ssaoPipeline, m_ssaoPipelineLayout, m_ssaoDescSet);
-        RecordFullscreenPass(cmd, m_blurRenderPass, m_blurFramebuffer,
+        RecordFullscreenPass(cmd, m_blurRenderPass, m_blurFramebuffer, m_extent,
                              m_blurPipeline, m_blurPipelineLayout, m_blurDescSet);
         return true;
     }

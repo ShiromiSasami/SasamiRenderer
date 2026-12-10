@@ -10,7 +10,7 @@
 #include <mutex>
 #include <set>
 
-namespace SasamiEngine::Application::UI::Remote
+namespace SasamiEngine::inline Application::UI::Remote
 {
     namespace
     {

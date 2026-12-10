@@ -8,7 +8,7 @@
 #include "Renderer/RHI/RhiDevice.h"
 #include "Renderer/Scene/DeferredUploadSink.h"
 
-namespace SasamiEngine::Renderer::Scene
+namespace SasamiEngine::inline Renderer::Scene
 {
     // Shared GPU vertex/index buffer upload+bind logic for MeshBuffer and SkinnedMeshBuffer.
     // VertexT is the only axis of variation (Vertex vs SkinnedVertex); GPUItemT is each
@@ -338,8 +338,4 @@ namespace SasamiEngine::Renderer::Scene
     }
 }
 
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }
-
-namespace SasamiEngine::Renderer { using namespace Scene; }
+namespace SasamiEngine::inline Renderer { using namespace Scene; }

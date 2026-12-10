@@ -2,13 +2,13 @@
 
 #include "Application/EditorMode.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     // Stage E1: derives the EditorMode once per frame from the editor's visibility and its Play session,
     // and reports transitions to the app. Cameras are not touched here: since view framework V1 the
@@ -27,4 +27,4 @@ namespace SasamiEngine::Application::Editor
     };
 }
 
-namespace SasamiEngine::Application { using namespace Editor; }
+namespace SasamiEngine::inline Application { using namespace Editor; }

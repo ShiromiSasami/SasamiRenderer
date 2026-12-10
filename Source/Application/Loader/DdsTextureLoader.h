@@ -6,7 +6,7 @@
 
 #include <windows.h>
 
-namespace SasamiEngine::Application::Loader
+namespace SasamiEngine::inline Application::Loader
 {
     // DDS decoding for texture sets that ship as block-compressed data (e.g. Bistro:
     // BC1 base color, BC3 specular, BC5 normals). Decodes the top mip to RGBA8 so the
@@ -84,6 +84,5 @@ namespace SasamiEngine::Application::Loader
                               DdsBlockChain* outBlocks = nullptr);
     }
 }
-namespace SasamiEngine { using namespace Application; }
 
-namespace SasamiEngine::Application { using namespace Loader; }
+namespace SasamiEngine::inline Application { using namespace Loader; }

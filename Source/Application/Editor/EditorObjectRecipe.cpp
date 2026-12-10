@@ -3,7 +3,7 @@
 #include "Application/ApplicationCore.h"
 #include "Application/Object/StaticModel.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     bool EditorObjectRecipe::Capture(const ApplicationCore& app, EditorObjectKind kind, const SObject* object,
                                      EditorObjectRecipe& out)

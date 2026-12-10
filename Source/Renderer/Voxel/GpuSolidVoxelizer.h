@@ -6,7 +6,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // GPU counterpart of VoxelizeSolidParity (CpuSolidVoxelizer.h), bit-identical to it.
     // Schwarz & Seidel 2010, sec. 4, in two compute passes over a row-padded bit grid
@@ -48,5 +48,3 @@ namespace SasamiEngine::Renderer::Voxel
         RhiDescriptorAllocation m_descriptors{};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

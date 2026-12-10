@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     struct ClusterFeedbackReadout;
     struct ClusterStreamingStats
@@ -52,4 +52,3 @@ namespace SasamiEngine::Renderer
         bool m_frameOpen = false;
     };
 }
-namespace SasamiEngine { using namespace Renderer; }

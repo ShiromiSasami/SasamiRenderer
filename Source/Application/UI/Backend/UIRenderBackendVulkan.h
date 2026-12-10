@@ -4,7 +4,7 @@
 
 #if RHI_VULKAN
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // ImGui renderer backend for the Vulkan build. Records into the command buffer the caller
     // hands in through RhiOverlayFrameContext, inside a UI render pass the caller has already begun.

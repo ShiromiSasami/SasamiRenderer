@@ -1,6 +1,6 @@
 #include "Renderer/Voxel/ParityLeakCount.h"
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     uint64_t CountParityLeakRows(const OccupancyBitGrid& interior)
     {

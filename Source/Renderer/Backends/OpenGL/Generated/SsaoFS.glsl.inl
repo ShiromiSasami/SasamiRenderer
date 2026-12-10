@@ -13,13 +13,15 @@ uniform vec4 u_ssaoParams;          // x: radius, y: bias, z: intensity, w: thic
 uniform vec4 u_screenSize;          // x: width, y: height, z: 1/width, w: 1/height
 uniform vec4 u_cameraPos;           // xyz: camera world position, w: quality index
 uniform vec4 u_ssaoStability;       // x: noise mode (SsaoNoiseMode), y: blur mode, z: min radius in pixels (0 = off), w: noise frame (0 unless temporal)
-uniform vec4 u_ssaoStability2;      // x: blur depth tolerance (relative), y: 1 = GTAO instead of the SSAO kernel
+uniform vec4 u_ssaoStability2;      // x: blur depth tolerance (relative), y: 1 = GTAO, 2 = CORTAO instead of the SSAO kernel,
 uniform sampler2D u_depthTexture;
 uniform sampler2D u_normalTexture;
+uniform sampler2D u_depthMipsTexture;
 
 float saturate(float x) { return clamp(x, 0.0, 1.0); }
 float Sample_t_depth(vec2 uv) { return textureLod(u_depthTexture, vec2(uv.x, 1.0 - uv.y), 0.0).r; }
 vec4 Sample_t_normal(vec2 uv) { return textureLod(u_normalTexture, vec2(uv.x, 1.0 - uv.y), 0.0); }
+float Sample_t_depthMips(vec2 uv) { return textureLod(u_depthMipsTexture, vec2(uv.x, 1.0 - uv.y), 0.0).r; }
 const float PI = 3.14159265;
 
 const vec3 g_ssaoKernel[32] =
@@ -142,8 +144,13 @@ float ResolveSampleRadius(uint sampleIndex, uint sampleCount)
 // screen space up to the projected radius, keeps the highest horizon cosine (faded out over the far 61.5%
 // of the radius), and integrates the cosine-weighted visible arc against the normal projected into the
 // slice. Works in world space: the slice direction is the world offset of a screen step at the same device
-// depth, i.e. view-space (dx, dy, 0) as in XeGTAO. Depth is read at mip 0 (the mip-chain read is a later
-// H4 step). bias and thickness are not used; intensity is the exponent on the visibility.
+// depth, i.e. view-space (dx, dy, 0) as in XeGTAO. With u_ssaoStability2.z set, a tap far from the pixel
+// reads its depth from the SSAO_DepthMips atlas (XeGTAO's mip choice: log2(offset in px) - 3.3, so taps
+// within ~20 px stay on full-res depth), which keeps the far taps of a large radius in cache.
+// bias and thickness are not used; intensity is the exponent on the visibility.
+// The bent normal (Hi-Z tracker H4c) sums, over the slices, each slice's cosine-weighted mean visible direction
+// times the projected normal length (Jimenez et al. 2016's bent normal, as in XeGTAO). It falls back to the
+// normal when the sum vanishes.
 uint ResolveGtaoSliceCount(uint quality)
 {
     return (quality == 2u) ? 4u : 2u;
@@ -155,17 +162,63 @@ uint ResolveGtaoStepCount(uint quality)
     return (quality == 0u) ? 3u : ((quality == 1u) ? 5u : 4u);
 }
 
+const uint GTAO_DEPTH_MIP_COUNT = 4u;
+
+// Same as in SSAO_DepthMips.sir: size of mip level k of a full-res extent.
+float GtaoMipSize(float size, uint level)
+{
+    return max(1.0, floor(size / exp2(float(level))));
+}
+
+// Device depth at tapUv from mip level 0 (t_depth) or 1..4 (the atlas of SSAO_DepthMips.sir: level k
+// starts at the sum of the narrower levels' widths, row 0; the atlas is that sum x floor(H / 2)).
+// For levels 1..4, tapUv moves to the full-res pixel the atlas texel copied, so the depth is
+// reconstructed on its own view ray (a level-4 texel spans 16 px, enough to lift a sloped plane).
+float GtaoTapDepth(inout vec2 tapUv, uint level)
+{
+    float depth;
+    if (level == 0u)
+    {
+        depth = Sample_t_depth(tapUv);
+    }
+    else
+    {
+        float x0 = 0.0;
+        float atlasWidth = 0.0;
+        for (uint k = 1u; k <= GTAO_DEPTH_MIP_COUNT; ++k)
+        {
+            float w = GtaoMipSize(u_screenSize.x, k);
+            x0 += (k < level) ? w : 0.0;
+            atlasWidth += w;
+        }
+        vec2 size = vec2(GtaoMipSize(u_screenSize.x, level), GtaoMipSize(u_screenSize.y, level));
+        vec2 texel = min(floor(tapUv * size), size - 1.0);
+        vec2 atlasSize = vec2(atlasWidth, GtaoMipSize(u_screenSize.y, 1u));
+        depth = Sample_t_depthMips((vec2(x0, 0.0) + texel + 0.5) / atlasSize);
+
+        // Same walk as SSAO_DepthMips.sir: texel q of a level copies child q * 2 + (q.y & 1, q.x & 1).
+        uvec2 q = uvec2(texel);
+        for (uint l = 0u; l < level; ++l)
+        {
+            q = q * 2u + uvec2(q.y & 1u, q.x & 1u);
+        }
+        tapUv = (min(vec2(q), u_screenSize.xy - 1.0) + 0.5) * u_screenSize.zw;
+    }
+    return depth;
+}
+
 // Horizon cosine of one tap, faded towards lowCos (the tangent plane) with distance. Taps off screen or on
 // the background leave the horizon at lowCos.
-float GtaoTapHorizonCos(vec2 tapUv, vec3 worldPos, vec3 viewDir, float lowCos, float falloffMul, float falloffAdd)
+float GtaoTapHorizonCos(vec2 tapUv, uint level, vec3 worldPos, vec3 viewDir, float lowCos, float falloffMul, float falloffAdd)
 {
     float horizonCos = lowCos;
     if (tapUv.x >= 0.0 && tapUv.y >= 0.0 && tapUv.x <= 1.0 && tapUv.y <= 1.0)
     {
-        float tapDepth = Sample_t_depth(tapUv);
+        vec2 depthUv = tapUv;
+        float tapDepth = GtaoTapDepth(depthUv, level);
         if (tapDepth > 0.0)
         {
-            vec3 delta = ReconstructWorldPos(tapUv, tapDepth) - worldPos;
+            vec3 delta = ReconstructWorldPos(depthUv, tapDepth) - worldPos;
             float len = length(delta);
             if (len > 1e-5)
             {
@@ -177,7 +230,8 @@ float GtaoTapHorizonCos(vec2 tapUv, vec3 worldPos, vec3 viewDir, float lowCos, f
     return horizonCos;
 }
 
-float GtaoVisibility(vec2 uv, vec2 pixel, float depth, vec3 worldPos, vec3 normal, float radius)
+// x: visibility (after the intensity exponent), yzw: world-space bent normal.
+vec4 GtaoVisibility(vec2 uv, vec2 pixel, float depth, vec3 worldPos, vec3 normal, float radius)
 {
     float halfPi = 0.5 * PI;
     vec3 viewDir = normalize(u_cameraPos.xyz - worldPos);
@@ -193,10 +247,15 @@ float GtaoVisibility(vec2 uv, vec2 pixel, float depth, vec3 worldPos, vec3 norma
     uint quality = uint(max(0, min(int(round(u_cameraPos.w)), 2)));
     uint sliceCount = ResolveGtaoSliceCount(quality);
     uint stepCount = ResolveGtaoStepCount(quality);
-    float noiseTurns = SsaoNoiseRotation(floor(pixel), uint(u_ssaoStability.x + 0.5), u_ssaoStability.w) / (2.0 * PI);
+    // WhiteHash (mode 0, the default and the only mode outside DX12) becomes the 4x4 tile: with 2 to 4 slices,
+    // white noise leaves the bent normal scattered per pixel, which the 5x5 blur does not remove.
+    uint noiseMode = max(uint(u_ssaoStability.x + 0.5), 1u);
+    float noiseTurns = SsaoNoiseRotation(floor(pixel), noiseMode, u_ssaoStability.w) / (2.0 * PI);
     float stepNoise = fract(noiseTurns * 4.0 + 0.5);
+    bool useDepthMips = u_ssaoStability2.z > 0.5;
 
     float visibility = 0.0;
+    vec3 bentNormal = vec3(0.0, 0.0, 0.0);
     for (uint sliceIndex = 0u; sliceIndex < sliceCount; ++sliceIndex)
     {
         float phi = (float(sliceIndex) + noiseTurns) / float(sliceCount) * PI;
@@ -222,18 +281,178 @@ float GtaoVisibility(vec2 uv, vec2 pixel, float depth, vec3 worldPos, vec3 norma
             float t = (float(stepIndex) + stepNoise) / float(stepCount);
             t = t * t + minStep;
             vec2 offset = radiusUv * t;
-            horizonCos0 = max(horizonCos0, GtaoTapHorizonCos(uv + offset, worldPos, viewDir, lowCos0, falloffMul, falloffAdd));
-            horizonCos1 = max(horizonCos1, GtaoTapHorizonCos(uv - offset, worldPos, viewDir, lowCos1, falloffMul, falloffAdd));
+            float offsetPixels = length(offset * u_screenSize.xy);
+            uint level = useDepthMips
+                ? uint(clamp(floor(log2(max(offsetPixels, 1.0)) - 3.3), 0.0, float(GTAO_DEPTH_MIP_COUNT)))
+                : 0u;
+            horizonCos0 = max(horizonCos0, GtaoTapHorizonCos(uv + offset, level, worldPos, viewDir, lowCos0, falloffMul, falloffAdd));
+            horizonCos1 = max(horizonCos1, GtaoTapHorizonCos(uv - offset, level, worldPos, viewDir, lowCos1, falloffMul, falloffAdd));
         }
 
         float h0 = n + clamp(-acos(clamp(horizonCos1, -1.0, 1.0)) - n, -halfPi, halfPi);
         float h1 = n + clamp(acos(clamp(horizonCos0, -1.0, 1.0)) - n, -halfPi, halfPi);
         float arc0 = (cosNorm + 2.0 * h0 * sin(n) - cos(2.0 * h0 - n)) * 0.25;
         float arc1 = (cosNorm + 2.0 * h1 * sin(n) - cos(2.0 * h1 - n)) * 0.25;
-        visibility += projLen * (arc0 + arc1);
+        float sliceVisibility = projLen * (arc0 + arc1);
+        visibility += sliceVisibility;
+        // Cosine-weighted mean direction over the slice's visible arc, including the |sin h| of the slice
+        // parameterisation (Jimenez et al. 2016 Algorithm 2 / XeGTAO): t0 along sliceDir, t1 along viewDir.
+        // The mid-arc direction (h0 + h1) / 2 leaves that factor out and leans towards the view on open slopes.
+        float t0 = (6.0 * sin(h0 - n) - sin(3.0 * h0 - n) + 6.0 * sin(h1 - n) - sin(3.0 * h1 - n)
+                          + 16.0 * sin(n) - 3.0 * (sin(h0 + n) + sin(h1 + n))) / 12.0;
+        float t1 = (-cos(3.0 * h0 - n) - cos(3.0 * h1 - n) + 8.0 * cos(n)
+                          - 3.0 * (cos(h0 + n) + cos(h1 + n))) / 12.0;
+        bentNormal += (sliceDir * t0 + viewDir * t1) * projLen;
     }
     visibility = saturate(visibility / float(sliceCount));
-    return pow(max(visibility, 1e-4), max(u_ssaoParams.z, 0.0));
+    float bentLen = length(bentNormal);
+    bentNormal = (bentLen > 1e-4) ? bentNormal / bentLen : normal;
+    return vec4(pow(max(visibility, 1e-4), max(u_ssaoParams.z, 0.0)), bentNormal);
+}
+
+// CORTAO, Circular Occluder Ray-Traced AO (Isheden 2026, github.com/theagentd/CORTAO, MIT), used when
+// u_ssaoStability2.y is 2 (RuntimeAmbientOcclusionMethod::CORTAO). Depth taps on a disc facing the camera
+// (golden-angle spiral, rings pow(i / N, 1.75)) each become a circular occluder whose angular radius is its
+// share of the disc over its distance; a fixed set of cosine-distributed rays is tested against those cones,
+// and visibility = unblocked rays / CORTAO_RAY_COUNT. The bent normal is the mean of the unblocked rays.
+// Follows the reference's analytic (no lookup table) path with its default settings (screen cap 0.2 of the
+// height, mip bias -4, slope compensation 4, back-face threshold 0.5, back-face boost 0), but in world space,
+// with the noise of this pass instead of its hash, the GTAO depth mip atlas instead of its packed
+// depth/normal mips (normals read at full res where the atlas texel came from), and the SSAO blur instead of
+// its filter pass. Intensity is the same exponent on the visibility as for GTAO.
+const uint CORTAO_RAY_COUNT = 16u;
+const float CORTAO_GOLDEN_ANGLE = 2.39996323;
+
+// Tangent-space ray j: golden-angle spiral, radius sqrt((j + 0.5) / count), lifted to the hemisphere
+// (cosine-distributed).
+vec3 CortaoRayDirection(uint rayIndex)
+{
+    float angle = float(rayIndex) * CORTAO_GOLDEN_ANGLE;
+    float r = sqrt((float(rayIndex) + 0.5) / float(CORTAO_RAY_COUNT));
+    return vec3(cos(angle) * r, sin(angle) * r, sqrt(1.0 - r * r));
+}
+
+// The reference's Low / Medium / High presets.
+uint ResolveCortaoSampleCount(uint quality)
+{
+    return (quality == 0u) ? 8u : ((quality == 1u) ? 12u : 16u);
+}
+
+// x: visibility (after the intensity exponent), yzw: world-space bent normal.
+vec4 CortaoVisibility(vec2 uv, vec2 pixel, float depth, vec3 worldPos, vec3 normal, float radius)
+{
+    vec3 toCamera = u_cameraPos.xyz - worldPos;
+    float distance = max(length(toCamera), 1e-4);
+    vec3 viewDir = toCamera / distance;
+    float pixelWorld = max(length(ReconstructWorldPos(uv + vec2(0.0, u_screenSize.w), depth) - worldPos), 1e-6);
+
+    // Screen cap: the sphere of the radius spans at most 0.2 of the screen height (tan of that half-angle,
+    // then its sine, so clampedRadius < distance).
+    float maxTan = 0.2 * u_screenSize.y * pixelWorld / distance;
+    float clampedRadius = min(radius, distance * maxTan * inversesqrt(maxTan * maxTan + 1.0));
+    // Disc perpendicular to the view ray that covers the sphere's apparent size.
+    float apparentTan = clampedRadius * inversesqrt(max(distance * distance - clampedRadius * clampedRadius, 1e-8));
+    float circleRadius = apparentTan * distance;
+    float circlePixels = circleRadius / pixelWorld;
+    // Self-occlusion bias: about one pixel along the normal (sqrt(2) px as in the reference).
+    vec3 center = worldPos + normal * (pixelWorld * 1.41421356);
+
+    uint noiseMode = max(uint(u_ssaoStability.x + 0.5), 1u);
+    float noiseTurns = SsaoNoiseRotation(floor(pixel), noiseMode, u_ssaoStability.w) / (2.0 * PI);
+    float sampleRotation = noiseTurns * 2.0 * PI;
+    float offsetDither = fract(noiseTurns * 4.0 + 0.5);
+    float tangentRotation = fract(noiseTurns * 7.0 + 0.37) * 2.0 * PI;
+    vec3 right = BuildTangent(viewDir, 0.0);
+    vec3 up = cross(viewDir, right);
+    if (fract(noiseTurns * 2.0) >= 0.5)
+    {
+        right = -right;
+    }
+    vec3 tangent = BuildTangent(normal, tangentRotation);
+    vec3 bitangent = cross(normal, tangent);
+    bool useDepthMips = u_ssaoStability2.z > 0.5;
+
+    uint quality = uint(max(0, min(int(round(u_cameraPos.w)), 2)));
+    uint sampleCount = ResolveCortaoSampleCount(quality);
+    uint rayBits = 0u;
+    for (uint i = 0u; i < sampleCount; ++i)
+    {
+        float a = float(i) * CORTAO_GOLDEN_ANGLE + sampleRotation;
+        vec2 spiral = vec2(cos(a), sin(a));
+        float innerRadius = pow(float(i) / float(sampleCount), 1.75);
+        float outerRadius = pow((float(i) + 1.0) / float(sampleCount), 1.75);
+        float sampleWeight = sqrt(outerRadius * outerRadius - innerRadius * innerRadius);
+        vec2 offset = spiral * (mix(innerRadius, outerRadius, offsetDither) * circleRadius);
+        vec3 discPos = center + right * offset.x + up * offset.y;
+        vec4 clip = (u_cameraPV * vec4(discPos, 1.0));
+        if (clip.w <= 1e-5)
+        {
+            continue;
+        }
+        vec2 tapUv = (clip.xy / clip.w) * vec2(0.5, -0.5) + 0.5;
+        if (tapUv.x < 0.0 || tapUv.y < 0.0 || tapUv.x > 1.0 || tapUv.y > 1.0)
+        {
+            continue;
+        }
+        // The reference's mip: log2 of the ring's outer radius in pixels, minus 4.
+        uint level = useDepthMips
+            ? uint(clamp(round(log2(max(outerRadius * circlePixels, 1.0)) - 4.0), 0.0, float(GTAO_DEPTH_MIP_COUNT)))
+            : 0u;
+        float tapDepth = GtaoTapDepth(tapUv, level);
+        if (tapDepth <= 0.0)
+        {
+            continue;
+        }
+        vec3 samplePos = ReconstructWorldPos(tapUv, tapDepth);
+        vec3 dPos = samplePos - center;
+        float lengthSq = dot(dPos, dPos);
+        if (lengthSq >= clampedRadius * clampedRadius || lengthSq <= 1e-12 || dot(dPos, normal) <= 0.0)
+        {
+            continue;
+        }
+        float inverseLength = inversesqrt(lengthSq);
+        vec3 direction = dPos * inverseLength;
+        vec3 sampleNormal = DecodeNormal(tapUv);
+        if (dot(sampleNormal, u_cameraPos.xyz - samplePos) < 0.0)
+        {
+            sampleNormal = -sampleNormal;
+        }
+        // Surfaces seen at a grazing angle cover more than their screen footprint (up to 4x, the reference's
+        // maxSlopeCompensation).
+        float slopeCompensation = inversesqrt(max(dot(sampleNormal, viewDir), 0.25));
+        float occluderRadius = clampedRadius * sampleWeight * slopeCompensation * inverseLength;
+        if (dot(sampleNormal, direction) < 0.5)
+        {
+            // Front face: the occluder's centre sits one radius behind the surface.
+            float adjustedOffset = -occluderRadius / max(1.0 - occluderRadius * occluderRadius * 0.5, 1e-6);
+            direction = normalize(direction + sampleNormal * adjustedOffset);
+        }
+        vec3 hemisphereDir = vec3(dot(direction, tangent), dot(direction, bitangent), dot(direction, normal));
+        float occluderCos = max(0.0, 1.0 - occluderRadius * occluderRadius * 0.5);
+        for (uint j = 0u; j < CORTAO_RAY_COUNT; ++j)
+        {
+            if (dot(CortaoRayDirection(j), hemisphereDir) > occluderCos)
+            {
+                rayBits = rayBits | (1u << j);
+            }
+        }
+    }
+
+    float openRays = 0.0;
+    vec3 bentTangent = vec3(0.0, 0.0, 0.0);
+    for (uint k = 0u; k < CORTAO_RAY_COUNT; ++k)
+    {
+        if (((rayBits >> k) & 1u) == 0u)
+        {
+            openRays += 1.0;
+            bentTangent += CortaoRayDirection(k);
+        }
+    }
+    float visibility = openRays / float(CORTAO_RAY_COUNT);
+    vec3 bent = tangent * bentTangent.x + bitangent * bentTangent.y + normal * bentTangent.z;
+    float bentLen = length(bent);
+    vec3 bentNormal = (bentLen > 1e-4) ? bent / bentLen : normal;
+    return vec4(pow(max(visibility, 1e-4), max(u_ssaoParams.z, 0.0)), bentNormal);
 }
 
 vec4 PSBody(vec2 uv, vec2 pixel)
@@ -242,7 +461,8 @@ vec4 PSBody(vec2 uv, vec2 pixel)
     // Reverse-Z: far plane is depth == 0.0, so background/empty pixels satisfy depth <= 0.0.
     if (depth <= 0.0)
     {
-        return vec4(1.0, 1.0, 1.0, 1.0);
+        // With the bent normal, .gba = 0.5 decodes to a zero vector, so a lookup falls back to its own normal.
+        return (u_ssaoStability2.w > 0.5) ? vec4(1.0, 0.5, 0.5, 0.5) : vec4(1.0, 1.0, 1.0, 1.0);
     }
 
     vec3 worldPos = ReconstructWorldPos(uv, depth);
@@ -262,8 +482,13 @@ vec4 PSBody(vec2 uv, vec2 pixel)
     }
     if (u_ssaoStability2.y > 0.5)
     {
-        float gtao = GtaoVisibility(uv, pixel, depth, worldPos, normal, radius);
-        return vec4(gtao, gtao, gtao, 1.0);
+        vec4 gtao = (u_ssaoStability2.y > 1.5) ? CortaoVisibility(uv, pixel, depth, worldPos, normal, radius)
+                                                       : GtaoVisibility(uv, pixel, depth, worldPos, normal, radius);
+        if (u_ssaoStability2.w > 0.5)
+        {
+            return vec4(gtao.x, gtao.yzw * 0.5 + 0.5);
+        }
+        return vec4(gtao.x, gtao.x, gtao.x, 1.0);
     }
     float bias = max(u_ssaoParams.y, 1e-4);
     float intensity = max(u_ssaoParams.z, 0.0);

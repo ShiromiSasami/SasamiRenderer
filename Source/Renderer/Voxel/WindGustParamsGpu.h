@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // The HLSL WindGustParams (Shaders/Compute/Voxel/WindGustParams.hlsli, 32 bytes): the gust part of
     // SdfWindSettings read by GustVelocity (WindGustNoise.hlsli). Embedded right after `useGusts` in the

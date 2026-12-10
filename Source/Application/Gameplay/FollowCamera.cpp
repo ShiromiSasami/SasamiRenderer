@@ -6,7 +6,7 @@
 
 // References: UE USpringArmComponent (probe, lag, shoulder offset); Holden, "Spring-It-On" for the
 // critically damped pivot and arm-extension springs.
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using namespace Renderer::Anim;
 

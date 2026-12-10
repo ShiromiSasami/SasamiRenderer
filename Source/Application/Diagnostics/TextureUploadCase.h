@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // Bistro's BC-compressed DDS textures uploaded two ways: Baseline decodes every mip to RGBA8
     // on the CPU (bcdec, as LoadRgba8FromDds does) and uploads that; Optimized uploads the BC blocks

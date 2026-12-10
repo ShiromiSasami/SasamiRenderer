@@ -6,7 +6,7 @@
 #include <cstdarg>
 #include <cstdio>
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     void Text(const char* fmt, ...)
     {

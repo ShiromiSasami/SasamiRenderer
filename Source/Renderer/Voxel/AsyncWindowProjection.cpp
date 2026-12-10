@@ -4,7 +4,7 @@ import Sasami.Common;
 
 #include <chrono>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     ProjectedWindowField BuildProjectedWindowField(std::unique_ptr<StreamedVoxelWindow> window, const int32_t centreChunk[3],
                                                    const ProjectedWindSettings& settings,

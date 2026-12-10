@@ -1,13 +1,14 @@
 module;
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <vector>
 
 module Sasami.Common;
 
-namespace SasamiEngine::Common::Boot
+namespace SasamiEngine::inline Common::Boot
 {
     namespace
     {
@@ -197,7 +198,7 @@ namespace SasamiEngine::Common::Boot
             }
 
             BootStatus::Item& item = out.items[out.itemCount];
-            strncpy_s(item.name, sizeof(item.name), record.name, _TRUNCATE);
+            std::snprintf(item.name, sizeof(item.name), "%s", record.name);
             item.state = ToBootItemState(record.state.load(std::memory_order_acquire));
             item.elapsedMs = record.elapsedMs.load(std::memory_order_relaxed);
 

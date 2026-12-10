@@ -1,5 +1,6 @@
 #include "Application/Editor/SceneHierarchyPanel.h"
 #include "Application/Tools/AppTools.h"
+#include "Application/Internal/RendererAccess.h"
 
 #include "Application/ApplicationCore.h"
 #include "Application/Editor/EditorWindows.h"
@@ -9,6 +10,7 @@
 #include "Application/Object/SkinnedModel.h"
 #include "Application/Object/SpotLight.h"
 #include "Application/Object/StaticModel.h"
+#include "Renderer/Runtime/Renderer.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -19,7 +21,7 @@
 #include "Application/UI/UIText.h"
 #include "Application/UI/UILayout.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     namespace
     {
@@ -48,20 +50,32 @@ namespace SasamiEngine::Application::Editor
             size_t index,
             const std::string& label)
         {
-            const bool isSelected = kind == EditorObjectKind::DirectionalLight
-                ? selection.kind == kind
-                : selection.object == object && selection.kind == kind;
+            // Entries without an object (directional light, wind / smoke sources) are told apart by `index`.
+            const bool isSelected = selection.kind == kind
+                && (object != nullptr ? selection.object == object : selection.index == index);
+            const uint32_t selectIndex = object != nullptr ? 0u : static_cast<uint32_t>(index);
             ImGui::PushID(static_cast<int>(static_cast<int>(kind) * 100000 + static_cast<int>(index)));
-            if (UI::Selectable(label.c_str(), isSelected))
+            // "###Entry" keeps the ID fixed while the hidden / paused marks come and go.
+            std::string shown = label;
+            if (object != nullptr && !object->IsVisible())
             {
-                selection.Select(kind, object, app.GetSceneGeneration());
+                shown += " (hidden)";
+            }
+            if (object != nullptr && !object->IsUpdateEnabled())
+            {
+                shown += " (paused)";
+            }
+            shown += "###Entry";
+            if (UI::Selectable(shown.c_str(), isSelected))
+            {
+                selection.Select(kind, object, app.GetSceneGeneration(), selectIndex);
             }
             // Right click: select it and offer Duplicate / Delete (greyed out when not allowed).
             if (ImGui::BeginPopupContextItem("EntryMenu"))
             {
                 if (!isSelected)
                 {
-                    selection.Select(kind, object, app.GetSceneGeneration());
+                    selection.Select(kind, object, app.GetSceneGeneration(), selectIndex);
                 }
                 EditorWindows& editor = Tools::GetEditorWindows(app);
                 if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editor.CanDuplicateSelection(app)))
@@ -129,6 +143,17 @@ namespace SasamiEngine::Application::Editor
             break;
         case EditorObjectKind::Camera:
             listed = ContainsObject(app.GetCameraObjects(), selection.object);
+            break;
+        case EditorObjectKind::GIProbe:
+            // A refit or a sparse-layout change can drop the grid point.
+            listed = Internal::RendererAccess::Get(app).GetProbeGrid().FindStoredProbe(selection.index) >= 0;
+            break;
+        case EditorObjectKind::WindSource:
+            // Sources with a lifetime expire on their own.
+            listed = app.GetDynamicWind().Find(selection.index) != nullptr;
+            break;
+        case EditorObjectKind::SmokeSource:
+            listed = app.GetSmokeEnabled();
             break;
         default:
             break;
@@ -224,6 +249,26 @@ namespace SasamiEngine::Application::Editor
                 DrawEntry(selection, app, EditorObjectKind::Camera, cameras[i], i, label);
             }
             ImGui::TreePop();
+        }
+
+        // Run-time wind sources (fluid.wind add, FluidApp "Tap to blow") and the smoke emitter, while smoke is on.
+        const std::vector<Renderer::Simulation::DynamicWindSource>& winds = app.GetDynamicWind().Sources();
+        const bool smoke = app.GetSmokeEnabled();
+        if (!winds.empty() || smoke)
+        {
+            const std::string sourcesLabel = "Sources (" + std::to_string(winds.size() + (smoke ? 1u : 0u)) + ")###Sources";
+            if (ImGui::TreeNodeEx(sourcesLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                for (const Renderer::Simulation::DynamicWindSource& source : winds)
+                {
+                    DrawEntry(selection, app, EditorObjectKind::WindSource, nullptr, source.id, "Wind #" + std::to_string(source.id));
+                }
+                if (smoke)
+                {
+                    DrawEntry(selection, app, EditorObjectKind::SmokeSource, nullptr, 0, "Smoke emitter");
+                }
+                ImGui::TreePop();
+            }
         }
 
         UI::Separator();

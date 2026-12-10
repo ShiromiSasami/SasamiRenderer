@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     // RenderDoc in-app API (renderdoc_app.h, MIT) for GPU frame captures driven over the debug pipe.
     // SASAMI_RENDERDOC=<path to renderdoc.dll> loads the DLL before the graphics device exists, which is

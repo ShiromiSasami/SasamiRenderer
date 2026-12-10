@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Simulation
+namespace SasamiEngine::inline Renderer::Simulation
 {
     // One wind source added at run time (FluidApp "Tap to blow", fluid.wind add). Inside its sphere
     // it pushes air at `velocity` (m/s), weighted by (1 - r^2/R^2)^2 so it fades to 0 at the radius
@@ -46,6 +46,10 @@ namespace SasamiEngine::Renderer::Simulation
         void Advance(float dt);
 
         const std::vector<DynamicWindSource>& Sources() const { return m_sources; }
+        // The source with this id, or null once it was removed or expired. Callers may edit its
+        // position / radius / velocity / lifetime in place (the editor does).
+        DynamicWindSource* Find(uint32_t id);
+        const DynamicWindSource* Find(uint32_t id) const;
         bool Empty() const { return m_sources.empty(); }
 
         // 0..1 strength of a source over its life: linear fade in over FADE_IN_SECONDS, linear fade

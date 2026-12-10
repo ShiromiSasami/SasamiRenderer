@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // CPU checks of SdfWindField / WindParticleSystem on synthetic grids: far-field velocity equals
     // the wind, numerical divergence is ~0, the normal component vanishes at a wall (inviscid
@@ -10,5 +10,3 @@ namespace SasamiEngine::Renderer::Voxel
     // Returns "OK ..." or "ERR ...".
     std::string RunWindFieldSelfTest();
 }
-
-namespace SasamiEngine { using namespace Renderer; }

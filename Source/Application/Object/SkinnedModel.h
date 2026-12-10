@@ -5,7 +5,7 @@
 #include "Component/SkinnedMeshComponent.h"
 #include "Object/SObject.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     class SkinnedModel : public SObject
     {
@@ -39,4 +39,3 @@ namespace SasamiEngine::Application
         }
     };
 }
-namespace SasamiEngine { using namespace Application; }

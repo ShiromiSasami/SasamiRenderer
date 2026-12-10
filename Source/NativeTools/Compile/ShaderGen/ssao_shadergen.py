@@ -27,6 +27,7 @@ class SirSource:
         self.members = []  # (type, name, comment)
         self.textures = []  # (type, hlsl name, register, glsl uniform)
         self.sampler = None  # (name, register)
+        self.glsl_target_height = "u_screenSize.y"  # GLSL expression for the render target height
         self.code = []
 
 
@@ -57,6 +58,8 @@ def parse_sir(path):
             src.textures.append(tuple(words[1:5]))
         elif words[0] == "@sampler" and len(words) == 3:
             src.sampler = (words[1], words[2])
+        elif words[0] == "@glsl_target_height" and len(words) >= 2:
+            src.glsl_target_height = stripped[len("@glsl_target_height"):].strip()
         elif in_cbuffer and words[0] in GLSL_TYPES and len(words) >= 2:
             body, _, comment = stripped.partition("//")
             member_type, member_name = body.split()[:2]
@@ -248,7 +251,7 @@ def emit_glsl(src, sir_rel):
     body.append("void main()")
     body.append("{")
     body.append("    // gl_FragCoord.y counts up from the bottom; the target height turns it into SV_Position's row.")
-    body.append("    vec2 pixel = vec2(gl_FragCoord.x, u_screenSize.y - gl_FragCoord.y);")
+    body.append(f"    vec2 pixel = vec2(gl_FragCoord.x, {src.glsl_target_height} - gl_FragCoord.y);")
     body.append("    fragColor = PSBody(vec2(v_uv.x, 1.0 - v_uv.y), pixel);")
     body.append("}")
     if any(")GLSL\"" in line for line in body):

@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Clouds
+namespace SasamiEngine::inline Renderer::Clouds
 {
     // Checks the voxel cloud CPU reference: noise range / wrap, the up-rez rule (0 at profile 0,
     // 1 at profile 1, monotone in the profile), the synthetic cumulus (flat base, SDF signs), zero

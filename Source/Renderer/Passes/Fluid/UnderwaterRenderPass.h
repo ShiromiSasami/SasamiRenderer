@@ -1,19 +1,19 @@
 #pragma once
 
-#include "Renderer/Graphics/WaterAndAtmosphereSettings.h"
+#include "Renderer/Settings/WaterAndAtmosphereSettings.h"
 
 #include "Renderer/RHI/GraphicsDevice.h"
 #include "Renderer/Passes/Core/IRenderPass.h"
 #include "Renderer/Passes/Core/RenderPassSetupContext.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     // Underwater fog of stage 4g-1 (CinemaApp, Underwater_PS.hlsl): while the camera is under the CPU ocean,
     // every pixel is attenuated by the water between it and the camera and gets the water's in-scatter.
     // Full-screen triangle over SceneColor, reading the UnderwaterBackdropCopy snapshot (t0) and SceneDepth
     // (t1). Inserted after "FoamSprites" (else "OceanSurface") by the Renderer; does nothing above the water.
     // DX12-only debt like the rest of the ocean (descriptor tables of the frame's SRV heap).
-    using Renderer::Graphics::UnderwaterSettings;
+    using Renderer::Settings::UnderwaterSettings;
 
     class UnderwaterRenderPass : public IRenderPass
     {
@@ -38,5 +38,3 @@ namespace SasamiEngine::Renderer
         bool m_initialized = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

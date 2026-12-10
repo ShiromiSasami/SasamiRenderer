@@ -15,14 +15,9 @@ import Sasami.Common;
 #include <vector>
 #include <windows.h>
 
-#include <d3dcompiler.h>
-#include <wrl.h>
-
 #include "d3dx12.h"
 
-using Microsoft::WRL::ComPtr;
-
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -33,26 +28,12 @@ namespace SasamiEngine::Renderer
             static_cast<D3D12_RESOURCE_STATES>(
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
-        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, ComPtr<ID3DBlob>& outBlob,
-                       std::string& outError)
+        bool CompileCS(ID3D12Device* dev, const wchar_t* relPath, const char* entry, std::vector<uint8_t>& outBytecode)
         {
             const std::string profileNarrow =
                 "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-
-            std::vector<uint8_t> bytecode;
-            if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
-                    "Fluid", relPath, entry, profileNarrow.c_str(), bytecode)) {
-                outError = "ShaderCompilationService: failed to compile shader";
-                return false;
-            }
-
-            ID3DBlob* blob = nullptr;
-            if (FAILED(D3DCreateBlob(bytecode.size(), &blob)) || !blob) {
-                return false;
-            }
-            memcpy(blob->GetBufferPointer(), bytecode.data(), bytecode.size());
-            outBlob.Attach(blob);
-            return true;
+            return ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
+                "Fluid", relPath, entry, profileNarrow.c_str(), outBytecode);
         }
 
     } // anonymous namespace
@@ -163,7 +144,8 @@ namespace SasamiEngine::Renderer
 
         // ---- Compile shader + create pipeline ----
         if (!CreatePipeline(device)) {
-            OutputDebugStringA("FluidHeightfieldSim: shader compilation failed — fluid sim will be disabled.\n");
+            Common::Logging::DebugLog(("FluidHeightfieldSim: CreatePipeline failed (" + m_lastPipelineError +
+                                       ") - fluid sim will be disabled.\n").c_str());
             // Non-fatal: fluid sim disabled but buffers/bindings remain valid (flat surface).
         }
 
@@ -333,71 +315,57 @@ namespace SasamiEngine::Renderer
         //  [0] Root CBV (b0): FluidUpdateCB
         //  [1] Root SRV (t0): read (height, velocity) buffer
         //  [2] Root UAV (u0): write (height, velocity) buffer
-
-        D3D12_ROOT_PARAMETER params[5]{};
-
-        params[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[0].Descriptor.ShaderRegister = 0;
-        params[0].Descriptor.RegisterSpace  = 0;
-        params[0].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[1].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_SRV;
-        params[1].Descriptor.ShaderRegister = 0;
-        params[1].Descriptor.RegisterSpace  = 0;
-        params[1].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        params[2].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[2].Descriptor.ShaderRegister = 0;
-        params[2].Descriptor.RegisterSpace  = 0;
-        params[2].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        // b1: WaterCurrentCBData
-        params[3].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        params[3].Descriptor.ShaderRegister = 1;
-        params[3].Descriptor.RegisterSpace  = 0;
-        params[3].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        // u1: per-cell current
-        params[4].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_UAV;
-        params[4].Descriptor.ShaderRegister = 1;
-        params[4].Descriptor.RegisterSpace  = 0;
-        params[4].ShaderVisibility          = D3D12_SHADER_VISIBILITY_ALL;
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 5;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(),
-                                               rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError) OutputDebugStringA((char*)rsError->GetBufferPointer());
-            m_lastPipelineError = "RootSignature: serialize failed";
-            if (rsError && rsError->GetBufferSize() > 0)
-                m_lastPipelineError += " - " + std::string((char*)rsError->GetBufferPointer());
+        //  [3] Root CBV (b1): WaterCurrentCBData
+        //  [4] Root UAV (u1): per-cell current
+        // Built through IRhiDevice; the device owns the root signature and PSO, this class borrows them.
+        // CreateRhiPipelineLayout makes one root parameter per binding, in this order.
+        auto rootDescriptor = [](RhiBindingType type, uint32_t reg) {
+            RhiBindingRangeDesc b{};
+            b.type = type;
+            b.baseRegister = reg;
+            b.inlineRootDescriptor = true;
+            b.bufferResource = true;
+            return b;
+        };
+        const RhiBindingRangeDesc bindings[5] = {
+            rootDescriptor(RhiBindingType::ConstantBuffer, 0),
+            rootDescriptor(RhiBindingType::ShaderResource, 0),
+            rootDescriptor(RhiBindingType::UnorderedAccess, 0),
+            rootDescriptor(RhiBindingType::ConstantBuffer, 1),
+            rootDescriptor(RhiBindingType::UnorderedAccess, 1),
+        };
+        RhiPipelineLayoutDesc layoutDesc{};
+        layoutDesc.bindings = bindings;
+        layoutDesc.bindingCount = 5;
+        layoutDesc.allowInputAssembler = false;
+        const RhiPipelineLayoutHandle layout = device.CreateRhiPipelineLayout(layoutDesc);
+        const RhiPipelineLayoutHandle bindableLayout =
+            layout.IsValid() ? device.GetBindablePipelineLayoutHandle(layout) : RhiPipelineLayoutHandle{};
+        if (!bindableLayout.IsValid()) {
+            m_lastPipelineError = "RootSignature: CreateRhiPipelineLayout failed";
             return false;
         }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSig.ReleaseAndGetAddressOf())))) {
-            m_lastPipelineError = "RootSignature: CreateRootSignature failed";
-            return false;
-        }
+        m_rootSig = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
 
-        ComPtr<ID3DBlob> cs;
-        std::string compileError;
-        if (!CompileCS(dev, L"Compute/Fluid/FluidHeightfield_CS.hlsl", "CS_FluidUpdate", cs, compileError)) {
-            m_lastPipelineError = "ShaderCompile: " + compileError;
+        std::vector<uint8_t> cs;
+        if (!CompileCS(dev, L"Compute/Fluid/FluidHeightfield_CS.hlsl", "CS_FluidUpdate", cs)) {
+            m_lastPipelineError = "ShaderCompile: ShaderCompilationService: failed to compile shader";
             return false;
         }
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pso{};
-        pso.pRootSignature = m_rootSig.Get();
-        pso.CS             = { cs->GetBufferPointer(), cs->GetBufferSize() };
-        if (FAILED(dev->CreateComputePipelineState(&pso, IID_PPV_ARGS(m_pso.ReleaseAndGetAddressOf())))) {
-            m_lastPipelineError = "PSO: CreateComputePipelineState failed";
+        RhiComputePipelineDesc desc{};
+        desc.layout = layout;
+        desc.shader.bytecode = cs.data();
+        desc.shader.bytecodeSize = cs.size();
+        desc.shader.entryPoint = "CS_FluidUpdate";
+        desc.shader.stage = RhiShaderStageFlags::Compute;
+        const RhiPipelineHandle pipeline = device.CreateRhiComputePipeline(desc);
+        const RhiPipelineHandle bindable =
+            pipeline.IsValid() ? device.GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+        if (!bindable.IsValid()) {
+            m_lastPipelineError = "PSO: CreateRhiComputePipeline failed";
             return false;
         }
-
+        m_pso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
         return true;
     }
 
@@ -586,8 +554,8 @@ namespace SasamiEngine::Renderer
         const uint32_t groupsX = (m_countX + 7u) / 8u;
         const uint32_t groupsZ = (m_countZ + 7u) / 8u;
 
-        cl->SetPipelineState(m_pso.Get());
-        cl->SetComputeRootSignature(m_rootSig.Get());
+        cl->SetPipelineState(m_pso);
+        cl->SetComputeRootSignature(m_rootSig);
 
         for (uint32_t step = 0; step < plan.count; ++step) {
             const bool first = (step == 0u);

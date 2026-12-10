@@ -5,13 +5,13 @@
 #include "Application/IAppTools.h"
 #include "Application/Editor/EditorModeController.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Debug { class DebugRemoteControlServer; class DebugCommandRegistry; class DebugOverlays; }
     namespace Editor { class EditorWindows; class DirectionalLightGizmo; }
 }
 
-namespace SasamiEngine::Application::Tools
+namespace SasamiEngine::inline Application::Tools
 {
     // Owns the editor windows, the sun gizmo, the debug overlays and the debug remote control, and
     // runs them for ApplicationCore through IAppTools. Main thread only.

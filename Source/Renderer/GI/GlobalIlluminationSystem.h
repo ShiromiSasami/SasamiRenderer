@@ -8,13 +8,18 @@
 #include <memory>
 #include <string>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace SurfaceCache
     {
         struct SurfaceCacheScene;
         struct SurfaceCacheSunSettings;
+        struct SurfaceCacheBvhAddresses;
         class GpuSurfaceCacheSunLighter;
+    }
+    namespace Lightmap
+    {
+        struct LightmapScene;
     }
 
     // GI baked by tracing against the SWRT BVH of a RayTracingSystem: the irradiance probe grid with its bake
@@ -62,6 +67,11 @@ namespace SasamiEngine::Renderer
         uint32_t GetBouncePasses() const { return m_bouncePasses; }
         float GetBounceGain() const { return m_bounceGain; }
         uint32_t GetBakePass() const { return m_bakePass; }
+        // Probe relocation (GI_RelocateProbe): a new one-shot bake first runs this many full passes that
+        // only move probes out of geometry. 0 = off (the bake puts every probe back on its grid point).
+        // Takes effect on the next bake.
+        void SetRelocationPasses(uint32_t passes) { m_relocationPasses = passes; }
+        uint32_t GetRelocationPasses() const { return m_relocationPasses; }
         // Probe-ray back-face hits: 0 = reject (DDGI), 1 = shade with the flipped normal,
         // 2 = debug, bake each probe's miss / front / back-face ray shares instead of radiance.
         void SetBackfaceMode(uint32_t mode) { m_backfaceMode = mode > 2u ? 0u : mode; }
@@ -101,7 +111,18 @@ namespace SasamiEngine::Renderer
                                   IRHIDevice* device, bool& outPending, std::string& outError);
         void StepSurfaceCacheBvh(bool swrtReady, IRHIDevice* device, CommandList* cmdList);
 
+        // Lightmap L2: the surface cache sun light on the lightmap UV2 texels instead of the mesh cards.
+        // Same rays, BVH request and pending rule as LightSurfaceCacheSun; the result goes to scene->sun.
+        void SetLightmapScene(std::shared_ptr<Lightmap::LightmapScene> scene);
+        std::shared_ptr<Lightmap::LightmapScene> GetLightmapScene() const { return m_lightmapScene; }
+        bool BakeLightmapSun(const SurfaceCache::SurfaceCacheSunSettings& settings, const LightSystem& lights,
+                             IRHIDevice* device, bool& outPending, std::string& outError);
+
     private:
+        // Shared start of both sun bakes: the SWRT BVH (requests it and sets outPending while missing),
+        // the initialized shadow-ray lighter and the unit direction toward the current sun.
+        bool BeginSunTrace(const LightSystem& lights, IRHIDevice* device, SurfaceCache::SurfaceCacheBvhAddresses& outBvh,
+                           float outToSun[3], bool& outPending, std::string& outError);
         void RefreshBakeStatus(GIBakeState state, uint32_t bvhMissingMask = 0u);
         void SetBakePhase(const char* phase);
         void AddBakeLog(const char* phase, const char* format, ...);
@@ -116,11 +137,15 @@ namespace SasamiEngine::Renderer
         bool     m_continuousMode   = false;
         bool     m_bakeClearPending = false;
         bool     m_sparseProbes     = true;
-        uint32_t m_bakeFrameIndex   = 0u;
+        uint32_t m_bakeFrameIndex   = 0u; // bake dispatches so far (logs, first-dispatch check); not the jitter seed
+        uint32_t m_bakeJitterPass   = 0u; // ray jitter seed: advances per finished pass, not per dispatch
         uint32_t m_bouncePasses     = 4u;
         float    m_bounceGain       = 1.0f;
         uint32_t m_backfaceMode     = 0u;
         uint32_t m_bakePass         = 0u; // full passes finished by the current one-shot bake
+        uint32_t m_relocationPasses = 2u;
+        uint32_t m_relocatePass     = 0u; // relocation passes finished by the current bake
+        uint32_t m_bakeRelocationPasses = 2u; // m_relocationPasses taken when the current bake was requested
         GIBakeStatus m_bakeStatus{};
         uint32_t m_bakeLogSequence = 0u;
         uint32_t m_lastLoggedMissingMask = 0xFFFFFFFFu;
@@ -128,8 +153,7 @@ namespace SasamiEngine::Renderer
 
         std::shared_ptr<SurfaceCache::SurfaceCacheScene> m_surfaceCacheScene;
         std::unique_ptr<SurfaceCache::GpuSurfaceCacheSunLighter> m_surfaceCacheSunLighter;
-        bool m_surfaceCacheBvhRequested = false;
+        bool m_surfaceCacheBvhRequested = false; // also set by BakeLightmapSun
+        std::shared_ptr<Lightmap::LightmapScene> m_lightmapScene;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

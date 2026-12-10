@@ -3,12 +3,13 @@
 #include "ApplicationResourcePaths.h"
 #include "Component/CpuTextureLoader.h"
 import Sasami.Common;
+#include "Loader/AssetMeta.h"
 #include "Loader/ModelLoader.h"
 
 #include <algorithm>
 #include <cstring>
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     using Math::Mul4x4;
 
@@ -75,6 +76,23 @@ namespace SasamiEngine::Application
         m_loadedFormat = format;
         m_loadedUniformScale = uniformScale;
         m_loadState = MeshLoadState::Ready;
+        AssetMeta::EnsureModelMeta(assetPath, FormatName(format), uniformScale);
+    }
+
+    const char* MeshComponent::FormatName(ModelFormat format)
+    {
+        switch (format) {
+        case ModelFormat::Obj: return "obj";
+        case ModelFormat::Fbx: return "fbx";
+        default:               return "gltf";
+        }
+    }
+
+    MeshComponent::ModelFormat MeshComponent::ParseFormatName(const std::string& name)
+    {
+        if (name == "obj") return ModelFormat::Obj;
+        if (name == "fbx") return ModelFormat::Fbx;
+        return ModelFormat::Gltf;
     }
 
     void MeshComponent::AdoptGeneratedMeshes(std::vector<StaticMeshSource>&& meshes)
@@ -122,19 +140,26 @@ namespace SasamiEngine::Application
         m_loadState = MeshLoadState::Ready;
     }
 
-    std::vector<RenderProxy> MeshComponent::BuildRenderProxies() const
+    std::vector<RenderProxy> MeshComponent::BuildRenderProxies(const float* parentWorld) const
     {
         std::vector<RenderProxy> proxies;
         const size_t instanceCount = m_instanceTransforms.empty() ? 1 : m_instanceTransforms.size();
         proxies.reserve(m_staticMeshes.size() * instanceCount);
 
+        float world[16];
+        if (parentWorld) {
+            Mul4x4(m_model, parentWorld, world);
+        } else {
+            std::memcpy(world, m_model, sizeof(world));
+        }
+
         for (size_t instanceIndex = 0; instanceIndex < instanceCount; ++instanceIndex) {
             // Instance placement folded into the component transform once per instance, not per source.
             float placement[16];
             if (m_instanceTransforms.empty()) {
-                std::memcpy(placement, m_model, sizeof(placement));
+                std::memcpy(placement, world, sizeof(placement));
             } else {
-                Mul4x4(m_instanceTransforms[instanceIndex].data(), m_model, placement);
+                Mul4x4(m_instanceTransforms[instanceIndex].data(), world, placement);
             }
 
             for (const auto& src : m_staticMeshes) {
@@ -185,6 +210,16 @@ namespace SasamiEngine::Application
         }
 
         m_staticMeshes[meshIndex].emissiveTexture = std::move(texture);
+        return true;
+    }
+
+    bool MeshComponent::SetNormalTexture(size_t meshIndex, std::shared_ptr<const CpuTextureRgba8> texture)
+    {
+        if (meshIndex >= m_staticMeshes.size()) {
+            return false;
+        }
+
+        m_staticMeshes[meshIndex].normalTexture = std::move(texture);
         return true;
     }
 

@@ -3,7 +3,7 @@
 #include <map>
 #include <string>
 
-namespace SasamiEngine::Application::Config
+namespace SasamiEngine::inline Application::Config
 {
     // A parsed "[section] key = value" text file with typed lookups that fall back to a
     // caller-supplied default whenever an entry is missing or unparsable. IniWriter is the
@@ -24,6 +24,7 @@ namespace SasamiEngine::Application::Config
         float GetFloat(const std::string& section, const char* key, float fallback) const;
         long GetLong(const std::string& section, const char* key, long fallback) const;
         bool GetBool(const std::string& section, const char* key, bool fallback) const;
+        std::string GetString(const std::string& section, const char* key, const std::string& fallback = {}) const;
 
         // The edits a schema migration needs, so that a file written by an older version can be
         // rewritten in memory into what the current reader expects. Retiring a key needs none:
@@ -45,4 +46,4 @@ namespace SasamiEngine::Application::Config
     };
 }
 
-namespace SasamiEngine::Application { using namespace Config; }
+namespace SasamiEngine::inline Application { using namespace Config; }

@@ -4,7 +4,7 @@
 #include "Application/ApplicationCore.h"
 #include "Application/Editor/EditorWindows.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     bool EditorModeController::Tick(ApplicationCore& app)
     {

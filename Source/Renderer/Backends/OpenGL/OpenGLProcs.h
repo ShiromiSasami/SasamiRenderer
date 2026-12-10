@@ -16,7 +16,7 @@
 
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::OpenGL
+namespace SasamiEngine::inline Renderer::Backends::OpenGL
 {
 #ifndef GL_ARRAY_BUFFER
     constexpr GLenum GL_ARRAY_BUFFER = 0x8892;
@@ -72,6 +72,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 #ifndef GL_RGB32F
     constexpr GLint GL_RGB32F = 0x8815;
 #endif
+#ifndef GL_RGBA32F
+    constexpr GLint GL_RGBA32F = 0x8814;
+#endif
 #ifndef GL_RGB
     constexpr GLenum GL_RGB = 0x1907;
 #endif
@@ -83,6 +86,12 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif
 #ifndef GL_RED_INTEGER
     constexpr GLenum GL_RED_INTEGER = 0x8D94;
+#endif
+#ifndef GL_RGBA8UI
+    constexpr GLint GL_RGBA8UI = 0x8D7C;
+#endif
+#ifndef GL_RGBA_INTEGER
+    constexpr GLenum GL_RGBA_INTEGER = 0x8D99;
 #endif
 #ifndef GL_DEPTH_COMPONENT32F
     constexpr GLint GL_DEPTH_COMPONENT32F = 0x8CAC;
@@ -149,6 +158,9 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
 #endif
 #ifndef GL_SHADER_STORAGE_BARRIER_BIT
     constexpr GLbitfield GL_SHADER_STORAGE_BARRIER_BIT = 0x00002000;
+#endif
+#ifndef GL_ALL_BARRIER_BITS
+    constexpr GLbitfield GL_ALL_BARRIER_BITS = 0xFFFFFFFF;
 #endif
 #ifndef GL_SHADER_STORAGE_BUFFER
     constexpr GLenum GL_SHADER_STORAGE_BUFFER = 0x90D2;
@@ -339,12 +351,15 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         switch (format) {
         case RhiFormat::R8UNorm: return GL_R8;
         case RhiFormat::R16G16B16A16Float: return GL_RGBA16F;
+        case RhiFormat::R16G16B16A16UNorm: return GL_RGBA16;
+        case RhiFormat::R32G32B32A32Float: return GL_RGBA32F;
         case RhiFormat::R32G32B32Float: return GL_RGB32F;
         case RhiFormat::R32G32Float: return GL_RG32F;
         case RhiFormat::R16Float: return GL_R16F;
         case RhiFormat::R16UNorm: return GL_R16;
         case RhiFormat::R32Float: return GL_R32F;
         case RhiFormat::R32UInt: return GL_R32UI;
+        case RhiFormat::R8G8B8A8UInt: return GL_RGBA8UI;
         case RhiFormat::R16Typeless:
         case RhiFormat::D16UNorm: return GL_DEPTH_COMPONENT16;
         case RhiFormat::R32Typeless:
@@ -381,6 +396,8 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
             return GL_RED;
         case RhiFormat::R32UInt:
             return GL_RED_INTEGER;
+        case RhiFormat::R8G8B8A8UInt:
+            return GL_RGBA_INTEGER;
         case RhiFormat::R32G32B32Float:
             return GL_RGB;
         case RhiFormat::R32G32Float:
@@ -405,12 +422,14 @@ namespace SasamiEngine::Renderer::Backends::OpenGL
         case RhiFormat::R16G16B16A16Float:
         case RhiFormat::R16Float:
             return GL_HALF_FLOAT;
+        case RhiFormat::R32G32B32A32Float:
         case RhiFormat::R32G32B32Float:
         case RhiFormat::R32G32Float:
         case RhiFormat::R32Float:
         case RhiFormat::R32Typeless:
         case RhiFormat::D32Float:
             return GL_FLOAT;
+        case RhiFormat::R16G16B16A16UNorm:
         case RhiFormat::R16UNorm:
         case RhiFormat::R16Typeless:
         case RhiFormat::D16UNorm:

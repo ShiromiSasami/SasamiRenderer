@@ -38,7 +38,7 @@ namespace
     }
 }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     ClusterHzb::~ClusterHzb()
     {
@@ -49,6 +49,15 @@ namespace SasamiEngine::Renderer
     {
         Release();
         m_device = &device;
+        // The device keeps what it creates, so a retry on the same device reuses what already exists.
+        if (m_pipelineDevice != &device) {
+            m_pipelineDevice = &device;
+            m_layout = {};
+            m_rootSignature = nullptr;
+            m_copyPso = nullptr;
+            m_copyArrayPso = nullptr;
+            m_downsamplePso = nullptr;
+        }
         if (!CreateRootSignatureAndPsos()) {
             DebugLog("ClusterHzb::Initialize: failed to create the root signature/PSOs.\n");
             Release();
@@ -73,10 +82,6 @@ namespace SasamiEngine::Renderer
         m_pyramidHandle = {};
         m_pyramidCompat = nullptr;
         m_pyramidState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-        m_copyPso.Reset();
-        m_copyArrayPso.Reset();
-        m_downsamplePso.Reset();
-        m_rootSignature.Reset();
         m_width = 0;
         m_height = 0;
         m_levelCount = 0;
@@ -95,51 +100,57 @@ namespace SasamiEngine::Renderer
         // [1] descriptor table, SRV t0: scene depth
         // [2] root UAV (u0): pyramid
         // [3] descriptor table, SRV t0 space1: shadow cascade array (CSCopyDepthArray)
-        CD3DX12_DESCRIPTOR_RANGE depthRange;
-        depthRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
-        CD3DX12_DESCRIPTOR_RANGE depthArrayRange;
-        depthArrayRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 1);
-        CD3DX12_ROOT_PARAMETER params[4];
-        params[0].InitAsConstants(kHzbConstantCount, 0);
-        params[1].InitAsDescriptorTable(1, &depthRange);
-        params[2].InitAsUnorderedAccessView(0);
-        params[3].InitAsDescriptorTable(1, &depthArrayRange);
-
-        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
-        rsDesc.NumParameters = 4;
-        rsDesc.pParameters   = params;
-        rsDesc.Flags         = D3D12_ROOT_SIGNATURE_FLAG_NONE;
-
-        ComPtr<ID3DBlob> rsBlob, rsError;
-        if (FAILED(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-                                               rsBlob.ReleaseAndGetAddressOf(), rsError.ReleaseAndGetAddressOf()))) {
-            if (rsError && rsError->GetBufferSize() > 0) {
-                DebugLog(static_cast<const char*>(rsError->GetBufferPointer()));
+        // Built through IRhiDevice; the device owns the root signature and PSOs, this class borrows them.
+        // CreateRhiPipelineLayout makes one root parameter per binding, in this order.
+        if (!m_rootSignature) {
+            RhiBindingRangeDesc bindings[4]{};
+            bindings[0].type = RhiBindingType::RootConstants;
+            bindings[0].rootConstantCount = kHzbConstantCount;
+            bindings[1].type = RhiBindingType::ShaderResource;
+            bindings[2].type = RhiBindingType::UnorderedAccess;
+            bindings[2].inlineRootDescriptor = true;
+            bindings[2].bufferResource = true;
+            bindings[3].type = RhiBindingType::ShaderResource;
+            bindings[3].registerSpace = 1;
+            RhiPipelineLayoutDesc layoutDesc{};
+            layoutDesc.bindings = bindings;
+            layoutDesc.bindingCount = 4;
+            layoutDesc.allowInputAssembler = false;
+            m_layout = m_device->CreateRhiPipelineLayout(layoutDesc);
+            const RhiPipelineLayoutHandle bindableLayout =
+                m_layout.IsValid() ? m_device->GetBindablePipelineLayoutHandle(m_layout) : RhiPipelineLayoutHandle{};
+            if (!bindableLayout.IsValid()) {
+                DebugLog("ClusterHzb: CreateRhiPipelineLayout failed.\n");
+                return false;
             }
-            DebugLog("ClusterHzb: root signature serialize failed.\n");
-            return false;
-        }
-        if (FAILED(dev->CreateRootSignature(0, rsBlob->GetBufferPointer(), rsBlob->GetBufferSize(),
-                                            IID_PPV_ARGS(m_rootSignature.ReleaseAndGetAddressOf())))) {
-            DebugLog("ClusterHzb: CreateRootSignature failed.\n");
-            return false;
+            m_rootSignature = reinterpret_cast<ID3D12RootSignature*>(static_cast<uintptr_t>(bindableLayout.id));
         }
 
         const std::string profile = "cs_" + ShaderCompilationService::ResolveEffectiveShaderModel(dev, "6_6");
-        auto createPso = [&](const char* entry, ComPtr<ID3D12PipelineState>& outPso) {
+        auto createPso = [&](const char* entry, ID3D12PipelineState*& outPso) {
+            if (outPso) {
+                return true;
+            }
             std::vector<uint8_t> bytecode;
             if (!ShaderCompilationService::GetOrCompileShaderBytecodeDxc(
                     "ClusterHzb", kClusterHzbShaderPath, entry, profile.c_str(), bytecode)) {
                 DebugLog((std::string("ClusterHzb: failed to compile ") + entry + "\n").c_str());
                 return false;
             }
-            D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
-            psoDesc.pRootSignature = m_rootSignature.Get();
-            psoDesc.CS             = { bytecode.data(), bytecode.size() };
-            if (FAILED(dev->CreateComputePipelineState(&psoDesc, IID_PPV_ARGS(outPso.ReleaseAndGetAddressOf())))) {
-                DebugLog((std::string("ClusterHzb: CreateComputePipelineState failed for ") + entry + "\n").c_str());
+            RhiComputePipelineDesc desc{};
+            desc.layout = m_layout;
+            desc.shader.bytecode = bytecode.data();
+            desc.shader.bytecodeSize = bytecode.size();
+            desc.shader.entryPoint = entry;
+            desc.shader.stage = RhiShaderStageFlags::Compute;
+            const RhiPipelineHandle pipeline = m_device->CreateRhiComputePipeline(desc);
+            const RhiPipelineHandle bindable =
+                pipeline.IsValid() ? m_device->GetBindablePipelineHandle(pipeline) : RhiPipelineHandle{};
+            if (!bindable.IsValid()) {
+                DebugLog((std::string("ClusterHzb: CreateRhiComputePipeline failed for ") + entry + "\n").c_str());
                 return false;
             }
+            outPso = reinterpret_cast<ID3D12PipelineState*>(static_cast<uintptr_t>(bindable.id));
             return true;
         };
         return createPso("CSCopyDepth", m_copyPso) && createPso("CSCopyDepthArray", m_copyArrayPso) &&
@@ -223,7 +234,7 @@ namespace SasamiEngine::Renderer
             m_pyramidState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         }
 
-        cl->SetComputeRootSignature(m_rootSignature.Get());
+        cl->SetComputeRootSignature(m_rootSignature);
         cl->SetComputeRootDescriptorTable(1, depthSrv);
         cl->SetComputeRootUnorderedAccessView(2, m_pyramidCompat->GetGPUVirtualAddress());
 
@@ -231,7 +242,7 @@ namespace SasamiEngine::Renderer
         constants.dstOffset = 0;
         constants.dstWidth = width;
         constants.dstHeight = height;
-        cl->SetPipelineState(m_copyPso.Get());
+        cl->SetPipelineState(m_copyPso);
         cl->SetComputeRoot32BitConstants(0, kHzbConstantCount, &constants, 0);
         cl->Dispatch(GroupCount(width), GroupCount(height), 1);
 
@@ -262,7 +273,7 @@ namespace SasamiEngine::Renderer
             m_pyramidState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         }
 
-        cl->SetComputeRootSignature(m_rootSignature.Get());
+        cl->SetComputeRootSignature(m_rootSignature);
         cl->SetComputeRootDescriptorTable(3, depthArraySrv);
         cl->SetComputeRootUnorderedAccessView(2, m_pyramidCompat->GetGPUVirtualAddress());
 
@@ -276,7 +287,7 @@ namespace SasamiEngine::Renderer
         constants.reduceShift = reduceShift;
         constants.srcOriginX = originX;
         constants.srcOriginY = originY;
-        cl->SetPipelineState(m_copyArrayPso.Get());
+        cl->SetPipelineState(m_copyArrayPso);
         cl->SetComputeRoot32BitConstants(0, kHzbConstantCount, &constants, 0);
         cl->Dispatch(GroupCount(levelWidth), GroupCount(levelHeight), 1);
 
@@ -292,7 +303,7 @@ namespace SasamiEngine::Renderer
 
         HzbLevelConstants constants{};
         const D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(m_pyramidCompat->Get());
-        cl->SetPipelineState(m_downsamplePso.Get());
+        cl->SetPipelineState(m_downsamplePso);
         for (size_t i = 1; i < layout.size(); ++i) {
             cl->ResourceBarrier(1, &uavBarrier);
             constants.srcOffset = layout[i - 1].offset;

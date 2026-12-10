@@ -23,7 +23,7 @@ import Sasami.Common;
 #undef max
 #endif
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -197,6 +197,9 @@ namespace SasamiEngine::Renderer
         float ambientColor[3];
         m_lightSystem->GetSkyAmbientFlatColor(ambientColor);
         HashBytes(hash, ambientColor, sizeof(ambientColor));
+        // render.swrtnrd switches the reflection between raw and denoised: refresh it instead of reusing.
+        const bool nrdActive = m_gpuSoftwareRayTracer && m_gpuSoftwareRayTracer->IsNrdEnabled();
+        HashBytes(hash, &nrdActive, sizeof(nrdActive));
         return hash;
     }
 
@@ -703,9 +706,11 @@ namespace SasamiEngine::Renderer
             cmdList->ResourceBarrier(_countof(toNps), toNps);
         }
 
+        // The reflection texture rests in ALL_SHADER_RESOURCE: EnsureSWRTReflection (RhiResourceState::ShaderResource)
+        // creates it there, and a PIXEL_SHADER_RESOURCE before-state hit debug-layer id=527 on the first dispatch.
         const auto reflectionToUav = CD3DX12_RESOURCE_BARRIER::Transition(
             m_renderTargetPool->GetSWRTReflectionTexture().Get(),
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+            D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         cmdList->ResourceBarrier(1u, &reflectionToUav);
 
@@ -722,7 +727,7 @@ namespace SasamiEngine::Renderer
         const auto reflectionToSrv = CD3DX12_RESOURCE_BARRIER::Transition(
             m_renderTargetPool->GetSWRTReflectionTexture().Get(),
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
         cmdList->ResourceBarrier(1u, &reflectionToSrv);
 
         // Restore the graph-visible state for later pixel-shader composite passes.
@@ -862,9 +867,11 @@ namespace SasamiEngine::Renderer
             cmdList->ResourceBarrier(_countof(toNps), toNps);
         }
 
+        // The AO texture rests in ALL_SHADER_RESOURCE: EnsureSWRTAmbientOcclusion (RhiResourceState::ShaderResource)
+        // creates it there, and a PIXEL_SHADER_RESOURCE before-state hit debug-layer id=527 on the first dispatch.
         const auto aoToUav = CD3DX12_RESOURCE_BARRIER::Transition(
             m_renderTargetPool->GetSWRTAmbientOcclusionTexture().Get(),
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+            D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         cmdList->ResourceBarrier(1u, &aoToUav);
 
@@ -891,7 +898,7 @@ namespace SasamiEngine::Renderer
         const auto aoToSrv = CD3DX12_RESOURCE_BARRIER::Transition(
             m_renderTargetPool->GetSWRTAmbientOcclusionTexture().Get(),
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
         cmdList->ResourceBarrier(1u, &aoToSrv);
 
         if (m_renderTargetPool->GetGBufferNormal().IsValid() &&
@@ -1019,6 +1026,89 @@ namespace SasamiEngine::Renderer
         outStats.traceMs += runtimeStats.traceMs;
         outStats.sceneBuildMs += runtimeStats.sceneBuildMs;
         outStats.lastFrameMs = outStats.sceneBuildMs + outStats.traceMs + outStats.copyMs;
+        return true;
+    }
+
+    bool SWRTExecutor::ExecuteReSTIRGI(CommandList* cmdList,
+                                       const FrameContext& ctx,
+                                       const RenderSettings& settings,
+                                       RayTracingStats& outStats)
+    {
+        (void)outStats;
+        if (!cmdList || !m_device) {
+            return false;
+        }
+
+        const uint32_t width = static_cast<uint32_t>(ctx.viewportWidth);
+        const uint32_t height = static_cast<uint32_t>(ctx.viewportHeight);
+        if (m_renderTargetPool->GetReSTIRGIWidth() != width ||
+            m_renderTargetPool->GetReSTIRGIHeight() != height) {
+            OnReSTIRGITextureReallocated();
+        }
+        if (!m_renderTargetPool->EnsureReSTIRGI(*m_device, width, height)) {
+            OnReSTIRGITextureReallocated();
+            return true;  // logged by Renderer::Render; Lighting keeps the probe / sky ambient diffuse.
+        }
+        Resource& outTexture = m_renderTargetPool->GetReSTIRGITexture();
+        Resource& gbufferNormal = m_renderTargetPool->GetGBufferNormal();
+        if (!gbufferNormal.IsValid() || !m_gpuSoftwareRayTracer->IsReSTIRGIReady()) {
+            OnReSTIRGITextureReallocated();
+            return true;  // Lighting keeps the probe / sky ambient diffuse.
+        }
+
+        GpuSoftwareRayTracer::ReflectionTextureDesc desc{};
+        desc.width  = width;
+        desc.height = height;
+        desc.frameDesc.directionalLight = m_lightSystem->GetDirectionalLightSettings();
+        desc.frameDesc.aoDirectLightingStrength = settings.aoDirectLightingStrength;
+        m_lightSystem->GetSkyAmbientFlatColor(desc.frameDesc.ambientColor);
+        std::memcpy(desc.frameDesc.inverseViewProjection, ctx.cameraInvPV, sizeof(ctx.cameraInvPV));
+        std::memcpy(desc.frameDesc.cameraPosition, ctx.cameraPos, sizeof(ctx.cameraPos));
+        desc.gbufferNormalTex = gbufferNormal.Get();
+        desc.gbufferWidth     = width;
+        desc.gbufferHeight    = height;
+
+        m_gpuSoftwareRayTracer->UpdateScene(*m_rayTracingScene, *m_device, *cmdList);
+        if (!m_gpuSoftwareRayTracer->GetBvhGpuAddresses().valid) {
+            // Async BVH build still in flight: skip without failing the graph, as ExecuteReSTIRLighting.
+            OnReSTIRGITextureReallocated();
+            return true;
+        }
+
+        D3D12_RESOURCE_BARRIER before[] = {
+            CD3DX12_RESOURCE_BARRIER::Transition(gbufferNormal.Get(),
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+            CD3DX12_RESOURCE_BARRIER::Transition(outTexture.Get(),
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+        };
+        cmdList->ResourceBarrier(_countof(before), before);
+
+        // History is reused only when the previous frame wrote this texture at this size.
+        const bool temporal = settings.restirGITemporal && m_cache.restirGIWritten;
+        const bool ok = m_gpuSoftwareRayTracer->RenderReSTIRGI(desc, *m_device, *cmdList, outTexture,
+                                                               temporal, settings.restirGISpatialSamples);
+
+        D3D12_RESOURCE_BARRIER after[] = {
+            CD3DX12_RESOURCE_BARRIER::Transition(outTexture.Get(),
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE),
+            CD3DX12_RESOURCE_BARRIER::Transition(gbufferNormal.Get(),
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+        };
+        cmdList->ResourceBarrier(_countof(after), after);
+
+        if (!ok) {
+            DebugLog("SWRTExecutor::ExecuteReSTIRGI: RenderReSTIRGI failed.\n");
+            OnReSTIRGITextureReallocated();
+            return true;
+        }
+        if (!m_cache.restirGIWritten) {
+            DebugLog("SWRTExecutor::ExecuteReSTIRGI: first ReSTIR GI frame written.\n");
+        }
+        m_cache.restirGIWritten = true;
         return true;
     }
 }

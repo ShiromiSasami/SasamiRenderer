@@ -8,7 +8,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     namespace
     {

@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Meshes { struct Mesh; }
+namespace SasamiEngine::inline Renderer::Meshes { struct Mesh; }
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::Mesh;
 
@@ -49,5 +49,3 @@ namespace SasamiEngine::Renderer
         bool                                      m_built = false;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

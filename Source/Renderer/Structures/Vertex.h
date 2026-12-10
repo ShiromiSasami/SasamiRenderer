@@ -2,9 +2,7 @@
 
 #include "Renderer/Meshes/Vertex.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     using Renderer::Meshes::Vertex;
 }
-
-namespace SasamiEngine { using namespace Renderer; }

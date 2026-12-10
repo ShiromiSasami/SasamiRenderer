@@ -7,7 +7,7 @@
 
 // Small RHI buffer helpers for one-shot GPU jobs (voxelizers, HZB, virtual shadow pages, surface
 // cache, crowd, fluid). Kept in the RHI layer so render-core code need not include simulation headers.
-namespace SasamiEngine::Renderer::RHI::RhiBufferHelpers
+namespace SasamiEngine::inline Renderer::RHI::RhiBufferHelpers
 {
     // Destroys every buffer it was given when it leaves scope, whatever the exit path.
     class BufferGuard

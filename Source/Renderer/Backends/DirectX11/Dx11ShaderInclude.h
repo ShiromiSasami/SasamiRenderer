@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Backends::DirectX11
+namespace SasamiEngine::inline Renderer::Backends::DirectX11
 {
     class Dx11ShaderIncludeHandler final : public ID3DInclude
     {
@@ -155,7 +155,5 @@ namespace SasamiEngine::Renderer::Backends::DirectX11
         std::unordered_map<const void*, OpenFile> m_openFiles;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }
 
 #endif // RHI_DIRECTX11

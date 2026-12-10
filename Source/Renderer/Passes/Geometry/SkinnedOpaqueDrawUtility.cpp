@@ -1,19 +1,19 @@
 #include "Renderer/Passes/Geometry/SkinnedOpaqueDrawUtility.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace SkinnedOpaqueDrawUtility
     {
         void ExecuteSkinnedOpaqueDraw(IRhiCommandEncoder* enc,
                                       RenderPipelineStateCache& pipelineStateCache,
-                                      PipelineState& pipelineState,
+                                      RhiPipelineHandle pipeline,
                                       DescriptorHeap& srvHeap,
                                       const std::function<void()>& drawSkinnedCallback)
         {
             if (!enc || !drawSkinnedCallback) return;
 
             enc->SetGraphicsPipelineLayout(pipelineStateCache.GetSkinnedRootLayout());
-            enc->SetGraphicsPipeline(RenderPipelineStateCache::MakePipelineHandle(pipelineState));
+            enc->SetGraphicsPipeline(pipeline);
 
             // G-Buffer fill only needs the material bindings the draw callback sets;
             // lighting inputs belong to the deferred Lighting pass.

@@ -17,7 +17,7 @@ import Sasami.Common;
 #include "UI/ImGuiCoordinator.h"
 
 
-namespace SasamiEngine::Application::Runtime
+namespace SasamiEngine::inline Application::Runtime
 {
     void ApplicationCore::SetDirectionalLight(const DirectionalLight& light)
     {
@@ -668,7 +668,7 @@ namespace SasamiEngine::Application::Runtime
         if (!m_renderer) {
             return;
         }
-        const int clamped = (methodIndex < 0) ? 0 : (methodIndex > 2 ? 2 : methodIndex);
+        const int clamped = (methodIndex < 0) ? 0 : (methodIndex > 3 ? 3 : methodIndex);
         m_renderer->SetRuntimeAmbientOcclusionMethod(
             static_cast<RendererEnums::RuntimeAmbientOcclusionMethod>(clamped));
     }
@@ -958,22 +958,22 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->UpdateFoamSprites(vertices, count, liveGrains);
     }
 
-    Renderer::Graphics::FoamThicknessSettings ApplicationCore::GetFoamThicknessComposite() const
+    Renderer::Settings::FoamThicknessSettings ApplicationCore::GetFoamThicknessComposite() const
     {
         return m_renderer->GetFoamThicknessComposite();
     }
 
-    void ApplicationCore::SetFoamThicknessComposite(const Renderer::Graphics::FoamThicknessSettings& settings)
+    void ApplicationCore::SetFoamThicknessComposite(const Renderer::Settings::FoamThicknessSettings& settings)
     {
         m_renderer->SetFoamThicknessComposite(settings);
     }
 
-    Renderer::Graphics::OceanSurfaceShading ApplicationCore::GetOceanSurfaceShading() const
+    Renderer::Settings::OceanSurfaceShading ApplicationCore::GetOceanSurfaceShading() const
     {
         return m_renderer->GetOceanSurfaceShading();
     }
 
-    void ApplicationCore::SetOceanSurfaceShading(const Renderer::Graphics::OceanSurfaceShading& settings)
+    void ApplicationCore::SetOceanSurfaceShading(const Renderer::Settings::OceanSurfaceShading& settings)
     {
         m_renderer->SetOceanSurfaceShading(settings);
     }
@@ -993,27 +993,27 @@ namespace SasamiEngine::Application::Runtime
         m_renderer->RefreshEnvironmentAssets();
     }
 
-    Renderer::Graphics::AtmosphereSkySettings ApplicationCore::GetAtmosphereSky() const
+    Renderer::Settings::AtmosphereSkySettings ApplicationCore::GetAtmosphereSky() const
     {
         return m_renderer->GetAtmosphereSky();
     }
 
-    Renderer::Graphics::AtmosphereSkyStats ApplicationCore::GetAtmosphereSkyStats() const
+    Renderer::Settings::AtmosphereSkyStats ApplicationCore::GetAtmosphereSkyStats() const
     {
         return m_renderer->GetAtmosphereSkyStats();
     }
 
-    void ApplicationCore::SetAtmosphereSky(const Renderer::Graphics::AtmosphereSkySettings& settings)
+    void ApplicationCore::SetAtmosphereSky(const Renderer::Settings::AtmosphereSkySettings& settings)
     {
         m_renderer->SetAtmosphereSky(settings);
     }
 
-    Renderer::Graphics::UnderwaterSettings ApplicationCore::GetUnderwaterSettings() const
+    Renderer::Settings::UnderwaterSettings ApplicationCore::GetUnderwaterSettings() const
     {
         return m_renderer->GetUnderwaterSettings();
     }
 
-    bool ApplicationCore::SetUnderwaterSettings(const Renderer::Graphics::UnderwaterSettings& settings)
+    bool ApplicationCore::SetUnderwaterSettings(const Renderer::Settings::UnderwaterSettings& settings)
     {
         return m_renderer->SetUnderwaterSettings(settings);
     }
@@ -1023,7 +1023,7 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->IsUnderwaterInGraph();
     }
 
-    void ApplicationCore::SetOceanSurfaceRippleParams(const Renderer::Graphics::OceanRippleParams& params)
+    void ApplicationCore::SetOceanSurfaceRippleParams(const Renderer::Settings::OceanRippleParams& params)
     {
         m_renderer->SetOceanSurfaceRippleParams(params);
     }
@@ -1038,12 +1038,12 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->UpdateOceanSurfaceHeights(heights, side, originX, originZ, cellSize);
     }
 
-    Renderer::Graphics::AerialPerspectiveSettings ApplicationCore::GetAerialPerspectiveSettings() const
+    Renderer::Settings::AerialPerspectiveSettings ApplicationCore::GetAerialPerspectiveSettings() const
     {
         return m_renderer->GetAerialPerspectiveSettings();
     }
 
-    void ApplicationCore::SetAerialPerspectiveSettings(const Renderer::Graphics::AerialPerspectiveSettings& settings)
+    void ApplicationCore::SetAerialPerspectiveSettings(const Renderer::Settings::AerialPerspectiveSettings& settings)
     {
         m_renderer->SetAerialPerspectiveSettings(settings);
     }
@@ -1100,32 +1100,32 @@ namespace SasamiEngine::Application::Runtime
         return m_renderer->GetRenderPassTags();
     }
 
-    Renderer::Graphics::RendererEnums::IndirectLightingMethod ApplicationCore::GetIndirectLightingMethod() const
+    Renderer::Settings::RendererEnums::IndirectLightingMethod ApplicationCore::GetIndirectLightingMethod() const
     {
         return m_renderer->GetIndirectLightingMethod();
     }
 
-    bool ApplicationCore::SetIndirectLightingMethod(Renderer::Graphics::RendererEnums::IndirectLightingMethod method)
+    bool ApplicationCore::SetIndirectLightingMethod(Renderer::Settings::RendererEnums::IndirectLightingMethod method)
     {
         return m_renderer->SetIndirectLightingMethod(method);
     }
 
-    Renderer::Graphics::SsaoStabilitySettings ApplicationCore::GetSsaoStability() const
+    Renderer::Settings::SsaoStabilitySettings ApplicationCore::GetSsaoStability() const
     {
         return m_renderer->GetSsaoStability();
     }
 
-    void ApplicationCore::SetSsaoStability(const Renderer::Graphics::SsaoStabilitySettings& settings)
+    void ApplicationCore::SetSsaoStability(const Renderer::Settings::SsaoStabilitySettings& settings)
     {
         m_renderer->SetSsaoStability(settings);
     }
 
-    Renderer::Graphics::RenderSettings ApplicationCore::GetRenderSettings() const
+    Renderer::Settings::RenderSettings ApplicationCore::GetRenderSettings() const
     {
         return m_renderer->GetRenderSettings();
     }
 
-    void ApplicationCore::SetRenderSettings(const Renderer::Graphics::RenderSettings& settings)
+    void ApplicationCore::SetRenderSettings(const Renderer::Settings::RenderSettings& settings)
     {
         m_renderer->SetRenderSettings(settings);
     }

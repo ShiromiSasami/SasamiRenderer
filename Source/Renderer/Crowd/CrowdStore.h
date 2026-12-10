@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Crowd
+namespace SasamiEngine::inline Renderer::Crowd
 {
     // Data-oriented crowd state: one array per field (structure of arrays), so an update pass
     // touches only the fields it reads and writes, contiguously. Agents live on the XZ ground
@@ -42,5 +42,3 @@ namespace SasamiEngine::Renderer::Crowd
     void SpawnCrowd(CrowdStore& store, uint32_t count, const CrowdSimParams& params,
                     float minSpeed, float maxSpeed, uint32_t seed);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

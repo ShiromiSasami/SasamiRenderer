@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace SasamiEngine::Renderer::Capture
+namespace SasamiEngine::inline Renderer::Capture
 {
     // Writes 8-bit pixels to a PNG file through WIC.
     //
@@ -22,9 +22,4 @@ namespace SasamiEngine::Renderer::Capture
     bool SavePngBgra8(const std::wstring& path, const uint8_t* bgra, uint32_t width, uint32_t height);
 }
 
-namespace SasamiEngine
-{
-    using namespace Renderer;
-}
-
-namespace SasamiEngine::Renderer { using namespace Capture; }
+namespace SasamiEngine::inline Renderer { using namespace Capture; }

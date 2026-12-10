@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Application::Diagnostics
+namespace SasamiEngine::inline Application::Diagnostics
 {
     struct GpuClockSample
     {

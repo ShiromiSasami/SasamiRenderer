@@ -3,7 +3,7 @@
 #include "Application/ApplicationCore.h"
 #include "Application/Object/StaticModel.h"
 
-namespace SasamiEngine::Application::Editor
+namespace SasamiEngine::inline Application::Editor
 {
     StaticModel* EditorModelSpawner::Spawn(ApplicationCore& app, const std::string& relPath,
                                            MeshComponent::ModelFormat format, const float position[3],

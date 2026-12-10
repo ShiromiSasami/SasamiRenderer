@@ -10,7 +10,7 @@
 // (e.g. speed), the two neighbours of the parameter blended linearly.
 // Clips are phase-synchronized: every clip is sampled at the same normalized phase, so a walk and
 // a run cycle keep their foot contacts aligned (UE "Sync Groups").
-namespace SasamiEngine::Renderer::Anim
+namespace SasamiEngine::inline Renderer::Anim
 {
     struct BlendSpaceSample
     {
@@ -45,5 +45,3 @@ namespace SasamiEngine::Renderer::Anim
         mutable std::vector<float> m_weights;
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

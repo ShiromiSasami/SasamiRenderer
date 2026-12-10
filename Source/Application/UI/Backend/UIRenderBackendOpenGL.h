@@ -4,7 +4,7 @@
 
 #if RHI_OPENGL
 
-namespace SasamiEngine::Application::UI
+namespace SasamiEngine::inline Application::UI
 {
     // ImGui renderer backend for the OpenGL build. Records through the current GL context,
     // which the caller has already made current for this thread this frame.

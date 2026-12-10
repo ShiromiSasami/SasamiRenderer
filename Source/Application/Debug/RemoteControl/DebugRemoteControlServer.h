@@ -7,7 +7,7 @@
 #include "DebugCommandRegistry.h"
 #include "IDebugTransport.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Top-level façade that owns the transport, the hand-off queue and the
     // command registry for the debug remote control feature. This is the only
@@ -50,4 +50,3 @@ namespace SasamiEngine::Application::Debug
         bool m_running = false;
     };
 }
-namespace SasamiEngine { using namespace Application; }

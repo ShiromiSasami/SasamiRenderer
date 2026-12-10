@@ -4,10 +4,12 @@
 // "import Sasami.Common;" and the module already read that header, so every source reads this
 // list first: StdFirst.h includes it, and StdFirst.h is force-included everywhere (directly in the
 // samples, through SasamiPch.h in the libraries). Add a header here when a Common header needs it.
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 #include <array>
 #include <atomic>

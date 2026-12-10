@@ -2,7 +2,7 @@
 
 #include "Light/DirectionalLight.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     // The warm afternoon sun the sample apps start with. Toon scenes pass a lower intensity.
     inline DirectionalLight MakeDefaultSunLight(float intensity = 2.5f)

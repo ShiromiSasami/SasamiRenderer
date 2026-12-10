@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <unordered_map>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {

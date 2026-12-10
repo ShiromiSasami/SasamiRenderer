@@ -11,7 +11,7 @@
 #include "Renderer/Runtime/Renderer.h"
 #include "Renderer/Passes/Fluid/FluidDebugParticlesRenderPass.h"
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     void DrawFluidDebugParticles(Runtime::ApplicationCore& app)
     {
@@ -94,6 +94,14 @@ namespace SasamiEngine::Application::Debug
         UI::TextDisabled("Box keeps its xz centre and floor. The emitter stays where it is (smoke.emitter).");
         if (UI::Button("Reset size / density")) {
             ResetSmokeLook(sim);
+        }
+        // Heavy fog that sinks and crawls over the floor (smoke.look fog). Reset turns it back into smoke.
+        if (UI::Button("Ground fog preset")) {
+            ApplyGroundFogPreset(sim);
+        }
+        float fogLook = sim.GetRenderFogLook();
+        if (UI::Volume("Fog look (0 smoke, 1 white fog)", &fogLook, 0.0f, 1.0f, "%.2f")) {
+            sim.SetRenderFogLook(fogLook);
         }
     }
 }

@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace SasamiEngine::Renderer::ParticleCharacter
+namespace SasamiEngine::inline Renderer::ParticleCharacter
 {
     SweptSphereCollider::SweptSphereCollider(const float from[3], const float to[3], float radius, float dt)
         : m_radius(radius)

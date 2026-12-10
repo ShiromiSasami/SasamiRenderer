@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Renderer/Graphics/FluidSettings.h"
+#include "Renderer/Settings/FluidSettings.h"
 
 #include <cstddef>
 
@@ -10,9 +10,8 @@
 
 #include <cstdint>
 #include <string>
-#include <wrl.h>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     class FluidHeightfieldSim;
 
@@ -38,14 +37,6 @@ namespace SasamiEngine::Renderer
     class WaterFogSheet
     {
     public:
-        struct Stats
-        {
-            uint32_t countX = 0u;
-            uint32_t countZ = 0u;
-            float    cellSize = 0.0f;
-            uint64_t steps = 0u;
-        };
-
         // b0 of WaterFogSheet_CS.hlsl (WaterFogSimCB), byte for byte.
         struct alignas(256) SimCBData
         {
@@ -89,9 +80,9 @@ namespace SasamiEngine::Renderer
         WaterFogSheet(const WaterFogSheet&) = delete;
         WaterFogSheet& operator=(const WaterFogSheet&) = delete;
 
-        const Renderer::Graphics::WaterFogSettings& GetSettings() const { return m_settings; }
-        void SetSettings(const Renderer::Graphics::WaterFogSettings& settings);
-        Stats GetStats() const;
+        const Renderer::Settings::WaterFogSettings& GetSettings() const { return m_settings; }
+        void SetSettings(const Renderer::Settings::WaterFogSettings& settings);
+        Renderer::Settings::WaterFogStats GetStats() const;
         const std::string& GetLastError() const { return m_lastError; }
 
         // Wind for the next Update (the same inputs as the water current).
@@ -120,7 +111,7 @@ namespace SasamiEngine::Renderer
         bool AllocateBuffers(IRHIDevice& device, uint32_t countX, uint32_t countZ);
         void ComputeGrid(const FluidHeightfieldSim& water, uint32_t& countX, uint32_t& countZ, float& cell) const;
 
-        Renderer::Graphics::WaterFogSettings m_settings;
+        Renderer::Settings::WaterFogSettings m_settings;
         std::string m_lastError;
         bool        m_pipelineTried = false;
 
@@ -147,9 +138,8 @@ namespace SasamiEngine::Renderer
         Resource m_cb;              // upload heap: SimCBData then ShadeCBData
         uint8_t* m_cbMapped = nullptr;
 
-        Microsoft::WRL::ComPtr<ID3D12RootSignature> m_rootSig;
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> m_pso[KERNEL_COUNT];
+        // Borrowed from the device (created through IRhiDevice, released with it).
+        ID3D12RootSignature* m_rootSig = nullptr;
+        ID3D12PipelineState* m_pso[KERNEL_COUNT] = {};
     };
 }
-
-namespace SasamiEngine { using namespace Renderer; }

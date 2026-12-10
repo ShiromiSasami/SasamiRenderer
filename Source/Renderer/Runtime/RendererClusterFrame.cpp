@@ -14,7 +14,7 @@
 
 #include "Renderer/VirtualGeometry/ClusterDagGpuBuffer.h"
 
-namespace SasamiEngine::Renderer::Runtime
+namespace SasamiEngine::inline Renderer::Runtime
 {
     void RenderEngine::BeginClusterFrameUpdate(CommandList* cmdList, UINT backIndex, bool clusterPathActive)
     {

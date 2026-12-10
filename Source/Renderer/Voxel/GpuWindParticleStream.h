@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Renderer::Voxel
+namespace SasamiEngine::inline Renderer::Voxel
 {
     // 6c-2: a persistent GPU particle buffer stepped inside the frame's own command list (no submit,
     // no wait). Each Record copies the queued spawns into the buffer, records one

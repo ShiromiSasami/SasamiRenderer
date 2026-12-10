@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     struct Skeleton
     {
@@ -22,7 +22,3 @@ namespace SasamiEngine::Renderer
         float    bindLocalS[kMaxBones][3];         // scale
     };
 }
-
-// Same reason as the Foundation headers: the directive sits on
-// SasamiEngine so that anything nested under it finds these names by enclosing-namespace lookup.
-namespace SasamiEngine { using namespace Renderer; }

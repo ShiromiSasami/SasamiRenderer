@@ -2,7 +2,7 @@
 
 #include "Renderer/Passes/Debug/DebugProbeGridRenderPass.h"
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     void DebugVisualizationSystem::Bind(std::shared_ptr<DebugProbeGridRenderPass> pass, EnsureInsertedCallback onEnable)
     {

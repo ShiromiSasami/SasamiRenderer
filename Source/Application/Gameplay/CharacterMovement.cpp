@@ -7,7 +7,7 @@
 
 // References: Holden, "Spring-It-On: The Game Developer's Spring-Roll-Call" and "Code vs Data Driven
 // Displacement" (theorangeduck.com); UE USpringArmComponent for the camera side of the same feature set.
-namespace SasamiEngine::Application::Gameplay
+namespace SasamiEngine::inline Application::Gameplay
 {
     using namespace Renderer::Anim;
 

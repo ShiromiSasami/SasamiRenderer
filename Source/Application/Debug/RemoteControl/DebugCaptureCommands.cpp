@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Debug
+namespace SasamiEngine::inline Application::Debug
 {
     // Capture is split into a "request" and a "poll" command instead of one blocking call
     // because the handler runs on the main thread, and the capture can only complete during

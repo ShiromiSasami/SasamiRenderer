@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace SasamiEngine::Renderer::Culling
+namespace SasamiEngine::inline Renderer::Culling
 {
     // Checks HzbPyramid against brute force. Returns "OK checks=N ..." or "ERR <first failure>".
     std::string RunHzbSelfTest();

@@ -7,7 +7,7 @@
 
 #include "Renderer/Structures/Mesh.h"
 
-namespace SasamiEngine::Renderer::SurfaceCache
+namespace SasamiEngine::inline Renderer::SurfaceCache
 {
     // Surface cache stage S1 (CPU only, nothing is lit or drawn): Lumen-style mesh cards.
     //
@@ -115,5 +115,3 @@ namespace SasamiEngine::Renderer::SurfaceCache
     // and UINT64_MAX - 1 when a rectangle leaves the page or its border padding.
     uint64_t CountAtlasOverlapTexels(const MeshCardBuild& build, uint32_t padding);
 }
-
-namespace SasamiEngine { using namespace Renderer; }

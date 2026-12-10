@@ -1,6 +1,6 @@
 #include "Object/SkinnedModel.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     bool SkinnedModel::LoadModel(const std::string& assetPath, ModelFormat format)
     {

@@ -1,15 +1,14 @@
 #pragma once
 
-namespace SasamiEngine::Application::Input { class WindTapGesture; }
+namespace SasamiEngine::inline Application::Input { class WindTapGesture; }
 
 #include "Application/RenderTypes/Simulation.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
-namespace SasamiEngine { using namespace Application; }
 
 namespace SasamiEngine::Sample::Fluid
 {

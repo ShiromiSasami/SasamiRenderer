@@ -11,6 +11,23 @@ cbuffer CameraCB : register(b0)
     float4 u_directionalLightDir;
     float4 u_directionalLightColor;
     float4 u_skyboxMarkerParams;
+    float4 u_skyGradientZenith;  // rgb, a = blend (0 = off)
+    float4 u_skyGradientHorizon; // rgb
+    float4 u_skyGradientGround;  // rgb
+}
+
+// Stylized sky (Effects::SkyGradientSettings): pull the sky toward a zenith / horizon / ground gradient.
+// The sqrt makes the horizon band narrow and the zenith colour reach most of the upper sky (a look choice).
+float3 ApplySkyGradient(float3 color, float3 sampleDir)
+{
+    const float blend = u_skyGradientZenith.a;
+    if (blend <= 0.0f) {
+        return color;
+    }
+    const float3 gradient = sampleDir.y >= 0.0f
+        ? lerp(u_skyGradientHorizon.rgb, u_skyGradientZenith.rgb, sqrt(saturate(sampleDir.y)))
+        : lerp(u_skyGradientHorizon.rgb, u_skyGradientGround.rgb, sqrt(saturate(-sampleDir.y)));
+    return lerp(color, gradient, saturate(blend));
 }
 
 struct PSInput

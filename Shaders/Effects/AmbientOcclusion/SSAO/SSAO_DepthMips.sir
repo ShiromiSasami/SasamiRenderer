@@ -1,0 +1,76 @@
+// Depth pyramid for GTAO's far horizon taps (Hi-Z tracker H4b), written once for HLSL (DX12 / DX11 /
+// Vulkan) and GLSL 330 (OpenGL). Source/NativeTools/Compile/ShaderGen/ssao_shadergen.py turns this into
+// SSAO_DepthMips_PS.hlsl and Source/Renderer/Backends/OpenGL/Generated/SsaoDepthMipsFS.glsl.inl.
+// The @code dialect is described at the top of SSAO_Blur.sir.
+//
+// Levels 1..4 of the device depth sit side by side in one R32F atlas, so one draw with one render target
+// writes them on every backend: level k is floor(W / 2^k) x floor(H / 2^k) texels, starting at the sum of
+// the widths of the levels before it, all from row 0. The atlas is (sum of the 4 widths) x floor(H / 2).
+// Each texel keeps one real depth of its 2x2 parent block (SAO's rotated-grid pick, McGuire et al.,
+// "Scalable Ambient Obscurance", HPG 2012), so no tap lands on an averaged depth between two surfaces.
+// GtaoTapDepth in SSAO.sir reads the atlas with the same layout.
+
+@output hlsl Shaders/Effects/AmbientOcclusion/SSAO/SSAO_DepthMips_PS.hlsl
+@output glsl Source/Renderer/Backends/OpenGL/Generated/SsaoDepthMipsFS.glsl.inl
+
+// The SSAO constant buffer of the frame (same layout as SSAO.sir); only u_screenSize (full-res) is read.
+@cbuffer SSAOCB b0
+float4x4 u_cameraPV
+float4x4 u_cameraInvPV
+float4 u_ssaoParams
+float4 u_screenSize       // x: width, y: height, z: 1/width, w: 1/height (full-res depth)
+float4 u_cameraPos
+float4 u_ssaoStability
+float4 u_ssaoStability2
+
+// texture type, HLSL name, register, GLSL sampler uniform
+@texture float t_depth t0 u_depthTexture
+@sampler s_point s0
+
+// The atlas is floor(H / 2) rows high, not u_screenSize.y.
+@glsl_target_height max(1.0, floor(u_screenSize.y * 0.5))
+
+@code
+static const uint GTAO_DEPTH_MIP_COUNT = 4u;
+
+// Size of mip level k of a full-res extent (W >> k, at least 1).
+float GtaoMipSize(float size, uint level)
+{
+    return max(1.0, floor(size / exp2(float(level))));
+}
+
+float4 PSBody(float2 uv, float2 pixel)
+{
+    const float2 p = floor(pixel);
+    uint level = 0u;
+    float x0 = 0.0;
+    for (uint k = 1u; k <= GTAO_DEPTH_MIP_COUNT; ++k)
+    {
+        const float w = GtaoMipSize(u_screenSize.x, k);
+        if (level == 0u)
+        {
+            if (p.x < x0 + w)
+            {
+                level = k;
+            }
+            else
+            {
+                x0 += w;
+            }
+        }
+    }
+
+    float depth = 0.0;
+    if (level != 0u && p.y < GtaoMipSize(u_screenSize.y, level))
+    {
+        // Walk down to level 0: each level's texel q picks child q * 2 + (q.y & 1, q.x & 1).
+        uint2 q = uint2(uint(p.x - x0), uint(p.y));
+        for (uint l = 0u; l < level; ++l)
+        {
+            q = q * 2u + uint2(q.y & 1u, q.x & 1u);
+        }
+        const float2 texel = min(float2(q), u_screenSize.xy - 1.0);
+        depth = Sample_t_depth((texel + 0.5) * u_screenSize.zw);
+    }
+    return float4(depth, 0.0, 0.0, 0.0);
+}

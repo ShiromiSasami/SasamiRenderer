@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace SasamiEngine::Renderer::Graphics
+namespace SasamiEngine::inline Renderer::Settings
 {
     // Stage TD-2 (CinemaApp): the sky computed on the GPU every frame from the light directions, after UE's
     // SkyAtmosphere (Hillaire 2020, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"):
@@ -76,4 +76,5 @@ namespace SasamiEngine::Renderer::Graphics
     };
 }
 
-namespace SasamiEngine { using namespace Renderer::Graphics; }
+namespace SasamiEngine { using namespace Renderer::Settings; }
+namespace SasamiEngine::inline Renderer { using namespace Settings; }

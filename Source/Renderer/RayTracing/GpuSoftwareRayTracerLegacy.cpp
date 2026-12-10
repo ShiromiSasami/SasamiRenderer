@@ -32,7 +32,7 @@ import Sasami.Common;
 using Microsoft::WRL::ComPtr;
 
 
-namespace SasamiEngine::Renderer
+namespace SasamiEngine::inline Renderer
 {
     namespace
     {
@@ -165,8 +165,8 @@ namespace SasamiEngine::Renderer
         }
 
         // Bind compute pipeline
-        cl->SetPipelineState(m_shadowPso.Get());
-        cl->SetComputeRootSignature(m_rootSignature.Get());
+        cl->SetPipelineState(m_shadowPso);
+        cl->SetComputeRootSignature(m_rootSignature);
 
         // Bind descriptor heap
         ID3D12DescriptorHeap* heaps[] = { m_descHeap.Get() };
@@ -247,8 +247,8 @@ namespace SasamiEngine::Renderer
         // so the 8-bit store keeps its precision in the darks.
         setRawSrv(desc.gbufferAlbedoTex, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, kGBufferSrvBase + 2u);
 
-        cl->SetPipelineState(m_aoPso.Get());
-        cl->SetComputeRootSignature(m_rootSignature.Get());
+        cl->SetPipelineState(m_aoPso);
+        cl->SetComputeRootSignature(m_rootSignature);
 
         ID3D12DescriptorHeap* heaps[] = { m_descHeap.Get() };
         cl->SetDescriptorHeaps(1, heaps);
@@ -318,8 +318,8 @@ namespace SasamiEngine::Renderer
         }
 
         // Bind compute pipeline
-        cl->SetPipelineState(m_reflectionPso.Get());
-        cl->SetComputeRootSignature(m_rootSignature.Get());
+        cl->SetPipelineState(m_reflectionPso);
+        cl->SetComputeRootSignature(m_rootSignature);
 
         // Bind descriptor heap
         ID3D12DescriptorHeap* heaps[] = { m_descHeap.Get() };
@@ -522,8 +522,8 @@ namespace SasamiEngine::Renderer
                 }
 
                 // ---- Bind temporal pipeline ----
-                cl->SetPipelineState(m_reflTemporalPso.Get());
-                cl->SetComputeRootSignature(m_reflTemporalRootSignature.Get());
+                cl->SetPipelineState(m_reflTemporalPso);
+                cl->SetComputeRootSignature(m_reflTemporalRootSignature);
                 // Descriptor heap is already bound from the reflection CS dispatch above
 
                 // Root[0]: constants (alpha, reflection size, validation flags, GBuffer size)
@@ -647,8 +647,8 @@ namespace SasamiEngine::Renderer
 
             ID3D12DescriptorHeap* heaps[] = { m_descHeap.Get() };
             cl->SetDescriptorHeaps(1, heaps);
-            cl->SetPipelineState(m_reflAtrousPso.Get());
-            cl->SetComputeRootSignature(m_reflAtrousRootSignature.Get());
+            cl->SetPipelineState(m_reflAtrousPso);
+            cl->SetComputeRootSignature(m_reflAtrousRootSignature);
 
             const uint32_t iterations = std::min(desc.atrousIterations, 5u);
             for (uint32_t iter = 0; iter < iterations; ++iter)

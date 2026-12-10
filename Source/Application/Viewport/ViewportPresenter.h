@@ -2,13 +2,14 @@
 
 #include "imgui.h"
 
-namespace SasamiEngine::Application
+namespace SasamiEngine::inline Application
 {
     namespace Runtime { class ApplicationCore; }
     using Runtime::ApplicationCore;
 }
+namespace SasamiEngine::inline Renderer::Runtime { class RenderEngine; }
 
-namespace SasamiEngine::Application::Viewport
+namespace SasamiEngine::inline Application::Viewport
 {
     class ViewportManager;
 
@@ -31,11 +32,16 @@ namespace SasamiEngine::Application::Viewport
         // UE-style "Scene | Game" tab strip over the view's top-left corner. A small undocked window
         // rather than two docked windows, so the dock's central node stays passthrough and clicks on
         // the view still reach picking and the camera (an ImGui window there would capture them).
-        void DrawViewTabs(ViewportManager& viewports, float x, float y);
+        void DrawViewTabs(ViewportManager& viewports, ::SasamiEngine::Renderer::Runtime::RenderEngine& renderer, float x, float y);
+        // Depth split view: an invisible ImGui window over the divider of one view image, so dragging it
+        // moves the divider and the view's picking / camera input (gated on WantCaptureMouse) stay off it.
+        void DrawDepthSplitHandle(::SasamiEngine::Renderer::Runtime::RenderEngine& renderer, unsigned slot, float left, float y, float w, float h);
 
         bool m_presenting = false;
         unsigned m_deferredFrames = 0;
+        // Mouse x minus divider x when the divider was grabbed, so the divider does not jump to the cursor.
+        float m_depthSplitGrabOffset = 0.0f;
     };
 }
 
-namespace SasamiEngine::Application { using namespace Viewport; }
+namespace SasamiEngine::inline Application { using namespace Viewport; }

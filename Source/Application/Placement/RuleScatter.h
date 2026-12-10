@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace SasamiEngine::Application::Placement
+namespace SasamiEngine::inline Application::Placement
 {
     // Rule-based scatter in two steps, both pure data like ScatterByDensity: Poisson-disk points on
     // a rectangle of the XZ plane, then per-point rules (density map, snap to a surface, height
@@ -89,4 +89,4 @@ namespace SasamiEngine::Application::Placement
     int RunPlacementSelfTest(std::string& failed);
 }
 
-namespace SasamiEngine::Application { using namespace Placement; }
+namespace SasamiEngine::inline Application { using namespace Placement; }
